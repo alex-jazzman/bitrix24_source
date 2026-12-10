@@ -29,6 +29,8 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 	const { requireLazy } = require('require-lazy');
 	const { Color } = require('tokens');
 	const { Icon } = require('assets/icons');
+	const { PerfPoint } = require('debug/prism');
+	const { syncEntryLoader, SYNC_AVAILABILITY_CHANGED_EVENT } = require('syncconnector-loader');
 	/* endregion mobile import */
 
 	/* region immobile import */
@@ -55,6 +57,9 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 		AiTasksStatusType,
 		DialogViewUpdatingBlocksType,
 		UserType,
+		ScheduledMessageChatTypes,
+		ScheduledMessageEntryPointId,
+		Promo,
 	} = require('im/messenger/const');
 
 	const { Promotion } = require('im/messenger/lib/promotion');
@@ -101,6 +106,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 
 	const { FileDownloadMenu } = require('im/messenger/controller/file-download-menu');
 	const { UsersReadMessageList } = require('im/messenger/controller/users-read-message-list');
+	const { ScheduledMessageSheet } = require('im/messenger/controller/scheduled-message/sheet');
 
 	const {
 		DialogView,
@@ -109,6 +115,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 	const { Notification, ToastType } = require('im/messenger/lib/ui/notification');
 	const { ChatDataProvider, RecentDataProvider } = require('im/messenger/provider/data');
 	const { openPlanLimitsWidgetByError } = require('im/messenger/lib/plan-limit');
+	const { ThreadLocalMarkStore } = require('im/messenger/lib/thread-local-mark');
 	const { whenOnline } = require('im/messenger/lib/when-online');
 
 	/* endregion immobile import */
@@ -122,7 +129,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 	const { SlashCommandManager } = require('im/messenger/controller/dialog/lib/slash-command');
 	const { DraftManager } = require('im/messenger/controller/dialog/lib/draft-manager');
 	const { DialogTextFieldManager } = require('im/messenger/controller/dialog/lib/text-field');
-	const { getSendButtonConfig } = require('im/messenger/controller/dialog/lib/text-field/src/const/send-button');
+	const { getSendButtonConfig, getDefaultSendButtonConfig } = require('im/messenger/controller/dialog/lib/text-field/src/const/send-button');
 	const { TextFormatManager } = require('im/messenger/controller/dialog/lib/text-format');
 	const { ReplyManager } = require('im/messenger/controller/dialog/lib/reply-manager');
 	const { ScrollManager } = require('im/messenger/controller/dialog/lib/scroll-manager');
@@ -175,16 +182,50 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 	const { CopilotReasoningManager } = require('im/messenger/controller/dialog/lib/copilot-reasoning-manager');
 	const { InputRecordManager } = require('im/messenger/controller/dialog/lib/input-record');
 	const { ClipboardImageManager } = require('im/messenger/controller/dialog/lib/clipboard-image');
+	const { TextSelectionManager } = require('im/messenger/controller/dialog/lib/text-selection');
 	const { SuggestsManager } = require('im/messenger/controller/dialog/lib/suggests-manager');
 	const { MessageFooterActionManager } = require('im/messenger/controller/dialog/lib/message-footer-action');
 	const { OptimisticChatManager, TextFieldOptimisticHandler } = require('im/messenger/controller/dialog/lib/optimistic-chat-manager');
+	const {
+		ScheduledMessagePresenceManager,
+	} = require('im/messenger/controller/dialog/lib/scheduled-message-presence');
 
 	/* endregion lib import */
 
 	/* region internal import */
+	const {
+		isCheckInAttachItemVisible,
+		openCheckInDrawer,
+	} = require('im/messenger/controller/dialog/chat/check-in-attach');
 	/* endregion internal import */
 
 	const logger = getLogger('dialog--dialog');
+
+	// the native menu groups its items by sections; the feature has one group and no heading
+	const SCHEDULED_MESSAGE_MENU_SECTION_CODE = 'scheduledMessage';
+
+	/**
+	 * DTO-05: the refusals of a discussion are told apart by the code of the server, the only source of
+	 * the text the client has (ERR-005, ERR-006). The refusals of the chat itself, no access and not
+	 * found, are absent on purpose: the machinery of chat opening answers those with its own texts.
+	 */
+	const DiscussionErrorPhrase = {
+		[ErrorType.message.accessDenied]: 'IMMOBILE_MESSENGER_DIALOG_DISCUSSION_MESSAGE_ACCESS_ERROR',
+		[ErrorType.thread.wrongParentChat]: 'IMMOBILE_MESSENGER_DIALOG_DISCUSSION_UNAVAILABLE_ERROR',
+		[ErrorType.thread.notAvailable]: 'IMMOBILE_MESSENGER_DIALOG_THREADS_FEATURE_OFF_ERROR',
+		[ErrorType.thread.disabled]: 'IMMOBILE_MESSENGER_DIALOG_THREADS_DISABLED_ERROR',
+		[ErrorType.thread.createAccessDenied]: 'IMMOBILE_MESSENGER_DIALOG_THREAD_CREATE_ACCESS_ERROR',
+	};
+
+	/**
+	 * @param {Array<Error>|Error} errors - runAction rejects with the whole list of the server
+	 */
+	const showDiscussionErrorToast = (errors) => {
+		const errorList = Type.isArray(errors) ? errors : [errors];
+		const phraseCode = errorList.map((error) => DiscussionErrorPhrase[error?.code]).find(Boolean);
+
+		Notification.showErrorToast(phraseCode ? { message: Loc.getMessage(phraseCode) } : {});
+	};
 
 	/**
 	 * @class Dialog
@@ -310,6 +351,13 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			 */
 			this.draftManager = null;
 			/**
+			 * @desc Grows with every edit the user makes in the input row. The native side raises no
+			 * text-change event for a text set or cleared by the client, so only the user moves it.
+			 * @private
+			 * @type {number}
+			 */
+			this.inputTextVersion = 0;
+			/**
 			 * @protected
 			 * @type {AttachManager}
 			 */
@@ -335,6 +383,12 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			 * @type {boolean}
 			 */
 			this.isSlashCommandPanelOpen = false;
+			/**
+			 * @desc Drives the tint of the scheduling button of the input row.
+			 * @private
+			 * @type {ScheduledMessagePresenceManager|null}
+			 */
+			this.scheduledMessagePresenceManager = null;
 
 			/**
 			 * @protected
@@ -461,8 +515,17 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			this.isChatDeletedByCurrentUserFromMobile = false;
 
 			this.isShown = true;
+			this.voiceButtonSuppressed = false;
+			this.voiceBrokerReadyHandler = () => {
+				if (this.voiceButtonSuppressed)
+				{
+					this.syncVoiceButtonSuppression(this.getDialog()?.type, true);
+				}
+			};
 
 			this.openingContext = OpenDialogContextType.default;
+			/** @type {?DialogOpenAnalytics} labels of the screen that opened the dialog, e.g. the voice widget */
+			this.openingAnalytics = null;
 
 			/**
 			 * @protected
@@ -509,6 +572,12 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			 * @type {AiBizprocMessageHandler}
 			 */
 			this.aiBizprocMessageHandler = null;
+
+			/**
+			 * @private
+			 * @type {boolean}
+			 */
+			this.isSyncAvailabilitySubscribed = false;
 
 			this.bindMethods();
 
@@ -661,6 +730,8 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			this.callViewOpenedHandler = this.callViewOpenedHandler.bind(this);
 			/** @private */
 			this.callViewClosedHandler = this.callViewClosedHandler.bind(this);
+			/** @private */
+			this.syncAvailabilityChangedHandler = this.syncAvailabilityChangedHandler.bind(this);
 			/** @protected */
 			this.messageButtonTapHandler = this.messageButtonTapHandler.bind(this);
 			/** @protected */
@@ -669,6 +740,12 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			this.stickerPackDeleteHandler = this.stickerPackDeleteHandler.bind(this);
 			/** @protected */
 			this.stickerPackDeleteStickersHandler = this.stickerPackDeleteStickersHandler.bind(this);
+			/** @private */
+			this.scheduledMessageButtonTapHandler = this.scheduledMessageButtonTapHandler.bind(this);
+			/** @private */
+			this.scheduledMessageMenuItemTapHandler = this.scheduledMessageMenuItemTapHandler.bind(this);
+			/** @private */
+			this.sendButtonLongTapHandler = this.sendButtonLongTapHandler.bind(this);
 		}
 
 		/**
@@ -764,6 +841,12 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			this.view.textField.on(EventType.dialog.textField.quoteTap, this.quoteTapHandler);
 			this.view.textField.on(EventType.dialog.textField.changeText, this.changeTextHandler);
 			this.view.textField.on(EventType.dialog.textField.cancelQuote, this.cancelReplyHandler);
+			this.view.textField.on(EventType.dialog.textField.buttonTap, this.scheduledMessageButtonTapHandler);
+			this.view.textField.on(
+				EventType.dialog.textField.actionButtonMenuItemTap,
+				this.scheduledMessageMenuItemTapHandler,
+			);
+			this.view.textField.on(EventType.dialog.textField.submitLongTap, this.sendButtonLongTapHandler);
 
 			this.view.statusField.on(EventType.dialog.statusField.tap, this.statusFieldTapHandler);
 			this.view.chatJoinButton.on(EventType.dialog.chatJoinButton.tap, this.chatJoinButtonTapHandler);
@@ -793,6 +876,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			this.suggestsManager?.subscribeViewEvents();
 			this.textFormatManager?.subscribeViewEvents();
 			this.footerActionManager?.subscribeEvents();
+			this.textSelectionManager?.subscribeEvents();
 		}
 
 		/** @private */
@@ -823,7 +907,15 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			this.suggestsManager?.unsubscribeViewEvents();
 			this.aiBizprocMessageHandler?.unsubscribeEvents();
 			this.footerActionManager?.unsubscribeEvents();
+			this.textSelectionManager?.unsubscribeEvents();
 
+			// removeAll below drops the own events of the view only, not those of its text field
+			this.view.textField.off(EventType.dialog.textField.buttonTap, this.scheduledMessageButtonTapHandler);
+			this.view.textField.off(
+				EventType.dialog.textField.actionButtonMenuItemTap,
+				this.scheduledMessageMenuItemTapHandler,
+			);
+			this.view.textField.off(EventType.dialog.textField.submitLongTap, this.sendButtonLongTapHandler);
 			if (this.dateCalendarSeparatorEntry)
 			{
 				this.view.off(EventType.dialog.messageTap, this.dateCalendarSeparatorEntry.onMessageTap);
@@ -923,8 +1015,43 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			BX.addCustomEvent(EventType.call.viewOpened, this.callViewOpenedHandler);
 			BX.addCustomEvent(EventType.call.viewClosed, this.callViewClosedHandler);
 
+			if (this.shouldWatchSyncAvailability() && !this.isSyncAvailabilitySubscribed)
+			{
+				BX.addCustomEvent(SYNC_AVAILABILITY_CHANGED_EVENT, this.syncAvailabilityChangedHandler);
+				this.isSyncAvailabilitySubscribed = true;
+				void syncEntryLoader.request();
+			}
+
 			this.messageSender?.subscribeExternalEvents();
 			this.copilotReasoningManager?.subscribeExternalEvents();
+			this.scheduledMessagePresenceManager?.subscribeExternalEvents();
+		}
+
+		/**
+		 * The menu of the call buttons reads the entry of Sync at the first tap, so the chat asks for it at
+		 * opening. The type of a dialog with no data yet is unknown: only a type known to have no call
+		 * buttons does not ask. The list stays here: suites inlining this file stub part of its modules.
+		 *
+		 * @private
+		 * @return {boolean}
+		 */
+		shouldWatchSyncAvailability()
+		{
+			if (!DialogHelper.isDialogId(this.getDialogId()))
+			{
+				return true;
+			}
+
+			const type = this.store.getters['dialoguesModel/getById'](this.getDialogId())?.type;
+
+			return ![
+				DialogType.comment,
+				DialogType.copilot,
+				DialogType.lines,
+				DialogType.channel,
+				DialogType.openChannel,
+				DialogType.generalChannel,
+			].includes(type);
 		}
 
 		/** @private */
@@ -939,8 +1066,21 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			BX.removeCustomEvent(EventType.call.viewOpened, this.callViewOpenedHandler);
 			BX.removeCustomEvent(EventType.call.viewClosed, this.callViewClosedHandler);
 
+			if (this.isSyncAvailabilitySubscribed)
+			{
+				BX.removeCustomEvent(SYNC_AVAILABILITY_CHANGED_EVENT, this.syncAvailabilityChangedHandler);
+				this.isSyncAvailabilitySubscribed = false;
+			}
+
 			this.messageSender?.unsubscribeExternalEvents();
 			this.copilotReasoningManager?.unsubscribeExternalEvents();
+			this.scheduledMessagePresenceManager?.unsubscribeExternalEvents();
+		}
+
+		/** @private */
+		syncAvailabilityChangedHandler()
+		{
+			void syncEntryLoader.requestOnEvent();
 		}
 
 		/** @protected */
@@ -1054,6 +1194,12 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			 */
 			this.clipboardImageManager = new ClipboardImageManager(this.locator);
 
+			/**
+			 * @private
+			 * @type {TextSelectionManager}
+			 */
+			this.textSelectionManager = new TextSelectionManager({ dialogLocator: this.locator });
+
 			this.headerTitleControllerClassLoadPromise = null;
 			this.headerButtonsControllerClassLoadPromise = null;
 
@@ -1129,6 +1275,15 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				});
 			}
 
+			if (Feature.isScheduledMessagesAvailable)
+			{
+				this.scheduledMessagePresenceManager = new ScheduledMessagePresenceManager({
+					getChatId: () => this.getChatId(),
+					isAvailable: () => this.checkCanShowScheduledMessageButton(this.getDialogHelper()),
+					onChange: () => this.textField?.updateInputButtons(),
+				});
+			}
+
 			if (Feature.isMessageDateNavigationEnabled)
 			{
 				this.initDateCalendarSeparatorEntry();
@@ -1149,6 +1304,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				.add('suggests-manager', this.suggestsManager)
 				.add('ai-task-indication-manager', this.aiTaskIndicationManager)
 				.add('copilot-reasoning-manager', this.copilotReasoningManager)
+				.add('text-selection-manager', this.textSelectionManager)
 			;
 
 			this.anchorService = new AnchorService(this.dialogId, this.locator);
@@ -1393,6 +1549,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				context = OpenDialogContextType.default,
 				integrationSettings,
 				actionsAfterOpen,
+				analytics = null,
 				onClose = () => {},
 			} = options;
 
@@ -1430,6 +1587,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			this.botContextData = botContextData ?? null;
 			this.withMessageHighlight = withMessageHighlight ?? false;
 			this.openingContext = context;
+			this.openingAnalytics = analytics;
 
 			this.chatType = chatType;
 			await this.store.dispatch('applicationModel/openDialogId', dialogId);
@@ -1457,6 +1615,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				dialogLocator: this.locator,
 				chatType: this.chatType,
 			});
+			this.locator.add('pin-manager', this.pinManager);
 
 			this.backgroundManager = new BackgroundManager({
 				dialogId: this.dialogId,
@@ -1464,7 +1623,10 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			});
 
 			this.openPerfPoint?.startPoint('load-messages-from-db');
-			const hasDialog = await this.loadDialogFromDb() || this.getChatId();
+			this.openPerfPoint?.startPoint('load-dialog-from-db');
+			const restoredDialog = await this.loadDialogFromDb();
+			this.openPerfPoint?.endPoint('load-dialog-from-db', { source: restoredDialog ? 'sqlite' : 'miss' });
+			const hasDialog = restoredDialog || this.getChatId();
 			if (hasDialog)
 			{
 				this.setInternalState();
@@ -1475,6 +1637,11 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				});
 
 				this.locator.add('message-service', this.messageService);
+
+				// before the history is read and drawn: the plate of the mark is put into the feed from
+				// the chat itself on the first render, and the read that follows takes the counter down
+				// without taking the plate away for this look at the feed
+				await ThreadLocalMarkStore.restore(dialogId);
 
 				const dialog = this.store.getters['dialoguesModel/getById'](dialogId);
 				if (!this.contextMessageId && dialog?.markedId > 0)
@@ -1638,6 +1805,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				dialogLocator: this.locator,
 				chatType: this.chatType,
 			});
+			this.locator.add('pin-manager', this.pinManager);
 
 			this.backgroundManager = new BackgroundManager({
 				dialogId: this.dialogId,
@@ -1725,6 +1893,12 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 						});
 						resolve();
 					});
+				}
+
+				// a link that asks for the thread of a post opens the parent chat first (LINK-01)
+				if (action.type === DialogActionType.openComments)
+				{
+					return this.openDiscussionByPostId(action.messageId);
 				}
 
 				return Promise.resolve(true);
@@ -1877,6 +2051,16 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 		isChannel(dialogData = this.getDialog())
 		{
 			return Boolean(DialogHelper.createByModel(dialogData)?.isChannel);
+		}
+
+		/**
+		 * @desc The chat hosts discussions: channel comments or threads.
+		 * @param {DialoguesModelState} [dialogData=this.getDialog()]
+		 * @return {boolean}
+		 */
+		hostsDiscussions(dialogData = this.getDialog())
+		{
+			return Boolean(DialogHelper.createByModel(dialogData)?.hostsDiscussions);
 		}
 
 		/**
@@ -2038,7 +2222,32 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				items.push(AttachPickerId.contact);
 			}
 
+			if (this.canAttachCheckIn())
+			{
+				items.push(AttachPickerId.checkIn);
+			}
+
 			return items;
+		}
+
+		/**
+		 * @private
+		 * @return {boolean}
+		 */
+		canAttachCheckIn()
+		{
+			const dialogHelper = this.getDialogHelper();
+
+			return isCheckInAttachItemVisible({
+				isCheckInAvailable: Feature.isCheckInAvailable,
+				dialogType: dialogHelper?.dialogModel?.type,
+				currentUser: UserHelper.createByUserId(MessengerParams.getUserId()),
+				// the text field manager owns the verdict that hides the field by permission, and it is
+				// built together with the field itself - an absent manager is not a refusal
+				canWriteToChat: this.textField?.isHide() !== true,
+				// a chat with a bot is typed as a private one, and the helper is what tells them apart
+				isChatWithPeople: dialogHelper?.isBot === false,
+			});
 		}
 
 		/**
@@ -2135,15 +2344,62 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 		 */
 		async onWidgetReady(widget)
 		{
-			this.visibilityManager = VisibilityManager.getInstance();
-			await this.saveVisibleDialogInfo(); // onViewShown can be called after setMessages() so we duplicate save here
+			let removed = false;
+			let lifecycleTransferred = false;
+			const earlyHidden = () => {
+				this.isShown = false;
+				this.syncVoiceButtonSuppression();
+			};
+			const earlyShown = () => {
+				if (!removed)
+				{
+					this.isShown = true;
+					this.syncVoiceButtonSuppression();
+				}
+			};
+			const earlyRemoved = () => {
+				removed = true;
+				earlyHidden();
+			};
+			widget.on(EventType.view.hidden, earlyHidden);
+			widget.on(EventType.view.show, earlyShown);
+			widget.on(EventType.view.close, earlyRemoved);
+			BX.addCustomEvent('BitrixGPT.Button:ready', this.voiceBrokerReadyHandler);
+			this.syncVoiceButtonSuppression();
 
-			await this.createView(widget);
-			await this.initComponents();
-			await this.initManagers();
-			void this.setAssistantButtons();
-			this.subscribeWidgetEvents(widget);
-			this.subscribeLifecycleEvents();
+			try
+			{
+				this.visibilityManager = VisibilityManager.getInstance();
+				await this.saveVisibleDialogInfo(); // onViewShown can be called after setMessages() so we duplicate save here
+				if (removed) return;
+
+				await this.createView(widget);
+				if (removed) return;
+
+				await this.initComponents();
+				if (removed) return;
+
+				await this.initManagers();
+				if (removed) return;
+
+				void this.setAssistantButtons();
+				this.subscribeWidgetEvents(widget);
+				this.subscribeLifecycleEvents();
+				lifecycleTransferred = true;
+			}
+			finally
+			{
+				widget.off(EventType.view.hidden, earlyHidden);
+				widget.off(EventType.view.show, earlyShown);
+				widget.off(EventType.view.close, earlyRemoved);
+				if (!lifecycleTransferred)
+				{
+					this.isShown = false;
+					this.syncVoiceButtonSuppression();
+					BX.removeCustomEvent('BitrixGPT.Button:ready', this.voiceBrokerReadyHandler);
+				}
+			}
+			this.syncVoiceButtonSuppression();
 			this.subscribeViewEvents();
 			this.subscribeStoreEvents();
 			this.subscribeExternalEvents();
@@ -2210,9 +2466,42 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 						chatId: this.getChatId(),
 					},
 				},
+				{
+					id: CaseName.ON_CHECK_IN_ATTACH_VIEW,
+					context: {
+						canHaveAttachments: this.checkCanHaveAttachments(),
+						// the hint follows the item: the same verdict decides both
+						canAttachCheckIn: this.canAttachCheckIn(),
+						dialogId: this.getDialogId(),
+						chatId: this.getChatId(),
+					},
+				},
 			]);
 
+			this.showScheduledMessagePromoIfNeeded();
+			this.scheduledMessagePresenceManager?.load();
+
 			OptimisticChatManager.restore(this.getDialogWidgetType(), this.locator);
+		}
+
+		/**
+		 * @desc The hint of the scheduling button, shown when the queue of the promotions lets it
+		 * through. A button that is not in the row of this chat gets no hint: it would point at an
+		 * empty spot.
+		 * @private
+		 */
+		showScheduledMessagePromoIfNeeded()
+		{
+			if (!this.checkCanShowScheduledMessageButton(this.getDialogHelper()))
+			{
+				return;
+			}
+
+			const promotion = serviceLocator.get('promotion');
+			promotion.addToPromoQueue({
+				promoId: Promo.scheduledMessage,
+				callback: () => promotion.showScheduledMessageInputButtonPromotion(),
+			});
 		}
 
 		/**
@@ -2388,7 +2677,12 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				}
 			}
 			this.pullWatchManager.subscribe();
+			this.scheduledMessagePresenceManager?.load();
 			this.setInternalState();
+
+			// the chat reaches the model only now when there is no local database to open it from, and
+			// the plate of the mark is then put into the feed by the update of the chat
+			await ThreadLocalMarkStore.restore(this.getDialogId());
 
 			this.view.hideMessageListLoader();
 			this.textField.setPlaceholder();
@@ -2404,6 +2698,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			this.markService = new MarkService({
 				chatId: this.getChatId(),
 				dialogId: this.getDialogId(),
+				dialogLocator: this.locator,
 			});
 			this.locator.add('mark-service', this.markService);
 
@@ -2427,9 +2722,13 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				this.pinManager.showDiscussionMessage(this.getDialog().parentMessageId);
 			}
 
-			if (this.isChannel())
+			if (this.hostsDiscussions())
 			{
 				this.commentButton.redraw();
+			}
+
+			if (this.isChannel())
+			{
 				this.view.setSendButtonColors({
 					enabled: AppTheme.colors.accentExtraAqua,
 					disabled: AppTheme.colors.accentExtraAqua,
@@ -2623,16 +2922,24 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				return false;
 			}
 
-			if (!this.isChannel())
+			if (!this.hostsDiscussions())
 			{
 				return false;
 			}
 
+			// the read runs on every open of a thread capable chat and before the server answers, so
+			// the query and the restore of the model are measured apart: the first grows with the rows
+			// stored for the chat, the second with the cells the validator has to rebuild
+			this.openPerfPoint?.startPoint('read-comment-info-from-db');
 			const comments = await this.commentRepository.getByParentChatId(this.getChatId());
+			this.openPerfPoint?.endPoint('read-comment-info-from-db', { itemsCount: comments?.length ?? 0 });
+
 			logger.log(`${this.constructor.name}.loadCommentFromDb`, comments);
 			if (Type.isArrayFilled(comments))
 			{
+				this.openPerfPoint?.startPoint('restore-comment-info-model');
 				await this.store.dispatch('commentModel/setFromLocalDatabase', { commentList: comments });
+				this.openPerfPoint?.endPoint('restore-comment-info-model', { itemsCount: comments.length });
 
 				return true;
 			}
@@ -2787,10 +3094,13 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			}
 
 			await this.loadPinMessagesFromDb();
+			await this.loadPersonalPinMessagesFromDb();
 		}
 
 		async loadPinMessagesFromDb()
 		{
+			await this.markPinSetAsIncomplete('messagesModel/pinModel/setHasNextPage');
+
 			const result = await serviceLocator.get('core').getRepository().pinMessage.getByChatId(this.getChatId());
 			logger.info(`${this.constructor.name}.loadPinMessagesFromDb result`, result);
 
@@ -2811,6 +3121,59 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 					messages: result.messages,
 				});
 			}
+		}
+
+		/**
+		 * Boundary of the personal pin switch (CONTRACT-FEAT-01): with the flag down the personal set
+		 * is not raised from the local base either. The rows themselves stay: they come back into the
+		 * model once the flag is raised.
+		 */
+		async loadPersonalPinMessagesFromDb()
+		{
+			if (!Feature.isPersonalPinAvailable)
+			{
+				return;
+			}
+
+			await this.markPinSetAsIncomplete('messagesModel/personalPinModel/setHasNextPage');
+
+			const result = await serviceLocator.get('core').getRepository()
+				.personalPinMessage.getByChatId(this.getChatId())
+			;
+			logger.info(`${this.constructor.name}.loadPersonalPinMessagesFromDb result`, result);
+
+			if (Type.isArrayFilled(result.users))
+			{
+				await this.store.dispatch('usersModel/setFromLocalDatabase', result.users);
+			}
+
+			if (Type.isArrayFilled(result.files))
+			{
+				await this.store.dispatch('filesModel/setFromLocalDatabase', result.files);
+			}
+
+			if (Type.isArrayFilled(result.pins))
+			{
+				await this.store.dispatch('messagesModel/personalPinModel/setFromLocalDatabase', {
+					pins: result.pins,
+					messages: result.messages,
+				});
+			}
+		}
+
+		/**
+		 * The completeness of a set is told by the answer of the server alone, and the local base is
+		 * read before it, in offline instead of it. So a set raised from the base is marked
+		 * incomplete: its record numbers stay hidden until the answer confirms the set.
+		 *
+		 * @param {string} action
+		 */
+		markPinSetAsIncomplete(action)
+		{
+			return this.store.dispatch(action, {
+				chatId: this.getChatId(),
+				hasNextPage: true,
+			});
 		}
 
 		async loadApplicationSettingsFromDb()
@@ -3018,7 +3381,10 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 		 */
 		isNeedHideTextFieldByPermission()
 		{
-			const canPost = ChatPermission.canPost(this.getDialog());
+			// AC-045: the rules of a thread live on the chat that carries it, and the reply field must
+			// go away with them - the send filter of the server answers POST_IN_THREAD_ACCESS_DENIED
+			const canPost = ChatPermission.canPost(this.getDialog())
+				&& this.getDialogHelper()?.allowsThreadPosting !== false;
 			const isGroupDialog = DialogHelper.isDialogId(this.getDialogId());
 
 			return !canPost && isGroupDialog;
@@ -3056,6 +3422,10 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 
 				return;
 			}
+
+			this.isShown = false;
+			this.syncVoiceButtonSuppression();
+			BX.removeCustomEvent('BitrixGPT.Button:ready', this.voiceBrokerReadyHandler);
 
 			try
 			{
@@ -3095,7 +3465,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			const chatId = this.getChatId();
 			if (this.isNeedDeleteMessages())
 			{
-				if (this.isChannel())
+				if (this.hostsDiscussions())
 				{
 					this.store.dispatch('commentModel/deleteComments');
 				}
@@ -3109,6 +3479,8 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				});
 			}
 
+			// stays channel-only on purpose: auto-reading threads on chat close would drop the
+			// "view later" mark and leave the unread indicator alive only while the chat is open
 			if (this.isChannel())
 			{
 				this.chatService.readChannelComments(this.getDialogId());
@@ -3123,10 +3495,23 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 		async hiddenHandler()
 		{
 			this.isShown = false;
+			this.syncVoiceButtonSuppression();
 			this.audioPlayer?.hiddenDialog();
 			this.mentionManager?.onDialogHidden();
 			this.videoNoteMessageManager.player?.stop();
 			await this.visibilityManager.removeVisibleDialogInfoByDialogCode(this.dialogCode);
+		}
+
+		syncVoiceButtonSuppression(chatType = this.getDialog()?.type, force = false)
+		{
+			const active = this.isShown && chatType === DialogType.tasksTask;
+			if (!this.dialogCode || (!force && active === this.voiceButtonSuppressed))
+			{
+				return;
+			}
+
+			this.voiceButtonSuppressed = active;
+			BX.postComponentEvent('BitrixGPT.Button:taskChat', [{ dialogCode: this.dialogCode, active }], 'background');
 		}
 
 		/**
@@ -3158,6 +3543,8 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 		async showHandler()
 		{
 			this.isShown = true;
+			this.syncVoiceButtonSuppression();
+			this.resumeReadingAfterMark();
 			this.audioPlayer?.showDialog();
 			this.audioPlayer?.initialPlayerState?.();
 			this.mentionManager?.onDialogShow();
@@ -3219,6 +3606,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			if (
 				this.getDialog().role === UserRole.guest
 				&& (this.isChannel() || this.isOpenChat() || this.isComment())
+				&& !this.isThread()
 			)
 			{
 				return;
@@ -3227,6 +3615,19 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			messageIdList.forEach((messageId) => {
 				this.chatService.readMessage(this.getChatId(), messageId);
 			});
+		}
+
+		/**
+		 * @private
+		 * @desc A discussion of a chat, told from the comments of a channel by the chat that keeps
+		 * the thread rules, the way every branch of the feature is told apart (CONTRACT-UNREAD-01).
+		 * The answer is no while the parent is not in the model: a reader of channel comments then
+		 * keeps the gate that was there.
+		 * @return {boolean}
+		 */
+		isThread()
+		{
+			return Boolean(this.getDialogHelper()?.threadSettingsOwner);
 		}
 
 		/**
@@ -3266,8 +3667,22 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 		scrollBeginHandler()
 		{
 			this.needScrollToBottom = false;
+			this.resumeReadingAfterMark();
 
 			this.view.showFloatingText();
+		}
+
+		/**
+		 * @private
+		 * @desc A mark of "view later" stops the automatic reading that its own redraw of the feed
+		 * would start, and that hold belongs to the look at the feed the mark was made in. The hand
+		 * of the reader ends that look: a drag of the list and a return to a screen that was left
+		 * both mean the reader came back to the replies rather than was shown them, so from here on
+		 * they are read as any other unread (task 256909).
+		 */
+		resumeReadingAfterMark()
+		{
+			this.chatService?.resumeReading?.(this.getChatId());
 		}
 
 		/**
@@ -3965,33 +4380,89 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 		{
 			logger.log(`Dialog.channelCommentTapHandler: ${messageId}`);
 
+			await this.openDiscussionByPostId(messageId);
+		}
+
+		/**
+		 * The screen of a discussion is opened by its root post: the plate of the post, a link that asks
+		 * for the thread of the post (LINK-01) and a thread just created out of the message menu all come
+		 * here. The chat of the discussion is taken from the plate while it is loaded, and from the server
+		 * while it is not - the load creates the chat when the post has none yet.
+		 *
+		 * A refusal of the server is told by its code: the reader is left in the parent chat with a text
+		 * of its own instead of an empty screen (ERR-005, ERR-006). A missing network is told before the
+		 * load rather than by the code of a request that could not leave: the load has no optimistic path
+		 * of its own, so it is refused at the tap with the offline toast, as every such action is.
+		 *
+		 * @param {MessageId} messageId of the root post
+		 */
+		async openDiscussionByPostId(messageId)
+		{
+			// the gesture is measured up to the hand over of the chat to the dialog manager, which
+			// carries its own open-dialog point from there on
+			const openThreadPoint = new PerfPoint('open-thread', `post ${messageId}`).start();
+
 			const commentInfo = this.store.getters['commentModel/getByMessageId'](messageId);
 
 			if (commentInfo && commentInfo.chatId > 0)
 			{
-				logger.log(`${this.constructor.name}.channelCommentTapHandler: comment info`, commentInfo);
+				logger.log(`${this.constructor.name}.openDiscussionByPostId: comment info`, commentInfo);
 				this.openCommentDialog(commentInfo.dialogId);
+				openThreadPoint.end();
 
 				return;
 			}
+
+			// Only the load needs the network: a discussion already known to the model is entered
+			// from the local base like any other chat.
+			if (!isOnline())
+			{
+				Notification.showOfflineToast();
+				openThreadPoint.end();
+
+				return;
+			}
+
 			await this.store.dispatch('commentModel/showLoader', { messageId })
 				.catch((error) => {
-					logger.error(`${this.constructor.name}.channelCommentTapHandler: show loader error`, error);
+					logger.error(`${this.constructor.name}.openDiscussionByPostId: show loader error`, error);
 				})
 			;
 
-			logger.log(`${this.constructor.name}.channelCommentTapHandler: comment info is not found, load comment chat by post id`);
+			logger.log(`${this.constructor.name}.openDiscussionByPostId: comment info is not found, load comment chat by post id`);
 
-			const commentDialogId = await this.chatService.loadCommentChatWithMessagesByPostId(Number(messageId));
-			logger.log(`${this.constructor.name}.channelCommentTapHandler: loaded comment dialogId ${commentDialogId}`);
+			try
+			{
+				const commentDialogId = await this.chatService.loadCommentChatWithMessagesByPostId(
+					Number(messageId),
+					openThreadPoint,
+				);
+				logger.log(`${this.constructor.name}.openDiscussionByPostId: loaded comment dialogId ${commentDialogId}`);
 
-			this.openCommentDialog(commentDialogId);
+				if (!Type.isStringFilled(commentDialogId))
+				{
+					logger.error(`${this.constructor.name}.openDiscussionByPostId: loaded chat is missing from the model`);
+					Notification.showErrorToast();
 
-			this.store.dispatch('commentModel/hideLoader', { messageId })
-				.catch((error) => {
-					logger.error(`${this.constructor.name}.channelCommentTapHandler: hide loader error`, error);
-				})
-			;
+					return;
+				}
+
+				this.openCommentDialog(commentDialogId);
+			}
+			catch (error)
+			{
+				logger.error(`${this.constructor.name}.openDiscussionByPostId.catch:`, error);
+				showDiscussionErrorToast(error);
+			}
+			finally
+			{
+				openThreadPoint.end();
+				this.store.dispatch('commentModel/hideLoader', { messageId })
+					.catch((error) => {
+						logger.error(`${this.constructor.name}.openDiscussionByPostId: hide loader error`, error);
+					})
+				;
+			}
 		}
 
 		/**
@@ -4071,10 +4542,37 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 		}
 
 		/**
+		 * @desc The switch of a thread lives on the chat that keeps its settings, so turning threads off
+		 * updates that chat and not the thread the reader has open: without this the reply field of an
+		 * open thread outlives the switch until the thread is reopened (ERR-002).
+		 * @param {Object} mutation
+		 * @param {string} mutationDialogId
+		 * @return {boolean}
+		 * @private
+		 */
+		isThreadSettingsOwnerUpdate(mutation, mutationDialogId)
+		{
+			if (Type.isUndefined(mutation.payload.data?.fields?.threadsEnabled))
+			{
+				return false;
+			}
+
+			const settingsOwner = DialogHelper.createByDialogId(this.getDialogId())?.threadSettingsOwner;
+
+			return String(settingsOwner?.dialogId) === mutationDialogId;
+		}
+
+		/**
 		 * @private
 		 */
 		chatJoinButtonTapHandler()
 		{
+			// the bar of a thread with the switch off carries an explanation, not an action
+			if (this.getDialogHelper()?.threadsTurnedOff)
+			{
+				return;
+			}
+
 			const dialog = this.getDialog();
 
 			if (dialog.role === UserRole.guest)
@@ -4196,6 +4694,8 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 		 */
 		changeTextHandler(text)
 		{
+			this.inputTextVersion++;
+
 			if (text && !ObjectUtils.isStringFullSpace(text))
 			{
 				this.startWriting();
@@ -4239,6 +4739,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				const callbacks = {
 					[AttachPickerId.task]: () => this.entityManager.createTask(),
 					[AttachPickerId.meeting]: () => this.entityManager.createMeeting(),
+					[AttachPickerId.checkIn]: () => openCheckInDrawer(this.getDialogId()),
 					[AttachPickerId.vote]: () => {
 						this.entityManager.createVote((data) => this.voteManager.onVoteCreate(data));
 					},
@@ -4271,6 +4772,10 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 						));
 				}
 			};
+
+			// the chat state the verdict is built on keeps changing after the view is created: a write
+			// permission granted to an open subscriber, a bot flag that arrives late
+			this.view.setAttachItemVisible(AttachPickerId.checkIn, this.canAttachCheckIn());
 
 			this.view.showAttachPicker(
 				selectedFilesHandler,
@@ -4350,11 +4855,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 
 		sendAnalyticsOpenDialog()
 		{
-			if (this.openingContext === OpenDialogContextType.chatCreation)
-			{
-				return;
-			}
-
+			// which contexts report no open at all is decided by the label itself, not here
 			AnalyticsService.getInstance().sendChatOpen({
 				dialogId: this.getDialogId(),
 				context: this.openingContext,
@@ -4421,6 +4922,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				dialogId: this.getDialogId(),
 				messageHelper,
 				files,
+				parentWidget: this.view.ui,
 				isNestedSection: false,
 			}).save();
 		}
@@ -4861,6 +5363,11 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				const mutationDialogId = String(mutation.payload.data.dialogId);
 				if (mutationDialogId !== currentDialogId)
 				{
+					if (this.isThreadSettingsOwnerUpdate(mutation, mutationDialogId))
+					{
+						this.textField.update();
+					}
+
 					return false;
 				}
 			}
@@ -4868,6 +5375,10 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			if (mutation.payload.data.fields?.type)
 			{
 				this.internalState.chatType = mutation.payload.data.fields?.type;
+				if (isDialogType)
+				{
+					this.syncVoiceButtonSuppression(mutation.payload.data.fields.type);
+				}
 			}
 
 			if (mutation.type === 'usersModel/set')
@@ -4904,6 +5415,11 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				this.backgroundManager?.update();
 			}
 
+			if (!Type.isUndefined(mutation.payload.data?.fields?.threadsEnabled))
+			{
+				this.redrawThreadEntryPoints();
+			}
+
 			if (!Type.isUndefined(mutation.payload.data?.fields?.containsCollaber)
 				&& DialogHelper.createByDialogId(this.getDialogId())?.isCollab
 			)
@@ -4920,11 +5436,27 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				}
 			}
 
+			// the mark of a chat without a recent row lives on the client alone, and its plate behaves
+			// like the plate of a recent mark: it is drawn when the mark appears and stays for the
+			// look at the feed it belongs to, even after the marked reply has been read out and the
+			// mark itself is gone (CONTRACT-UNREAD-01)
+			if (!Type.isUndefined(mutation.payload.data?.fields?.localMarkedId))
+			{
+				const localMarkedId = Number(mutation.payload.data.fields.localMarkedId);
+				if (localMarkedId > 0)
+				{
+					void this.messageRenderer.addMarkedSeparatorDynamic(localMarkedId);
+				}
+			}
+
 			switch (mutation.payload.actionName)
 			{
 				case 'setLastMessageViews':
 				case 'incrementLastMessageViews':
 					this.drawStatusField();
+					break;
+				case 'clearHistory':
+					this.removeStatusFieldByClearedHistory(mutation.payload.data?.fields);
 					break;
 				case 'addParticipants':
 				case 'removeParticipants':
@@ -5057,6 +5589,20 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 		}
 
 		/**
+		 * @desc Remove status field of a cleared history. A clear up to a border keeps the last message
+		 * above it, and its views are not reset either: the field of the view stays with them.
+		 * @param {?Partial<DialoguesModelState>} fields the fields the clear changed
+		 * @return void
+		 */
+		removeStatusFieldByClearedHistory(fields)
+		{
+			if (!Type.isUndefined(fields?.lastMessageViews))
+			{
+				this.removeStatusField();
+			}
+		}
+
+		/**
 		 * @desc Remove status field in view
 		 * @return void
 		 */
@@ -5087,9 +5633,11 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				'unsubscribe',
 			];
 
+			// A subscribe/unsubscribe action may carry an empty list - a subscription to a discussion
+			// the model knows nothing about yet.
 			if (
 				actionListToRerenderHeader.includes(actionName)
-				&& data.commentList[0].dialogId === this.getDialogId()
+				&& data.commentList?.[0]?.dialogId === this.getDialogId()
 			)
 			{
 				this.headerTitle.renderTitle()
@@ -5213,7 +5761,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				return;
 			}
 
-			if (this.isChannel())
+			if (this.hostsDiscussions())
 			{
 				const hasUpdatingChannelComments = data.counterList
 					.some((counterState) => counterState.parentChatId === chatId);
@@ -5251,14 +5799,24 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 		 * @param {MutationPayload<CounterDeleteData, CounterDeleteActions>} payload
 		 */
 		deleteCounterHandler = ({ payload }) => {
-			const { chatIdList } = payload.data;
+			const { chatIdList, parentChatIdList } = payload.data;
 
 			const currentChatId = this.getChatId();
 
-			if (this.isChannel())
+			if (this.hostsDiscussions())
 			{
-				this.updateMessagesByCommentChatIdList(chatIdList);
-				this.floatingButtonsBarManager?.updateCommentsButton();
+				// The mirror of the prefilter of setCounterHandler: the action of the model names the
+				// parents the deleted counters hung on, so a chat that fathers none of them walks
+				// neither the collection of the plates nor the button. A payload without the key is
+				// read as "not known" and keeps the work, the same way it happened before.
+				const hasDeletedDiscussionCounters = !Type.isArray(parentChatIdList)
+					|| parentChatIdList.includes(currentChatId);
+
+				if (hasDeletedDiscussionCounters)
+				{
+					this.updateMessagesByCommentChatIdList(chatIdList);
+					this.floatingButtonsBarManager?.updateCommentsButton();
+				}
 			}
 
 			if (!chatIdList.includes(currentChatId))
@@ -5345,6 +5903,22 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			this.messageRenderer.render(updateMessageList, 'commentInfo')
 				.catch((error) => {
 					logger.error(`${this.constructor.name}.deleteChannelCountersHandler error`, error);
+				})
+			;
+		}
+
+		/**
+		 * @desc The point a thread is started from is drawn per message, from the switch of the chat
+		 * that keeps the thread settings. The switch belongs to the chat and not to any message, so
+		 * nothing else brings the change to the messages already on screen: without this they keep
+		 * the entry they were drawn with until the chat is reopened (AC-041, AC-042).
+		 * @private
+		 */
+		redrawThreadEntryPoints()
+		{
+			this.messageRenderer.redrawRenderedMessages()
+				.catch((error) => {
+					logger.error(`${this.constructor.name}.redrawThreadEntryPoints error`, error);
 				})
 			;
 		}
@@ -5602,6 +6176,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 		 */
 		async deleteMessage({ payload })
 		{
+			this.messageMenu.hide();
 			const { id: messageId, messageIdList } = payload.data;
 			const removedDraft = await this.draftManager.removeDraftByMessageId(messageId);
 
@@ -5625,6 +6200,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				return;
 			}
 
+			this.messageMenu.hide();
 			await this.messageRenderer.clearHistory();
 			this.showWelcomeScreenOrSuggests();
 			this.pinManager?.redrawPinPanel();
@@ -5968,23 +6544,25 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 		}
 
 		/**
-		 * @desc Builds the input-buttons model for the native buttons API. Only a 1:1 bot
-		 * chat gets an explicit model - the "/" button plus the built-in set reproduced from the same
-		 * predicates that drive the native defaults (canHaveAttachments, showStickerButton).
-		 * Returns undefined - leaving the native default set untouched (backward compatibility) - for
-		 * every other dialog (human, group, Copilot / AI-assistant). Returning an explicit model there
-		 * would replace the whole native set and drop buttons other features add to those chats.
+		 * @desc Builds the input-buttons model for the native buttons API. The model owns the two
+		 * zones of additional buttons - left of the input and between the input and the send button -
+		 * and replaces whatever the native side draws in them, so a chat that gets a model has to
+		 * carry the built-in buttons itself: attach and sticker are reproduced from the very
+		 * predicates that drive the native defaults.
+		 *
+		 * Two features ask for a button of their own, each behind its own gate: the "/" of the bot
+		 * commands and the scheduling of a message. Gating them together would put out scheduling on
+		 * a portal that turned the bot commands off, so the model is skipped (undefined - the native
+		 * default set is left untouched) only when neither button belongs in this chat.
 		 * @return {{ left: object[], right: object[] } | undefined}
 		 */
 		buildInputButtons()
 		{
-			if (!Feature.isChatBotCommandsButtonAvailable)
-			{
-				return undefined;
-			}
-
 			const dialogHelper = this.getDialogHelper();
-			if (dialogHelper?.isCopilot || dialogHelper?.isAiAssistant || dialogHelper?.isBot !== true)
+			const withSlashCommand = this.checkCanShowSlashCommandButton(dialogHelper);
+			const withScheduledMessage = this.checkCanShowScheduledMessageButton(dialogHelper);
+
+			if (!withSlashCommand && !withScheduledMessage)
 			{
 				return undefined;
 			}
@@ -5995,7 +6573,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				left.push({ id: 'attach' });
 			}
 
-			if (dialogHelper?.isBot === true)
+			if (withSlashCommand)
 			{
 				left.push({
 					id: 'slashCommand',
@@ -6007,12 +6585,245 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			}
 
 			const right = [];
+			if (withScheduledMessage)
+			{
+				const hasScheduledMessages = this.scheduledMessagePresenceManager?.getButtonValue() === true;
+				right.push({
+					id: ScheduledMessageEntryPointId.inputButton,
+					icon: {
+						// the glyph of the feature, the same one the sidebar row and the rows of
+						// the section carry
+						name: Icon.PLANNING_2.getIconName(),
+						// accented only while the chat holds scheduled messages of the current user
+						tintColor: (hasScheduledMessages ? Color.accentMainPrimary : Color.base4).toHex(),
+					},
+				});
+			}
+
 			if (this.checkCanShowStickerButton())
 			{
 				right.push({ id: 'sticker' });
 			}
 
 			return { left, right };
+		}
+
+		/**
+		 * @desc Whether the "/" button of the bot commands belongs in the input row: a 1:1 bot chat
+		 * on a build and a portal that have the commands. Copilot and the AI assistant are bots of
+		 * their own kind with their own UX and stay out.
+		 * @param {DialogHelper|null} dialogHelper
+		 * @return {boolean}
+		 */
+		checkCanShowSlashCommandButton(dialogHelper)
+		{
+			if (!Feature.isChatBotCommandsButtonAvailable)
+			{
+				return false;
+			}
+
+			return dialogHelper?.isBot === true && !dialogHelper.isCopilot && !dialogHelper.isAiAssistant;
+		}
+
+		/**
+		 * @desc Whether the scheduling button belongs in the input row: the common gate of the
+		 * feature and a chat type from the whitelist - the same pair the sidebar row asks about.
+		 * Copilot and the AI assistant are left out with their input row: it is arranged natively,
+		 * and an explicit model would replace what the native side draws there.
+		 *
+		 * The right to post is deliberately not asked here: the text field hides itself by that very
+		 * right in the same update pass, while a dialog opened from a cold cache has no permissions
+		 * yet and would lose the button until something else redrew the row.
+		 * @param {DialogHelper|null} dialogHelper
+		 * @return {boolean}
+		 */
+		checkCanShowScheduledMessageButton(dialogHelper)
+		{
+			if (!Feature.isScheduledMessagesAvailable)
+			{
+				return false;
+			}
+
+			if (!dialogHelper || dialogHelper.isCopilot || dialogHelper.isAiAssistant)
+			{
+				return false;
+			}
+
+			return ScheduledMessageChatTypes.includes(dialogHelper.dialogModel?.type);
+		}
+
+		/**
+		 * @desc A tap on a button of the input row. The event is shared by the whole row, the
+		 * built-in buttons included, so a foreign identifier is left to its owner.
+		 *
+		 * The button leads to the records of the chat and to nothing else: planning the text being
+		 * typed belongs to the send button, the way the web keeps it behind the send button too.
+		 * @private
+		 * @param {string} id
+		 */
+		scheduledMessageButtonTapHandler(id)
+		{
+			if (id !== ScheduledMessageEntryPointId.inputButton)
+			{
+				return;
+			}
+
+			void this.openScheduledMessageSection();
+		}
+
+		/**
+		 * @desc The v2 send button is delivered at widget open time: for the copilot dialog because
+		 * of its stop state, for a chat with scheduling because the native side attaches the long
+		 * press of the send button to the v2 button alone - the legacy button has no such gesture.
+		 * The copilot set comes first: it carries the look of the assistant.
+		 * @private
+		 * @return {{ disabled: SendButtonModel, filled: SendButtonModel, edit: SendButtonModel, stop: SendButtonModel }|null}
+		 */
+		getSendButtonWidgetConfig()
+		{
+			if (this.checkCanConfigureStopSendButton())
+			{
+				return getSendButtonConfig();
+			}
+
+			if (this.checkCanShowScheduledMessageButton(this.getDialogHelper()))
+			{
+				return getDefaultSendButtonConfig();
+			}
+
+			return null;
+		}
+
+		/**
+		 * @desc The long press of the send button, the mobile counterpart of the send menu of the
+		 * web. The native side swallows the send that would follow the press, so the menu is the
+		 * whole answer to the gesture. With the row standing empty there is nothing to plan
+		 * (AC-001), and no menu is shown.
+		 * @private
+		 */
+		sendButtonLongTapHandler()
+		{
+			if (!this.checkCanShowScheduledMessageButton(this.getDialogHelper()))
+			{
+				return;
+			}
+
+			if (!Type.isStringFilled(this.view.textField.getText().trim()))
+			{
+				return;
+			}
+
+			this.view.textField.showActionButtonPopupMenu(
+				this.getScheduledMessageMenuItems(),
+				[{ id: SCHEDULED_MESSAGE_MENU_SECTION_CODE, title: '' }],
+			);
+		}
+
+		/**
+		 * @desc The choice made in the menu of the input row. The menu channel is one for the whole
+		 * text field, so an identifier of somebody else's item is left to its owner.
+		 * @private
+		 * @param {string} itemId
+		 */
+		scheduledMessageMenuItemTapHandler(itemId)
+		{
+			if (itemId === ScheduledMessageEntryPointId.menuSendLater)
+			{
+				this.openScheduledMessageSheet();
+			}
+		}
+
+		/**
+		 * @private
+		 * @return {Array<TextFieldMenuItem>}
+		 */
+		getScheduledMessageMenuItems()
+		{
+			return [
+				{
+					id: ScheduledMessageEntryPointId.menuSendLater,
+					title: Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_SCHEDULED_MESSAGE_MENU_SEND_LATER'),
+					sectionCode: SCHEDULED_MESSAGE_MENU_SECTION_CODE,
+					iconName: Icon.CLOCK.getIconName(),
+				},
+			];
+		}
+
+		/**
+		 * @desc The text of the input row is the whole record, so the chat has nothing left to ask
+		 * about and the item leads straight to the choice of the moment. The text is handed over as
+		 * it is and stays where it is: the scheduling decides for itself whether the network allows
+		 * it, and a refused attempt must leave the user everything typed.
+		 * @private
+		 */
+		openScheduledMessageSheet()
+		{
+			const scheduledTextVersion = this.inputTextVersion;
+
+			ScheduledMessageSheet.open({
+				chatId: this.getChatId(),
+				dialogId: this.getDialogId(),
+				text: this.view.textField.getText(),
+				parentWidget: this.view.ui,
+				onScheduled: () => {
+					this.clearInputAfterScheduling(scheduledTextVersion);
+				},
+			});
+		}
+
+		/**
+		 * @desc The section is a screen of its own and is loaded on demand, the way the sidebar
+		 * loads it.
+		 * @private
+		 * @return {Promise<void>}
+		 */
+		async openScheduledMessageSection()
+		{
+			const { ScheduledMessageSection } = await requireLazy(
+				'im:messenger/controller/scheduled-message/section',
+			) ?? {};
+
+			if (!ScheduledMessageSection)
+			{
+				logger.error(`${this.constructor.name}.openScheduledMessageSection: section is not available`);
+
+				return;
+			}
+
+			void new ScheduledMessageSection({ dialogId: this.getDialogId() }).open(this.view.ui);
+		}
+
+		/**
+		 * @desc The text has left the chat for the server, so the input row parts with it - the draft
+		 * included, or the next opening of the chat would restore a text that is already planned.
+		 * Clearing the field raises no native text-change event, so the draft is dropped by hand
+		 * instead of through the handler that usually keeps it in step with the field.
+		 * A text edited while the server was answering is not the planned one, and both stay.
+		 * The version is compared instead of the text: a chat closed in the meantime has no field
+		 * to read, while its version stopped with the last edit.
+		 * @private
+		 * @param {number} scheduledTextVersion
+		 */
+		clearInputAfterScheduling(scheduledTextVersion)
+		{
+			if (this.inputTextVersion !== scheduledTextVersion)
+			{
+				return;
+			}
+
+			this.view.clearInput();
+			void this.draftManager?.clearDraft();
+		}
+
+		/**
+		 * Контекстное меню сообщения в личном чате уже: списка аудитории с именами в нём нет.
+		 * @return {boolean}
+		 */
+		checkIsPrivateChat()
+		{
+			const dialogType = this.getDialog()?.type;
+
+			return dialogType === DialogType.user || dialogType === DialogType.private;
 		}
 
 		getWidgetSettings(props)
@@ -6027,10 +6838,15 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				isBitrixGptV1Enabled: Feature.isBitrixGptV2Available,
 				textField: {
 					showStickerButton: this.checkCanShowStickerButton(),
-					...(this.checkCanConfigureStopSendButton() ? { sendButton: getSendButtonConfig() } : {}),
+					...(this.getSendButtonWidgetConfig() ? { sendButton: this.getSendButtonWidgetConfig() } : {}),
 				},
 				code: this.dialogCode,
 				dialogType: this.getDialogWidgetType(),
+				// The raw dialog.type, the only thing the native side has to pick the glyph of the
+				// discussion pill: dialogType above answers messenger/collab and reports every channel
+				// as a messenger. An absent or unknown value is read there as a channel, which is what
+				// keeps the plate of channel comments looking as it did (AC-006).
+				chatType: this.store.getters['dialoguesModel/getById'](this.getDialogId())?.type ?? '',
 				canHaveAttachments: this.checkCanHaveAttachments(),
 				defaultRecordMediaType: this.inputRecordManager.recordMediaType,
 				canRecordAudio: this.checkCanRecordAudio(),
@@ -6040,6 +6856,8 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				pinPanel: this.pinManager?.getPinPanelParams(),
 				background: this.backgroundManager?.getConfiguration(),
 				isQuoteCompact: true,
+				linkLongTap: Feature.isMessageTextSelectionAvailable,
+				isPrivateChat: this.checkIsPrivateChat(),
 				...(inputButtons ? { inputButtons } : {}),
 				...props,
 			};

@@ -2,8 +2,10 @@
 this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
-(function (exports, main_core, main_core_events, tasks_v2_application_taskCard, tasks_v2_core, tasks_v2_const, tasks_v2_lib_entitySelectorDialog, tasks_v2_lib_relationError, tasks_v2_lib_idUtils, tasks_v2_provider_service_taskService, tasks_v2_provider_service_relationService) {
+(function (exports, main_core, main_core_events, tasks_v2_application_taskCard, tasks_v2_core, tasks_v2_const, tasks_v2_lib_entitySelectorDialog, tasks_v2_lib_relationError, tasks_v2_lib_idUtils, tasks_v2_provider_service_taskService, tasks_v2_lib_analytics, tasks_v2_provider_service_relationService) {
 	'use strict';
+
+	var emptyStateImageUrl = "/bitrix/js/tasks/v2/lib/relation-tasks-dialog/dist/assets/empty-state.webp";
 
 	class RelationTasksDialog {
 		#dialogs = {};
@@ -12,7 +14,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		#ids;
 		#onClose;
 		#onUpdate;
-		#analytics;
+		#analyticsContext;
 		constructor(meta) {
 			this.#meta = meta;
 			main_core_events.EventEmitter.subscribe(tasks_v2_const.EventName.TaskAdded, event => {
@@ -29,7 +31,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			this.#taskId = params.taskId;
 			this.#onClose = params.onClose;
 			this.#onUpdate = params.onUpdate;
-			this.#analytics = params.analytics;
+			this.#analyticsContext = params.analyticsContext ?? null;
 			if (!this.#ids && !this.#meta.service.areIdsLoaded(this.#taskId)) {
 				return;
 			}
@@ -56,6 +58,14 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					options: this.#entityOptions
 				}],
 				preselectedItems: this.#items,
+				recentTabOptions: {
+					stubOptions: {
+						title: main_core.Loc.getMessage('TASKS_V2_RELATION_TASKS_DIALOG_EMPTY_TITLE'),
+						subtitle: main_core.Loc.getMessage('TASKS_V2_RELATION_TASKS_DIALOG_EMPTY_SUBTITLE'),
+						icon: emptyStateImageUrl,
+						iconOpacity: 100
+					}
+				},
 				events: {
 					onLoad: () => {
 						const titles = this.dialog.getItems().map(item => ({
@@ -91,7 +101,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				groupId: this.#task.groupId,
 				[this.#meta.relationToField]: this.#taskId,
 				analytics: {
-					context: this.#analytics?.context ?? tasks_v2_const.Analytics.Section.Tasks,
+					context: this.#analyticsContext?.params?.context ?? tasks_v2_const.Analytics.Section.Tasks,
 					additionalContext: tasks_v2_const.Analytics.SubSection.TaskCard,
 					element: tasks_v2_const.Analytics.Element.CreateButton
 				}
@@ -140,8 +150,13 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			const idsToDelete = currentTaskIds.filter(id => !newTaskIds.includes(id));
 			const idsToAdd = newTaskIds.filter(id => !currentTaskIds.includes(id));
 			if (idsToDelete.length > 0 || idsToAdd.length > 0) {
-				await Promise.all([this.#meta.service.delete(this.#taskId, idsToDelete), this.#add(idsToAdd)]);
+				const [, addError] = await Promise.all([this.#meta.service.delete(this.#taskId, idsToDelete), this.#add(idsToAdd)]);
 				this.#onUpdate?.();
+
+				// Only linking is an event: dropping a relation is not reported.
+				if (idsToAdd.length > 0) {
+					this.#sendAnalytics(!addError);
+				}
 			}
 		}
 		async #add(ids) {
@@ -149,6 +164,24 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			if (error) {
 				void tasks_v2_lib_relationError.relationError.setTaskId(this.#taskId).showError(error, this.#meta.id);
 			}
+			return error;
+		}
+		#sendAnalytics(isSuccess) {
+			const context = this.#analyticsContext;
+			if (!context || !this.#meta.sendAnalytics) {
+				return;
+			}
+			const task = this.#task;
+			const group = tasks_v2_core.Core.getStore().getters[`${tasks_v2_const.Model.Groups}/getById`](task?.groupId);
+			this.#meta.sendAnalytics(context.params, {
+				cardType: context.cardType,
+				embedded: context.embedded,
+				isSuccess,
+				taskId: this.#taskId,
+				viewersCount: task?.auditorsIds?.length ?? 0,
+				coexecutorsCount: task?.accomplicesIds?.length ?? 0,
+				collabId: group?.type === tasks_v2_const.GroupType.Collab ? group.id : null
+			});
 		}
 		get #selectableItems() {
 			const selectableIds = [];
@@ -177,7 +210,12 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		}
 		get #entityOptions() {
 			const options = {
-				withFooter: false
+				withFooter: false,
+				...(this.#isTemplate ? {} : {
+					groupId: this.#task?.groupId,
+					excludeIds: [...(this.#task?.[this.#meta.idsField] ?? []), this.#taskId],
+					selectorKind: this.#meta.selectorKind
+				})
 			};
 			if (this.#meta.isSubTasks && !this.#isTemplate) {
 				options.editableOnly = true;
@@ -185,6 +223,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					options.parentId = this.#taskId;
 					options.excludeIds = [this.#taskId];
 				}
+			} else if (this.#meta.selectorKind === tasks_v2_const.RelationKind.Related && !this.#isTemplate) {
+				options.editableOnly = true;
 			}
 			return options;
 		}
@@ -203,17 +243,22 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		footerText: main_core.Loc.getMessage('TASKS_V2_SUB_TASKS_CREATE'),
 		service: tasks_v2_provider_service_relationService.subTasksService,
 		isTemplate: true,
-		isSubTasks: true
+		selectorKind: tasks_v2_const.RelationKind.Subtask,
+		isSubTasks: true,
+		sendAnalytics: (params, options) => tasks_v2_lib_analytics.analytics.sendSubTaskLinked(params, options)
 	});
 	const relatedTasksMeta = Object.freeze({
 		id: tasks_v2_const.TaskField.RelatedTasks,
 		idsField: 'relatedTaskIds',
 		relationToField: 'relatedToTaskId',
 		footerText: main_core.Loc.getMessage('TASKS_V2_RELATED_TASKS_CREATE'),
-		service: tasks_v2_provider_service_relationService.relatedTasksService
+		service: tasks_v2_provider_service_relationService.relatedTasksService,
+		selectorKind: tasks_v2_const.RelationKind.Related,
+		sendAnalytics: (params, options) => tasks_v2_lib_analytics.analytics.sendRelatedLink(params, options)
 	});
 	const ganttMeta = Object.freeze({
-		footerText: main_core.Loc.getMessage('TASKS_V2_GANTT_CREATE')
+		footerText: main_core.Loc.getMessage('TASKS_V2_GANTT_CREATE'),
+		selectorKind: tasks_v2_const.RelationKind.Gantt
 	});
 
 	const subTasksDialog = new RelationTasksDialog(subTasksMeta);
@@ -224,5 +269,5 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 	exports.relatedTasksDialog = relatedTasksDialog;
 	exports.subTasksDialog = subTasksDialog;
 
-})(this.BX.Tasks.V2.Lib = this.BX.Tasks.V2.Lib || {}, BX, BX.Event, BX.Tasks.V2.Application, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service);
+})(this.BX.Tasks.V2.Lib = this.BX.Tasks.V2.Lib || {}, BX, BX.Event, BX.Tasks.V2.Application, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service);
 //# sourceMappingURL=relation-tasks-dialog.bundle.js.map

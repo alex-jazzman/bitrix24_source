@@ -9,7 +9,7 @@ export function getUnknownErrorType(errorMsg)
 	const ERROR_PATTERNS = {
 		NULL_PROPERTY_READING: ['Cannot read properties of null', /Cannot read property.*of null/i],
 		UNDEFINED_PROPERTY_READING: 'Cannot read properties of undefined',
-		EMPTY_CALLTOKEN: 'Empty callToken',
+		EMPTY_CALL_TOKEN: 'Empty callToken',
 		UNKNOWN_JS_FUNCTION: 'BX JS Extension: Unknown JS function!',
 		NOT_FUNCTION: 'is not a function',
 		NULL_NOT_OBJECT: 'null is not an object',

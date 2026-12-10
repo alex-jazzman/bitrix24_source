@@ -9,8 +9,9 @@ return [
 	'js' => 'dist/mycompany-requisite-settings.bundle.js',
 	'rel' => [
 		'main.polyfill.core',
-		'ui.vue',
+		'salescenter.a11y',
 		'salescenter.manager',
+		'ui.vue',
 	],
 	'skip_core' => true,
 ];

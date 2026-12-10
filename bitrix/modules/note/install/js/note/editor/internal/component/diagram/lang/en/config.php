@@ -1,0 +1,4 @@
+<?php
+
+$MESS["NOTE_EDITOR_DIAGRAM_FRAME"] = "Diagram";
+$MESS["NOTE_EDITOR_DIAGRAM_FULLSCREEN_TITLE"] = "Fullscreen diagram";

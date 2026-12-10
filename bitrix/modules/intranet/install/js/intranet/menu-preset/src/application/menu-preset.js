@@ -16,6 +16,7 @@ export class MainToolPickerApplication
 	#status: { busy: boolean } | null;
 	#content: HTMLElement | null = null;
 	#application: App | null = null;
+	#component = null;
 	#destroyed: boolean = false;
 	#failed: boolean = false;
 	#ready: boolean = false;
@@ -42,7 +43,7 @@ export class MainToolPickerApplication
 
 		const content = Tag.render`<div class="intranet-main-tool-picker-application"></div>`;
 		this.#content = content;
-		const { state, openingReason } = this.#options;
+		const { state } = this.#options;
 		const status = this.#status;
 
 		try
@@ -50,16 +51,20 @@ export class MainToolPickerApplication
 			this.#application = BitrixVue.createApp(defineComponent({
 				name: 'IntranetMainToolPickerApplication',
 				components: { MainToolPicker },
-				data: () => ({ state, openingReason, status }),
+				data: () => ({ state, status }),
 				methods: {
 					handleConfirm: this.#handleConfirm,
 					handleReady: this.#handleReady,
 					handleCloseRequested: this.#handleCloseRequested,
+					reset(): void
+					{
+						this.$refs.picker.reset();
+					},
 				},
 				template: `
 					<MainToolPicker
+						ref="picker"
 						:state="state"
-						:openingReason="openingReason"
 						:busy="status.busy"
 						@confirm="handleConfirm"
 						@ready="handleReady"
@@ -69,7 +74,7 @@ export class MainToolPickerApplication
 			}));
 			this.#application.mixin(locMixin);
 			this.#application.config.errorHandler = this.#handleError;
-			this.#application.mount(content);
+			this.#component = this.#application.mount(content);
 		}
 		catch (error)
 		{
@@ -85,6 +90,11 @@ export class MainToolPickerApplication
 		{
 			this.#status.busy = busy;
 		}
+	}
+
+	reset(): void
+	{
+		this.#component?.reset();
 	}
 
 	subscribe(eventName: MainToolPickerEventName, handler: (event: BaseEvent<mixed>) => void): void
@@ -112,6 +122,7 @@ export class MainToolPickerApplication
 		const application = this.#application;
 		const content = this.#content;
 		this.#application = null;
+		this.#component = null;
 		this.#content = null;
 		this.#options = null;
 		this.#status = null;

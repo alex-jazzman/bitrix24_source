@@ -2,15 +2,20 @@ import { Loc, Reflection, Runtime } from 'main.core';
 import { type BaseEvent, EventEmitter } from 'main.core.events';
 import { Api } from 'sign.v2.api';
 
+export type EditorOpenOptions = {
+	editButton?: ?{ setWaiting: (waiting: boolean) => any },
+	closePreview?: ?() => Promise<void> | void,
+};
+
 export class EditorIntegration
 {
 	#api: Api;
-	#onApplied: (documentData: Object, newBlankId: number) => Promise<void>;
+	#onApplied: (documentData: Object, newBlankId: number, hasPlaceholders: boolean) => Promise<void>;
 	#onFinished: () => void;
 
 	constructor(
 		api: Api,
-		onApplied: (documentData: Object, newBlankId: number) => Promise<void>,
+		onApplied: (documentData: Object, newBlankId: number, hasPlaceholders: boolean) => Promise<void>,
 		onFinished: () => void = () => {},
 	)
 	{
@@ -19,7 +24,22 @@ export class EditorIntegration
 		this.#onFinished = onFinished;
 	}
 
-	async openEditor(documentData: Object): Promise<?{ diskFileId: number }>
+	async openEditor(documentData: Object, options: EditorOpenOptions = {}): Promise<?{ diskFileId: number }>
+	{
+		try
+		{
+			return await this.#openEditorSlider(documentData, options.closePreview ?? null);
+		}
+		finally
+		{
+			options.editButton?.setWaiting(false);
+		}
+	}
+
+	async #openEditorSlider(
+		documentData: Object,
+		closePreview: ?() => Promise<void> | void,
+	): Promise<?{ diskFileId: number }>
 	{
 		const { editUrl, diskFileId } = await this.#api.getEditUrl(documentData.uid);
 		if (!editUrl)
@@ -91,6 +111,9 @@ export class EditorIntegration
 		EventEmitter.subscribe('Disk.OnlyOffice:onSaved', handleSaved);
 		EventEmitter.subscribe('SidePanel.Slider:onMessage', handleClosed);
 
+		// the caller keeps its own preview on screen until the editor is ready to take its place
+		await closePreview?.();
+
 		Reflection.getClass('BX.SidePanel').Instance.open(editUrl, {
 			width: '100%',
 			cacheable: false,
@@ -109,8 +132,8 @@ export class EditorIntegration
 	{
 		try
 		{
-			const { blankId } = await this.#api.applyEditedFile(documentData.uid, diskFileId);
-			await this.#onApplied(documentData, blankId);
+			const { blankId, hasPlaceholders } = await this.#api.applyEditedFile(documentData.uid, diskFileId);
+			await this.#onApplied(documentData, blankId, hasPlaceholders);
 		}
 		catch (applyError)
 		{

@@ -1,0 +1,39 @@
+.bizproc-approval-rules-assignment {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+	padding: var(--ui-space-inset-sm);
+	border: 1px solid var(--ui-color-divider-less);
+	border-radius: var(--ui-border-radius-md);
+	background: var(--ui-color-bg-content-primary);
+}
+
+.bizproc-approval-rules-assignment__header {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+}
+
+.bizproc-approval-rules-assignment__hint,
+.bizproc-approval-rules-assignment__note {
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-approval-rules-assignment__void {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	padding: var(--ui-space-inset-xs);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-accent-soft-orange-3);
+}
+
+.bizproc-approval-rules-assignment__void-title {
+	color: var(--ui-color-accent-soft-element-orange);
+}
+
+.bizproc-approval-rules-assignment__void-row {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+}

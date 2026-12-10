@@ -59,6 +59,7 @@ endif;
 $frameName = $arResult['CURRENT_HOST'].'|'.($arResult['CURRENT_HOST_SECURE']?1:0).'|'.$arResult['APP_SID'];
 
 $url = $arResult['APP_URL'];
+$frameOrigin = $arResult['APP_HOST'] ? htmlspecialcharsbx($arResult['APP_PROTO'] . '://' . $arResult['APP_HOST']) : '';
 $url .= (mb_strpos($url, '?') === false ? '?' : '&');
 /*
 ?>
@@ -131,7 +132,7 @@ if($arParams['PLACEMENT'] !== \Bitrix\Rest\PlacementTable::PLACEMENT_DEFAULT)
 	id="appframe_layout_<?=$arResult['APP_SID']?>" <? if(!empty($frameStyle)) echo ' style="'.implode(';', $frameStyle).'"' ?>
 	class="app-frame-layout<?=($arParams['PLACEMENT'] === \Bitrix\Rest\PlacementTable::PLACEMENT_DEFAULT) ? ' app-frame-layout-default' : ''?>"
 >
-	<iframe id="appframe_<?=$arResult['APP_SID']?>" name="<?=htmlspecialcharsbx($frameName)?>" frameborder="0" class="app-frame app-loading" allow="geolocation *; microphone *; camera *; autoplay *;"></iframe>
+	<iframe id="appframe_<?=$arResult['APP_SID']?>" name="<?=htmlspecialcharsbx($frameName)?>" frameborder="0" class="app-frame app-loading" allow="geolocation *; microphone *; camera *; autoplay *;<?php if ($frameOrigin): ?> local-network-access <?=$frameOrigin?>; local-network <?=$frameOrigin?>; loopback-network <?=$frameOrigin?>;<?php endif ?>"></iframe>
 	<div id="appframe_loading_<?=$arResult['APP_SID']?>" class="app-loading-msg" <?php if (isset($arParams['SHOW_LOADER']) && $arParams['SHOW_LOADER'] === 'N'): ?> style="display: none;"<?endif;?>>
 		<?=GetMessage('REST_LOADING', array('#APP_NAME#' =>  htmlspecialcharsbx($arResult['APP_NAME'])))?>
 	</div>

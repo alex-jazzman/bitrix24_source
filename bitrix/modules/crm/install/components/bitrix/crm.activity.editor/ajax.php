@@ -1107,7 +1107,7 @@ elseif($action == 'COMPLETE')
 	}
 
 	$userPermissions = CCrmPerms::GetCurrentUserPermissions();
-	if($provider::checkOwner() && !CCrmActivity::CheckCompletePermission($ownerTypeID, $ownerID, $userPermissions, array('FIELDS' => $arActivity)))
+	if($provider::checkOwner() && !CCrmActivity::CheckItemCompletePermission($arActivity, $userPermissions))
 	{
 		__CrmActivityEditorEndResponse(array('ERROR' => GetMessage('CRM_PERMISSION_DENIED')));
 	}

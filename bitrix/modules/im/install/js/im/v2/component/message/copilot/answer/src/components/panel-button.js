@@ -23,6 +23,10 @@ export const PanelButton = {
 			type: Boolean,
 			default: false,
 		},
+		waiting: {
+			type: Boolean,
+			default: false,
+		},
 	},
 	emits: ['click'],
 	methods: {
@@ -39,7 +43,7 @@ export const PanelButton = {
 	template: `
 		<BIcon
 			class="bx-im-message-ai-assistant-v2-answer__action-icon"
-			:class="{ '--active': active }"
+			:class="{ '--active': active, '--waiting': waiting }"
 			:name="name"
 			:hoverable="!disabled"
 			:title="title"

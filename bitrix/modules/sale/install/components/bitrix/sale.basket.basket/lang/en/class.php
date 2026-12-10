@@ -6,5 +6,6 @@ $MESS["SOA_TEMPL_ORDER_PS_ERROR"] = "The selected payment method failed. Please 
 $MESS["SBB_TITLE"] = "My shopping cart";
 $MESS["SALE_MODULE_NOT_INSTALL"] = "The e-Store module is not installed.";
 $MESS["SBB_PRODUCT_QUANTITY_CHANGED"] = "Product quantity was changed";
+$MESS['SBB_BASKET_ITEM_RESTORE_UNAVAILABLE'] = 'Could not restore product. Please add it to the cart again.';
 $MESS["SBB_BASKET_ITEM_WRONG_AVAILABLE_QUANTITY"] = "Sorry, the product quantity you selected is currently unavailable.<br>Using the previous correct value.";
 ?>

@@ -16,6 +16,7 @@ jn.define('im/messenger/provider/pull/message/handler', (require, exports, modul
 	const { ChatTitle } = require('im/messenger/lib/element/chat-title');
 	const { ChatAvatar } = require('im/messenger/lib/element/chat-avatar');
 	const { Notifier } = require('im/messenger/lib/notifier');
+	const { MuteManager } = require('im/messenger/lib/mute');
 	const { DialogHelper } = require('im/messenger/lib/helper');
 	const { getLoggerWithContext } = require('im/messenger/lib/logger');
 	const { parser } = require('im/messenger/lib/parser');
@@ -207,6 +208,34 @@ jn.define('im/messenger/provider/pull/message/handler', (require, exports, modul
 			{
 				await this.#updateMessageListBySoftDelete(updateMessageList);
 			}
+
+			await this.#updateReplyCount(params);
+		}
+
+		/**
+		 * The number travels only with the events of a discussion chat, so its presence tells the
+		 * event apart: the deletion of the root post itself carries no number at all.
+		 *
+		 * @param {MessagePullHandlerMessageDeleteV2Params} params
+		 * @return {Promise<void>}
+		 */
+		async #updateReplyCount(params)
+		{
+			if (!Type.isNumber(params.replyCount))
+			{
+				return;
+			}
+
+			const commentInfo = this.store.getters['commentModel/getCommentInfoByCommentChatId'](params.chatId);
+			if (!commentInfo)
+			{
+				return;
+			}
+
+			await this.store.dispatch('commentModel/updateComment', {
+				messageId: commentInfo.messageId,
+				replyCount: params.replyCount,
+			});
 		}
 
 		/**
@@ -536,6 +565,83 @@ jn.define('im/messenger/provider/pull/message/handler', (require, exports, modul
 			})
 				.catch((error) => {
 					this.logger.error('handlePinDelete delete pin error', error);
+				})
+			;
+		}
+
+		/**
+		 * The event is addressed to the owner of the mark alone (CONTRACT-EVENT-01), so it lands in the
+		 * personal set only: the shared collection stays untouched and nobody is scrolled to the message.
+		 *
+		 * @param {MessagePullHandlerPersonalPinAddParams} params
+		 * @param {PullExtraParams} extra
+		 */
+		handlePersonalPinAdd(params, extra)
+		{
+			if (this.interceptEvent(extra))
+			{
+				return;
+			}
+
+			// boundary of the personal pin switch (CONTRACT-FEAT-01): with the flag down the event does
+			// not reach the personal set
+			if (!Feature.isPersonalPinAvailable)
+			{
+				return;
+			}
+
+			this.logger.info('handlePersonalPinAdd:', params);
+
+			this.#setUsers(params)
+				.catch((error) => {
+					this.logger.error('handlePersonalPinAdd set users error', error);
+				})
+			;
+			this.#setFiles(params)
+				.catch((error) => {
+					this.logger.error('handlePersonalPinAdd set files error', error);
+				})
+			;
+
+			this.store.dispatch('messagesModel/personalPinModel/set', {
+				pin: params.personalPin,
+				messages: params.additionalMessages,
+			})
+				.catch((error) => {
+					this.logger.error('handlePersonalPinAdd set personal pin error', error);
+				})
+			;
+		}
+
+		/**
+		 * The event comes for two reasons - the owner dropping the mark and the cascade of a deleted
+		 * message - and both leave the same way: by the message of the mark, so the row of the local
+		 * base goes along with the record of the model.
+		 *
+		 * @param {MessagePullHandlerPersonalPinDeleteParams} params
+		 * @param {PullExtraParams} extra
+		 */
+		handlePersonalPinDelete(params, extra)
+		{
+			if (this.interceptEvent(extra))
+			{
+				return;
+			}
+
+			// boundary of the personal pin switch (CONTRACT-FEAT-01)
+			if (!Feature.isPersonalPinAvailable)
+			{
+				return;
+			}
+
+			this.logger.info('handlePersonalPinDelete:', params);
+
+			this.store.dispatch('messagesModel/personalPinModel/delete', {
+				chatId: params.chatId,
+				messageId: params.messageId,
+			})
+				.catch((error) => {
+					this.logger.error('handlePersonalPinDelete delete personal pin error', error);
 				})
 			;
 		}
@@ -911,7 +1017,15 @@ jn.define('im/messenger/provider/pull/message/handler', (require, exports, modul
 		 */
 		async #updateMessageViewedByOthers(params)
 		{
-			return this.store.dispatch('messagesModel/setViewedByOthers', { messageIds: params.viewedMessages });
+			await this.store.dispatch('messagesModel/setViewedByOthers', { messageIds: params.viewedMessages });
+
+			// The model raises the flag once, so the second and every next viewer of the message
+			// change nothing and leave the subscribers of the store without a single mutation.
+			// Whoever counts every viewer - the audience row of an open message menu - reads this fact.
+			MessengerEmitter.emit(EventType.message.viewedByOthers, {
+				dialogId: params.dialogId,
+				messageIds: params.viewedMessages,
+			});
 		}
 
 		/**
@@ -1284,7 +1398,7 @@ jn.define('im/messenger/provider/pull/message/handler', (require, exports, modul
 				return;
 			}
 
-			if (params.chat[params.chatId]?.type === DialogType.comment)
+			if (params.chat?.[params.chatId]?.type === DialogType.comment)
 			{
 				return;
 			}
@@ -1295,7 +1409,7 @@ jn.define('im/messenger/provider/pull/message/handler', (require, exports, modul
 
 			if (extra && extra.server_time_ago <= 5
 				&& senderId !== currentUserId
-				&& dialogStateModel && !dialogStateModel.muteList.includes(currentUserId)
+				&& dialogStateModel && !MuteManager.isMuted(dialogId)
 			)
 			{
 				const title = ChatTitle.createFromDialogId(dialogId).getTitle();
@@ -1667,7 +1781,7 @@ jn.define('im/messenger/provider/pull/message/handler', (require, exports, modul
 		{
 			const messageManager = this.getNewMessageManager(params);
 			if (
-				messageManager.isChannelChat()
+				messageManager.hostsDiscussions()
 				&& messageManager.getMessage().senderId === MessengerParams.getUserId()
 			) // use only handleMessageChat
 			{
@@ -1691,13 +1805,31 @@ jn.define('im/messenger/provider/pull/message/handler', (require, exports, modul
 				return;
 			}
 
+			// The whole binding of the discussion to its parent post lives in the chat block:
+			// without it there is nothing to attach the plate to, so nothing is written at all.
 			const chat = params.chat?.[params.chatId];
+			if (!chat)
+			{
+				// identifiers only: the payload of the event carries the text of the message, its
+				// author and the list of users, and the error level is enabled by default
+				this.logger.error('#setCommentInfo: no chat data for chatId', {
+					chatId: params.chatId,
+					dialogId: params.dialogId,
+					chatKeys: Object.keys(params.chat ?? {}),
+				});
+
+				return;
+			}
+
 			const parentChatId = chat.parent_chat_id;
 
 			await this.store.dispatch('commentModel/setComment', {
 				messageId: chat.parent_message_id,
 				chatId: params.chatId,
 				messageCount: chat.message_count,
+				// the aggregate of the replies themselves: message_count stays beside it and keeps
+				// counting the replies already deleted, so the plate must not be built from it
+				replyCount: chat.replyCount,
 				dialogId: params.dialogId,
 				newUserId: params.message.senderId,
 			});

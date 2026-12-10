@@ -346,6 +346,10 @@
 	pointer-events: none;
 }
 
+.ui-day-picker-day.--disabled.--has-hint {
+	pointer-events: auto;
+}
+
 .ui-day-picker-day.--disabled .ui-day-picker-day-inner {
 	color: var(--ui-color-text-secondary);
 	background-color: transparent;

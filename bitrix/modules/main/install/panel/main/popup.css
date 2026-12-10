@@ -173,6 +173,7 @@
 
 .bx-core-adm-dialog .bx-core-adm-dialog-content
 {
+	position: relative;
 	overflow: auto;
 	border: solid 1px #dce7ed;
 	background-color: #f5f9f9;

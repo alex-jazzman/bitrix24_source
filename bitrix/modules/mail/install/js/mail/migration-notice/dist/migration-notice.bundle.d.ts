@@ -5,7 +5,7 @@
  * A surface that already carries the decision with its first render passes it and spends no request;
  * a surface that does not know the decision omits it, and the extension reads it itself (API-01).
  *
- * The container is the node of the banner, so the portal - which carries the announcement alone -
+ * The container hosts the settings consent panel; a surface carrying only the announcement
  * passes none.
  */
 type MigrationNoticeOptions = {
@@ -22,7 +22,7 @@ type MigrationNoticeOptions = {
  * application: a name this file does not carry is a name the server would refuse, and the extension
  * mounts on the three surfaces of the web alone.
  */
-type NoticeSurface = 'portal' | 'mail' | 'crm' | 'mobile_portal' | 'mobile_list';
+type NoticeSurface = 'portal' | 'mail' | 'mailbox_settings' | 'crm' | 'mobile_portal' | 'mobile_list';
 
 /** DTO-01. What the server decided to show here and now. */
 type NoticeDecision = {
@@ -33,6 +33,7 @@ type NoticeDecision = {
 	buttons: NoticeButton[];
 	dismissHint: string;
 	reactionToken: string;
+	migrationToken?: string;
 };
 
 /** DTO-02. A button of the decision: an address to follow, or an answer to the message. */
@@ -40,6 +41,32 @@ type NoticeButton = {
 	id: string;
 	label: string;
 	url: string;
+};
+
+type MigrationConsentPanelOptions = {
+	container: HTMLElement;
+	title: string;
+	text: string;
+	actions: NoticeAction[];
+	onConsentGranted?: () => void;
+};
+
+/**
+ * A button of the decision as the messages draw it. The shape of the button says what it does: one
+ * with an address leads there, one without answers the message in place.
+ */
+type NoticeAction = {
+	id: string;
+	label: string;
+	url: string;
+	answer: (() => void) | null;
+	migrationToken: string;
+};
+
+type ConsentPanelUi = {
+	AirButtonStyle: typeof BX.UI.AirButtonStyle;
+	Button: typeof BX.UI.Button;
+	ButtonSize: typeof BX.UI.ButtonSize;
 };
 
 /**
@@ -65,12 +92,11 @@ type MigrationPanelHintOptions = {
 declare namespace BX.Mail {
 	/**
 	 * TPL-01. The messages about the migration of mail to Bitrix24 Mail in the web: the announcement over
-	 * the portal (ANN-1), the popup (MIG-A, MIG-B) and the banner (BAN-1).
+	 * the portal (ANN-1), the settings consent panel (MIG-A).
 	 *
 	 * The extension holds no condition of the display and knows none: it draws the decision it was given
 	 * (DTO-01) and returns what the person did (API-02). Which message is due, for which mailbox and with
-	 * which words is the server's to say, and it says it again after every reaction - so closing the popup
-	 * is what brings the banner, and no rule of that lives here.
+	 * which words is the server's to say.
 	 *
 	 * ```js
 	 * import { MigrationNotice } from 'mail.migration-notice';
@@ -91,6 +117,16 @@ declare namespace BX.Mail {
 	 */
 	class MigrationControlPanel {
 		static open(): void;
+	}
+
+	/** A persistent consent offer on the mailbox settings page. */
+	class MigrationConsentPanel {
+		private readonly options;
+		private readonly ui;
+		static create(options: MigrationConsentPanelOptions): Promise<MigrationConsentPanel>;
+		constructor(options: MigrationConsentPanelOptions, ui: ConsentPanelUi);
+		show(): void;
+		destroy(): void;
 	}
 
 	/**

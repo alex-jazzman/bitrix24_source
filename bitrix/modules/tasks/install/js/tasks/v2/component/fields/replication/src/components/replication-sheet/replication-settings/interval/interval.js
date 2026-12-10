@@ -77,7 +77,7 @@ export const ReplicationInterval = {
 		<div class="task-field-replication-interval">
 			<BInput
 				v-model="intervalValue"
-				:size="InputSize.Lg"
+				:size="InputSize.Md"
 				:design="InputDesign.Grey"
 				:ariaLabel="loc('TASKS_V2_REPLICATION_INTERVAL_ARIA_LABEL')"
 				data-testid="tasks-replication-interval-input"

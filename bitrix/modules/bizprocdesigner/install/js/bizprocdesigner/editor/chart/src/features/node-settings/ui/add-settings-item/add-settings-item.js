@@ -3,6 +3,7 @@ import { BIcon } from 'ui.icon-set.api.vue';
 import { useNodeSettingsStore } from '../../../../entities/node-settings';
 import { useLoc } from '../../../../shared/composables';
 import { PORT_TYPES } from '../../../../shared/constants';
+import { addInputRule } from '../../lib/add-input-rule';
 
 import './style.css';
 
@@ -37,12 +38,13 @@ export const AddSettingsItem = {
 		const store = useNodeSettingsStore();
 		const actions = {
 			rule: () => {
-				const ruleId = store.addRule();
-				store.addRulePort(ruleId, PORT_TYPES.input);
+				addInputRule(store);
 			},
 			relation: () => {
 				const relationId = store.addRelation();
 				store.addRelationPort(relationId, PORT_TYPES.inputRelation);
+				store.markPortAsDraft(relationId);
+				store.syncPortsWithDiagram();
 			},
 		};
 

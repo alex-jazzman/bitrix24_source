@@ -225,3 +225,47 @@
 	padding-top: var(--ui-space-inset-md);
 	background: none;
 }
+
+/* A sortable header is a bare native button around the label: it keeps the look of the plain
+   header and only the pointer and the focus ring tell it apart. */
+.disk-picker-item-table__sort {
+	display: inline-flex;
+	align-items: center;
+	max-width: 100%;
+	margin: 0;
+	padding: 0;
+	border: none;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.disk-picker-item-table__sort:focus {
+	outline: none;
+}
+
+.disk-picker-item-table__sort:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-2xs);
+}
+
+/* The chevron keeps its place while hidden, so the label never moves when it shows. An inactive
+   column reveals the direction of its first click on hover only, not on keyboard focus: the
+   direction is already told by aria-sort. */
+.disk-picker-item-table__sort-chevron {
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+	--ui-icon-set__icon-size: var(--ui-size-md);
+	flex-shrink: 0;
+	visibility: hidden;
+	/* Centred in the box, the glyph reads a pixel high against the label. A transform moves it
+	   without touching the layout, so the label and the row stay where they are. */
+	transform: translateY(1px);
+}
+
+.disk-picker-item-table__sort-chevron.--active,
+.disk-picker-item-table__sort:hover .disk-picker-item-table__sort-chevron {
+	visibility: visible;
+}

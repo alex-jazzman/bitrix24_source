@@ -99,15 +99,38 @@
 .dashboard-attach-popup-header-subtitle {
 	font-size: var(--ui-font-size-sm, 13px);
 	line-height: 17px;
-	color: var(--ui-color-base-4, #a7a7a7);
+	color: var(--ui-color-gray-80);
 }
 
 .dashboard-attach-popup-close {
+	display: flex;
+	flex-shrink: 0;
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: 4px;
+	background: none;
 	cursor: pointer;
+}
+
+.dashboard-attach-popup-close:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
 }
 
 .dashboard-attach-popup .ui-selector-tab-labels {
 	display: none;
+}
+
+/* The size of the dialog is set inline; on a narrow, low or zoomed screen it keeps inside the viewport. */
+.biconnector-dashboard-attach-dialog .ui-selector-dialog {
+	/* main.popup keeps 20px (bordersWidth) off the right edge, so a centered window narrower by 40px stays centered. */
+	max-width: calc(100vw - 40px);
+	/*
+		A centered window taller than the screen is pinned to its top; the item list scrolls inside instead.
+		The selector shifts the window 5px down (offsetTop), so 50px leaves at least 20px off the bottom edge.
+	*/
+	max-height: calc(100vh - 50px);
 }
 
 .dashboard-attach-popup-footer-container {
@@ -132,7 +155,7 @@
 
 .dashboard-cover-field-body {
 	display: flex;
-	flex-wrap: nowrap;
+	flex-wrap: wrap;
 	gap: 14px;
 	align-items: flex-start;
 	align-self: stretch;
@@ -141,10 +164,10 @@
 .dashboard-cover-preview-wrapper {
 	position: relative;
 	display: flex;
-	flex: 0 0 356px;
+	flex: 0 1 356px;
 	width: 356px;
-	max-width: 356px;
-	min-width: 356px;
+	max-width: 100%;
+	min-width: 0;
 	aspect-ratio: 16 / 9;
 	border-radius: 12px;
 	overflow: hidden;
@@ -186,7 +209,7 @@
 	justify-content: center;
 	align-items: flex-start;
 	gap: 10px;
-	min-width: 220px;
+	min-width: min(220px, 100%);
 }
 
 .dashboard-cover-actions-row {
@@ -208,13 +231,18 @@
 }
 
 .dashboard-cover-remove-btn-icon {
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
 }
 
 .dashboard-cover-hint {
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-gray-80);
 	font-size: 15px;
 	line-height: 19px;
+}
+
+/* The caption of the drop zone of ui.uploader is 2.23:1 on white. */
+.dashboard-edit-container .ui-tile-uploader-drop-label {
+	color: var(--ui-color-base-2);
 }
 
 .dashboard-cover-field-uploading .dashboard-cover-preview-wrapper {
@@ -238,26 +266,13 @@
 	flex-direction: column;
 }
 
-.dashboard-description-editor .ui-text-editor-header {
-	order: 0;
-}
-
-.dashboard-description-editor .ui-text-editor-scroller {
-	order: 1;
-}
-
 .dashboard-description-editor .ui-text-editor-toolbar {
-	order: 2;
 	border-bottom: 0;
 	border-top: 1px solid var(--ui-text-editor-color-toolbar-border);
 	border-top-left-radius: 0;
 	border-top-right-radius: 0;
 	border-bottom-left-radius: var(--ui-text-editor-border-radius);
 	border-bottom-right-radius: var(--ui-text-editor-border-radius);
-}
-
-.dashboard-description-editor .ui-text-editor-footer {
-	order: 3;
 }
 
 .dashboard-edit-main-top-block {
@@ -331,3 +346,8 @@
 	box-shadow: 0 -2px 4px 0 rgba(0, 0, 0, .05);
 }
 
+@media (forced-colors: active) {
+	.dashboard-attach-popup-close:focus-visible {
+		outline-color: Highlight;
+	}
+}

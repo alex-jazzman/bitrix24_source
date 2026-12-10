@@ -234,7 +234,7 @@ export class MobilePopup extends EventEmitter
 
 		if (this.#isCollaber)
 		{
-			params.p5 = `collabId_${this.#collabId}`;
+			params.p5 = `projectId_${this.#collabId}`;
 		}
 
 		sendData(params);

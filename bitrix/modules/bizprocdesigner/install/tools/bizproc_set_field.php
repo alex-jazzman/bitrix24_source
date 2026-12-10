@@ -5,7 +5,14 @@ require($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/main/include/prolog_before.ph
 
 if (!check_bitrix_sessid())
 	die();
-if (!CBPDocument::CanUserOperateDocumentType(CBPCanUserOperateOperation::CreateWorkflow, $GLOBALS["USER"]->GetID(), $_REQUEST['DocumentType']))
+if (
+	!CBPDocument::CanUserOperateDocumentType(
+		CBPCanUserOperateOperation::CreateWorkflow,
+		$GLOBALS["USER"]->GetID(),
+		$_REQUEST['DocumentType'],
+		['WorkflowTemplateId' => (int)($_REQUEST['editorTemplateId'] ?? 0)]
+	)
+)
 	die();
 
 $runtime = CBPRuntime::GetRuntime();

@@ -1,0 +1,2 @@
+<?php
+$MESS['BICONNECTOR_GRID_HIDDEN_REST_ARIA'] = 'Others are #LIST#';

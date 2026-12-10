@@ -1,0 +1,119 @@
+.bizprocdesigner-test-run-summary
+{
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+	min-width: 0;
+	color: var(--ui-color-base-1);
+}
+
+.bizprocdesigner-test-run-summary__verdict
+{
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.bizprocdesigner-test-run-summary__verdict-title
+{
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+	font-size: var(--ui-font-size-lg);
+	font-weight: var(--ui-font-weight-semi-bold);
+	overflow-wrap: anywhere;
+}
+
+.bizprocdesigner-test-run-summary__verdict-title.--warning
+{
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-warning);
+}
+
+.bizprocdesigner-test-run-summary__verdict-title.--safe
+{
+	--ui-icon-set__icon-color: var(--ui-color-design-tinted-success-content);
+}
+
+.bizprocdesigner-test-run-summary__icon
+{
+	flex-shrink: 0;
+}
+
+.bizprocdesigner-test-run-summary__items
+{
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	border: 1px solid var(--ui-color-divider-accent);
+	border-radius: var(--ui-border-radius-lg);
+	list-style: none;
+}
+
+.bizprocdesigner-test-run-summary__item
+{
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-stack-3xs) var(--ui-space-inline-sm);
+	min-width: 0;
+	padding: var(--ui-space-inset-xs) var(--ui-space-inset-sm);
+	font-size: var(--ui-font-size-md);
+}
+
+.bizprocdesigner-test-run-summary__item + .bizprocdesigner-test-run-summary__item
+{
+	border-top: 1px solid var(--ui-color-divider-accent);
+}
+
+.bizprocdesigner-test-run-summary__item-title
+{
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--ui-space-inline-xs);
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.bizprocdesigner-test-run-summary__caption
+{
+	color: var(--ui-color-base-2);
+	font-size: var(--ui-font-size-md);
+}
+
+.bizprocdesigner-test-run-summary__details
+{
+	display: flex;
+	flex-direction: column;
+	flex-basis: 100%;
+	order: 1;
+	min-width: 0;
+	color: var(--ui-color-base-2);
+	font-size: var(--ui-font-size-sm);
+	overflow-wrap: anywhere;
+}
+
+.bizprocdesigner-test-run-summary__more
+{
+	align-self: flex-start;
+	margin: 0;
+	padding: 0;
+	border: none;
+	background: none;
+	color: var(--ui-color-accent-main-link);
+	font: inherit;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+	cursor: pointer;
+}
+
+.bizprocdesigner-test-run-summary__more:focus-visible
+{
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+	border-radius: var(--ui-border-radius-2xs);
+}

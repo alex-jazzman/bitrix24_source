@@ -79,13 +79,9 @@ export class FinishMoveController
 		this.moveContexts.delete(taskId);
 
 		const error = await moveAction();
-		if (error)
+		if (error && context)
 		{
-			if (context)
-			{
-				grid.moveItem(item, context.sourceColumn, context.sourceNextItem);
-			}
-			await this.resyncBoard(grid);
+			grid.moveItem(item, context.sourceColumn, context.sourceNextItem);
 		}
 	}
 
@@ -142,21 +138,90 @@ export class FinishMoveController
 
 	async handleFinishMove(grid: Object, context: FinishMoveContext, onItemMoved: () => ?Error): Promise<void>
 	{
-		const taskId = Number(context.item.getId());
+		const heldFocus = context.item.holdsFocus();
+		let moveRequestStarted = false;
+		const onMoveRequestStarted = () => {
+			moveRequestStarted = true;
+		};
+
+		await this.runTaskCompletionFlow(
+			grid,
+			context.item,
+			(completeWithChecklist: boolean = true) => this.moveItem(
+				grid,
+				context,
+				onItemMoved,
+				completeWithChecklist,
+				onMoveRequestStarted,
+			),
+			null,
+			{
+				heldFocus,
+				announceRejectedCompletion: true,
+				shouldAnnounceError: () => !moveRequestStarted,
+			},
+		);
+	}
+
+	/**
+	 * Reads checklist states of several tasks at once so a bulk completion does not pay
+	 * a separate sequential request per task before its first dialog.
+	 */
+	async loadCompletionSnapshots(taskIds: number[]): Promise<Map>
+	{
+		const snapshots = new Map();
+		try
+		{
+			const { checkListSnapshotService, buildCompletionSnapshot } = await this.loadExtension(
+				'tasks.v2.lib.check-list-completion-prompt',
+			);
+			const itemsByTaskId = await checkListSnapshotService.getItemsBatch(taskIds);
+			taskIds.forEach((taskId) => {
+				snapshots.set(
+					Number(taskId),
+					buildCompletionSnapshot(itemsByTaskId.get(Number(taskId)) ?? []),
+				);
+			});
+		}
+		catch (error)
+		{
+			// A failed prefetch is not an error of its own: every task falls back to its own request.
+			return new Map();
+		}
+
+		return snapshots;
+	}
+
+	async runTaskCompletionFlow(
+		grid: Object,
+		item: Object,
+		completeAction: (completeWithChecklist?: boolean) => Promise<?Error>,
+		snapshot: ?Object = null,
+		context: Object = {},
+	): Promise<Object>
+	{
+		const taskId = Number(item.getId());
+		const heldFocus = context.heldFocus === true;
+
 		try
 		{
 			const { checkListCompletionPromptRunner, CompletionStates } = await this.loadExtension(
 				'tasks.v2.lib.check-list-completion-prompt',
 			);
-			const result = await checkListCompletionPromptRunner.runForTask(taskId, {
-				complete: () => this.moveItem(grid, context, onItemMoved, true),
-				completeWithChecklist: () => this.moveItem(grid, context, onItemMoved, true),
-			}, {
+			const actions = {
+				complete: () => completeAction(true),
+				completeWithChecklist: () => completeAction(true),
+				completeAsIs: () => completeAction(false),
+			};
+			const options = {
 				presentation: {
 					returnButtonText: Loc.getMessage('KANBAN_CHECKLIST_COMPLETE_RETURN_BUTTON'),
 				},
-				beforeComplete: () => this.showDod(grid, context.item),
-			});
+				beforeComplete: () => this.showDod(grid, item, heldFocus),
+			};
+			const result = snapshot
+				? await checkListCompletionPromptRunner.run(snapshot, actions, options)
+				: await checkListCompletionPromptRunner.runForTask(taskId, actions, options);
 			if (result.state === CompletionStates.Returned)
 			{
 				const { TaskCard } = await this.loadExtension('tasks.v2.application.task-card');
@@ -167,14 +232,31 @@ export class FinishMoveController
 			{
 				throw result.error;
 			}
+			else if (
+				context.announceRejectedCompletion === true
+				&& result.state === CompletionStates.Cancelled
+				&& result.snapshot?.groups?.length > 0
+			)
+			{
+				grid.announceRejectedCompletion(item, heldFocus);
+			}
+
+			return result;
 		}
 		catch (error)
 		{
-			BX.UI.Notification.Center.notify({ content: normalizeError(error).message });
+			const normalizedError = normalizeError(error);
+			BX.UI.Notification.Center.notify({ content: normalizedError.message });
+			if (context.shouldAnnounceError?.() === true)
+			{
+				grid.announce(normalizedError.message, 'assertive');
+			}
+
+			return { state: 'failed', error: normalizedError };
 		}
 	}
 
-	async showDod(grid: Object, item: Object): Promise<boolean>
+	async showDod(grid: Object, item: Object, heldFocus: boolean): Promise<boolean>
 	{
 		const taskId = Number(item.getId());
 		const itemData = item.getData() ?? {};
@@ -186,6 +268,9 @@ export class FinishMoveController
 			parentTaskId,
 			groupId,
 			action: 'complete',
+			// a keyboard operation hands the card over as the external initiator, a mouse drop
+			// delegates the external return to the board and blocks a second snapshot
+			initiator: heldFocus ? item.getContainer() : null,
 		});
 		if (parentTaskId > 0 && await taskStatus.isParentScrumTask())
 		{
@@ -200,6 +285,7 @@ export class FinishMoveController
 		context: FinishMoveContext,
 		onItemMoved: () => ?Error,
 		completeWithChecklist: boolean,
+		onRequestStarted?: () => void,
 	): Promise<?Error>
 	{
 		const moved = grid.moveItem(context.item, context.targetColumn, context.beforeItem);
@@ -213,7 +299,7 @@ export class FinishMoveController
 		let error: ?Error = null;
 		try
 		{
-			error = await this.runExistingMove(grid, onItemMoved, completeWithChecklist);
+			error = await this.runExistingMove(grid, onItemMoved, completeWithChecklist, onRequestStarted);
 		}
 		finally
 		{
@@ -223,22 +309,9 @@ export class FinishMoveController
 		if (error)
 		{
 			grid.moveItem(context.item, context.sourceColumn, context.sourceNextItem);
-			await this.resyncBoard(grid);
 		}
 
 		return error;
-	}
-
-	async resyncBoard(grid: Object): Promise<void>
-	{
-		const promises = [];
-		EventEmitter.emit('tasks:kanban:resyncRequest', {
-			grid,
-			groupId: this.groupId,
-			allowStaleChild: true,
-			promises,
-		});
-		await Promise.all(promises);
 	}
 
 	// Invariant: patching grid.ajax only works while the base onItemMoved
@@ -247,6 +320,7 @@ export class FinishMoveController
 		grid: Object,
 		callback: () => ?Error,
 		completeWithChecklist: boolean = false,
+		onRequestStarted?: () => void,
 	): Promise<?Error>
 	{
 		const originalAjax = grid.ajax;
@@ -265,6 +339,7 @@ export class FinishMoveController
 			if (action === 'moveTask')
 			{
 				requestStarted = true;
+				onRequestStarted?.();
 				Promise.resolve(request).then(
 					(response) => {
 						const hasErrors = (response?.errors ?? []).length > 0;
@@ -333,6 +408,24 @@ export function createScrumKanbanGrid(finishMoveController: FinishMoveController
 	ScrumKanbanGrid.prototype.hasExternalMoveRollback = function() {
 		return true;
 	};
+
+	ScrumKanbanGrid.prototype.loadCompletionSnapshots = function(taskIds) {
+		return finishMoveController.loadCompletionSnapshots(taskIds);
+	};
+
+	ScrumKanbanGrid.prototype.runTaskCompletionFlow = function(taskId, completeAction, snapshot = null) {
+		const item = this.getItem(taskId);
+		if (!item)
+		{
+			return Promise.resolve({
+				state: 'failed',
+				error: new Error('The Scrum item was not found'),
+			});
+		}
+
+		return finishMoveController.runTaskCompletionFlow(this, item, completeAction, snapshot);
+	};
+
 	ScrumKanbanGrid.prototype.onItemMoved = function(item, targetColumn, beforeItem) {
 		if (finishMoveController.consumeConfirmedFinishMove(item))
 		{

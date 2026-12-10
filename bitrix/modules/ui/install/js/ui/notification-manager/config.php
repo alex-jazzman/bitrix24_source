@@ -9,13 +9,13 @@ return [
 	'css' => 'dist/notification-manager.bundle.css',
 	'js' => 'dist/notification-manager.bundle.js',
 	'rel' => [
-		'pull.client',
-		'main.core.events',
 		'main.core',
-		'ui.notification',
+		'main.core.events',
+		'pull.client',
 		'ui.buttons',
 		'ui.design-tokens',
 		'ui.fonts.opensans',
+		'ui.notification',
 	],
 	'skip_core' => false,
 ];

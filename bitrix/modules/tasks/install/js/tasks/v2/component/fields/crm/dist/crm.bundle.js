@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
-(function (exports, ui_system_typography_vue, ui_system_skeleton_vue, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_const, tasks_v2_component_elements_fieldHoverButton, tasks_v2_component_elements_fieldAdd, tasks_v2_provider_service_crmService, tasks_v2_provider_service_taskService, tasks_v2_lib_showLimit, main_core, ui_vue3_components_richLoc, tasks_v2_component_elements_hoverPill, tasks_v2_core, tasks_v2_lib_idUtils, tasks_v2_lib_entitySelectorDialog, ui_system_chip_vue, tasks_v2_lib_fieldHighlighter) {
+(function (exports, ui_system_typography_vue, ui_system_skeleton_vue, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_const, tasks_v2_component_elements_fieldHoverButton, tasks_v2_component_elements_fieldAdd, tasks_v2_provider_service_crmService, tasks_v2_provider_service_taskService, tasks_v2_lib_showLimit, main_core, ui_vue3_components_richLoc, tasks_v2_component_elements_hoverPill, tasks_v2_core, tasks_v2_lib_analytics, tasks_v2_lib_idUtils, tasks_v2_lib_entitySelectorDialog, ui_system_chip_vue, tasks_v2_lib_fieldHighlighter) {
 	'use strict';
 
 	// @vue/component
@@ -29,7 +29,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		setup() {},
 		computed: {
 			entityName() {
-				return this.prepareTitle(this.item).replace(/\[\/?a\]/g, '');
+				return this.prepareTitle(this.item).replaceAll(/\[\/?a\]/g, '');
 			}
 		},
 		async mounted() {
@@ -70,7 +70,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			<TextMd class="tasks-field-crm-item-text print-font-color-base-1-recursive">
 				<RichLoc tag="span" :text="prepareTitle(item)" placeholder="[a]">
 					<template #a="{ text }">
-						<span>{{ text }}</span>
+						<TextMd class="tasks-field-crm-item-text__link">{{ text }}</TextMd>
 					</template>
 				</RichLoc>
 			</TextMd>
@@ -88,6 +88,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		#taskId;
 		#onClose;
 		#onUpdate;
+		#analyticsContext;
 		fillDialog(taskId) {
 			this.#taskId = taskId;
 			this.#syncSelectedItems();
@@ -96,6 +97,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			this.#taskId = params.taskId;
 			this.#onClose = params.onClose;
 			this.#onUpdate = params.onUpdate;
+			this.#analyticsContext = params.analyticsContext ?? null;
 			this.#syncSelectedItems();
 			this.#dialog.showTo(params.targetNode);
 		}
@@ -142,18 +144,51 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				if (!this.#dialog.isLoaded()) {
 					return;
 				}
+				const taskId = this.#taskId;
+				const idsBefore = this.#ids;
 				const items = await this.#fillStore();
 				const crmItemIds = items.map(({
 					id
 				}) => id);
-				void tasks_v2_provider_service_taskService.taskService.update(this.#taskId, {
+				const updatePromise = tasks_v2_provider_service_taskService.taskService.update(taskId, {
 					crmItemIds
 				});
+				if (this.#hasNewItems(idsBefore, crmItemIds)) {
+					const analyticsContext = this.#analyticsContext;
+
+					// The crm items go through their own endpoint, so the errors of Task.update never
+					// describe this call; a rejected promise is an error of the same action.
+					void updatePromise.then(result => {
+						this.#sendAnalytics(analyticsContext, taskId, tasks_v2_provider_service_taskService.taskService.isUpdateConfirmed(taskId, result, tasks_v2_const.Endpoint.TaskCrmItemAdd));
+					}).catch(() => {
+						this.#sendAnalytics(analyticsContext, taskId, false);
+					});
+				}
 				this.#onUpdate?.();
 			} finally {
 				this.#onClose?.();
 			}
 		};
+		#hasNewItems(before, after) {
+			const known = new Set(before);
+			return after.some(id => !known.has(id));
+		}
+		#sendAnalytics(context, taskId, isSuccess) {
+			if (!context) {
+				return;
+			}
+			const task = tasks_v2_provider_service_taskService.taskService.getStoreTask(taskId);
+			const group = tasks_v2_core.Core.getStore().getters[`${tasks_v2_const.Model.Groups}/getById`](task?.groupId);
+			tasks_v2_lib_analytics.analytics.sendCrmLink(context.params, {
+				cardType: context.cardType,
+				embedded: context.embedded,
+				isSuccess,
+				taskId,
+				viewersCount: task?.auditorsIds?.length ?? 0,
+				coexecutorsCount: task?.accomplicesIds?.length ?? 0,
+				collabId: group?.type === tasks_v2_const.GroupType.Collab ? group.id : null
+			});
+		}
 		#fillStore = async () => {
 			const crmItems = this.#dialog.getSelectedItems().map(item => this.#mapItemToModel(item));
 			await tasks_v2_core.Core.getStore().dispatch(`${tasks_v2_const.Model.CrmItems}/upsertMany`, crmItems);
@@ -225,6 +260,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			CrmItem
 		},
 		inject: {
+			analytics: {},
+			cardType: {},
+			embedded: {
+				default: false
+			},
 			settings: {},
 			task: {},
 			taskId: {},
@@ -316,7 +356,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				crmDialog.show({
 					targetNode: this.$refs.anchor,
 					taskId: this.taskId,
-					onClose: this.handleClose
+					onClose: this.handleClose,
+					analyticsContext: {
+						params: this.analytics,
+						cardType: this.cardType,
+						embedded: this.embedded
+					}
 				});
 				this.isDialogShown = true;
 			},
@@ -332,6 +377,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		},
 		template: `
 		<div
+			class="tasks-field-crm-value"
+			:data-testid="'tasks-crm-field-' + taskId"
 			@mouseenter="isHovered = true"
 			@mouseleave="isHovered = false"
 		>
@@ -340,10 +387,10 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				:icon="Outline.PLUS_L"
 				:isVisible="isAddVisible"
 				:isLocked
-				:ariaLabel="loc('TASKS_V2_CRM_ARIA_LABEL')"
+				:ariaLabel="loc('TASKS_V2_CRM_HOVER_ADD_ARIA_LABEL')"
 				:ariaHaspopup="'dialog'"
 				:ariaExpanded="isDialogShown"
-				data-testid="tasks-crm-add-hover-btn"
+				:data-testid="'tasks-crm-hover-add-btn-' + taskId"
 				@click="handleClick"
 			/>
 			<div
@@ -359,7 +406,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					:ariaLabel="loc('TASKS_V2_CRM_ADD_ARIA_LABEL')"
 					:ariaHaspopup="'dialog'"
 					:ariaExpanded="isDialogShown"
-					data-testid="tasks-crm-add-btn"
+					:data-testid="'tasks-crm-add-btn-' + taskId"
 					@click="showDialog"
 				/>
 				<div v-if="isLoading" class="tasks-field-crm-skeleton">
@@ -378,7 +425,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					type="button"
 					class="tasks-field-crm-expand"
 					:aria-expanded="isExpanded"
-					data-testid="tasks-crm-expand-btn"
+					:data-testid="'tasks-crm-expand-btn-' + taskId"
 					@click.capture.stop="isExpanded = !isExpanded"
 				>
 					<TextSm class="print-font-color-base-1">{{ expandButtonText }}</TextSm>
@@ -395,6 +442,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			Chip: ui_system_chip_vue.Chip
 		},
 		inject: {
+			analytics: {},
+			cardType: {},
+			embedded: {
+				default: false
+			},
 			task: {},
 			taskId: {}
 		},
@@ -460,7 +512,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					targetNode: this.$el,
 					taskId: this.taskId,
 					onClose: this.handleDialogClose,
-					onUpdate: this.highlightField
+					onUpdate: this.highlightField,
+					analyticsContext: {
+						params: this.analytics,
+						cardType: this.cardType,
+						embedded: this.embedded
+					}
 				});
 			},
 			handleKeydown(event) {
@@ -499,5 +556,5 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	exports.CrmChip = CrmChip;
 	exports.crmMeta = crmMeta;
 
-})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX.UI.System.Typography.Vue, BX.UI.System.Skeleton.Vue, BX.UI.IconSet, window, BX.Tasks.V2.Const, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Lib, BX, BX.UI.Vue3.Components, BX.Tasks.V2.Component.Elements, BX.Tasks.V2, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.UI.System.Chip.Vue, BX.Tasks.V2.Lib);
+})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX.UI.System.Typography.Vue, BX.UI.System.Skeleton.Vue, BX.UI.IconSet, window, BX.Tasks.V2.Const, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Lib, BX, BX.UI.Vue3.Components, BX.Tasks.V2.Component.Elements, BX.Tasks.V2, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.UI.System.Chip.Vue, BX.Tasks.V2.Lib);
 //# sourceMappingURL=crm.bundle.js.map

@@ -7,6 +7,7 @@ import { DepartmentControl } from 'intranet.department-control';
 import { Analytics } from '../analytics';
 import { DepartmentControlBlock } from '../elements/department-control-block';
 import { InputRowsContainer } from '../elements/input-rows-container';
+import { createEmailRulesLink } from '../email-rules-link';
 import { InputRowFactory } from '../input-row-factory';
 import { InviteEmailPopup } from '../popup/invite-email-popup';
 import { RestoreFiredUsersPopup } from '../popup/restore-fired-users-popup';
@@ -288,6 +289,7 @@ export class InvitePage extends Page
 				handled = this.#inputsRowsContainer.setInvitationError(
 					invitationIndex,
 					error.message,
+					createEmailRulesLink(error),
 				) || handled;
 			}
 		});

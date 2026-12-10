@@ -10,4 +10,6 @@ $MESS['BICONNECTOR_SHARE_BAN_DIALOG_CANCEL'] = 'Cancel';
 $MESS['BICONNECTOR_SHARE_BAN_DIALOG_ERROR_BAN'] = 'Could not block public links to the dashboard.';
 $MESS['BICONNECTOR_SHARE_BAN_DIALOG_ERROR_SUMMARY'] = 'Could not load public link data for the dashboard.';
 $MESS['BICONNECTOR_SHARE_BAN_DIALOG_ERROR_UNBAN'] = 'Could not allow public links to the dashboard.';
+$MESS['BICONNECTOR_SHARE_BAN_DIALOG_LOADING_ARIA'] = 'Loading data';
+$MESS['BICONNECTOR_SHARE_BAN_DIALOG_NAME_ARIA'] = 'Do you want to block public links to the dashboard?';
 $MESS['BICONNECTOR_SHARE_BAN_DIALOG_RETRY'] = 'Retry';

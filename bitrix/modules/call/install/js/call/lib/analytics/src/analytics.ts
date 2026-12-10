@@ -23,6 +23,7 @@ import {
 	AnalyticsAIStatus,
 	AnalyticsVpnStatus,
 	AnalyticsStorageType,
+	AnalyticsBackgroundEffect,
 	type AnalyticsElementValue,
 } from './const';
 
@@ -88,6 +89,7 @@ type StartCallErrorParams = {
 	callId?: CallIdentifier;
 	errorCode: string;
 	errorMessage?: string;
+	errorName: string;
 	isVpnActive: boolean;
 	isOffline?: boolean;
 };
@@ -109,6 +111,7 @@ type CallErrorParams = BaseCallTypeParams & {
 
 type JoinCallErrorParams = Omit<CallErrorParams, 'callId'> & {
 	callId?: CallIdentifier;
+	errorName: string;
 	isRoomClosed?: boolean;
 	isOffline?: boolean;
 };
@@ -172,6 +175,39 @@ type RecentStartCallClickParams = { chatId: string; isGroupChat: boolean };
 type StreamTypeParams = BaseCallTypeParams & { typeOfStream: 'mic' | 'cam' | 'screenshare' };
 type SettingTypeParams = BaseCallTypeParams & { typeOfSetting: 'mic' | 'cam' | 'screenshare' };
 
+// The background effect lives outside a call as well (lobby, device settings), so its events carry
+// the call identifier only when there is a call around them. The type field of these events is the
+// effect or the reason the feature is unavailable, not the type of the call.
+type BackgroundBaseParams = { callId?: string };
+type BackgroundUnavailableParams = BackgroundBaseParams & {
+	reason: string;
+	rendererString?: string;
+	cores?: number;
+	memory?: number | null;
+	avgFrameMs?: number;
+};
+type BackgroundEffectParams = BackgroundBaseParams & { mode: string };
+type BackgroundErrorParams = BackgroundBaseParams & { errorType: string };
+
+// string values mirror BlurMode / GateReason of call.lib.background-blur; kept as local
+// literals so the analytics bundle does not pull that extension into every page graph
+const BlurMode = Object.freeze({
+	Soft: 'soft',
+	Hard: 'hard',
+	Image: 'image',
+});
+
+const GateReason = Object.freeze({
+	Flag: 'flag',
+	Desktop: 'desktop',
+	Browser: 'browser',
+});
+
+const BackgroundEffectByMode: Record<string, string> = Object.freeze({
+	[BlurMode.Soft]: AnalyticsBackgroundEffect.blurSoft,
+	[BlurMode.Hard]: AnalyticsBackgroundEffect.blurHard,
+	[BlurMode.Image]: AnalyticsBackgroundEffect.image,
+});
 /**
  * An entry that failed before the call existed has no identifier, and a placeholder one
  * (`callId_0`, `callId_null`) links the event to nothing. Omit the key instead of passing
@@ -183,6 +219,92 @@ function buildCallIdParam(callId?: CallIdentifier | null): { p5?: string }
 	const hasIdentifier = !Type.isNil(callId) && callId !== '' && callId !== 0;
 
 	return hasIdentifier ? { p5: `callId_${callId}` } : {};
+}
+
+/**
+ * The one code whose message is not a reason of its own but the body of a non-OK response from the
+ * media server, taken whole (`getCallConnectionData` of call.core). Free-form content of an
+ * external service does not belong in a dimension that travels in the query string, so the key is
+ * left out for it: the code itself still reaches the data as the status, and the body stays in the
+ * accident log, where it is read for diagnostics. The literal repeats `JoinRequestFailedCodes` of
+ * call.core because call.core depends on this library: importing the dictionary back would close
+ * a dependency cycle. `call/tests/static/analytics-raw-body-code-matches-core.mjs` guards the two
+ * copies against drifting apart.
+ */
+const RAW_RESPONSE_BODY_ERROR_CODE = 'UnexpectedResponse';
+
+/**
+ * A failure that says nothing is still a failure of some kind, and its name is what tells the kinds
+ * apart: without it the event arrives with an empty text field and dissolves in the bulk of
+ * `CLIENT_UNCLASSIFIED`. The prefix keeps the two sources of p3 apart, so a name is never read as
+ * a message of the same wording.
+ */
+const ERROR_NAME_PARAM_PREFIX = 'errorName_';
+
+/**
+ * Underscores of the message become hyphens: a value of p1-p5 with two of them drops the whole
+ * event, and the `msg_` prefix already spends the only one allowed. The limit counts the prefix
+ * in - the reconnect series prefixes after cutting, and copying that here would move the tail of
+ * long values already in the data. A message empty of its own, or empty once the lone halves of
+ * surrogate pairs are gone, leaves the key out for the reason `buildCallIdParam` gives.
+ */
+function buildErrorMessageParam(
+	errorMessage: string | undefined,
+	errorCode: string,
+	errorName: string,
+): { p3?: string }
+{
+	if (errorCode === RAW_RESPONSE_BODY_ERROR_CODE)
+	{
+		return {};
+	}
+
+	// A text of nothing but lone halves is empty once they are gone, and an empty one yields to the name.
+	const message = errorMessage ? dropUnpairedSurrogates(errorMessage.replaceAll('_', '-')) : '';
+
+	if (message)
+	{
+		return { p3: cutKeepingSurrogatePairWhole(`msg_${message}`, 100) };
+	}
+
+	const name = errorName ? dropUnpairedSurrogates(errorName.replaceAll('_', '-')) : '';
+
+	if (!name)
+	{
+		return {};
+	}
+
+	return { p3: cutKeepingSurrogatePairWhole(`${ERROR_NAME_PARAM_PREFIX}${name}`, 100) };
+}
+
+/**
+ * A half of a surrogate pair left alone is a valid string everywhere but in
+ * `encodeURIComponent`, which throws on it - and ui.analytics encodes the payload inside the
+ * handler that reports a failed call, so the throw aborts the handler before it releases the
+ * local stream. The text comes from the media server through JSON, and JSON may spell an
+ * unpaired half (`"\uD800"`) that survives parsing, so the halves go before the cut: the cut
+ * itself can only split a pair at the boundary, never in the middle.
+ */
+function dropUnpairedSurrogates(value: string): string
+{
+	// Spreading walks code points: a whole pair arrives as one two-unit string, a lone half as one.
+	return [...value]
+		.filter((character) => character.length > 1 || !/[\uD800-\uDFFF]/.test(character))
+		.join('');
+}
+
+/**
+ * `slice` cuts by UTF-16 code units, so the limit can fall between the halves of a surrogate
+ * pair - an emoji on the boundary - and leave a lone surrogate in the value. `encodeURIComponent`
+ * throws on such a string, and ui.analytics encodes the payload inside the handler that reports
+ * a failed call: the throw would abort the handler instead of merely losing the event. The
+ * orphaned half is dropped, so a cut through a pair yields one character less than the limit.
+ * Halves the value carried on its own are already gone by here - `dropUnpairedSurrogates`.
+ */
+function cutKeepingSurrogatePairWhole(value: string, maxLength: number): string
+{
+	// A trailing high surrogate is the opening half of a pair whose closing half was just cut off.
+	return value.slice(0, maxLength).replace(/[\uD800-\uDBFF]$/, '');
 }
 
 export class Analytics
@@ -198,8 +320,6 @@ export class Analytics
 	copilot: Copilot = new Copilot();
 	sync: Sync = new Sync();
 	syncTabBanner: SyncTabBanner = new SyncTabBanner();
-
-	#screenShareStarted: boolean = false;
 
 	static getInstance(): Analytics
 	{
@@ -264,11 +384,6 @@ export class Analytics
 
 	onScreenShareBtnClick({ callId, callType }: BaseCallTypeParams)
 	{
-		if (this.#screenShareStarted)
-		{
-			return;
-		}
-
 		sendData({
 			tool: getCallTool(),
 			category: AnalyticsCategory.call,
@@ -281,8 +396,6 @@ export class Analytics
 
 	onScreenShareStarted({ callId, callType }: BaseCallTypeParams)
 	{
-		this.#screenShareStarted = true;
-
 		sendData({
 			tool: getCallTool(),
 			category: AnalyticsCategory.call,
@@ -295,13 +408,6 @@ export class Analytics
 
 	onScreenShareStopped({ callId, callType, status, screenShareLength }: ScreenShareStoppedParams)
 	{
-		if (!this.#screenShareStarted)
-		{
-			return;
-		}
-
-		this.#screenShareStarted = false;
-
 		sendData({
 			tool: getCallTool(),
 			category: AnalyticsCategory.call,
@@ -429,9 +535,9 @@ export class Analytics
 			event: AnalyticsEvent.startCall,
 			type: params.callType,
 			status: this.#buildErrorStatus(params.errorCode),
-			p3: params.errorMessage ? `msg_${params.errorMessage}`.slice(0, 100) : undefined,
 			p4: params.isVpnActive ? AnalyticsVpnStatus.vpnOn : AnalyticsVpnStatus.vpnOff,
 			...buildCallIdParam(params.callId),
+			...buildErrorMessageParam(params.errorMessage, params.errorCode, params.errorName),
 		};
 
 		// @ts-expect-error [call-ts] AnalyticsOptions.status is too narrow; wait ui.analytics to ts
@@ -514,9 +620,9 @@ export class Analytics
 			event: AnalyticsEvent.connect,
 			type: params.callType,
 			status: this.#buildJoinErrorStatus(params),
-			p3: params.errorMessage ? `msg_${params.errorMessage}`.slice(0, 100) : undefined,
 			p4: params.isVpnActive ? AnalyticsVpnStatus.vpnOn : AnalyticsVpnStatus.vpnOff,
 			...buildCallIdParam(params.callId),
+			...buildErrorMessageParam(params.errorMessage, params.errorCode, params.errorName),
 		};
 
 		// @ts-expect-error [call-ts] AnalyticsOptions.status is too narrow; wait ui.analytics to ts
@@ -1216,6 +1322,87 @@ export class Analytics
 			event: AnalyticsEvent.denyRequest,
 			type: params.callType,
 			p5: `callId_${params.callId}`,
+		});
+	}
+
+	// The background item is missing on this machine: which criterion rejected it and what it saw.
+	// The flag being off and the desktop app are not reported - nothing was measured there.
+	onBackgroundUnavailable(params: BackgroundUnavailableParams)
+	{
+		if (params.reason === GateReason.Flag || params.reason === GateReason.Desktop)
+		{
+			return;
+		}
+
+		sendData({
+			tool: getCallTool(),
+			category: AnalyticsCategory.callBackground,
+			event: params.reason === GateReason.Browser
+				? AnalyticsEvent.backgroundHiddenBrowser
+				: AnalyticsEvent.backgroundHiddenPerformance,
+			type: params.reason,
+			p1: `cores_${params.cores ?? 0}`,
+			p2: `memoryGb_${params.memory ?? 0}`,
+			p3: `avgFrameMs_${Math.round(params.avgFrameMs ?? 0)}`,
+			...buildCallIdParam(params.callId),
+		});
+	}
+
+	onBackgroundEffectChange(params: BackgroundEffectParams)
+	{
+		const effect = BackgroundEffectByMode[params.mode];
+
+		sendData({
+			tool: getCallTool(),
+			category: AnalyticsCategory.callBackground,
+			event: effect ? AnalyticsEvent.backgroundEffectOn : AnalyticsEvent.backgroundEffectOff,
+			type: effect ?? params.mode,
+			...buildCallIdParam(params.callId),
+		});
+	}
+
+	onBackgroundError(params: BackgroundErrorParams)
+	{
+		sendData({
+			tool: getCallTool(),
+			category: AnalyticsCategory.callBackground,
+			event: AnalyticsEvent.backgroundError,
+			type: params.errorType,
+			...buildCallIdParam(params.callId),
+		});
+	}
+
+	onBackgroundPromoShow(params: BackgroundBaseParams = {})
+	{
+		sendData({
+			tool: getCallTool(),
+			category: AnalyticsCategory.callBackground,
+			event: AnalyticsEvent.backgroundPromoShow,
+			c_section: AnalyticsSection.callWindow,
+			...buildCallIdParam(params.callId),
+		});
+	}
+
+	onBackgroundPromoClose(params: BackgroundBaseParams = {})
+	{
+		sendData({
+			tool: getCallTool(),
+			category: AnalyticsCategory.callBackground,
+			event: AnalyticsEvent.backgroundPromoClose,
+			c_section: AnalyticsSection.callWindow,
+			...buildCallIdParam(params.callId),
+		});
+	}
+
+	// the device settings were opened after the promo was shown: the funnel reached the feature
+	onBackgroundPromoSettingsOpen(params: BackgroundBaseParams = {})
+	{
+		sendData({
+			tool: getCallTool(),
+			category: AnalyticsCategory.callBackground,
+			event: AnalyticsEvent.backgroundPromoSettings,
+			c_section: AnalyticsSection.callWindow,
+			...buildCallIdParam(params.callId),
 		});
 	}
 

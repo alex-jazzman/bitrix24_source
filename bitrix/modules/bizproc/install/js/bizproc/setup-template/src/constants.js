@@ -1,6 +1,6 @@
-import type { ConstantType, DelimiterType, ItemType } from './types';
+import { type ConstantType, type DelimiterType, type ItemType } from './types';
 
-export const ITEM_TYPES: Record<string, ItemType> = Object.freeze({
+export const ITEM_TYPES: { [string]: ItemType } = Object.freeze({
 	DELIMITER: 'delimiter',
 	TITLE: 'title',
 	TITLE_WITH_ICON: 'titleWithIcon',
@@ -8,7 +8,7 @@ export const ITEM_TYPES: Record<string, ItemType> = Object.freeze({
 	CONSTANT: 'constant',
 });
 
-export const CONSTANT_TYPES: Record<string, ConstantType> = Object.freeze({
+export const CONSTANT_TYPES: { [string]: ConstantType } = Object.freeze({
 	STRING: 'string',
 	INT: 'int',
 	USER: 'user',
@@ -25,7 +25,7 @@ export const CONSTANT_TYPES: Record<string, ConstantType> = Object.freeze({
 	BI_DASHBOARD: 'bi_dashboard',
 });
 
-export const DELIMITER_TYPES: Record<string, DelimiterType> = Object.freeze({
+export const DELIMITER_TYPES: { [string]: DelimiterType } = Object.freeze({
 	LINE: 'line',
 });
 

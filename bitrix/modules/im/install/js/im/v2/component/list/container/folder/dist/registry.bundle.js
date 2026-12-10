@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
-(function (exports, main_core, main_core_events, ui_vue3, im_v2_lib_analytics, im_v2_component_list_items_folder, im_v2_component_list_container_recent, im_v2_component_search, im_v2_const, im_v2_lib_logger, im_v2_component_list_container_elements_filterRow, im_v2_component_list_container_elements_headerMenu, im_v2_component_list_container_elements_vibeCodeCatalogButton, im_v2_lib_feature) {
+(function (exports, main_core, main_core_events, ui_vue3, im_v2_lib_analytics, im_v2_component_list_items_folder, im_v2_component_list_container_recent, im_v2_component_search, im_v2_component_searchResults, im_v2_const, im_v2_lib_folder, im_v2_lib_logger, im_v2_component_list_container_elements_filterRow, im_v2_component_list_container_elements_headerMenu, im_v2_component_list_container_elements_readAllButton, im_v2_component_list_container_elements_vibeCodeCatalogButton, im_v2_lib_feature) {
 	'use strict';
 
 	// @vue/component
@@ -12,7 +12,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		components: {
 			PersonalFolderList: im_v2_component_list_items_folder.PersonalFolderList,
 			ChatSearchInput: im_v2_component_search.ChatSearchInput,
-			RecentSearch: im_v2_component_search.RecentSearch,
+			SearchResults: im_v2_component_searchResults.SearchResults,
 			CreateChatMenu: im_v2_component_list_container_recent.CreateChatMenu
 		},
 		provide() {
@@ -48,6 +48,11 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			folderId() {
 				return this.layout.params.folderId;
 			},
+			// The one layout this container opens a chat in - its own rows and both blocks of the results go here.
+			// Personal folders share one layout name, so the id of this one travels with it.
+			searchOpenLayout() {
+				return im_v2_lib_folder.FolderManager.getPersonalFolderLayout(this.folderId);
+			},
 			// Every personal folder allows the same chats, so the scope of the mode needs no folder id
 			// The eligibility mode replaces the section, so it is cleared instead of defaulting to plain chats.
 			searchParams() {
@@ -68,7 +73,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		methods: {
 			onSelectChat(dialogId) {
 				this.$emit('selectChat', {
-					layoutName: im_v2_const.Layout.folder,
+					layoutName: this.searchOpenLayout.name,
 					dialogId
 				});
 			},
@@ -91,8 +96,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				this.searchQuery = query;
 			},
 			onDocumentClick(event) {
-				const clickOnRecentContainer = event.composedPath().includes(this.$refs['folder-container']);
-				if (this.searchMode && !clickOnRecentContainer) {
+				if (this.searchMode && im_v2_component_search.isSearchClosingClick(event, this.$refs['folder-container'])) {
 					this.onCloseSearch();
 					im_v2_lib_analytics.Analytics.getInstance().recentSearch.onClose(this.layoutName);
 				}
@@ -113,7 +117,9 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			data-testid="im-list-folder"
 			ref="folder-container"
 		>
-			<div v-if="isFolderLayout" class="bx-im-list-container-folder__header_container" :inert="avatarsOnly || null">
+			<!-- The container re-renders under other layouts while parked in the navigator cache: v-show keeps its
+			search for the user's return; the list is v-if, as only this layout has a folder id. -->
+			<div v-show="isFolderLayout" class="bx-im-list-container-folder__header_container" :inert="avatarsOnly || null">
 				<div class="bx-im-list-container-folder__search-input_container">
 					<ChatSearchInput
 						:searchMode="searchMode"
@@ -129,15 +135,16 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			</div>
 			<div class="bx-im-list-container-folder__elements_container">
 				<div class="bx-im-list-container-folder__elements">
-					<RecentSearch
-						v-if="isFolderLayout"
-						v-show="searchMode"
+					<SearchResults
+						v-show="isFolderLayout && searchMode"
 						:searchMode="searchMode"
 						:query="searchQuery"
 						:recentSectionType="null"
 						:additionalSearchParams="searchParams"
 						:withKeyboardNavigation="true"
 						:searchAreaId="searchAreaId"
+						:folderId="folderId"
+						:openLayout="searchOpenLayout"
 						@loading="onSearchLoading"
 						@openItem="onOpenSearchItem"
 						@closeSearch="onCloseSearch"
@@ -163,10 +170,11 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			AllFolderList: im_v2_component_list_items_folder.AllFolderList,
 			AllFolderUnreadList: im_v2_component_list_items_folder.AllFolderUnreadList,
 			ChatSearchInput: im_v2_component_search.ChatSearchInput,
-			RecentSearch: im_v2_component_search.RecentSearch,
+			SearchResults: im_v2_component_searchResults.SearchResults,
 			CreateChatMenu: im_v2_component_list_container_recent.CreateChatMenu,
 			FilterRow: im_v2_component_list_container_elements_filterRow.FilterRow,
 			HeaderMenu: im_v2_component_list_container_elements_headerMenu.HeaderMenu,
+			ReadAllButton: im_v2_component_list_container_elements_readAllButton.ReadAllButton,
 			VibeCodeCatalogButton: im_v2_component_list_container_elements_vibeCodeCatalogButton.VibeCodeCatalogButton
 		},
 		provide() {
@@ -191,13 +199,18 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			};
 		},
 		computed: {
-			RecentType: () => im_v2_const.RecentType,
 			SystemFolderCode: () => im_v2_const.SystemFolderCode,
 			layout() {
 				return this.$store.getters['application/getLayout'];
 			},
 			layoutName() {
 				return this.layout.name;
+			},
+			// The one layout this container opens a chat in - its own rows and both blocks of the results go here.
+			searchOpenLayout() {
+				return {
+					name: im_v2_const.Layout.folderAll
+				};
 			},
 			folder() {
 				// This container serves exactly one system folder, so its identity comes from the
@@ -252,7 +265,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			onSelectChat(dialogId) {
 				// Opening a chat keeps the user in the folder, so the folder layout travels with the event.
 				this.$emit('selectChat', {
-					layoutName: im_v2_const.Layout.folderAll,
+					layoutName: this.searchOpenLayout.name,
 					dialogId
 				});
 			},
@@ -275,8 +288,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				this.searchQuery = query;
 			},
 			onDocumentClick(event) {
-				const clickOnRecentContainer = event.composedPath().includes(this.$refs['all-folder-container']);
-				if (this.searchMode && !clickOnRecentContainer) {
+				if (this.searchMode && im_v2_component_search.isSearchClosingClick(event, this.$refs['all-folder-container'])) {
 					this.onCloseSearch();
 					im_v2_lib_analytics.Analytics.getInstance().recentSearch.onClose(this.layoutName);
 				}
@@ -310,6 +322,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				:inert="avatarsOnly || null"
 			>
 				<VibeCodeCatalogButton />
+				<ReadAllButton :folderId="folderId" />
 				<HeaderMenu
 					v-if="!isShellNavigationAvailable"
 					data-testid="im-list-folder-all-header-menu-trigger"
@@ -335,14 +348,14 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				v-if="isShellNavigationAvailable"
 				:mode="filterMode"
 				:counter="unreadCounter"
-				:readAllSection="RecentType.default"
+				:folderId="folderId"
 				:inert="avatarsOnly || null"
 				:aria-hidden="avatarsOnly ? 'true' : null"
 				@changeMode="onChangeFilterMode"
 			/>
 			<div class="bx-im-list-container-folder-all__elements_container">
 				<div class="bx-im-list-container-folder-all__elements">
-					<RecentSearch
+					<SearchResults
 						v-show="searchMode"
 						:searchMode="searchMode"
 						:query="searchQuery"
@@ -350,6 +363,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 						:additionalSearchParams="searchParams"
 						:withKeyboardNavigation="true"
 						:searchAreaId="searchAreaId"
+						:folderId="folderId"
+						:openLayout="searchOpenLayout"
 						@loading="onSearchLoading"
 						@openItem="onOpenSearchItem"
 						@closeSearch="onCloseSearch"
@@ -376,5 +391,5 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	exports.AllFolderListContainer = AllFolderListContainer;
 	exports.PersonalFolderListContainer = PersonalFolderListContainer;
 
-})(this.BX.Messenger.v2.Component.List = this.BX.Messenger.v2.Component.List || {}, BX, BX.Event, BX.Vue3, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Lib);
+})(this.BX.Messenger.v2.Component.List = this.BX.Messenger.v2.Component.List || {}, BX, BX.Event, BX.Vue3, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component, BX.Messenger.v2.Component, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Lib);
 //# sourceMappingURL=registry.bundle.js.map

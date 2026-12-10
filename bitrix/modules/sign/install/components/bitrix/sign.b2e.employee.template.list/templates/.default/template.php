@@ -411,6 +411,9 @@ foreach ($arResult["DOCUMENT_TEMPLATES"] as $templatesData)
 		$gridRow['actions'][] = [
 			'text' => (string)Loc::getMessage('SIGN_B2E_EMPLOYEE_TEMPLATE_LIST_ACTION_RENAME_FOLDER'),
 			'icon' => '/bitrix/js/ui/actionpanel/images/ui_icon_actionpanel_rename.svg',
+			'dataset' => [
+				'testid' => 'sign-template-list-folder-row-rename',
+			],
 			'onclick' => "templateGrid.renameFolder({$entityId}, '{$escapedFolderTitle}')",
 		];
 	}
@@ -420,6 +423,9 @@ foreach ($arResult["DOCUMENT_TEMPLATES"] as $templatesData)
 		$gridRow['actions'][] = [
 			'text' => (string)Loc::getMessage('SIGN_B2E_EMPLOYEE_TEMPLATE_LIST_ACTION_EDIT'),
 			'icon' => '/bitrix/js/ui/actionpanel/images/ui_icon_actionpanel_edit.svg',
+			'dataset' => [
+				'testid' => 'sign-template-list-template-row-edit',
+			],
 			'onclick' => $showTariffSlider
 				? "top.BX.UI.InfoHelper.show('limit_office_e_signature')"
 				: "BX.SidePanel.Instance.open('$editTemplateLink')"
@@ -432,17 +438,44 @@ foreach ($arResult["DOCUMENT_TEMPLATES"] as $templatesData)
 		$gridRow['actions'][] = [
 			'text' => (string)Loc::getMessage('SIGN_B2E_EMPLOYEE_TEMPLATE_LIST_ACTION_COPY'),
 			'icon' => '/bitrix/js/ui/actionpanel/images/ui_icon_actionpanel_copy.svg',
+			'dataset' => [
+				'testid' => 'sign-template-list-template-row-copy',
+			],
 			'onclick' => $showTariffSlider
 				? "top.BX.UI.InfoHelper.show('limit_office_e_signature')"
 				: "templateGrid.copyTemplate({$entityId}, {$folderId})",
 		];
 	}
 
+	if ($templatesData['access']['canRead'] ?? false)
+	{
+		$isTemplateRow = $templatesData['entityType']->isTemplate();
+		$gridRow['actions'][] = [
+			'text' => (string)Loc::getMessage('SIGN_B2E_EMPLOYEE_TEMPLATE_LIST_ACTION_DOWNLOAD'),
+			'icon' => '/bitrix/js/ui/actionpanel/images/ui_icon_actionpanel_download.svg',
+			'dataset' => [
+				'testid' => $isTemplateRow
+					? 'sign-template-list-template-row-download-blank'
+					: 'sign-template-list-folder-row-download-blank',
+			],
+			'onclick' => $isTemplateRow
+				? "templateGrid.downloadTemplateBlank({$entityId})"
+				: "templateGrid.downloadFolderBlank({$entityId})",
+		];
+	}
+
 	if ($templatesData['access']['canDelete'] ?? false)
 	{
+		$deleteTestId = $templatesData['entityType']->isTemplate()
+			? 'sign-template-list-template-row-delete'
+			: 'sign-template-list-folder-row-delete'
+		;
 		$gridRow['actions'][] = [
 			'text' => (string)Loc::getMessage('SIGN_B2E_EMPLOYEE_TEMPLATE_LIST_ACTION_DELETE'),
 			'icon' => '/bitrix/js/ui/actionpanel/images/ui_icon_actionpanel_remove.svg',
+			'dataset' => [
+				'testid' => $deleteTestId,
+			],
 			'onclick' => "templateGrid.delete({$entityId}, '{$templatesData['entityType']->value}')",
 		];
 	}
@@ -460,6 +493,9 @@ foreach ($arResult["DOCUMENT_TEMPLATES"] as $templatesData)
 		$gridRow['actions'][] = [
 			'text' => (string)Loc::getMessage('SIGN_B2E_EMPLOYEE_TEMPLATE_LIST_ACTION_MOVE_TO_FOLDER'),
 			'icon' => '/bitrix/js/ui/actionpanel/images/ui_icon_actionpanel_move.svg',
+			'dataset' => [
+				'testid' => 'sign-template-list-template-row-move',
+			],
 			'onclick' => "templateGrid.moveTemplatesToFolder({$entityId})",
 		];
 	}

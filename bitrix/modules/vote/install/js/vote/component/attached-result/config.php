@@ -9,11 +9,11 @@ return [
 	'js' => 'dist/attached-result.bundle.js',
 	'rel' => [
 		'main.core',
-		'ui.vue3.components.popup',
+		'ui.icon-set.animated',
 		'ui.icon-set.api.vue',
 		'ui.icon-set.main',
-		'ui.icon-set.animated',
 		'ui.vue3',
+		'ui.vue3.components.popup',
 	],
 	'skip_core' => false,
 ];

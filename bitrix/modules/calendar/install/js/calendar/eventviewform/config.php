@@ -7,6 +7,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 
 return [
 	'css' => [
+		'dist/eventviewform.bundle.css',
 		'/bitrix/js/calendar/cal-style.css',
 		'/bitrix/js/calendar/new/calendar.css',
 		'/bitrix/components/bitrix/calendar.grid/templates/.default/style.css',
@@ -23,6 +24,7 @@ return [
 		'main.core.events',
 		'main.date',
 		'ui.avatar',
+		'ui.buttons',
 		'ui.vue3',
 		'viewer',
 	],

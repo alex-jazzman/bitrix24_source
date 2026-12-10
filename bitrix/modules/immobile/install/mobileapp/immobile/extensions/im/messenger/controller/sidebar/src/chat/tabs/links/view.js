@@ -234,6 +234,7 @@ jn.define('im/messenger/controller/sidebar/chat/tabs/links/view', (require, expo
 			this.onSetHistoryLimitExceeded = this.#onSetHistoryLimitExceeded.bind(this);
 			this.onSetSidebarLinksStore = this.#onSetSidebarLinksStore.bind(this);
 			this.onDeleteSidebarLinksStore = this.#onDeleteSidebarLinksStore.bind(this);
+			this.onDeleteByIdListSidebarLinksStore = this.#onDeleteByIdListSidebarLinksStore.bind(this);
 		}
 
 		/**
@@ -353,12 +354,40 @@ jn.define('im/messenger/controller/sidebar/chat/tabs/links/view', (require, expo
 			}
 		}
 
+		/**
+		 * The batch of a history clear: the whole list is put back at once, so the tab redraws a single
+		 * time instead of running an animated deleteRow per link.
+		 * @param {object} mutation
+		 * @param {MutationPayload<SidebarLinksDeleteByIdListData, SidebarLinksDeleteByIdListActions>} mutation.payload
+		 * @param {SidebarLinksDeleteByIdListData} mutation.payload.data
+		 */
+		#onDeleteByIdListSidebarLinksStore(mutation)
+		{
+			logger.info(`${this.constructor.name}.onDeleteByIdListSidebarLinksStore---------->`, mutation);
+
+			const { chatId: eventChatId, idList } = mutation.payload.data;
+
+			if (eventChatId !== this.#chatId || !Type.isArrayFilled(this.state.links))
+			{
+				return;
+			}
+
+			const deletedIds = new Set(idList);
+			const links = this.state.links.filter((link) => !deletedIds.has(link.id));
+
+			if (links.length !== this.state.links.length)
+			{
+				this.setState({ links });
+			}
+		}
+
 		subscribeStoreEvents()
 		{
 			logger.log(`${this.constructor.name}.subscribeStoreEvents`);
 			this.#storeManager.on('sidebarModel/sidebarLinksModel/setHistoryLimitExceeded', this.onSetHistoryLimitExceeded);
 			this.#storeManager.on('sidebarModel/sidebarLinksModel/set', this.onSetSidebarLinksStore);
 			this.#storeManager.on('sidebarModel/sidebarLinksModel/delete', this.onDeleteSidebarLinksStore);
+			this.#storeManager.on('sidebarModel/sidebarLinksModel/deleteByIdList', this.onDeleteByIdListSidebarLinksStore);
 		}
 
 		unsubscribeStoreEvents()
@@ -367,6 +396,7 @@ jn.define('im/messenger/controller/sidebar/chat/tabs/links/view', (require, expo
 			this.#storeManager.off('sidebarModel/sidebarLinksModel/setHistoryLimitExceeded', this.onSetHistoryLimitExceeded);
 			this.#storeManager.off('sidebarModel/sidebarLinksModel/set', this.onSetSidebarLinksStore);
 			this.#storeManager.off('sidebarModel/sidebarLinksModel/delete', this.onDeleteSidebarLinksStore);
+			this.#storeManager.off('sidebarModel/sidebarLinksModel/deleteByIdList', this.onDeleteByIdListSidebarLinksStore);
 		}
 
 		#getLinksFromStore()

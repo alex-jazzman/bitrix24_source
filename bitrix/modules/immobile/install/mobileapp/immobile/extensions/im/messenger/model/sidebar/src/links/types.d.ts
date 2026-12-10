@@ -39,12 +39,14 @@ declare type SidebarLinksModelActions =
 	'sidebarModel/sidebarLinksModel/set'
 	| 'sidebarModel/sidebarLinksModel/setFromPagination'
 	| 'sidebarModel/sidebarLinksModel/delete'
+	| 'sidebarModel/sidebarLinksModel/deleteByIdList'
 	| 'sidebarModel/sidebarLinksModel/deleteByChatId'
 	| 'sidebarModel/sidebarLinksModel/setHistoryLimitExceeded'
 
 declare type SidebarLinksModelMutation =
 	'sidebarModel/sidebarLinksModel/set'
 	| 'sidebarModel/sidebarLinksModel/delete'
+	| 'sidebarModel/sidebarLinksModel/deleteByIdList'
 	| 'sidebarModel/sidebarLinksModel/deleteByChatId'
 	| 'sidebarModel/sidebarLinksModel/setHasNextPage'
 	| 'sidebarModel/sidebarLinksModel/setHistoryLimitExceeded'
@@ -66,6 +68,12 @@ declare type SidebarLinksDeleteActions = 'delete';
 declare type SidebarLinksDeleteData = {
 	chatId: chatId,
 	id: linkId,
+}
+
+declare type SidebarLinksDeleteByIdListActions = 'deleteByIdList';
+declare type SidebarLinksDeleteByIdListData = {
+	chatId: chatId,
+	idList: Array<linkId>,
 }
 
 declare type SidebarLinksDeleteByChatIdActions = 'deleteByChatId';

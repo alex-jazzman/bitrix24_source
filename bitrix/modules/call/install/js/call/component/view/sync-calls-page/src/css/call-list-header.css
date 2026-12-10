@@ -1,0 +1,219 @@
+/* The header of the list column: the button of the filter and the field of the search. It stands over
+   the list as its sister and keeps a height of its own -- the list is the one that scrolls. */
+.call-sync-calls-list-header {
+	/* The bar of the mockup is 66 px tall and the divider stands under it, counted apart. */
+	--call-sync-calls-list-header-height: 66px;
+	--call-sync-calls-list-header-filter-size: 26px;
+	--call-sync-calls-list-header-search-height: 34px;
+	--call-sync-calls-list-header-search-icon-size: 18px;
+	--call-sync-calls-list-header-search-clear-size: 24px;
+	--call-sync-calls-list-header-search-spinner-size: 14px;
+
+	display: flex;
+	position: relative;
+	flex: 0 0 auto;
+	align-items: center;
+	gap: var(--ui-space-inline-xs2);
+	box-sizing: content-box;
+	height: var(--call-sync-calls-list-header-height);
+	padding: 0 var(--ui-space-inset-sm2);
+	border-bottom: 1px solid var(--ui-color-divider-default);
+	/* A layer over the list: the menu hangs down across the rows, and a row holds layers of its own. */
+	z-index: 1;
+}
+
+/* The menu carries no placement of its own (css/filter-menu.css). It hangs by the edge of the button,
+   out of the flow, from the fifth of the bar counted from its bottom: the bottom edge itself stood too
+   far down from the button. */
+.call-sync-calls-list-header .call-sync-calls-filter-menu {
+	position: absolute;
+	top: 80%;
+	left: var(--ui-space-inset-sm2);
+	/* The menu comes before the rest of the bar in the markup. */
+	z-index: 1;
+}
+
+.call-sync-calls-list-header__filter-button {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: var(--call-sync-calls-list-header-filter-size);
+	height: var(--call-sync-calls-list-header-filter-size);
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: var(--ui-border-radius-xs);
+	transition: background-color 0.1s;
+	background-color: transparent;
+	cursor: pointer;
+}
+
+/* A mask and not a background: the colour of the picture follows the state of the button. */
+.call-sync-calls-list-header__filter-icon {
+	width: var(--call-sync-calls-list-header-filter-size);
+	height: var(--call-sync-calls-list-header-filter-size);
+	transition: background-color 0.1s;
+	background-color: var(--ui-color-base-4);
+	-webkit-mask: url('./images/filter.svg') no-repeat center / contain;
+	mask: url('./images/filter.svg') no-repeat center / contain;
+}
+
+/* A filter that narrows the journal is told to the eye by the colour; the screen reader hears the value
+   in the name of the button. */
+.call-sync-calls-list-header__filter-button.--filtered .call-sync-calls-list-header__filter-icon {
+	background-color: var(--call-sync-calls-color-accent);
+}
+
+/* The open menu outweighs the chosen filter: both selectors weigh the same, so this rule comes second on
+   purpose. The colour is the strongest step of the neutral scale, the one the items of the menu take. */
+.call-sync-calls-list-header__filter-button.--open .call-sync-calls-list-header__filter-icon {
+	background-color: var(--ui-color-base-1);
+}
+
+.call-sync-calls-list-header__filter-button:hover {
+	background-color: var(--ui-color-bg-state-hover-default);
+}
+
+.call-sync-calls-list-header__filter-button:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+}
+
+/* The pill of the field. The label holds the magnifier and the input, and the cross stands beside it:
+   a button is not allowed within a label. */
+.call-sync-calls-list-header__search {
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	box-sizing: border-box;
+	/* The default size of the input would raise the min-content of the whole header. */
+	min-width: 0;
+	height: var(--call-sync-calls-list-header-search-height);
+	padding: 0 var(--ui-space-inset-xs2);
+	border: 1px solid var(--ui-color-base-6);
+	border-radius: var(--ui-border-radius-pill);
+	background: var(--ui-color-bg-content-secondary);
+	cursor: text;
+}
+
+/* The typing is told by the border of the pill and not by a ring: a text field matches :focus-visible
+   on a press of the mouse too, and a ring would stand outside the rounded edge as a second line. */
+.call-sync-calls-list-header__search:focus-within {
+	border-color: var(--call-sync-calls-color-accent);
+}
+
+.call-sync-calls-list-header__search-area {
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
+	height: 100%;
+}
+
+/* The magnifier is a decoration: drawn by a pseudo element it stays out of the accessibility tree. */
+.call-sync-calls-list-header__search-area::before {
+	content: '';
+	flex: 0 0 auto;
+	width: var(--call-sync-calls-list-header-search-icon-size);
+	height: var(--call-sync-calls-list-header-search-icon-size);
+	background-image: url('./images/search.svg');
+	background-repeat: no-repeat;
+	background-position: center;
+	background-size: var(--call-sync-calls-list-header-search-icon-size);
+}
+
+/* While the list is reloaded the magnifier gives its place to a turning ring, drawn by the same pseudo
+   element. The ring is smaller than the magnifier, and the margin is the difference split on every side:
+   the box keeps its 18 px, and the field does not shift when a reload begins. The ring says nothing to the
+   screen reader -- the column tells the reload itself. */
+.call-sync-calls-list-header__search-area.--busy::before {
+	box-sizing: border-box;
+	width: var(--call-sync-calls-list-header-search-spinner-size);
+	height: var(--call-sync-calls-list-header-search-spinner-size);
+	margin: calc(
+		(var(--call-sync-calls-list-header-search-icon-size)
+			- var(--call-sync-calls-list-header-search-spinner-size)) / 2
+	);
+	border: 1.5px solid var(--ui-color-base-4);
+	border-top-color: transparent;
+	border-radius: var(--ui-border-radius-circle);
+	background-image: none;
+	animation: call-sync-calls-search-spin 0.8s linear infinite;
+}
+
+@keyframes call-sync-calls-search-spin {
+	to {
+		transform: rotate(1turn);
+	}
+}
+
+/* The ring is stopped and not taken away: the field still tells that the list is on its way. */
+@media (prefers-reduced-motion: reduce) {
+	.call-sync-calls-list-header__search-area.--busy::before {
+		animation: none;
+	}
+}
+
+.call-sync-calls-list-header__search-field {
+	flex: 1 1 auto;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: none;
+	outline: none;
+	background: none;
+	color: var(--ui-color-base-1);
+	font-family: inherit;
+	font-size: var(--ui-font-size-xs);
+	line-height: var(--ui-font-line-height-2xs);
+}
+
+/* The cross of the browser wipes the node and not the store, and carries no name: the cross of the block
+   stands instead. */
+.call-sync-calls-list-header__search-field::-webkit-search-cancel-button {
+	display: none;
+	-webkit-appearance: none;
+}
+
+/* Firefox draws the hint at less than full opacity; the mockup asks for the colour of the token. */
+.call-sync-calls-list-header__search-field::placeholder {
+	opacity: 1;
+	color: var(--ui-color-base-3);
+}
+
+/* CallIconColors holds no blue, so the fill of the glyph is painted here. Once a blue stands there, the
+   rule goes away and the colour is asked for by the prop. */
+.call-sync-calls-list-header__search-clear .call-icon svg {
+	fill: var(--call-sync-calls-color-accent);
+}
+
+.call-sync-calls-list-header__search-clear {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: var(--call-sync-calls-list-header-search-clear-size);
+	height: var(--call-sync-calls-list-header-search-clear-size);
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: 50%;
+	transition: background-color 0.1s;
+	background-color: transparent;
+	cursor: pointer;
+}
+
+.call-sync-calls-list-header__search-clear:hover {
+	background-color: var(--ui-color-bg-state-hover-default);
+}
+
+/* A press of the mouse leaves a button out of :focus-visible, so the ring is the keyboard's alone. */
+.call-sync-calls-list-header__search-clear:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: 1px;
+}

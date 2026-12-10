@@ -26,10 +26,18 @@ use Bitrix\Disk\File;
 use Bitrix\Disk\Folder;
 use Bitrix\Disk\Internal\Access\DownloadAccess;
 use Bitrix\Disk\Internal\Service\HtmlViewerPageService;
+use Bitrix\Disk\Internal\Service\MarkdownEditor\AccessResolver;
+use Bitrix\Disk\Internal\Service\MarkdownEditor\EditPolicy;
+use Bitrix\Disk\Internal\Service\MarkdownRenderService;
+use Bitrix\Disk\Internal\Service\MarkdownTabPolicy;
+use Bitrix\Disk\Internal\Service\MarkdownViewerPageService;
+use Bitrix\Disk\Internal\Service\Document\DocumentViewPolicy;
 use Bitrix\Disk\Internal\Service\HtmlViewerPolicy;
 use Bitrix\Disk\Internal\Service\HtmlViewerService;
 use Bitrix\Disk\Internal\Service\ExternalLink\ExternalLinkPasswordProtectionService;
 use Bitrix\Disk\Internal\Service\UnifiedLink\ExternalLinkContext;
+use Bitrix\Disk\Internal\Service\UnifiedLink\ShortLinkOpening;
+use Bitrix\Disk\Controller\ShortLink;
 use Bitrix\Disk\Internals\DiskComponent;
 use Bitrix\Disk\Internals\Error\Error;
 use Bitrix\Disk\Internals\ObjectTable;
@@ -41,6 +49,7 @@ use Bitrix\Disk\Internal\Service\TiffPreviewService;
 use Bitrix\Disk\Internal\Service\ExternalLink\PasswordProtectionResult;
 use Bitrix\Disk\Internal\Service\ExternalLink\PasswordProtectionState;
 use Bitrix\Disk\Public\Provider\ExternalLinkProvider;
+use Bitrix\Disk\Public\Service\UnifiedLink\UrlGenerator;
 use Bitrix\Disk\Security\DiskSecurityContext;
 use Bitrix\Disk\Security\SecurityContext;
 use Bitrix\Disk\TypeFile;
@@ -91,11 +100,13 @@ class CDiskExternalLinkComponent extends DiskComponent
 	private const ACTION_DOWNLOAD_FILE_UNDER_FOLDER = 'downloadFileUnderFolder';
 	private const ACTION_SHOW_FILE_UNDER_FOLDER = 'showFileUnderFolder';
 	private const HTML_FILE_VIEWER = 'html';
+	private const MARKDOWN_FILE_VIEWER = 'markdown';
 	private const FILE_VIEWERS = [
 		self::ONLYOFFICE_FILE_VIEWER,
 		self::VIBEOFFICE_FILE_VIEWER,
 		self::BOARD_FILE_VIEWER,
 		self::HTML_FILE_VIEWER,
+		self::MARKDOWN_FILE_VIEWER,
 	];
 
 	protected ExternalLinkProvider $externalLinkProvider;
@@ -111,6 +122,11 @@ class CDiskExternalLinkComponent extends DiskComponent
 	protected ?AttachedObject $attachedObject = null;
 	protected ?Version $version = null;
 	protected ?string $unifiedLink = null;
+	/** The short opening the page is drawn for: it stays on its address and moves between actions in place. */
+	private ?ShortLinkOpening $shortLinkOpening = null;
+	/** The page of the short opening is only viewed: an employee gets no edit of a board by his own right. */
+	private bool $shortLinkViewOnly = false;
+	private bool $sessionExpired = false;
 	private ?array $unifiedLinkOptions = null;
 	/** @var string */
 	protected $downloadToken;
@@ -149,13 +165,17 @@ class CDiskExternalLinkComponent extends DiskComponent
 		PullInitializationSuppressor::suppressForDocumentEditor(DocumentEditorUser::isCurrentUserDocumentEditor());
 
 		$this->findLink();
-		$this->maybeGenerateUnifiedLink($actionName);
-
 		$this->defaultHandlerForView = $this->getHandlerForView();
+		$isSessionRecovery = $actionName === 'default' && $this->isSessionRecovery();
+		if (!$isSessionRecovery)
+		{
+			$this->maybeGenerateUnifiedLink($actionName);
+		}
 
 		if (!$this->externalLinkOpenPolicy->canOpenByPortalPolicy($this->externalLink))
 		{
 			$this->maybeRefuseHtmlViewerContent();
+			$this->maybeRefuseMarkdownContent();
 
 			$this->arResult = [
 				'ERROR_MESSAGE' => $this->getMessage('DISK_EXTERNAL_LINK_ERROR_DISABLED_MODE'),
@@ -165,29 +185,36 @@ class CDiskExternalLinkComponent extends DiskComponent
 			return false;
 		}
 
-		if (in_array($actionName, ['default', 'goToEdit'], true))
+		if ($actionName === 'goToEdit' || ($actionName === 'default' && !$isSessionRecovery))
 		{
 			$this->downloadToken = Random::getString(12);
 			$this->storeDownloadToken($this->downloadToken);
 
-			if ($this->externalLink->allowEdit())
+			if ($this->shortLinkViewOnly)
 			{
-				if ($this->isBoardsHandler() && $this->validatePassword() && $actionName !== 'goToEdit')
+				if ($actionName === 'goToEdit')
 				{
-					$this->redirectToAction('goToEdit');
-
-					return true;
+					return $this->moveToAction('default');
+				}
+			}
+			elseif ($this->externalLink->allowEdit())
+			{
+				if (
+					$this->shouldAutomaticallyMoveToEdit()
+					&& $this->validatePassword()
+					&& $actionName !== 'goToEdit'
+				)
+				{
+					return $this->moveToAction('goToEdit');
 				}
 
 				if (!$this->validatePassword() && $actionName !== 'default')
 				{
-					$this->redirectToAction('default');
-
-					return false;
+					return $this->moveToAction('default');
 				}
 			}
 		}
-		else
+		elseif ($actionName !== 'default')
 		{
 			//so it means we work with action with file: download, show. We have to check download token.
 			if (
@@ -197,12 +224,15 @@ class CDiskExternalLinkComponent extends DiskComponent
 			)
 			{
 				$this->maybeRefuseHtmlViewerContent();
-				$this->redirectToAction('default', ['session' => 'expired']);
+				$this->maybeRefuseMarkdownContent();
+
+				return $this->moveToAction('default', $this->buildExpiredSessionParams());
 			}
 
 			if ($this->validatePassword() !== true)
 			{
 				$this->maybeRefuseHtmlViewerContent();
+				$this->maybeRefuseMarkdownContent();
 				$this->showAccessDenied();
 
 				return false;
@@ -218,12 +248,112 @@ class CDiskExternalLinkComponent extends DiskComponent
 
 		$this->arResult['FROM_UNIFIED_LINK'] = $this->fromUnifiedLink;
 		$this->arResult['UNIFIED_LINK'] = $this->unifiedLink;
+		// The editors of the page are told the opening apart from the access context of their session.
+		$this->arResult['SHORT_LINK_OPENING'] = $this->shortLinkOpening;
+		$this->arResult['SHORT_LINK_MODE'] = $actionName === 'goToEdit' ? ShortLink::MODE_EDIT : ShortLink::MODE_VIEW;
 
 		return true;
 	}
 
+	/**
+	 * Moves the page to another of its actions. A short opening runs that action inside the request and keeps
+	 * its address; any other opening is redirected to the HASH address of the action, as before.
+	 *
+	 * @return bool Whether the action the page has moved to is to be run.
+	 */
+	private function moveToAction(string $action, array $uriParams = []): bool
+	{
+		if ($this->shortLinkOpening === null)
+		{
+			$this->redirectToAction($action, $uriParams);
+		}
+
+		if (($uriParams['session'] ?? null) === 'expired')
+		{
+			$this->sessionExpired = true;
+		}
+
+		$this->setAction($action, [
+			'method' => ['GET', 'POST'],
+			'name' => $action,
+			'check_csrf_token' => false,
+		]);
+
+		return $this->processBeforeAction($action) !== false;
+	}
+
+	private function isSessionRecovery(): bool
+	{
+		return $this->sessionExpired || $this->request->getQuery('session') === 'expired';
+	}
+
+	/** Runs the action the page has moved to right away, for a move made by an action that already runs. */
+	private function runMovedAction(string $action): void
+	{
+		if ($this->moveToAction($action))
+		{
+			$this->runAction();
+		}
+	}
+
+	/**
+	 * The address of an action of the page. A short opening keeps every action on its own address and names
+	 * the action in the query, so the entry resolves and checks the opening again for it; any other opening
+	 * goes to the HASH address of the action, as before.
+	 */
+	private function getExternalLinkActionUrl(array $params, bool $absolute = false): string
+	{
+		if ($this->shortLinkOpening === null)
+		{
+			if (
+				$this->hasRequestedExactMode()
+				&& (($params['action'] ?? null) === 'default' || isset($params['token']))
+			)
+			{
+				$params[UrlGenerator::QUERY_PARAM_EXACT_MODE] ??= 'Y';
+			}
+
+			return $this->getUrlManager()->getUrlExternalLink($params, $absolute);
+		}
+
+		unset($params['hash']);
+		if (($params['action'] ?? null) === 'default')
+		{
+			unset($params['action']);
+		}
+
+		$url = $absolute
+			? $this->shortLinkOpening->getAbsoluteCanonicalUrl()
+			: $this->shortLinkOpening->getCanonicalUrl()
+		;
+
+		return $params === [] ? $url : $url . '?' . http_build_query($params);
+	}
+
+	/**
+	 * What a continuation of the short opening posts back to its address: the code once more and the mode of
+	 * the source, which the entry chooses again and never raises.
+	 */
+	private function getShortOpeningData(): ?array
+	{
+		if ($this->shortLinkOpening === null)
+		{
+			return null;
+		}
+
+		return [
+			'CANONICAL_URL' => $this->shortLinkOpening->getCanonicalUrl(),
+			'CODE' => $this->shortLinkOpening->getCode(),
+			'OPERATION' => ShortLink::OPERATION_CONTINUE,
+			'REQUESTED_MODE' => $this->shortLinkOpening->allowsEditBySource()
+				? ShortLink::MODE_EDIT
+				: ShortLink::MODE_VIEW
+			,
+		];
+	}
+
 	#[NoReturn]
-	private function redirectToAction(string $action, array $uriParams = []): void
+	protected function redirectToAction(string $action, array $uriParams = []): void
 	{
 		$uriParams = [
 			...$uriParams,
@@ -239,6 +369,59 @@ class CDiskExternalLinkComponent extends DiskComponent
 	private function isBoardsHandler(): bool
 	{
 		return $this->defaultHandlerForView instanceof BoardsHandler;
+	}
+
+	private function hasRequestedExactMode(): bool
+	{
+		return $this->request?->get(UrlGenerator::QUERY_PARAM_EXACT_MODE) !== null;
+	}
+
+	private function buildExpiredSessionParams(): array
+	{
+		$params = ['session' => 'expired'];
+		if ($this->shortLinkOpening === null && $this->hasRequestedExactMode())
+		{
+			$params[UrlGenerator::QUERY_PARAM_EXACT_MODE] = 'Y';
+		}
+
+		return $params;
+	}
+
+	private function shouldAutomaticallyMoveToEdit(): bool
+	{
+		return !$this->shortLinkViewOnly
+			&& (bool)$this->externalLink?->allowEdit()
+			&& ($this->isBoardsHandler()
+				|| (Configuration::isEnabledVibeofficeAutomaticEditMode() && $this->supportsAutomaticEditMode()))
+		;
+	}
+
+	private function shouldDeferAutomaticEditForPassword(): bool
+	{
+		return $this->shouldAutomaticallyMoveToEdit() && !$this->validatePassword();
+	}
+
+	private function supportsAutomaticEditMode(): bool
+	{
+		if (
+			$this->fromUnifiedLink
+			|| $this->hasRequestedExactMode()
+			|| $this->externalLink->isSpecificVersion()
+			|| $this->resolveDocumentViewer($this->defaultHandlerForView) !== self::VIBEOFFICE_FILE_VIEWER
+		)
+		{
+			return false;
+		}
+
+		$file = $this->externalLink->getFile();
+
+		return $file instanceof File
+			&& (int)$file->getTypeFile() === TypeFile::DOCUMENT
+			&& $this->isViewableDocument($file)
+			&& !$this->isHtmlViewerTarget($file, null)
+			&& !$this->isMarkdownPageTarget($file, null)
+			&& Vibeoffice\VibeofficeHandler::isEditable($file->getExtension())
+		;
 	}
 
 	/**
@@ -260,6 +443,47 @@ class CDiskExternalLinkComponent extends DiskComponent
 		$this->sendHtmlViewerResponse(
 			ServiceLocator::getInstance()->get(HtmlViewerService::class)->unavailableResponse()
 		);
+	}
+
+	/**
+	 * The document of the Markdown page is asked by a script expecting the envelope of the render action, so a
+	 * refused request is answered with that envelope and not with a redirect or a portal page it cannot read.
+	 */
+	private function maybeRefuseMarkdownContent(): void
+	{
+		if ($this->getAction() !== 'showMarkdown')
+		{
+			return;
+		}
+
+		$this->sendMarkdownResponse(null, [
+			new Error(
+				(string)Loc::getMessage('DISK_BASE_COMPONENT_ERROR_ACCESS_DENIED'),
+				AccessResolver::ERROR_ACCESS_DENIED,
+			),
+		]);
+	}
+
+	/**
+	 * The envelope of an action of the engine, which the Markdown page reads: {status, data, errors}.
+	 *
+	 * @param \Bitrix\Main\Error[] $errors
+	 */
+	#[NoReturn]
+	private function sendMarkdownResponse(?array $data, array $errors = []): void
+	{
+		$this->sendJsonResponse([
+			'status' => $errors === [] ? 'success' : 'error',
+			'data' => $data,
+			'errors' => array_map(
+				static fn(\Bitrix\Main\Error $error): array => [
+					'message' => $error->getMessage(),
+					'code' => $error->getCode(),
+					'customData' => $error->getCustomData(),
+				],
+				$errors,
+			),
+		]);
 	}
 
 	#[NoReturn]
@@ -292,10 +516,22 @@ class CDiskExternalLinkComponent extends DiskComponent
 		return null;
 	}
 
+	/** The actions are resolved before the parameters are prepared, so the opening is read off the parameters. */
+	private function isShortLinkOpeningRequested(): bool
+	{
+		return ($this->arParams['FROM_UNIFIED_LINK'] ?? false) === true
+			&& ($this->arParams['SHORT_LINK_OPENING'] ?? null) instanceof ShortLinkOpening
+		;
+	}
+
 	protected function listActions()
 	{
 		return [
-			'goToEdit',
+			// A short opening is continued by a POST to its own address, and its entry has already chosen the mode.
+			'goToEdit' => [
+				'method' => $this->isShortLinkOpeningRequested() ? ['GET', 'POST'] : ['GET'],
+				'check_csrf_token' => false,
+			],
 			'download',
 			'downloadFolderArchive',
 			self::ACTION_DOWNLOAD_FILE_UNDER_FOLDER,
@@ -311,6 +547,7 @@ class CDiskExternalLinkComponent extends DiskComponent
 			],
 			'showViewHtml',
 			'showHtml',
+			'showMarkdown',
 			'showFile',
 			'showTiffPreview',
 			'showPreview',
@@ -341,6 +578,14 @@ class CDiskExternalLinkComponent extends DiskComponent
 		}
 
 		$this->fromUnifiedLink = ($this->arParams['FROM_UNIFIED_LINK'] ?? false) === true;
+		$shortLinkOpening = $this->arParams['SHORT_LINK_OPENING'] ?? null;
+		$this->shortLinkOpening = $this->fromUnifiedLink && $shortLinkOpening instanceof ShortLinkOpening
+			? $shortLinkOpening
+			: null
+		;
+		$this->shortLinkViewOnly = $this->shortLinkOpening !== null
+			&& ($this->arParams['SHORT_LINK_VIEW_ONLY'] ?? false) === true
+		;
 		$this->baseObject = $this->arParams['BASE_OBJECT'] ?? $this->arParams['FILE'] ?? null;
 		$this->attachedObject = $this->arParams['ATTACHED_OBJECT'] ?? null;
 		$this->version = $this->arParams['VERSION'] ?? null;
@@ -355,9 +600,14 @@ class CDiskExternalLinkComponent extends DiskComponent
 		return $this;
 	}
 
-	private function isViewableDocument(string $ext): bool
+	private function isViewableDocument(File $file, ?Version $version = null): bool
 	{
-		return DocumentHandler::isEditable($ext) || (mb_strtolower($ext) === 'pdf');
+		$extension = $version?->getExtension() ?? $file->getExtension();
+
+		return DocumentHandler::isEditable($extension)
+			|| mb_strtolower($extension) === 'pdf'
+			|| DocumentViewPolicy::isAdditionalVibeofficeSource($file, $version)
+		;
 	}
 
 	/**
@@ -369,6 +619,15 @@ class CDiskExternalLinkComponent extends DiskComponent
 		return $this->externalLink->isSpecificVersion()
 			? $file->getVersion($this->externalLink->getVersionId())
 			: null
+		;
+	}
+
+	/** The address previews name: a short opening is named by its own address, never by the object. */
+	private function getHtmlViewerOpenGraphUrl(File $file): string
+	{
+		return $this->shortLinkOpening === null
+			? $this->getUrlManager()->getPublicExternalLink($file, $this->externalLink->getHash())
+			: $this->shortLinkOpening->getAbsoluteCanonicalUrl()
 		;
 	}
 
@@ -388,9 +647,21 @@ class CDiskExternalLinkComponent extends DiskComponent
 			return HtmlViewerPolicy::isViewable($file);
 		}
 
-		return Configuration::isEnabledHtmlViewer()
-			&& HtmlViewerPolicy::isViewableExtension($pinnedVersion?->getExtension())
-		;
+		return HtmlViewerPolicy::isViewableExtension($pinnedVersion?->getExtension());
+	}
+
+	/**
+	 * Asks about the very content the page shows, as {@see isHtmlViewerTarget()} does. The page of a public link
+	 * belongs to the editing of Markdown files: while that is off, the file keeps the download card it had.
+	 */
+	private function isMarkdownPageTarget(File $file, ?Version $pinnedVersion): bool
+	{
+		if ($this->externalLink->isSpecificVersion() && $pinnedVersion === null)
+		{
+			return false;
+		}
+
+		return EditPolicy::isEnabled() && MarkdownTabPolicy::isTabSource($file, $pinnedVersion);
 	}
 
 	private function storeDownloadToken($token)
@@ -412,9 +683,25 @@ class CDiskExternalLinkComponent extends DiskComponent
 	{
 		// Html has no editor, so edit is the view page, exactly as on the authenticated path.
 		$file = $this->externalLink->getFile();
-		if ($file instanceof File && HtmlViewerPolicy::isViewable($file))
+		if ($file instanceof File && $this->isHtmlViewerTarget($file, $this->resolvePinnedVersion($file)))
 		{
-			$this->redirectToAction('default');
+			$this->runMovedAction('default');
+
+			return false;
+		}
+		if ($file instanceof File && $this->externalLink->isSpecificVersion())
+		{
+			$this->runMovedAction('default');
+
+			return false;
+		}
+
+		// The page of a Markdown file is its editor as well: the guest enters editing there.
+		if ($file instanceof File && $this->isMarkdownPageTarget($file, null))
+		{
+			$this->runMovedAction('default');
+
+			return false;
 		}
 
 		if (!$this->externalLink->getFile() || !$this->externalLink->allowEdit())
@@ -424,12 +711,20 @@ class CDiskExternalLinkComponent extends DiskComponent
 			return false;
 		}
 
-		$isDocument = $this->isViewableDocument($this->externalLink->getFile()->getExtension());
+		$isDocument = $this->isViewableDocument($this->externalLink->getFile());
 		$documentViewer = $this->resolveDocumentViewer($this->defaultHandlerForView);
 		$isOfficeDocument = $documentViewer !== null && $isDocument;
 		$isBoard = $this->isBoardsHandler();
 		if ($isOfficeDocument || $isBoard)
 		{
+			if ($this->getSessionServiceByFile($file) === DocumentService::Vibeoffice
+				&& Vibeoffice\PortalReadiness::isConnecting())
+			{
+				$this->showVibeofficeConnecting($file);
+
+				return;
+			}
+
 			$documentSession = $this->generateDocumentSession($this->externalLink->getFile());
 			if (!$documentSession)
 			{
@@ -444,7 +739,7 @@ class CDiskExternalLinkComponent extends DiskComponent
 					'NAME' => GuestUser::create()->getName(),
 				];
 
-				if (DocumentEditorUser::login($fieldsToCreateUser))
+				if ($this->authorizeForEditing($fieldsToCreateUser))
 				{
 					$documentSession->setUserId(CurrentUser::get()->getId());
 				}
@@ -459,6 +754,12 @@ class CDiskExternalLinkComponent extends DiskComponent
 				;
 				if (!$createdSession)
 				{
+					if (!empty($this->arResult['VIBEOFFICE_RETRY_EXPIRED']))
+					{
+						$this->showFileViewer(self::VIBEOFFICE_FILE_VIEWER);
+
+						return;
+					}
 					$this->showNotFoundPage();
 
 					return false;
@@ -470,9 +771,12 @@ class CDiskExternalLinkComponent extends DiskComponent
 				}
 
 				$documentSession = $createdSession;
+				$this->fillDownloadAvailability($this->externalLink->getFile());
+			}
+
+			if (!$isBoard)
+			{
 				$this->arResult['DOCUMENT_SESSION'] = $documentSession;
-				$this->arResult['LINK_TO_DOWNLOAD'] = $this->getDownloadUrl();
-				$this->arResult['CAN_DOWNLOAD'] = true;
 			}
 
 			if ($isBoard && !$this->setParamsForBoard($documentSession, $this->externalLink->getFile()))
@@ -484,10 +788,25 @@ class CDiskExternalLinkComponent extends DiskComponent
 
 			$this->showFileViewer($isBoard ? self::BOARD_FILE_VIEWER : $documentViewer);
 		}
+		elseif ($this->shortLinkOpening !== null)
+		{
+			// A type without an editor is shown by the page of the source, on the same address.
+			$this->runMovedAction('default');
+		}
 		else
 		{
 			$this->showNotFoundPage();
 		}
+	}
+
+	private function authorizeForEditing(array $fieldsToCreateUser): bool
+	{
+		$isAuthorized = DocumentEditorUser::login($fieldsToCreateUser);
+
+		// The visitor may become a document editor only here, after processBeforeAction() has decided on Pull.
+		PullInitializationSuppressor::suppressForDocumentEditor(DocumentEditorUser::isCurrentUserDocumentEditor());
+
+		return $isAuthorized;
 	}
 
 	protected function processActionDefault($path = '/')
@@ -509,14 +828,27 @@ class CDiskExternalLinkComponent extends DiskComponent
 				return;
 			}
 
+		if ($this->isSessionRecovery())
+		{
+			$this->arResult['RECOVERY_URL'] = $this->getExternalLinkActionUrl([
+				'hash' => $this->externalLink->getHash(),
+				'action' => 'default',
+			]);
+			$this->includeComponentTemplate('session-recovery');
+
+			return;
+		}
+
 		$server = Application::getInstance()->getContext()->getServer();
 
 		$this->arResult = array_merge($this->arResult ?? [], [
-			'HASH' => $this->externalLink->getHash(),
+			// A short opening keeps the HASH of its link out of the page.
+			'HASH' => $this->shortLinkOpening === null ? $this->externalLink->getHash() : null,
+			'SHORT_LINK' => $this->getShortOpeningData(),
 			'PROTECTED_BY_PASSWORD' => $this->externalLink->hasPassword(),
 			'VALID_PASSWORD' => $validPassword,
 			'PASSWORD_PROTECTION' => $this->getPasswordProtectionData(),
-			'SESSION_EXPIRED' => $this->request->getQuery('session') === 'expired',
+			'SESSION_EXPIRED' => false,
 			'SITE_NAME' => Option::get('main', 'site_name', $server->getServerName()),
 		]);
 
@@ -528,7 +860,10 @@ class CDiskExternalLinkComponent extends DiskComponent
 				? $this->externalLink->getVersion()
 				: $file;
 			$version = $viewerSource instanceof Version ? $viewerSource : null;
-			$isDocument = $viewerSource !== null && $this->isViewableDocument($viewerSource->getExtension());
+			$isDocument = $file instanceof File
+				&& (!$this->externalLink->isSpecificVersion() || $version !== null)
+				&& $this->isViewableDocument($file, $version)
+			;
 
 			// Html is answered before the board and office branches, the order the unified link keeps in
 			// HtmlRenderableHandlerFactory: the same decision is made twice, so it is made the same
@@ -550,15 +885,35 @@ class CDiskExternalLinkComponent extends DiskComponent
 						$this->externalLink,
 						$this->downloadToken,
 						$pinnedVersion,
+						$this->shortLinkOpening,
 					);
 					// The card this page replaces carried the link preview, so the page carries it too; its
 					// head belongs to the wrapper, hence the values here and the meta in file-viewers/html.php.
 					$this->arResult['OPEN_GRAPH'] = [
-						'URL' => $this->getUrlManager()->getPublicExternalLink($file, $this->externalLink->getHash()),
+						'URL' => $this->getHtmlViewerOpenGraphUrl($file),
 						'TITLE' => $file->getName(),
 					];
 
 					$this->showFileViewer(self::HTML_FILE_VIEWER);
+
+					return;
+				}
+
+				if ($this->isMarkdownPageTarget($file, $pinnedVersion))
+				{
+					$pageService = ServiceLocator::getInstance()->get(MarkdownViewerPageService::class);
+					$this->arResult['MARKDOWN_VIEWER'] = $pageService->buildParamsByExternalLink(
+						$file,
+						$this->externalLink,
+						$this->downloadToken,
+						$pinnedVersion,
+					);
+					$this->arResult['OPEN_GRAPH'] = [
+						'URL' => $this->getUrlManager()->getPublicExternalLink($file, $this->externalLink->getHash()),
+						'TITLE' => $pinnedVersion?->getName() ?? $file->getName(),
+					];
+
+					$this->showFileViewer(self::MARKDOWN_FILE_VIEWER);
 
 					return;
 				}
@@ -590,6 +945,14 @@ class CDiskExternalLinkComponent extends DiskComponent
 			$documentViewer = $this->resolveDocumentViewer($this->defaultHandlerForView);
 			if ($documentViewer !== null && $passwordPassed && $isDocument)
 			{
+				if ($this->getSessionServiceByFile($file) === DocumentService::Vibeoffice
+					&& Vibeoffice\PortalReadiness::isConnecting())
+				{
+					$this->showVibeofficeConnecting($file);
+
+					return;
+				}
+
 				$documentSession = $this->generateDocumentSession(
 					$this->externalLink->getFile(),
 					$version,
@@ -660,7 +1023,7 @@ class CDiskExternalLinkComponent extends DiskComponent
 			$this->arResult['BREADCRUMBS'] = $this->getBreadcrumbs($path, $relativeItems);
 			$this->arResult['BREADCRUMBS_ROOT'] = [
 				'NAME' => $rootFolder->getName(),
-				'LINK' => $this->getUrlManager()->getUrlExternalLink([
+				'LINK' => $this->getExternalLinkActionUrl([
 					'hash' => $this->externalLink->getHash(),
 					'action' => 'default',
 				], true),
@@ -839,18 +1202,37 @@ class CDiskExternalLinkComponent extends DiskComponent
 		;
 		$this->setDocumentSource($sessionManager, $file, $version);
 
-		if (!$sessionManager->lock())
+		if ($sessionManager instanceof Vibeoffice\DocumentSessionManager && $sessionManager->requiresSharedAdmission())
 		{
-			return null;
+			$sessionManager->setSessionContext(new DocumentSessionContext(
+				(int)$file->getRealObjectId(), null, $this->externalLink->getId(),
+			));
+			$admission = $sessionManager->admitSharedEdit(
+				new Vibeoffice\OpeningBudget(
+					\Bitrix\Main\DI\ServiceLocator::getInstance()
+						->get('disk.vibeofficeConfiguration')->getOpenBudgetSeconds() * 1000,
+				),
+				Vibeoffice\PullRetryMark::fromRequest($this->request),
+			);
+			$this->arResult['VIBEOFFICE_RETRY_EXPIRED'] = $admission->getErrorCollection()
+				->getErrorByCode(Vibeoffice\PullRetryMark::ERROR_EXPIRED) !== null;
+			$documentSession = $admission->isSuccess() ? $admission->getData()['session'] : null;
 		}
+		else
+		{
+			if (!$sessionManager->lock())
+			{
+				return null;
+			}
 
-		try
-		{
-			$documentSession = $sessionManager->findOrCreateSession();
-		}
-		finally
-		{
-			$sessionManager->unlock();
+			try
+			{
+				$documentSession = $sessionManager->findOrCreateSession();
+			}
+			finally
+			{
+				$sessionManager->unlock();
+			}
 		}
 
 		if ($sessionManager instanceof Vibeoffice\DocumentSessionManager)
@@ -871,7 +1253,7 @@ class CDiskExternalLinkComponent extends DiskComponent
 
 	private function getSessionType(): int
 	{
-		if ($this->isBoardsHandler())
+		if ($this->isBoardsHandler() && !$this->shortLinkViewOnly)
 		{
 			$file = $this->externalLink->getFile();
 
@@ -1050,7 +1432,6 @@ class CDiskExternalLinkComponent extends DiskComponent
 
 		$nowTime = time() + CTimeZone::getOffset();
 
-		$urlManager = Driver::getInstance()->getUrlManager();
 		$objectsOnPage = [];
 		$countObjectsOnPage = 0;
 		$hasNextPage = false;
@@ -1113,7 +1494,7 @@ class CDiskExternalLinkComponent extends DiskComponent
 			{
 				$downloadUrl = $this->getDownloadUrlForFileUnderFolder($relativePath, $object->getId());
 				$viewerSourceUrl = $this->getViewerSourceUrlForFileUnderFolder($relativePath, $object->getId());
-				$viewUrl = $urlManager->getUrlExternalLink([
+				$viewUrl = $this->getExternalLinkActionUrl([
 					'hash' => $this->externalLink->getHash(),
 					'action' => $this->getViewActionNameForJs($object),
 					'token' => $this->downloadToken,
@@ -1132,7 +1513,7 @@ class CDiskExternalLinkComponent extends DiskComponent
 				if ($this->getHandlerForViewByFile($object) instanceof BoardsHandler)
 				{
 					$attributes->addAction([
-						'type' => 'edit',
+						'type' => 'open',
 						'buttonIconClass' => ' ',
 						'action' => 'BX.Disk.Viewer.Actions.openInNewTab',
 						'params' => [
@@ -1189,7 +1570,7 @@ class CDiskExternalLinkComponent extends DiskComponent
 			'UPDATE_TIME' => $rootFolder->getUpdateTime(),
 			'SIZE' => $rootFolder->getRealObject()->countSizeOfFiles(),
 			'DOWNLOAD_URL' => $canDownload
-				? $this->getUrlManager()->getUrlExternalLink([
+				? $this->getExternalLinkActionUrl([
 					'fileId' => $this->externalLink->getId(),
 					'folderId' => $this->externalLink->getId(),
 					'hash' => $this->externalLink->getHash(),
@@ -1211,7 +1592,7 @@ class CDiskExternalLinkComponent extends DiskComponent
 			return null;
 		}
 
-		return $this->getUrlManager()->getUrlExternalLink([
+		return $this->getExternalLinkActionUrl([
 			'hash' => $this->externalLink->getHash(),
 			'action' => 'download',
 			'token' => $this->downloadToken,
@@ -1258,26 +1639,30 @@ class CDiskExternalLinkComponent extends DiskComponent
 			'SIZE' => $file->getSize(),
 			'FORMATTED_SIZE' => CFile::formatSize($file->getSize()),
 			'DOWNLOAD_URL' => $this->getDownloadUrl(),
-			'ABSOLUTE_SHOW_FILE_URL' => $this->getUrlManager()->getUrlExternalLink([
+			'ABSOLUTE_SHOW_FILE_URL' => $this->getExternalLinkActionUrl([
 				'hash' => $this->externalLink->getHash(),
 				'action' => 'showFile',
 				'token' => $this->downloadToken,
 			]),
-			'SHOW_PREVIEW_URL' => $this->getUrlManager()->getUrlExternalLink([
+			'SHOW_PREVIEW_URL' => $this->getExternalLinkActionUrl([
 				'hash' => $this->externalLink->getHash(),
 				'action' => 'showPreview',
 				'token' => $this->downloadToken,
 			]),
-			'SHOW_FILE_URL' => $this->getUrlManager()->getUrlExternalLink([
+			'SHOW_FILE_URL' => $this->getExternalLinkActionUrl([
 				'hash' => $this->externalLink->getHash(),
 				'action' => 'showFile',
 				'token' => $this->downloadToken,
 			]),
-			'VIEW_URL' => $this->getUrlManager()->getPublicExternalLink($file, $this->externalLink->getHash()),
-			'VIEW_FULL_URL' => $this->getUrlManager()->getUrlExternalLink([
-				'hash' => $this->externalLink->getHash(),
-				'action' => 'default',
-			], true),
+			'VIEW_URL' => $this->shortLinkOpening !== null
+				? $this->shortLinkOpening->getAbsoluteCanonicalUrl()
+				: $this->getUrlManager()->getPublicExternalLink($file, $this->externalLink->getHash()),
+			'VIEW_FULL_URL' => $this->shortLinkOpening !== null
+				? $this->shortLinkOpening->getAbsoluteCanonicalUrl()
+				: $this->getExternalLinkActionUrl([
+					'hash' => $this->externalLink->getHash(),
+					'action' => 'default',
+				], true),
 			'CAN_DOWNLOAD' => $canDownload,
 		];
 
@@ -1296,14 +1681,14 @@ class CDiskExternalLinkComponent extends DiskComponent
 		{
 			CJSCore::Init('disk');
 			$viewUrl = [
-				$this->getUrlManager()->getUrlExternalLink([
+				$this->getExternalLinkActionUrl([
 					'hash' => $this->externalLink->getHash(),
 					'action' => 'showView',
 					'token' => $this->downloadToken,
 					'ts' => $viewerSourceTime->getTimestamp(),
 					'ncc' => 1,
 				]),
-				$this->getUrlManager()->getUrlExternalLink([
+				$this->getExternalLinkActionUrl([
 					'hash' => $this->externalLink->getHash(),
 					'action' => 'showFile',
 					'token' => $this->downloadToken,
@@ -1320,7 +1705,7 @@ class CDiskExternalLinkComponent extends DiskComponent
 				$height = 400;
 				$width = 600;
 			}
-			$sourceUri = $this->getUrlManager()->getUrlExternalLink([
+			$sourceUri = $this->getExternalLinkActionUrl([
 				'hash' => $this->externalLink->getHash(),
 				'action' => 'showFile',
 				'token' => $this->downloadToken,
@@ -1348,7 +1733,7 @@ class CDiskExternalLinkComponent extends DiskComponent
 				if ($this->isTiffFile($viewerSource))
 				{
 					$attributes->setTiffPreviewUrlOverride(
-						$this->getUrlManager()->getUrlExternalLink([
+						$this->getExternalLinkActionUrl([
 							'hash' => $this->externalLink->getHash(),
 							'action' => 'showTiffPreview',
 							'token' => $this->downloadToken,
@@ -1396,8 +1781,7 @@ class CDiskExternalLinkComponent extends DiskComponent
 	{
 		$extension = mb_strtolower(getFileExtension($file->getName()));
 
-		return in_array($extension, ['tif', 'tiff'], true)
-			&& Configuration::isEnabledFileViewerFormats();
+		return in_array($extension, ['tif', 'tiff'], true);
 	}
 
 	private function getDocumentPreviewData(File $file, ?Version $version = null)
@@ -1497,7 +1881,7 @@ class CDiskExternalLinkComponent extends DiskComponent
 		}
 
 		$passwordPassed = !$this->arResult['PROTECTED_BY_PASSWORD'] || $this->arResult['VALID_PASSWORD'];
-		$isDocument = $this->isViewableDocument($file->getExtension());
+		$isDocument = $this->isViewableDocument($file);
 		$documentHandler = $this->getHandlerForViewByFile($file);
 		if (!$passwordPassed || !$isDocument || !($documentHandler instanceof BoardsHandler))
 		{
@@ -1527,11 +1911,29 @@ class CDiskExternalLinkComponent extends DiskComponent
 		}
 
 		$passwordPassed = !$this->arResult['PROTECTED_BY_PASSWORD'] || $this->arResult['VALID_PASSWORD'];
-		$isDocument = $this->isViewableDocument($file->getExtension());
+		$isDocument = $this->isViewableDocument($file);
 		$documentViewer = $this->resolveDocumentViewer($this->defaultHandlerForView);
 		if (!$passwordPassed || !$isDocument || $documentViewer === null)
 		{
 			$this->sendJsonErrorResponse();
+		}
+
+		$downloadUrl = $this->getExternalLinkActionUrl(
+			[
+				'hash' => $this->externalLink->getHash(),
+				'action' => 'downloadFileUnderFolder',
+				'token' => $token,
+				'path' => $path,
+				'fileId' => $fileId,
+			],
+		);
+
+		if ($this->getSessionServiceByFile($file) === DocumentService::Vibeoffice
+			&& Vibeoffice\PortalReadiness::isConnecting())
+		{
+			$this->showVibeofficeConnecting($file, $downloadUrl);
+
+			return;
 		}
 
 		$documentSession = $this->generateDocumentSession($file);
@@ -1548,16 +1950,6 @@ class CDiskExternalLinkComponent extends DiskComponent
 
 		if ($canDownload)
 		{
-			$downloadUrl = Driver::getInstance()->getUrlManager()->getUrlExternalLink(
-				[
-					'hash' => $this->externalLink->getHash(),
-					'action' => 'downloadFileUnderFolder',
-					'token' => $token,
-					'path' => $path,
-					'fileId' => $fileId,
-				],
-			);
-
 			$this->arResult['LINK_TO_DOWNLOAD'] = $downloadUrl;
 		}
 
@@ -1616,7 +2008,12 @@ class CDiskExternalLinkComponent extends DiskComponent
 			return;
 		}
 
-		$this->externalLink->incrementDownloadCount();
+		// Showing the file on the page of the link (and its preview) is not a download.
+		if (!$showFile)
+		{
+			$this->externalLink->incrementDownloadCount();
+		}
+
 		if ($this->externalLink->isSpecificVersion())
 		{
 			$version = $file->getVersion($this->externalLink->getVersionId());
@@ -1751,6 +2148,33 @@ class CDiskExternalLinkComponent extends DiskComponent
 		return $version ? $service->showByVersion($version) : $service->unavailableResponse();
 	}
 
+	/**
+	 * Feeds the Markdown page of the link: the document rendered as the render action of the portal renders it
+	 * ({status, data: {html, diagrams}}). The token and the password are settled in processBeforeAction().
+	 */
+	protected function processActionShowMarkdown(): void
+	{
+		session_write_close();
+
+		$file = $this->externalLink->getFile();
+		$pinnedVersion = $file instanceof File ? $this->resolvePinnedVersion($file) : null;
+		if (!$file instanceof File || !$this->isMarkdownPageTarget($file, $pinnedVersion))
+		{
+			$this->sendMarkdownResponse(null, [
+				new Error('Markdown viewer is disabled.', MarkdownRenderService::ERROR_VIEWER_DISABLED),
+			]);
+		}
+
+		$service = new MarkdownRenderService();
+		$result = $pinnedVersion === null ? $service->renderByFile($file) : $service->renderByVersion($pinnedVersion);
+		if (!$result->isSuccess())
+		{
+			$this->sendMarkdownResponse(null, $result->getErrors());
+		}
+
+		$this->sendMarkdownResponse($result->getData());
+	}
+
 	protected function processActionShowFile()
 	{
 		$this->processActionDownload(true);
@@ -1783,13 +2207,12 @@ class CDiskExternalLinkComponent extends DiskComponent
 
 		$this->downloadToken = (string)$this->request->getQuery('token');
 
-		$urlManager = $this->getUrlManager();
-		$previewActionUrl = $urlManager->getUrlExternalLink([
+		$previewActionUrl = $this->getExternalLinkActionUrl([
 			'hash' => $this->externalLink->getHash(),
 			'action' => 'showTiffPreview',
 			'token' => $this->downloadToken,
 		]);
-		$showFileUrl = $urlManager->getUrlExternalLink([
+		$showFileUrl = $this->getExternalLinkActionUrl([
 			'hash' => $this->externalLink->getHash(),
 			'action' => 'showFile',
 			'token' => $this->downloadToken,
@@ -1916,6 +2339,7 @@ class CDiskExternalLinkComponent extends DiskComponent
 			!$this->externalLink
 			|| $this->externalLink->isExpired()
 			|| !$this->externalLink->getObject()
+			|| $this->externalLink->getObject()->isRoot()
 			|| ($this->fromUnifiedLink && !$this->isExternalLinkContextValid())
 		)
 		{
@@ -1980,6 +2404,7 @@ class CDiskExternalLinkComponent extends DiskComponent
 	protected function showNotFoundPage()
 	{
 		$this->maybeRefuseHtmlViewerContent();
+		$this->maybeRefuseMarkdownContent();
 
 		\CHTTP::SetStatus('404 Not Found');
 
@@ -2032,6 +2457,41 @@ class CDiskExternalLinkComponent extends DiskComponent
 		return $this->langId;
 	}
 
+	private function showVibeofficeConnecting(File $file, ?string $downloadUrl = null): void
+	{
+		Vibeoffice\Cloud\CloudAutoConnectJournal::requestImmediateAttempt();
+		$this->fillDownloadAvailability($file);
+		if ($this->arResult['CAN_DOWNLOAD'] && $downloadUrl !== null)
+		{
+			$this->arResult['LINK_TO_DOWNLOAD'] = $downloadUrl;
+		}
+		$this->arResult['VIBEOFFICE_CONNECTING'] = ['FILE_NAME' => $file->getName()];
+		$this->showFileViewer(self::VIBEOFFICE_FILE_VIEWER);
+	}
+
+	/**
+	 * The download action refuses files the link does not let download, so the editor must not offer it.
+	 */
+	private function fillDownloadAvailability(File $file): void
+	{
+		$canDownload = $this->canDownloadObjectByExternalLink($file);
+		$this->arResult['CAN_DOWNLOAD'] = $canDownload;
+
+		if ($canDownload)
+		{
+			$this->arResult['LINK_TO_DOWNLOAD'] = $this->getDownloadUrl();
+		}
+	}
+
+	/**
+	 * Unlike fillDownloadAvailability() it leaves LINK_TO_DOWNLOAD alone: getDownloadUrl() is wrong for a board
+	 * under a shared folder, and the board template needs only the decision to pass it to the editor.
+	 */
+	private function fillBoardDownloadAvailability(File $file): void
+	{
+		$this->arResult['CAN_DOWNLOAD'] = $this->canDownloadObjectByExternalLink($file);
+	}
+
 	private function canDownloadObjectByExternalLink(BaseObject $object): bool
 	{
 		$securityContext = $object->getStorage()?->getCurrentUserSecurityContext(true);
@@ -2082,7 +2542,7 @@ class CDiskExternalLinkComponent extends DiskComponent
 
 	private function getUrlForFileUnderFolder(string $action, string $relativePath, int $fileId): string
 	{
-		return $this->getUrlManager()->getUrlExternalLink(
+		return $this->getExternalLinkActionUrl(
 			[
 				'hash' => $this->externalLink->getHash(),
 				'action' => $action,
@@ -2110,6 +2570,17 @@ class CDiskExternalLinkComponent extends DiskComponent
 
 	private function showFileViewer(string $fileViewerType): void
 	{
+		if ($fileViewerType === self::VIBEOFFICE_FILE_VIEWER)
+		{
+			$headers = Context::getCurrent()->getResponse()->getHeaders();
+			$policies = $headers->get('Cache-Control', true);
+			$lastPolicy = $policies ? end($policies) : '';
+			$headers->set(
+				'Cache-Control',
+				preg_match('/(?:^|,)\s*no-store\s*(?:,|$)/i', $lastPolicy) ? $lastPolicy : 'no-store',
+			);
+		}
+
 		$this->arResult['FILE_VIEWER'] = $fileViewerType;
 		$this->arResult['FILE_VIEWERS'] = self::FILE_VIEWERS;
 
@@ -2132,22 +2603,11 @@ class CDiskExternalLinkComponent extends DiskComponent
 			return $documentHandlersManager->getHandlerByCode(BoardsHandler::getCode());
 		}
 
-		// Office branch: take the current default view handler, then run it through the single
-		// engine-selection seam (ALG-EXTERNAL-VIEWER-DISPATCH). Passing the handler's own code keeps
-		// a non-office default (google-viewer/bitrix) untouched — the resolver only translates an
-		// OnlyOffice(-derived) handler — so the office viewer becomes VibeofficeHandler when the
-		// portal flag is on and stays OnlyOfficeHandler when it is off (zero regression), while the
-		// google-viewer preview path is preserved. The external-link identity is carried in the
-		// context (no-op today).
-		$defaultHandler = $documentHandlersManager->getDefaultHandlerForView();
-		if ($defaultHandler === null)
-		{
-			return null;
-		}
-
-		return $documentHandlersManager->resolveEffectiveHandler(
-			$defaultHandler::getCode(),
-			DocumentResolveContext::forExternalLink($this->externalLink->getId(), $file?->getId()),
+		return DocumentViewPolicy::resolveEffectiveHandlerForView(
+			DocumentResolveContext::forExternalLink(
+				(int)$this->externalLink->getId(),
+				$file !== null ? (int)$file->getId() : null,
+			),
 		);
 	}
 
@@ -2189,13 +2649,14 @@ class CDiskExternalLinkComponent extends DiskComponent
 		}
 
 		$this->arResult['DOCUMENT_SESSION'] = $documentSession;
-		$this->arResult['LINK_TO_DOWNLOAD'] = $this->getBoardDocumentUri($documentSession);
+		$this->arResult['BOARD_DOCUMENT_URL'] = $this->getBoardDocumentUri($documentSession);
 		$this->arResult['STORAGE_ID'] = $file->getStorageId();
 		$this->arResult['USER_ID'] = $this->getUserIdForBoard($documentSession);
 		$this->arResult['USER_NAME'] = (string)$documentSession->getUser()->getName();
 		$this->arResult['USER_AVATAR'] = (string)(new Uri($documentSession->getUser()->getAvatarSrc()))->toAbsolute();
 		$this->arResult['DOWNLOAD_TOKEN'] = $this->downloadToken;
 		$this->arResult['ORIGINAL_FILE'] = $file;
+		$this->fillBoardDownloadAvailability($file);
 
 		return true;
 	}
@@ -2249,15 +2710,27 @@ class CDiskExternalLinkComponent extends DiskComponent
 
 		$urlManager = Driver::getInstance()->getUrlManager();
 		$options = $baseObject instanceof File ? $this->getUnifiedLinkOptions($baseObject) : [];
+		$isEdit = $actionName === 'goToEdit';
+		if (!$isEdit && !$this->shouldDeferAutomaticEditForPassword())
+		{
+			$options['exactMode'] = true;
+		}
+
 		$this->unifiedLink = $urlManager->getPublicUnifiedLink(
 			$baseObject,
-			$actionName === 'goToEdit',
+			$isEdit,
 			$options,
 		);
 	}
 
 	private function buildEditLink(?File $file, UrlManager $urlManager): string
 	{
+		// A short opening goes on editing on its own address, in the mode of its link.
+		if ($this->shortLinkOpening !== null)
+		{
+			return $this->shortLinkOpening->getCanonicalUrl();
+		}
+
 		if ($this->fromUnifiedLink && $file?->supportsUnifiedLink())
 		{
 			return $urlManager->getUnifiedEditLink($file, $this->getUnifiedLinkOptions($file));

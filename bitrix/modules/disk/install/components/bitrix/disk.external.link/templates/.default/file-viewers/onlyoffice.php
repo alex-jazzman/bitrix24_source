@@ -26,6 +26,8 @@ $APPLICATION->includeComponent(
 			'LINK_TO_DOWNLOAD' => $arResult['LINK_TO_DOWNLOAD'] ?? '',
 			'DOWNLOAD_ALLOWED_BY_EXTERNAL_LINK' => (bool)($arResult['CAN_DOWNLOAD'] ?? false),
 			'DOCUMENT_SESSION' => $arResult['DOCUMENT_SESSION'],
+			'SHORT_LINK_OPENING' => $arResult['SHORT_LINK_OPENING'] ?? null,
+			'SHORT_LINK_MODE' => $arResult['SHORT_LINK_MODE'] ?? null,
 		],
 		'PLAIN_VIEW' => true,
 		'IFRAME_MODE' => true,

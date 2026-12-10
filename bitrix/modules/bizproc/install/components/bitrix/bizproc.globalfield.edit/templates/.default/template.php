@@ -37,6 +37,7 @@ CUtil::InitJSCore(['bp_field_type', 'date']);
 						class="ui-ctl-element"
 						placeholder="<?= GetMessage('BIZPROC_GLOBALFIELD_EDIT_TMP_EMPTY') ?>"
 						value="<?= htmlspecialcharsbx($arResult['fieldInfo']['Name'] ?? null) ?>"
+						<?= $arResult['canWrite'] ? '' : 'readonly' ?>
 					>
 				</div>
 			</div>
@@ -102,13 +103,17 @@ CUtil::InitJSCore(['bp_field_type', 'date']);
 			</div>
 			<div class="ui-form-content">
 				<div class="ui-ctl ui-ctl-textbox ui-ctl-w100">
-					<input
-						id="bizproc_globalfield_edit_form_input_value"
-						name="VALUE"
-						type="text"
-						class="ui-ctl-element"
-						placeholder="<?= GetMessage('BIZPROC_GLOBALFIELD_EDIT_TMP_EMPTY') ?>"
-					>
+					<?php if ($arResult['canWrite']): ?>
+						<input
+							id="bizproc_globalfield_edit_form_input_value"
+							name="VALUE"
+							type="text"
+							class="ui-ctl-element"
+							placeholder="<?= GetMessage('BIZPROC_GLOBALFIELD_EDIT_TMP_EMPTY') ?>"
+						>
+					<?php else: ?>
+						<div id="bizproc_globalfield_edit_form_input_value"><?= htmlspecialcharsbx($arResult['fieldValue']) ?></div>
+					<?php endif ?>
 				</div>
 			</div>
 		</div>
@@ -138,7 +143,11 @@ CUtil::InitJSCore(['bp_field_type', 'date']);
 			</div>
 			<div class="ui-form-content">
 				<div class="ui-ctl ui-ctl-textarea ui-ctl-resize-y ui-ctl-w100" style="height: auto">
-					<textarea class="ui-ctl-element ui-ctl-resize-y" name="DESCRIPTION"><?= htmlspecialcharsbx($arResult['fieldInfo']['Description'] ?? null) ?></textarea>
+					<textarea
+						class="ui-ctl-element ui-ctl-resize-y"
+						name="DESCRIPTION"
+						<?= $arResult['canWrite'] ? '' : 'readonly' ?>
+					><?= htmlspecialcharsbx($arResult['fieldInfo']['Description'] ?? null) ?></textarea>
 				</div>
 			</div>
 		</div>
@@ -150,17 +159,18 @@ CUtil::InitJSCore(['bp_field_type', 'date']);
 		'bitrix:ui.button.panel',
 		'',
 		[
-			'BUTTONS' => [
+			'BUTTONS' => $arResult['canWrite'] ? [
 				[
 					'ID' => 'bizproc.globalfield.edit-btn-save',
 					'TYPE' => 'save',
 				],
 				'cancel'
-			]
+			] : ['cancel'],
 		]
 	) ?>
 </div>
 
+<?php if ($arResult['canWrite']): ?>
 <script>
 	BX.ready(function () {
 		BX.message(<?= \Bitrix\Main\Web\Json::encode(\Bitrix\Main\Localization\Loc::loadLanguageFile(__FILE__)) ?>);
@@ -185,3 +195,4 @@ CUtil::InitJSCore(['bp_field_type', 'date']);
 		BX.Bizproc.Component.GlobalFieldEditComponent.Instance.init();
 	});
 </script>
+<?php endif ?>

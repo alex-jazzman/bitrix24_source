@@ -1,0 +1,98 @@
+.disk-restrictions-settings-quota-limit-step {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+}
+
+.disk-restrictions-settings-quota-limit-step__field,
+.disk-restrictions-settings-quota-limit-step__total,
+.disk-restrictions-settings-quota-limit-step__warning,
+.disk-restrictions-settings-quota-limit-step__progress,
+.disk-restrictions-settings-quota-limit-step__result {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.disk-restrictions-settings-quota-limit-step__label,
+.disk-restrictions-settings-quota-limit-step__hint {
+	color: var(--ui-color-base-3);
+}
+
+.disk-restrictions-settings-quota-limit-step__limit {
+	position: relative;
+}
+
+/* The unit is drawn inside the field and lets the presses through to the input underneath. */
+.disk-restrictions-settings-quota-limit-step__unit {
+	position: absolute;
+	top: 0;
+	right: var(--ui-space-inset-sm);
+	bottom: 0;
+	display: flex;
+	align-items: center;
+	color: var(--ui-color-base-4);
+	pointer-events: none;
+}
+
+.disk-restrictions-settings-quota-limit-step__error {
+	color: var(--ui-color-accent-main-alert);
+}
+
+.disk-restrictions-settings-quota-limit-step__confirm {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.disk-restrictions-settings-quota-limit-step__excluded,
+.disk-restrictions-settings-quota-limit-step__failures {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.disk-restrictions-settings-quota-limit-step__excluded {
+	overflow-y: auto;
+	max-height: 120px;
+}
+
+.disk-restrictions-settings-quota-limit-step__failures {
+	overflow-y: auto;
+	max-height: 320px;
+	border: 1px solid var(--ui-color-divider-default);
+	border-radius: var(--ui-border-radius-lg);
+}
+
+.disk-restrictions-settings-quota-limit-step__failure {
+	display: flex;
+	flex-direction: column;
+	padding: var(--ui-space-inset-xs) var(--ui-space-inset-md);
+	border-bottom: 1px solid var(--ui-color-divider-default);
+}
+
+.disk-restrictions-settings-quota-limit-step__failure:last-child {
+	border-bottom: none;
+}
+
+.disk-restrictions-settings-quota-limit-step__reason {
+	color: var(--ui-color-base-3);
+}
+
+.disk-restrictions-settings-quota-limit-step__result:focus {
+	outline: none;
+}
+
+.disk-restrictions-settings-quota-limit-step__bar {
+	overflow: hidden;
+	height: 4px;
+	border-radius: var(--ui-border-radius-3xs);
+	background: var(--ui-color-bg-content-secondary);
+}
+
+.disk-restrictions-settings-quota-limit-step__bar-fill {
+	height: 100%;
+	background: var(--ui-color-accent-main-primary);
+	transition: width 0.2s ease;
+}

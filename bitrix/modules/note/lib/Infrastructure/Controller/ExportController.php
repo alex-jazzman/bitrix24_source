@@ -14,10 +14,10 @@ use Bitrix\Main\Error;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Security\Sign\BadSignatureException;
 use Bitrix\Main\Security\Sign\TimeSigner;
-use Bitrix\Note\Internal\Repository\DocumentRepository;
+use Bitrix\Note\Internal\Access\Service\DocumentAccessService;
 use Bitrix\Note\Internal\Service\Export\DocumentZipExportService;
+use Bitrix\Note\Public\Provider\DocumentProvider;
 use Bitrix\Note\Public\Provider\Param\Document\DocumentLimits;
-use Bitrix\Note\Public\Service\AccessService;
 
 class ExportController extends Controller
 {
@@ -56,7 +56,10 @@ class ExportController extends Controller
 
 	public function prepareZipAction(int $documentId, string $content): ?array
 	{
-		$document = (new DocumentRepository())->getMetaById($documentId, ['ID', 'COLLECTION_ID', 'TITLE']);
+		// A template is let through on purpose while templates are on: "Download .md" of the template editor
+		// lands here. The package holds the one document asked for and its own files, so no other document,
+		// template or not, gets in.
+		$document = (new DocumentProvider())->getMetaById($documentId, includeTemplates: true);
 		if ($document === null)
 		{
 			$this->addError(new Error(
@@ -144,9 +147,19 @@ class ExportController extends Controller
 		return (new File($package['path'], $package['displayName'], 'application/zip'))->showInline(false);
 	}
 
+	/**
+	 * A document of a knowledge base lying in the recycle bin stays readable, and is deliberately not
+	 * downloadable: the bin is a place to sort out what was deleted, not a way to carry it out of the
+	 * portal. The state is asked about before the level, because the answer is the same for everybody.
+	 * The level is the one of the content: a public template in the bin is left to its owner and an
+	 * administrator, as it is for opening it.
+	 */
 	private function assertDocumentViewAccess(int $documentId, int $collectionId): bool
 	{
-		if (AccessService::canViewDocument($documentId, $collectionId))
+		if (
+			DocumentAccessService::isCollectionAlive($collectionId)
+			&& DocumentAccessService::currentUserCanViewDocumentContent($documentId, $collectionId)
+		)
 		{
 			return true;
 		}

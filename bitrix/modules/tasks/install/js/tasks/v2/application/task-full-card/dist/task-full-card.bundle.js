@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
-(function (exports, main_core, main_core_events, main_sidepanel, ui_vue3, ui_vue3_mixins_locMixin, ui_designTokens_air, tasks_v2_application_taskCard, tasks_v2_core, tasks_v2_const, tasks_v2_lib_idUtils, tasks_v2_component_tasksPopup, ui_notificationManager, ui_system_skeleton, ui_system_skeleton_vue, ui_vue3_vuex, tasks_v2_lib_analytics, tasks_v2_lib_ahaMoments, tasks_v2_component_elements_fieldList, tasks_v2_component_elements_contentResizer, tasks_v2_component_dropZone, tasks_v2_component_entityText, tasks_v2_component_userFieldsSlider, tasks_v2_component_fields_description, tasks_v2_component_fields_creator, tasks_v2_component_fields_responsible, tasks_v2_component_fields_deadline, tasks_v2_component_fields_status, tasks_v2_component_fields_files, tasks_v2_component_fields_checkList, tasks_v2_component_fields_group, tasks_v2_component_fields_flow, tasks_v2_component_fields_accomplices, tasks_v2_component_fields_auditors, tasks_v2_component_fields_tags, tasks_v2_component_fields_crm, tasks_v2_component_fields_datePlan, tasks_v2_component_fields_timeTracking, tasks_v2_component_fields_subTasks, tasks_v2_component_fields_parentTask, tasks_v2_component_fields_relatedTasks, tasks_v2_component_fields_gantt, tasks_v2_component_fields_results, tasks_v2_component_fields_reminders, tasks_v2_component_fields_replication, tasks_v2_component_fields_email, tasks_v2_component_fields_userFields, tasks_v2_component_fields_placements, tasks_v2_component_fields_createdDate, tasks_v2_provider_service_fileService, tasks_v2_provider_service_taskService, tasks_v2_provider_service_templateService, tasks_v2_provider_service_deadlineService, tasks_v2_provider_service_timeTrackingService, tasks_v2_provider_service_viewersService, tasks_v2_component_fields_title, tasks_v2_component_fields_importance, ui_iconSet_api_vue, ui_iconSet_outline, ui_vue3_components_popup, tasks_v2_component_tasksControlPanel, tasks_v2_component_tasksEntityPicker, tasks_v2_lib_showLimit, tasks_v2_component_elements_hint, tasks_v2_lib_highlighter, ui_system_typography_vue, ui_vue3_components_button, tasks_v2_provider_service_resultService, ui_system_chip_vue, tasks_v2_component_addTaskButton, tasks_v2_component_tasksUserActionsDemonstrator, tasks_v2_component_elements_hoverPill, tasks_v2_component_markTaskButton, tasks_v2_provider_service_statusService, ui_system_menu_vue, tasks_v2_lib_userSelectorDialog, ui_vue3_directives_hint, ui_dialogs_messagebox) {
+(function (exports, main_core, main_core_events, main_sidepanel, ui_vue3, ui_vue3_mixins_locMixin, ui_designTokens_air, tasks_v2_application_taskCard, tasks_v2_core, tasks_v2_const, tasks_v2_lib_idUtils, tasks_v2_component_tasksPopup, ui_notificationManager, ui_system_skeleton, ui_system_skeleton_vue, ui_vue3_vuex, tasks_v2_lib_analytics, tasks_v2_lib_ahaMoments, tasks_v2_lib_interactionSignal, tasks_v2_component_elements_fieldList, tasks_v2_component_elements_contentResizer, tasks_v2_component_dropZone, tasks_v2_component_entityText, tasks_v2_component_userFieldsSlider, tasks_v2_component_fields_description, tasks_v2_component_fields_creator, tasks_v2_component_fields_responsible, tasks_v2_component_fields_deadline, tasks_v2_component_fields_status, tasks_v2_component_fields_files, tasks_v2_component_fields_checkList, tasks_v2_component_fields_group, tasks_v2_component_fields_flow, tasks_v2_component_fields_accomplices, tasks_v2_component_fields_auditors, tasks_v2_component_fields_tags, tasks_v2_component_fields_crm, tasks_v2_component_fields_datePlan, tasks_v2_component_fields_timeTracking, tasks_v2_component_fields_subTasks, tasks_v2_component_fields_parentTask, tasks_v2_component_fields_relatedTasks, tasks_v2_component_fields_gantt, tasks_v2_component_fields_results, tasks_v2_component_fields_reminders, tasks_v2_component_fields_replication, tasks_v2_component_fields_email, tasks_v2_component_fields_userFields, tasks_v2_component_fields_placements, tasks_v2_component_fields_createdDate, tasks_v2_provider_service_fileService, tasks_v2_provider_service_taskService, tasks_v2_provider_service_templateService, tasks_v2_provider_service_checkListService, tasks_v2_provider_service_deadlineService, tasks_v2_provider_service_timeTrackingService, tasks_v2_provider_service_viewersService, tasks_v2_component_fields_title, tasks_v2_component_fields_importance, ui_iconSet_api_vue, ui_iconSet_outline, ui_vue3_components_popup, tasks_v2_component_tasksControlPanel, tasks_v2_component_tasksEntityPicker, tasks_v2_lib_showLimit, tasks_v2_component_elements_hint, tasks_v2_lib_highlighter, ui_system_typography_vue, ui_vue3_components_button, tasks_v2_provider_service_resultService, ui_system_chip_vue, tasks_v2_component_addTaskButton, tasks_v2_component_tasksUserActionsDemonstrator, tasks_v2_component_elements_hoverPill, tasks_v2_component_markTaskButton, tasks_v2_provider_service_statusService, ui_system_menu_vue, tasks_v2_lib_userSelectorDialog, ui_vue3_directives_hint, ui_dialogs_messagebox) {
 	'use strict';
 
 	// @vue/component
@@ -14,6 +14,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			taskId: {},
 			task: {}
 		},
+		emits: ['click'],
 		setup() {
 			return {
 				Outline: ui_iconSet_api_vue.Outline
@@ -31,6 +32,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			target="_blank"
 			rel="noopener"
 			data-slider-ignore-autobinding="true"
+			data-testid="tasks-opener-full-card-link"
+			@click="$emit('click', $event)"
 		>
 			<BIcon
 				:name="Outline.GO_TO_L"
@@ -156,7 +159,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					auditorsIds: this.task.auditorsIds.filter(id => id !== this.currentUserId),
 					endpoint: 'Task.Audit.unwatch'
 				};
-				const action = this.task.auditorsIds.includes(this.currentUserId) ? unWatch : watch;
+				const isUnwatching = this.task.auditorsIds.includes(this.currentUserId);
+				const action = isUnwatching ? unWatch : watch;
 				return {
 					title: action.title,
 					icon: action.icon,
@@ -170,6 +174,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 							});
 							return;
 						}
+
+						// the update writes the new auditors to the store before the transport ends
+						const analyticsTaskParams = this.getAnalyticsTaskParams();
 						const result = await tasks_v2_provider_service_taskService.taskService.update(this.taskId, {
 							auditorsIds: action.auditorsIds
 						});
@@ -178,6 +185,13 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 							id: 'task-notify-watch',
 							text: isSuccess ? action.successNotification : action.failNotification
 						});
+						if (isUnwatching) {
+							tasks_v2_lib_analytics.analytics.sendStopViewing(this.getAnalytics(), {
+								...analyticsTaskParams,
+								isSuccess,
+								embedded: this.embedded
+							});
+						}
 					}
 				};
 			},
@@ -208,6 +222,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 							title: action.successNotificationTitle,
 							text: isSuccess ? action.successNotification : action.failNotification
 						});
+						tasks_v2_lib_analytics.analytics.sendSoundState(this.getAnalytics(), this.getAnalyticsOptions(isSuccess));
 					}
 				};
 			},
@@ -230,11 +245,15 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					icon: action.icon,
 					isDisabled: !this.task.rights.favorite,
 					handleClickItem: async () => {
-						const isSuccess = await tasks_v2_provider_service_taskService.taskService.setFavorite(this.taskId, !this.task.isFavorite);
+						const isAddingToFavorite = !this.task.isFavorite;
+						const isSuccess = await tasks_v2_provider_service_taskService.taskService.setFavorite(this.taskId, isAddingToFavorite);
 						ui_notificationManager.Notifier.notifyViaBrowserProvider({
 							id: 'task-notify-favorite',
 							text: isSuccess ? action.successNotification : action.failNotification
 						});
+						if (isAddingToFavorite) {
+							tasks_v2_lib_analytics.analytics.sendAddToFavourite(this.getAnalytics(), this.getAnalyticsOptions(isSuccess));
+						}
 					}
 				};
 			},
@@ -256,6 +275,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 							id: 'task-notify-copy-url',
 							text: isCopyingSuccess ? action.successNotification : action.failNotification
 						});
+						tasks_v2_lib_analytics.analytics.sendCopyLink(this.getAnalytics(), this.getAnalyticsOptions(isCopyingSuccess));
 					}
 				};
 			},
@@ -290,10 +310,17 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				return {
 					title: this.loc('TASKS_V2_TASK_FULL_CARD_CREATE_TASK_COPY'),
 					icon: ui_iconSet_api_vue.Outline.DUPLICATE,
-					handleClickItem: () => tasks_v2_application_taskCard.TaskCard.showFullCard({
-						copiedFromId: this.taskId,
-						analytics: this.getAnalytics()
-					})
+					handleClickItem: () => {
+						const cardAnalytics = this.getAnalytics();
+						tasks_v2_lib_analytics.analytics.sendCopyClickCreate(cardAnalytics, this.getAnalyticsOptions(true));
+						tasks_v2_application_taskCard.TaskCard.showFullCard({
+							copiedFromId: this.taskId,
+							analytics: {
+								...cardAnalytics,
+								skipClickCreate: true
+							}
+						});
+					}
 				};
 			},
 			itemCreationTaskNewWithTemplate() {
@@ -316,6 +343,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 							id,
 							error
 						});
+						tasks_v2_lib_analytics.analytics.sendSaveAsTemplate(this.getAnalytics(), this.getAnalyticsOptions(!error));
 					}
 				};
 			},
@@ -325,6 +353,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					icon: ui_iconSet_api_vue.Outline.MARKET,
 					handleClickItem: () => {
 						this.isControlPanelOpened = false;
+						tasks_v2_lib_analytics.analytics.sendOpenMarket(this.getAnalytics(), this.getAnalyticsOptions(true));
 						BX.rest.Marketplace.open({
 							PLACEMENT: 'TASK_LIST_CONTEXT_MENU'
 						});
@@ -346,6 +375,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 							return;
 						}
 						this.isControlPanelOpened = false;
+						tasks_v2_lib_analytics.analytics.sendOpenAutomation(this.getAnalytics(), this.getAnalyticsOptions(true));
 						BX.SidePanel.Instance.open(`/bitrix/components/bitrix/tasks.automation/slider.php?site_id=${this.loc('SITE_ID')}&project_id=${this.task.groupId}&task_id=${this.taskId}`, {
 							cacheable: false,
 							customLeftBoundary: 0,
@@ -384,11 +414,30 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			// workaround end
 		},
 		methods: {
+			// The context a card opened from the menu inherits. The sub section of the menu events
+			// themselves comes from `embedded` in the sender.
 			getAnalytics(element = tasks_v2_const.Analytics.Element.ContextMenu) {
 				return {
 					element,
 					context: this.analytics?.context ?? tasks_v2_const.Analytics.Section.Tasks,
-					additionalContext: tasks_v2_const.Analytics.SubSection.TaskCard
+					additionalContext: this.embedded ? tasks_v2_const.Analytics.SubSection.ChatTaskCard : tasks_v2_const.Analytics.SubSection.TaskCard
+				};
+			},
+			getAnalyticsOptions(isSuccess) {
+				return {
+					isSuccess,
+					embedded: this.embedded,
+					...this.getAnalyticsTaskParams()
+				};
+			},
+			getAnalyticsTaskParams() {
+				return {
+					taskId: this.taskId,
+					viewersCount: this.task.auditorsIds.length,
+					coexecutorsCount: this.task.accomplicesIds?.length ?? 0,
+					...(this.task.groupId > 0 ? {
+						projectId: this.task.groupId
+					} : {})
 				};
 			},
 			freezeControlPanelPopup() {
@@ -422,11 +471,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			createTaskFromTemplate(templateId) {
 				tasks_v2_application_taskCard.TaskCard.showFullCard({
 					templateId: tasks_v2_lib_idUtils.idUtils.unbox(templateId),
-					analytics: {
-						context: tasks_v2_const.Analytics.Section.Templates,
-						additionalContext: tasks_v2_const.Analytics.SubSection.TemplatesCard,
-						element: tasks_v2_const.Analytics.Element.CreateButton
-					}
+					analytics: this.getAnalytics()
 				});
 			},
 			showTemplatesPicker() {
@@ -456,6 +501,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			},
 			handleCloseTemplatesPicker() {
 				this.closeTemplatesPicker();
+			},
+			handleClickFullCardOpener() {
+				tasks_v2_lib_analytics.analytics.sendOpenInNewTab(this.getAnalytics(), this.getAnalyticsOptions(true));
 			}
 		},
 		template: `
@@ -465,6 +513,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			ref="controlPanelOpener"
 			data-testid="task-full-card-header-menu-btn"
 			:aria-label="loc('TASKS_V2_TASK_FULL_CARD_CONTROL_PANEL_LABEL')"
+			:title="loc('TASKS_V2_TASK_FULL_CARD_CONTROL_PANEL_LABEL')"
 			aria-haspopup="menu"
 			:aria-expanded="isControlPanelOpened ? 'true' : 'false'"
 			@click="handleClickControlPanelOpener"
@@ -494,7 +543,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					:menuItems="itemsRouting"
 				/>
 				<TasksControlPanelInfo v-if="embedded">
-					<TasksOpenerFullCard />
+					<TasksOpenerFullCard @click="handleClickFullCardOpener"/>
 				</TasksControlPanelInfo>
 			</TasksControlPanel>
 		</Popup>
@@ -536,6 +585,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			class="tasks-closer-embedded"
 			data-testid="task-full-card-header-close-btn"
 			:aria-label="loc('TASKS_V2_TASK_FULL_CARD_CLOSE')"
+			:title="loc('TASKS_V2_TASK_FULL_CARD_CLOSE')"
 			@click="handleClickCloser"
 		>
 			<BIcon
@@ -831,9 +881,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				messageMenuManager: null,
 				messageMenuRegistration: null,
 				messageMenuConnectionToken: 0,
-				muteStoreUnsubscribe: null,
-				muteStoreSubscriptionPromise: null,
-				muteStoreConnectionToken: 0
+				chatConnectionToken: 0
 			};
 		},
 		data() {
@@ -843,6 +891,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			};
 		},
 		computed: {
+			shouldIgnorePrint() {
+				return !this.isEdit || !tasks_v2_core.Core.getParams().features.im;
+			},
 			taskChatAhaBindElement() {
 				if (this.$refs.chat) {
 					return this.$refs.chat.querySelector('.bx-im-chat-header__left');
@@ -872,8 +923,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			void this.openChat();
 		},
 		unmounted() {
+			this.chatConnectionToken++;
 			this.unregisterMessageMenu();
-			this.unsubscribeFromMuteChanges();
 			this.app?.bitrixVue.unmount();
 		},
 		methods: {
@@ -881,17 +932,13 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				if (!tasks_v2_core.Core.getParams().features.im) {
 					return;
 				}
-				const muteStoreConnectionToken = this.muteStoreConnectionToken;
+				const chatConnectionToken = this.chatConnectionToken;
 				this.app?.bitrixVue.unmount();
 				const {
 					Messenger
 				} = await main_core.Runtime.loadExtension('im.public');
 				this.app ??= await Messenger.initApplication('task'); // im.v2.application.integration.task
-				if (muteStoreConnectionToken !== this.muteStoreConnectionToken) {
-					return;
-				}
-				await this.subscribeToMuteChanges(muteStoreConnectionToken);
-				if (muteStoreConnectionToken !== this.muteStoreConnectionToken) {
+				if (chatConnectionToken !== this.chatConnectionToken) {
 					return;
 				}
 				if (this.isEdit) {
@@ -912,62 +959,6 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 						userCounter: 1
 					});
 				}
-			},
-			async subscribeToMuteChanges(token = this.muteStoreConnectionToken) {
-				if (token !== this.muteStoreConnectionToken || this.muteStoreUnsubscribe) {
-					return;
-				}
-				const subscriptionPromise = this.muteStoreSubscriptionPromise ?? this.createMuteStoreSubscription(token);
-				this.muteStoreSubscriptionPromise = subscriptionPromise;
-				try {
-					await subscriptionPromise;
-				} finally {
-					if (this.muteStoreSubscriptionPromise === subscriptionPromise) {
-						this.muteStoreSubscriptionPromise = null;
-					}
-				}
-			},
-			async createMuteStoreSubscription(token) {
-				const {
-					Core: ImCore
-				} = await main_core.Runtime.loadExtension('im.v2.application.core');
-				const imStore = ImCore.getStore();
-				const unsubscribe = imStore.subscribe(mutation => this.handleMuteChange(mutation, imStore));
-				if (token !== this.muteStoreConnectionToken) {
-					unsubscribe();
-					return;
-				}
-				this.muteStoreUnsubscribe = unsubscribe;
-			},
-			unsubscribeFromMuteChanges() {
-				this.muteStoreConnectionToken++;
-				this.muteStoreUnsubscribe?.();
-				this.muteStoreUnsubscribe = null;
-				this.muteStoreSubscriptionPromise = null;
-			},
-			handleMuteChange(mutation, imStore) {
-				const {
-					type,
-					payload
-				} = mutation;
-				const {
-					actionName,
-					dialogId,
-					fields
-				} = payload ?? {};
-				if (type !== 'chats/update' || actionName !== 'mute' && actionName !== 'unmute' || !main_core.Type.isBoolean(fields?.isMuted)) {
-					return;
-				}
-				const chat = imStore.getters['chats/get'](dialogId, true);
-				if (chat?.chatId !== this.task.chatId) {
-					return;
-				}
-				void this.$store.dispatch(`${tasks_v2_const.Model.Tasks}/update`, {
-					id: this.taskId,
-					fields: {
-						isMuted: fields.isMuted
-					}
-				});
 			},
 			async registerMessageMenu() {
 				if (!tasks_v2_core.Core.getParams().features.im) {
@@ -1052,7 +1043,11 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			}
 		},
 		template: `
-		<div class="tasks-full-card-chat print-ignore" ref="chat">
+		<div
+			class="tasks-full-card-chat print-background-white print-before-divider-accent print-no-border"
+			:class="{ 'print-ignore': shouldIgnorePrint }"
+			ref="chat"
+		>
 			<div style="color: #f00">module 'im' is not installed</div>
 		</div>
 		<ChatAha
@@ -1161,7 +1156,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		},
 		inject: {
 			/** @type{boolean} */
-			isTemplate: {}
+			isTemplate: {},
+			/** @type{boolean} */
+			isScrumContext: {}
 		},
 		props: {
 			creationError: {
@@ -1169,7 +1166,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				required: true
 			}
 		},
-		emits: ['addTask', 'copyTask', 'fromTemplate', 'update:creationError', 'close'],
+		emits: ['addTask', 'copyTask', 'fromTemplate', 'fromCheckListItem', 'update:creationError', 'close'],
 		setup() {
 			return {
 				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
@@ -1200,9 +1197,11 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				<div class="tasks-full-card-footer-main-buttons">
 					<AddTaskButton
 						v-model:hasError="hasError"
+						:isScrumContext="isScrumContext"
 						@addTask="$emit('addTask')"
 						@copyTask="$emit('copyTask', $event)"
 						@fromTemplate="$emit('fromTemplate', $event)"
+						@fromCheckListItem="$emit('fromCheckListItem')"
 						ref="addTaskButton"
 					/>
 					<UiButton
@@ -1289,7 +1288,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				return this.group?.type === tasks_v2_const.GroupType.Scrum;
 			},
 			isCreator() {
-				return this.currentUserId === this.task.creatorId;
+				const creatorId = this.task.creator?.id;
+				return creatorId !== null && creatorId !== undefined && this.currentUserId !== null && this.currentUserId !== undefined && this.currentUserId === creatorId;
 			},
 			isResponsible() {
 				return this.task.responsibleIds.includes(this.currentUserId) || this.task.accomplicesIds?.includes(this.currentUserId);
@@ -1617,7 +1617,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				return this.group?.type === tasks_v2_const.GroupType.Scrum;
 			},
 			isCreator() {
-				return this.currentUserId === this.task.creatorId;
+				const creatorId = this.task.creator?.id;
+				return creatorId !== null && creatorId !== undefined && this.currentUserId !== null && this.currentUserId !== undefined && this.currentUserId === creatorId;
 			},
 			primaryButton() {
 				const inProgress = this.task.rights.timeTracking ? [this.getStartTimerButton(), this.getPauseButton(ui_vue3_components_button.AirButtonStyle.OUTLINE)] : [this.getCompleteButton()];
@@ -2021,6 +2022,16 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 	`
 	};
 
+	function getInitialRequireResult(initialTask, defaultRequireResult, isRequiredResultAvailable) {
+		if (!isRequiredResultAvailable) {
+			return false;
+		}
+		if (initialTask.templateId && initialTask.requireResult !== undefined) {
+			return initialTask.requireResult;
+		}
+		return defaultRequireResult;
+	}
+
 	function createSheetBindProps(refs) {
 		return {
 			// main.popup places the sheet below the anchor bottom, so the anchor bottom is
@@ -2034,6 +2045,77 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			getTargetContainer: () => refs.main
 		};
 	}
+
+	// SC-004: a deadline nobody disposed of follows the default deadline setting on its own, and the
+	// setting can be saved on another surface while the create form just sits open. Such a deadline is
+	// none of the user's doing, so it is left out of the comparison that asks about unsaved changes.
+	const AUTOMATIC_DEADLINE = 0;
+	function hasUserChanges(task, taskInitial) {
+		const isDeadlineAutomatic = task?.deadlineManuallySet !== true;
+		return JSON.stringify(comparableTask(task, isDeadlineAutomatic)) !== JSON.stringify(comparableTask(taskInitial, isDeadlineAutomatic));
+	}
+	function comparableTask(task, isDeadlineAutomatic) {
+		if (!task || !isDeadlineAutomatic) {
+			return task;
+		}
+		return {
+			...task,
+			deadlineTs: AUTOMATIC_DEADLINE
+		};
+	}
+
+	function isSameTaskId(taskId, currentTaskId) {
+		return String(taskId) === String(currentTaskId);
+	}
+
+	class OpenedCards {
+		#taskIds = new Map();
+		#bootstrappedCards = new Set();
+		#mountedCards = new Set();
+		add(card, taskId) {
+			this.#taskIds.set(card, taskId);
+		}
+		remove(card) {
+			this.#taskIds.delete(card);
+			this.#bootstrappedCards.delete(card);
+			this.#mountedCards.delete(card);
+		}
+
+		// a card is bootstrapped once it either announces its task or gives up on loading it
+		markBootstrapped(card) {
+			if (this.#taskIds.has(card)) {
+				this.#bootstrappedCards.add(card);
+			}
+		}
+
+		// unlike bootstrapped, mounted covers only a card that announced its task, never one that failed to load it
+		markMounted(card) {
+			if (this.#taskIds.has(card)) {
+				this.#mountedCards.add(card);
+			}
+		}
+		has(taskId) {
+			return [...this.#taskIds.values()].some(currentTaskId => isSameTaskId(taskId, currentTaskId));
+		}
+		isBootstrapped(taskId) {
+			return this.#hasCardOfTask(this.#bootstrappedCards, taskId);
+		}
+		isMounted(taskId) {
+			return this.#hasCardOfTask(this.#mountedCards, taskId);
+		}
+		#hasCardOfTask(cards, taskId) {
+			return [...cards].some(card => {
+				const currentTaskId = this.#taskIds.get(card);
+				return currentTaskId !== undefined && isSameTaskId(taskId, currentTaskId);
+			});
+		}
+		shouldLoadTaskFromServer(taskId, isEdit, isTemplate, hasTask, isPartiallyLoaded) {
+			return isEdit && (!hasTask || isPartiallyLoaded || isTemplate && !this.isBootstrapped(taskId));
+		}
+	}
+
+	// entries are keyed by card, so two cards of the same task neither overwrite nor remove each other
+	const openedCards = new OpenedCards();
 
 	// @vue/component
 	const Placeholder = {
@@ -2112,6 +2194,65 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 	`
 	};
 
+	// The card renders the mute state on its own, so a mute done from the task chat has to
+	// reach the card even when no chat is mounted next to it: an embedded card shows no chat
+	// at all, and that is where the state used to stay stale until a page reload.
+	const MuteStoreMixin = {
+		created() {
+			this.muteStoreUnsubscribe = null;
+			this.isMuteStoreTornDown = false;
+		},
+		async mounted() {
+			// a template has no chat, so its card must not pull the messenger in
+			if (!tasks_v2_core.Core.getParams().features.im || tasks_v2_lib_idUtils.idUtils.isTemplate(this.taskId)) {
+				return;
+			}
+			const {
+				Core: ImCore
+			} = await main_core.Runtime.loadExtension('im.v2.application.core');
+			const imStore = ImCore.getStore();
+			const unsubscribe = imStore.subscribe(mutation => {
+				this.handleMuteChange(mutation, imStore);
+			});
+			if (this.isMuteStoreTornDown) {
+				unsubscribe();
+				return;
+			}
+			this.muteStoreUnsubscribe = unsubscribe;
+		},
+		unmounted() {
+			this.isMuteStoreTornDown = true;
+			this.muteStoreUnsubscribe?.();
+			this.muteStoreUnsubscribe = null;
+		},
+		methods: {
+			handleMuteChange(mutation, imStore) {
+				const {
+					type,
+					payload
+				} = mutation;
+				const {
+					actionName,
+					dialogId,
+					fields
+				} = payload ?? {};
+				if (type !== 'chats/update' || actionName !== 'mute' && actionName !== 'unmute' || !main_core.Type.isBoolean(fields?.isMuted)) {
+					return;
+				}
+				const chatId = this.task?.chatId;
+				if (!chatId || imStore.getters['chats/get'](dialogId, true)?.chatId !== chatId) {
+					return;
+				}
+				void this.$store.dispatch(`${tasks_v2_const.Model.Tasks}/update`, {
+					id: this.taskId,
+					fields: {
+						isMuted: fields.isMuted
+					}
+				});
+			}
+		}
+	};
+
 	var iconUrl = "/bitrix/js/tasks/v2/application/task-full-card/dist/assets/marshmallow_sad_pink_with_orange_lock.webp";
 
 	var notFoundUrl = "/bitrix/js/tasks/v2/application/task-full-card/dist/assets/marshmallow_confused_pink_with_blue_magnifier.webp";
@@ -2151,6 +2292,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			UserFields: tasks_v2_component_fields_userFields.UserFields,
 			CreatedDate: tasks_v2_component_fields_createdDate.CreatedDate
 		},
+		mixins: [MuteStoreMixin],
 		provide() {
 			return {
 				settings: tasks_v2_core.Core.getParams(),
@@ -2158,7 +2300,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				embedded: this.embedded,
 				onCloseEmbedded: this.onCloseEmbedded,
 				popupTeleportTarget: this.popupTeleportTarget,
+				focusVisible: this.focusVisible,
 				cardType: tasks_v2_const.CardType.Full,
+				checkListItemId: this.checkListItemId,
 				/** @type { TaskModel } */
 				task: ui_vue3.computed(() => tasks_v2_provider_service_taskService.taskService.getStoreTask(this.taskId)),
 				/** @type { number | string } */
@@ -2166,7 +2310,10 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				/** @type { boolean } */
 				isEdit: ui_vue3.computed(() => tasks_v2_lib_idUtils.idUtils.isReal(this.taskId)),
 				/** @type { boolean } */
-				isTemplate: ui_vue3.computed(() => tasks_v2_lib_idUtils.idUtils.isTemplate(this.taskId))
+				isTemplate: ui_vue3.computed(() => tasks_v2_lib_idUtils.idUtils.isTemplate(this.taskId)),
+				/** @type { boolean } */
+				isRegular: ui_vue3.computed(() => this.isRegular),
+				isScrumContext: this.isScrumContext
 			};
 		},
 		props: {
@@ -2178,6 +2325,10 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				/** @type TaskModel */
 				type: Object,
 				required: true
+			},
+			checkListItemId: {
+				type: Number,
+				default: 0
 			},
 			analytics: {
 				type: Object,
@@ -2191,9 +2342,39 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				type: Function,
 				default: null
 			},
+			openReplicationSheet: {
+				type: Boolean,
+				default: false
+			},
+			replicationSheetSection: {
+				type: String,
+				default: ''
+			},
+			openReplicationAgenda: {
+				type: Boolean,
+				default: false
+			},
+			replicationAgendaRange: {
+				/** @type {{ from: ?number, to: ?number }} */
+				type: Object,
+				default: null
+			},
+			filledFields: {
+				/** @type string[] */
+				type: Array,
+				default: () => []
+			},
 			popupTeleportTarget: {
 				type: [HTMLElement, String],
 				default: null
+			},
+			focusVisible: {
+				type: Boolean,
+				default: true
+			},
+			isScrumContext: {
+				type: Boolean,
+				default: false
 			}
 		},
 		setup() {
@@ -2206,6 +2387,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		data() {
 			return {
 				taskId: this.id,
+				isUnmounted: false,
+				isFilesSheetShown: false,
 				isDescriptionSheetShown: false,
 				isCheckListSheetShown: false,
 				isDatePlanSheetShown: false,
@@ -2218,6 +2401,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				isRemindersSheetShown: false,
 				isReplicationSheetShown: false,
 				isReplicationHistorySheetShown: false,
+				// one-shot copy of the replicationSheetSection deep link, consumed on the first open
+				requestedReplicationSection: this.replicationSheetSection,
 				isPrimaryFieldsHovered: false,
 				isSettingsPopupShown: false,
 				isTaskSettingsHintShown: false,
@@ -2266,7 +2451,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				return tasks_v2_lib_idUtils.idUtils.isTemplate(this.taskId);
 			},
 			isCreator() {
-				return this.currentUserId === this.task.creatorId;
+				const creatorId = this.task.creator?.id;
+				return creatorId !== null && creatorId !== undefined && this.currentUserId !== null && this.currentUserId !== undefined && this.currentUserId === creatorId;
 			},
 			isAdmin() {
 				return tasks_v2_core.Core.getParams().rights.user.admin;
@@ -2298,6 +2484,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				}
 				return this.stateFlags.defaultRequireResult ?? false;
 			},
+			initialRequireResult() {
+				return getInitialRequireResult(this.initialTask, this.defaultRequireResult, tasks_v2_core.Core.getParams().restrictions.requiredResult.available);
+			},
 			// eslint-disable-next-line max-lines-per-function,sonarjs/cognitive-complexity
 			fields() {
 				return [{
@@ -2308,7 +2497,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					hint: this.hasManyResponsibleUsers ? tasks_v2_component_fields_responsible.responsibleMeta.hint : null,
 					component: tasks_v2_component_fields_responsible.Responsible,
 					props: {
-						taskId: this.taskId
+						taskId: this.taskId,
+						isTemplate: this.isTemplate
 					}
 				}, {
 					title: tasks_v2_component_fields_deadline.deadlineMeta.title,
@@ -2396,6 +2586,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				}, {
 					chip: {
 						component: tasks_v2_component_fields_checkList.CheckListChip,
+						props: {
+							isAnySheetShown: this.isBottomSheetShown
+						},
 						events: {
 							showCheckList: this.openCheckList
 						},
@@ -2507,6 +2700,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 						component: tasks_v2_component_fields_replication.ReplicationChip,
 						props: {
 							isSheetShown: this.isReplicationSheetShown,
+							highlightSection: this.requestedReplicationSection,
 							sheetBindProps: this.sheetBindProps
 						},
 						isEnabled: this.wasFilled(tasks_v2_const.TaskField.Replication) || this.task.rights.saveAsTemplate || tasks_v2_core.Core.getParams().rights.templates.create,
@@ -2572,7 +2766,18 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			},
 			projectFields() {
 				const isScrum = this.group?.type === tasks_v2_const.GroupType.Scrum;
-				return this.getFields(new WeakMap([[tasks_v2_component_fields_group.Group, this.wasFilled(tasks_v2_const.TaskField.Group)], [tasks_v2_component_fields_flow.Flow, this.wasFilled(tasks_v2_const.TaskField.Flow)], [tasks_v2_component_fields_group.Stage, !this.isTemplate && this.isEdit && this.group?.id > 0 && (this.task.stageId !== 0 || !isScrum)], [tasks_v2_component_fields_group.Epic, !this.isTemplate && isScrum], [tasks_v2_component_fields_group.StoryPoints, !this.isTemplate && isScrum], [tasks_v2_component_fields_crm.Crm, this.wasFilled(tasks_v2_const.TaskField.Crm)]]));
+				// ALG-01 RowHidden, both ways to it: a task left in a completed sprint (its composition is
+				// the base of the sprint statistics) and a project with no active sprint (nowhere to move
+				// the task, so the control would be a dead end). The row goes away with its title.
+				//
+				// Hiding waits for the place to be known, and `placement` is that signal: it is 'none'
+				// until the answer of Scrum.getTaskInfo lands and again, synchronously, while the card
+				// changes project. Without the check the row would vanish on the first frame, because the
+				// defaults ('none' plus no active sprint) are literally the RowHidden branch, and come
+				// back on the answer; the subfield meanwhile draws its skeleton, so the row has to stay.
+				const isPlaceKnown = isScrum && this.task.placement !== 'none';
+				const isStageRowHidden = isPlaceKnown && (this.task.placement === 'completedSprint' || this.task.placement !== 'activeSprint' && !this.task.hasActiveSprint);
+				return this.getFields(new WeakMap([[tasks_v2_component_fields_group.Group, this.wasFilled(tasks_v2_const.TaskField.Group)], [tasks_v2_component_fields_flow.Flow, this.wasFilled(tasks_v2_const.TaskField.Flow)], [tasks_v2_component_fields_group.Stage, !this.isTemplate && this.isEdit && this.group?.id > 0 && !isStageRowHidden], [tasks_v2_component_fields_group.Epic, !this.isTemplate && isScrum], [tasks_v2_component_fields_group.StoryPoints, !this.isTemplate && isScrum], [tasks_v2_component_fields_crm.Crm, this.wasFilled(tasks_v2_const.TaskField.Crm)]]));
 			},
 			participantsFields() {
 				return this.getFields(new WeakMap([[tasks_v2_component_fields_accomplices.Accomplices, this.wasFilled(tasks_v2_const.TaskField.Accomplices)], [tasks_v2_component_fields_auditors.Auditors, this.wasFilled(tasks_v2_const.TaskField.Auditors)]]));
@@ -2624,8 +2829,16 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					head: main_core.Loc.getMessage('TASKS_V2_TASK_FULL_CARD_PLACEHOLDER_TITLE_NOT_FOUND_TITLE')
 				};
 			},
+			shouldShowReplication() {
+				return this.wasFilled(tasks_v2_const.TaskField.Replication) || this.isTemplate && tasks_v2_lib_idUtils.idUtils.isTemplate(this.task.parentId);
+			},
 			isReplicateTemplate() {
 				return this.isTemplate && this.task?.replicate === true;
+			},
+			// A template with repeat on is a regular task. A draft has no repeat yet, so the regular
+			// tasks section marks its own create flow by asking for the replication field.
+			isRegular() {
+				return this.isReplicateTemplate || this.isTemplate && this.filledFields.includes(tasks_v2_const.TaskField.Replication);
 			},
 			hasFilledUserFields() {
 				return tasks_v2_component_fields_userFields.userFieldsManager.hasFilledUserFields(this.task?.userFields || [], this.userFieldScheme);
@@ -2681,6 +2894,15 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				await this.$nextTick();
 				this.renderSkeleton();
 			},
+			// The deep link names the setting the opener clicked, so the sheet points at it on that
+			// open only. Held past the first close, it re-scrolled and re-highlighted on every later
+			// open of the same card - and because the sheet lives in the card's scroll container, the
+			// card visibly jumped each time.
+			isReplicationSheetShown(isShown) {
+				if (!isShown) {
+					this.requestedReplicationSection = '';
+				}
+			},
 			async isPrimaryFieldsHovered(isHovered) {
 				if (isHovered && tasks_v2_lib_ahaMoments.ahaMoments.shouldShow(tasks_v2_const.Option.AhaTaskSettingsMessagePopup)) {
 					setTimeout(this.showTaskSettingsHint, 500);
@@ -2734,13 +2956,18 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					await tasks_v2_provider_service_taskService.taskService.insertStoreTask({
 						...this.initialTask,
 						id: this.taskId,
-						creatorId: tasks_v2_core.Core.getParams().currentUser.id,
+						creator: {
+							id: tasks_v2_core.Core.getParams().currentUser.id,
+							isDeleted: false
+						},
 						responsibleIds: responsibleIds?.length > 0 ? responsibleIds : [tasks_v2_core.Core.getParams().currentUser.id],
 						deadlineTs: this.initialTask.deadlineTs ?? this.defaultDeadlineTs,
+						// a deadline coming from outside is the user's own, the auto default is not
+						deadlineManuallySet: !main_core.Type.isNil(this.initialTask.deadlineTs),
 						needsControl: flags.needsControl ?? null,
 						matchesWorkTime: flags.matchesWorkTime ?? null,
 						allowsTimeTracking: flags.allowsTimeTracking ?? null,
-						requireResult: tasks_v2_core.Core.getParams().restrictions.requiredResult.available && this.defaultRequireResult,
+						requireResult: this.initialRequireResult,
 						allowsChangeDeadline: this.deadlineUserOption.canChangeDeadline,
 						requireDeadlineChangeReason: this.deadlineUserOption.requireDeadlineChangeReason,
 						maxDeadlineChangeDate: this.deadlineUserOption.maxDeadlineChangeDate,
@@ -2753,15 +2980,20 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					if (this.initialTask.templateId) {
 						await tasks_v2_provider_service_templateService.templateService.getTask(this.initialTask.templateId, this.taskId);
 					}
-					tasks_v2_lib_analytics.analytics.sendClickCreate(this.analytics, {
-						collabId: this.group?.type === tasks_v2_const.GroupType.Collab ? this.group.id : null,
-						cardType: tasks_v2_const.CardType.Full,
-						viewersCount: this.initialTask?.auditorsIds?.length ?? 0,
-						coexecutorsCount: this.initialTask?.accomplicesIds?.length ?? 0
-					});
+					if (this.initialTask.copiedFromId || this.initialTask.templateId) {
+						this.markDeadlineAsManual();
+					}
+					if (!this.analytics.skipClickCreate) {
+						tasks_v2_lib_analytics.analytics.sendClickCreate(this.analytics, {
+							collabId: this.group?.type === tasks_v2_const.GroupType.Collab ? this.group.id : null,
+							cardType: tasks_v2_const.CardType.Full,
+							viewersCount: this.initialTask?.auditorsIds?.length ?? 0,
+							coexecutorsCount: this.initialTask?.accomplicesIds?.length ?? 0
+						});
+					}
 				}
 				await this.$store.dispatch(`${tasks_v2_const.Model.Tasks}/clearFieldsFilled`, this.taskId);
-				if (this.isEdit && (!this.task || this.isPartiallyLoaded)) {
+				if (openedCards.shouldLoadTaskFromServer(this.taskId, this.isEdit, this.isTemplate, Boolean(this.task), this.isPartiallyLoaded)) {
 					tasks_v2_provider_service_taskService.taskService.setSilentErrorMode(true);
 					const {
 						error
@@ -2794,6 +3026,18 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					content: this.task?.description
 				});
 				this.taskInitial = this.task;
+				this.applyRequestedFilledFields();
+				this.openInitialField();
+				if (this.openReplicationSheet && this.wasFilled(tasks_v2_const.TaskField.Replication)) {
+					void this.$nextTick(() => {
+						this.isReplicationSheetShown = true;
+					});
+				}
+				if (this.openReplicationAgenda && this.wasFilled(tasks_v2_const.TaskField.Replication)) {
+					void this.$nextTick(() => {
+						this.isReplicationHistorySheetShown = true;
+					});
+				}
 				if (this.isEdit) {
 					tasks_v2_lib_analytics.analytics.sendTaskView(this.analytics, {
 						taskId: this.task?.id,
@@ -2809,6 +3053,16 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				}
 				this.announceBootstrapEnd(tasks_v2_const.EventName.FullCardInit, {
 					task: this.task
+				});
+				if (this.isUnmounted) {
+					return;
+				}
+				tasks_v2_lib_interactionSignal.interactionSignal.start(this.task.id);
+			},
+			// a copy and a template bring their own deadline, which is not the auto default either
+			markDeadlineAsManual() {
+				tasks_v2_provider_service_taskService.taskService.updateStoreTask(this.taskId, {
+					deadlineManuallySet: this.task.deadlineManuallySet === true || this.task.deadlineTs > 0
 				});
 			},
 			// a card unmounted mid bootstrap has no fields left to act on, so it must not announce an init
@@ -2842,6 +3096,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					[tasks_v2_const.ChatAction.OpenResult]: ['isResultListSheetShown', 'isResultEditorSheetShown', 'isResultChipSheetShown'],
 					[tasks_v2_const.ChatAction.ShowCheckList]: ['isCheckListSheetShown'],
 					[tasks_v2_const.ChatAction.ShowCheckListItems]: ['isCheckListSheetShown'],
+					[tasks_v2_const.ChatAction.HighlightCheckListItem]: ['isCheckListSheetShown'],
 					[tasks_v2_const.ChatAction.OpenTimeTracking]: ['isTimeTrackingSheetShown', 'isTimeTrackingChipSheetShown']
 				};
 				const preserved = new Set(sheetsByAction[actionName] || []);
@@ -2879,14 +3134,46 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			wasFilled(fieldId) {
 				return Boolean(this.task.filledFields[fieldId]);
 			},
+			// Fields the opener asked to show unfolded: `filledFields` is derived from the task values,
+			// so a field with no value yet would otherwise stay collapsed in the chips.
+			applyRequestedFilledFields() {
+				this.filledFields.forEach(fieldName => {
+					void this.$store.dispatch(`${tasks_v2_const.Model.Tasks}/setFieldFilled`, {
+						id: this.taskId,
+						fieldName
+					});
+				});
+			},
+			openInitialField() {
+				// Q-1 (variant A): editRepeat from the row menu opens the template with the
+				// replication sheet already open. Force it only after rights hydration and with
+				// the same gate as the field itself — a read-only/stale deep-link won't open it.
+				if (this.initialTask?.openField === tasks_v2_const.TaskField.Replication && this.canForceReplicationSheet()) {
+					this.isReplicationSheetShown = true;
+				}
+			},
+			canForceReplicationSheet() {
+				if (!this.task || !this.wasFilled(tasks_v2_const.TaskField.Replication)) {
+					return false;
+				}
+				const linkedTemplate = this.task.forkedByTemplate ?? this.task.replicateTemplate;
+				const readonly = !this.task.rights.edit;
+				const disabled = this.isTemplate && (this.task.isForNewUser || tasks_v2_lib_idUtils.idUtils.isTemplate(this.task.parentId));
+				const canOpenSheet = !this.isEdit || this.isTemplate || Boolean(linkedTemplate?.rights?.edit);
+				return !readonly && !disabled && canOpenSheet;
+			},
+			flushDescriptionChanges() {
+				tasks_v2_component_entityText.entityTextEditor.peek(this.taskId)?.flushChanges();
+			},
 			async addTask() {
+				this.flushDescriptionChanges();
 				const checklists = this.checklist;
 				const [id, error] = await tasks_v2_provider_service_taskService.taskService.add({
 					task: this.task,
 					view: true,
-					// SC-003 (AC-013): report the marker set by the deadline field when
-					// the user set the deadline themselves during this create session.
-					deadlineManuallySet: this.task.deadlineManuallySet === true
+					// SC-003 (AC-013): the server marker keeps its narrow meaning - the user
+					// picked a non-empty deadline; the draft flag also covers a manual clear.
+					deadlineManuallySet: this.task.deadlineManuallySet === true && this.task.deadlineTs > 0
 				});
 				if (!id) {
 					this.handleCreationError(error);
@@ -2903,6 +3190,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				}
 			},
 			async copyTask(event) {
+				this.flushDescriptionChanges();
 				const {
 					withSubTasks
 				} = event;
@@ -2926,6 +3214,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				}
 			},
 			async createFromTemplate(event) {
+				this.flushDescriptionChanges();
 				const {
 					withSubTasks
 				} = event;
@@ -2949,6 +3238,32 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				tasks_v2_provider_service_fileService.fileService.delete(this.id, tasks_v2_provider_service_fileService.EntityTypes.Task, false);
 				tasks_v2_component_entityText.entityTextEditor.replace(this.id, id);
 				this.fireLegacyGlobalEvent();
+			},
+			async createFromCheckListItem() {
+				this.flushDescriptionChanges();
+				const [id, error] = await tasks_v2_provider_service_checkListService.checkListService.createTaskFromItem(this.checkListItemId, this.task);
+				if (!id) {
+					this.handleCreationError(error);
+					return;
+				}
+				this.taskId = id;
+
+				// The task and the link are the server's already, so a refusal of anything below is ours alone: the card
+				// has switched to the created task, and telling the user about a failure would offer a repeat of it.
+				try {
+					tasks_v2_provider_service_fileService.fileService.replace(this.id, id);
+					tasks_v2_component_entityText.entityTextEditor.replace(this.id, id);
+					this.fireLegacyGlobalEvent();
+					await tasks_v2_provider_service_viewersService.viewersService.count(this.taskId);
+
+					// Last of the steps: the funnel is the one thing the card itself does not need.
+					tasks_v2_lib_analytics.analytics.sendLinkTaskCreate(this.analytics, {
+						taskId: id,
+						itemId: this.checkListItemId
+					});
+				} catch (error) {
+					console.error('TaskFullCard: the created task is applied only in part', error);
+				}
 			},
 			handleCreationError(error) {
 				this.creationError = true;
@@ -3011,7 +3326,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					handleResult.hasChanges = false;
 					return handleResult;
 				}
-				handleResult.hasChanges = JSON.stringify(this.task) !== JSON.stringify(this.taskInitial);
+				this.flushDescriptionChanges();
+				handleResult.hasChanges = hasUserChanges(this.task, this.taskInitial);
 				return handleResult;
 			},
 			tryClose() {
@@ -3028,13 +3344,14 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			async handleTemplate(templateId) {
 				this.isLoading = true;
 				await tasks_v2_provider_service_templateService.templateService.getTask(templateId, this.taskId);
+				this.markDeadlineAsManual();
 				await tasks_v2_provider_service_fileService.fileService.get(this.taskId).list(this.task?.fileIds);
 				await this.$store.dispatch(`${tasks_v2_const.Model.Tasks}/clearFieldsFilled`, this.taskId);
 				this.isLoading = false;
 			},
 			renderSkeleton() {
 				if (this.$refs.skeleton) {
-					let path = '/bitrix/js/tasks/v2/application/task-card/src/skeleton-full.html?v=1';
+					let path = '/bitrix/js/tasks/v2/application/task-card/src/skeleton-full.html?v=2';
 					if (this.embedded) {
 						path = '/bitrix/js/tasks/v2/application/task-card/src/skeleton-full-embedded.html?v=1';
 					} else if (this.isTemplate) {
@@ -3057,7 +3374,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 						coexecutorsCount,
 						event: tasks_v2_const.Analytics.Event.SubTaskAdd,
 						cardType: tasks_v2_const.CardType.Full,
-						taskId: this.taskId
+						taskId: this.taskId,
+						task: this.task
 					});
 				} else if (checklists.length > 0) {
 					const checklistCount = checklists.filter(({
@@ -3073,7 +3391,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 						checklistCount,
 						checklistItemsCount,
 						cardType: tasks_v2_const.CardType.Full,
-						taskId: this.taskId
+						taskId: this.taskId,
+						task: this.task
 					});
 				} else {
 					tasks_v2_lib_analytics.analytics.sendAddTask(this.analytics, {
@@ -3083,7 +3402,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 						coexecutorsCount,
 						event: tasks_v2_const.Analytics.Event.TaskCreate,
 						cardType: tasks_v2_const.CardType.Full,
-						taskId: this.taskId
+						taskId: this.taskId,
+						task: this.task
 					});
 				}
 			},
@@ -3098,7 +3418,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					coexecutorsCount,
 					event: tasks_v2_const.Analytics.Event.PatternTaskCreate,
 					cardType: tasks_v2_const.CardType.Full,
-					taskId: this.taskId
+					taskId: this.taskId,
+					task: this.task
 				});
 			},
 			async requestAccess() {
@@ -3122,6 +3443,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			:data-task-id="taskId"
 			:aria-busy="embedded && isLoading ? 'true' : null"
 			data-task-full
+			data-testid="task-full-card"
 		>
 			<template v-if="task && !isPartiallyLoaded && !isLoading">
 				<div
@@ -3270,13 +3592,15 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 									<RelatedTasks/>
 								</div>
 								<div
-									v-if="wasFilled(TaskField.Replication)"
+									v-if="shouldShowReplication"
 									class="tasks-full-card-field-container --custom print-ignore"
 									data-field-container
 								>
 									<Replication
 										v-model:isSheetShown="isReplicationSheetShown"
 										v-model:isHistorySheetShown="isReplicationHistorySheetShown"
+										:highlightSection="requestedReplicationSection"
+										:agendaRange="replicationAgendaRange"
 										:sheetBindProps
 									/>
 								</div>
@@ -3320,10 +3644,15 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 						@addTask="addTask"
 						@copyTask="copyTask"
 						@fromTemplate="createFromTemplate"
+						@fromCheckListItem="createFromCheckListItem"
 						@close="tryClose"
 						ref="footerCreate"
 					/>
-					<ContentResizer v-if="!isTemplate" @endResize="handleEndResize"/>
+					<ContentResizer
+						v-if="!isTemplate"
+						:testId="'tasks-full-card-content-resizer-' + taskId"
+						@endResize="handleEndResize"
+					/>
 					<DropZone
 						v-if="isDiskModuleInstalled && !isBottomSheetShown && task.rights.edit"
 						:container="$refs.main || {}"
@@ -3364,56 +3693,6 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		}
 	}
 
-	function isSameTaskId(taskId, currentTaskId) {
-		return String(taskId) === String(currentTaskId);
-	}
-
-	class OpenedCards {
-		#taskIds = new Map();
-		#bootstrappedCards = new Set();
-		#mountedCards = new Set();
-		add(card, taskId) {
-			this.#taskIds.set(card, taskId);
-		}
-		remove(card) {
-			this.#taskIds.delete(card);
-			this.#bootstrappedCards.delete(card);
-			this.#mountedCards.delete(card);
-		}
-
-		// a card is bootstrapped once it either announces its task or gives up on loading it
-		markBootstrapped(card) {
-			if (this.#taskIds.has(card)) {
-				this.#bootstrappedCards.add(card);
-			}
-		}
-
-		// unlike bootstrapped, mounted covers only a card that announced its task, never one that failed to load it
-		markMounted(card) {
-			if (this.#taskIds.has(card)) {
-				this.#mountedCards.add(card);
-			}
-		}
-		has(taskId) {
-			return [...this.#taskIds.values()].some(currentTaskId => isSameTaskId(taskId, currentTaskId));
-		}
-		isBootstrapped(taskId) {
-			return this.#hasCardOfTask(this.#bootstrappedCards, taskId);
-		}
-		isMounted(taskId) {
-			return this.#hasCardOfTask(this.#mountedCards, taskId);
-		}
-		#hasCardOfTask(cards, taskId) {
-			return [...cards].some(card => {
-				const currentTaskId = this.#taskIds.get(card);
-				return currentTaskId !== undefined && isSameTaskId(taskId, currentTaskId);
-			});
-		}
-	}
-
-	// entries are keyed by card, so two cards of the same task neither overwrite nor remove each other
-	const openedCards = new OpenedCards();
-
 	const uriEncodedSliderParamNames = new Set(['TITLE', 'MAIL_SUBJECT', 'MAIL_FROM']);
 	function mapSliderParamsToModel(queryParams, requestParams) {
 		const sliderParams = {
@@ -3437,6 +3716,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		#onCloseByEscHandler;
 		#needToReloadGrid = false;
 		#isCloseConfirmed = false;
+		#closedByEsc = false;
 		#shouldCloseComplete = true;
 		#isTornDown = false;
 		constructor(params = {}) {
@@ -3471,6 +3751,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				...(['tasks_planning', 'tasks_kanban_sprint'].includes(queryParams.SCOPE) ? {
 					deadlineTs: 0
 				} : {}),
+				isScrumContext: queryParams.SCOPE === 'tasks_kanban_sprint',
 				embedded: false
 			};
 			this.#params.groupId ||= tasks_v2_core.Core.getParams().defaultCollab?.id || undefined;
@@ -3546,8 +3827,11 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				return;
 			}
 			event.denyAction();
+			const closedByEsc = this.#closedByEsc;
+			this.#closedByEsc = false;
 			new ClosePopup().show(dialog => {
 				dialog.close();
+				this.#closedByEsc = closedByEsc;
 				this.#isCloseConfirmed = true;
 				this.#slider.close();
 			});
@@ -3555,7 +3839,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		onCloseByEsc(event) {
 			if (tasks_v2_component_tasksPopup.hasOpenPopups(this.#slider.getContainer())) {
 				event.denyAction();
+				return;
 			}
+			this.#closedByEsc = true;
 		}
 		onCloseComplete() {
 			this.unmount();
@@ -3584,21 +3870,37 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			}
 			const {
 				taskId,
+				checkListItemId,
 				analytics,
 				url,
 				link,
 				closeCompleteUrl,
 				embedded,
 				onCloseEmbedded,
+				openReplicationSheet,
+				replicationSheetSection,
+				openReplicationAgenda,
+				replicationAgendaRange,
+				filledFields,
+				focusVisible,
+				isScrumContext,
 				...initialTask
 			} = this.#params;
 			const application = ui_vue3.BitrixVue.createApp(App, {
 				id: taskId,
 				initialTask: Object.fromEntries(Object.entries(initialTask).filter(([, value]) => !main_core.Type.isNil(value))),
+				checkListItemId,
 				analytics,
 				embedded,
 				onCloseEmbedded,
-				popupTeleportTarget
+				openReplicationSheet,
+				replicationSheetSection,
+				openReplicationAgenda,
+				replicationAgendaRange,
+				filledFields,
+				popupTeleportTarget,
+				focusVisible,
+				isScrumContext
 			});
 			application.mixin(ui_vue3_mixins_locMixin.locMixin);
 			application.use(tasks_v2_core.Core.getStore());
@@ -3607,7 +3909,10 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		}
 		#unmountApplication() {
 			this.#application?.unmount();
-			main_core_events.EventEmitter.emit(tasks_v2_const.EventName.FullCardClosed, this.#params);
+			main_core_events.EventEmitter.emit(tasks_v2_const.EventName.FullCardClosed, {
+				...this.#params,
+				closedByEsc: this.#closedByEsc
+			});
 		}
 		#subscribe() {
 			this.#handlers = {
@@ -3781,5 +4086,5 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 
 	exports.TaskFullCard = TaskFullCard;
 
-})(this.BX.Tasks.V2.Application = this.BX.Tasks.V2.Application || {}, BX, BX.Event, BX.SidePanel, BX.Vue3, BX.Vue3.Mixins, window, BX.Tasks.V2.Application, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Lib, BX.Tasks.V2.Component, BX.UI.NotificationManager, BX.UI.System, BX.UI.System.Skeleton.Vue, BX.Vue3.Vuex, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component, BX.Tasks.V2.Component, BX.Tasks.V2.Component, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.UI.IconSet, window, BX.UI.Vue3.Components, BX.Tasks.V2.Component, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.UI.System.Typography.Vue, BX.Vue3.Components, BX.Tasks.V2.Provider.Service, BX.UI.System.Chip.Vue, BX.Tasks.V2.Component, BX.Tasks.V2.Component, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component, BX.Tasks.V2.Provider.Service, BX.UI.System.Menu, BX.Tasks.V2.Lib, BX.Vue3.Directives, BX.UI.Dialogs);
+})(this.BX.Tasks.V2.Application = this.BX.Tasks.V2.Application || {}, BX, BX.Event, BX.SidePanel, BX.Vue3, BX.Vue3.Mixins, window, BX.Tasks.V2.Application, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Lib, BX.Tasks.V2.Component, BX.UI.NotificationManager, BX.UI.System, BX.UI.System.Skeleton.Vue, BX.Vue3.Vuex, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component, BX.Tasks.V2.Component, BX.Tasks.V2.Component, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.UI.IconSet, window, BX.UI.Vue3.Components, BX.Tasks.V2.Component, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.UI.System.Typography.Vue, BX.Vue3.Components, BX.Tasks.V2.Provider.Service, BX.UI.System.Chip.Vue, BX.Tasks.V2.Component, BX.Tasks.V2.Component, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component, BX.Tasks.V2.Provider.Service, BX.UI.System.Menu, BX.Tasks.V2.Lib, BX.Vue3.Directives, BX.UI.Dialogs);
 //# sourceMappingURL=task-full-card.bundle.js.map

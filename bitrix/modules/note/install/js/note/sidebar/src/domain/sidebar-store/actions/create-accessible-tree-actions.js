@@ -1,51 +1,79 @@
+import { Type } from 'main.core';
 import { sortDocuments } from '../shared/document-utils';
 import { PAGE_SIZE } from '../shared/constants';
 import { parseSharedKey } from '../shared/keys';
+import { RefreshKey } from '../shared/refresh-coordinator';
 import type { SidebarDocument } from '../../../type';
 import type { SidebarApi } from '../../../services/sidebar-api';
 
-// Safety net for a page that came back empty with a live cursor: the section renders nothing then,
-// so the scroll sentinel can never come into view and paging would stop for good. The server already
-// walks such pages itself; this bounds the walk on the client for whatever is left past its cap.
-const EMPTY_PAGE_WALK_LIMIT = 10;
-
-// The SECTION walk is short because it is no longer the only way forward: its sentinel is watched
-// for visibility, so an empty section keeps paging by itself, one request at a time, for as long as
-// it is on screen. Reaching a distant first branch is therefore a matter of time rather than of this
-// limit — and each round here multiplies with the server's own page cap, so a burst is pure cost.
-const SECTION_EMPTY_PAGE_WALK_LIMIT = 2;
-
-// [P2] Accessible-tree ("Shared with me") section: lazy-loaded, pull-refreshed pruned tree of
-// documents reachable via document-level grants only. Lives in its own branch namespace
-// (sharedDocsByParent, keyed via sharedKey/sharedRootKey) so TreeNode.getChildren reads the
-// accessible branch without ever mixing with the regular collection tree.
+// "Shared with me" section: documents reachable via document-level grants only. The top level is a
+// flat list (sharedRootDocs); branches live in their own namespace (sharedDocsByParent, via sharedKey).
 export class SidebarAccessibleTreeActions
 {
 	#api: SidebarApi;
 	#state;
 	#sharedKey: (collectionId: number, parentId: number | null) => string;
-	#sharedRootKey: (collectionId: number) => string;
-	#setError: (message: string) => void;
+	#setError: (message: string, retry?: () => Promise<unknown>, error?: unknown) => void;
 	#onBranchesDropped;
+	#markStale: (key: string) => void;
+	#onSectionOpen: (key: string) => void;
+	#isNotifyEnabled: () => boolean;
+	#patchFavorite: (entityType: string, entityId: number, fields: { title?: mixed, emoji?: mixed }) => boolean;
+	// Bumped by every read of the first page: a next page asked before it continues a list that is gone.
+	#sharedPageGeneration: number = 0;
+	// When the new rows and their count last changed, on one clock: a failed "mark all" puts back only what
+	// nothing has changed since. A next page touches neither the rows above it nor the count.
+	#sharedUnreadClock: number = 0;
+	#sharedCountChangedAt: number = 0;
+	#sharedRowsChangedAt: number = 0;
+	#sharedRowChangedAt: Map<number, number> = new Map();
+	#notify: (content: string) => void;
+	#messages: Object;
 
-	constructor({ api, state, sharedKey, sharedRootKey, setError, onBranchesDropped }: {
+	constructor({
+		api,
+		state,
+		sharedKey,
+		setError,
+		notify,
+		messages,
+		onBranchesDropped,
+		markStale,
+		onSectionOpen,
+		isNotifyEnabled,
+		patchFavorite,
+	}: {
 		api: SidebarApi,
 		state: Object,
 		sharedKey: (collectionId: number, parentId: number | null) => string,
-		sharedRootKey: (collectionId: number) => string,
-		setError: (message: string) => void,
+		setError: (message: string, retry?: () => Promise<unknown>, error?: unknown) => void,
+		// The toast of a gesture that failed.
+		notify?: (content: string) => void,
+		messages?: Object,
 		// Told whenever branches of this namespace stop being trustworthy - dropped outright, or kept
 		// on screen but marked for re-reading - so a place drawing one of them reads it again instead
 		// of showing an opened row with nothing under it, or with what used to be under it.
 		onBranchesDropped?: (keys: string[]) => void,
+		// The refresh coordinator: what a push changed is marked here and re-read when it is seen.
+		markStale?: (key: string) => void,
+		onSectionOpen?: (key: string) => void,
+		// Whether rows draw bells at all; without them no state is read.
+		isNotifyEnabled?: () => boolean,
+		// The favorites block keeps its own copy of the title and the emoji of a row.
+		patchFavorite?: (entityType: string, entityId: number, fields: { title?: mixed, emoji?: mixed }) => boolean,
 	})
 	{
 		this.#api = api;
 		this.#state = state;
 		this.#sharedKey = sharedKey;
-		this.#sharedRootKey = sharedRootKey;
 		this.#setError = setError;
+		this.#notify = Type.isFunction(notify) ? notify : () => {};
+		this.#messages = Type.isPlainObject(messages) ? messages : {};
 		this.#onBranchesDropped = onBranchesDropped ?? (() => {});
+		this.#markStale = markStale ?? (() => {});
+		this.#onSectionOpen = onSectionOpen ?? (() => {});
+		this.#isNotifyEnabled = typeof isNotifyEnabled === 'function' ? isNotifyEnabled : () => false;
+		this.#patchFavorite = Type.isFunction(patchFavorite) ? patchFavorite : () => false;
 	}
 
 	getSharedChildren(collectionId: number, parentId: number | null = null): SidebarDocument[]
@@ -53,18 +81,6 @@ export class SidebarAccessibleTreeActions
 		const key = this.#sharedKey(collectionId, parentId);
 
 		return this.#state.sharedDocsByParent[key] || [];
-	}
-
-	// Per-container disclosure — collapsed by default, mirroring the regular collection list.
-	isSharedContainerExpanded(collectionId: number): boolean
-	{
-		return this.#state.sharedExpandedContainers[Number(collectionId)] === true;
-	}
-
-	toggleSharedContainer(collectionId: number): void
-	{
-		const id = Number(collectionId);
-		this.#state.sharedExpandedContainers[id] = !this.#state.sharedExpandedContainers[id];
 	}
 
 	// Nested branches load per parent, exactly like the collection tree; root branches arrive with
@@ -109,11 +125,52 @@ export class SidebarAccessibleTreeActions
 		if (isNextExpanded)
 		{
 			void this.prefetchSharedChildren(doc);
-
-			return;
 		}
 
-		this.#clearExpandedBranch(Number(doc?.collectionId), docId);
+		// Closing keeps the descendants' expanded flags, as in the regular tree: both share one namespace.
+	}
+
+	// Taken before a read of the section goes out and handed back with its answer, see applySharedBranches().
+	sharedReadToken(): number
+	{
+		return this.#state.sharedStaleToken;
+	}
+
+	// The remembered open branches of the section, rows and open flags in one block: a flag set without its
+	// rows would draw a loader, and the serial refill below would read the branch again. A branch read
+	// meanwhile is as fresh as this one and is kept. An answer older than an invalidation is laid in all the
+	// same, but not as read: the re-read of the section the invalidation asked for reads it again.
+	applySharedBranches(
+		branches: { [key: string]: { documents: SidebarDocument[], nextCursor: Object | null } },
+		isClosed: (docId: number) => boolean = () => false,
+		readToken: number | null = null,
+	): void
+	{
+		const fresh = readToken === null || readToken === this.#state.sharedStaleToken;
+		const arrived = [];
+		for (const [key, page] of Object.entries(branches ?? {}))
+		{
+			const place = parseSharedKey(key);
+			if (place === null || place.parentId === null || !Array.isArray(page?.documents))
+			{
+				continue;
+			}
+
+			if (this.#state.sharedDocsHydratedByParent[key] !== true)
+			{
+				this.#state.sharedDocsByParent[key] = sortDocuments(page.documents);
+				this.#state.sharedDocsCursorByParent[key] = page.nextCursor ?? null;
+				this.#state.sharedDocsHasNextPageByParent[key] = Boolean(page.nextCursor);
+				this.#state.sharedDocsHydratedByParent[key] = fresh;
+				arrived.push(...page.documents);
+			}
+
+			if (!isClosed(place.parentId))
+			{
+				this.#state.expandedDocs[place.parentId] = true;
+			}
+		}
+		this.#takeNotifyStates(arrived);
 	}
 
 	// Hover/expand entry point — one request per branch, then served from the namespace.
@@ -204,33 +261,21 @@ export class SidebarAccessibleTreeActions
 		this.#state.sharedDocsLoadingByParent[key] = true;
 		try
 		{
-			let cursor = append ? (this.#state.sharedDocsCursorByParent[key] || null) : null;
-			let appendPage = append;
-			let walked = 0;
-
-			// Same trap as the section page: a child window emptied by the access filter comes back
-			// with a live cursor, and an expanded branch showing nothing produces no scroll, so the
-			// sentinel would never fire. Walk it here instead of leaving the branch look childless.
-			do
-			{
-				const response = await this.#api.listAccessibleChildren(collectionId, parentId, { limit: PAGE_SIZE, cursor });
-				const merged = appendPage
-					? this.#mergeSharedDocs(this.#state.sharedDocsByParent[key] || [], response.items)
-					: response.items
-				;
-				this.#state.sharedDocsByParent[key] = sortDocuments(merged);
-				cursor = response.nextCursor || null;
-				this.#state.sharedDocsCursorByParent[key] = cursor;
-				this.#state.sharedDocsHasNextPageByParent[key] = response.hasNextPage;
-				this.#state.sharedDocsHydratedByParent[key] = true;
-				appendPage = true;
-				walked++;
-			}
-			while (
-				cursor !== null
-				&& (this.#state.sharedDocsByParent[key] || []).length === 0
-				&& walked < EMPTY_PAGE_WALK_LIMIT
-			);
+			// One page, one request: the server never answers an empty page with a live cursor.
+			const cursor = append ? (this.#state.sharedDocsCursorByParent[key] || null) : null;
+			const response = await this.#api.listAccessibleChildren(collectionId, parentId, {
+				limit: PAGE_SIZE,
+				cursor,
+			});
+			const merged = append
+				? this.#mergeSharedDocs(this.#state.sharedDocsByParent[key] || [], response.items)
+				: response.items
+			;
+			this.#state.sharedDocsByParent[key] = sortDocuments(merged);
+			this.#state.sharedDocsCursorByParent[key] = response.nextCursor || null;
+			this.#state.sharedDocsHasNextPageByParent[key] = response.hasNextPage;
+			this.#state.sharedDocsHydratedByParent[key] = true;
+			this.#takeNotifyStates(response.items);
 
 			// Detached on purpose: the branch is filled and must stop showing a spinner, its expanded
 			// descendants refill behind it.
@@ -238,7 +283,11 @@ export class SidebarAccessibleTreeActions
 		}
 		catch (error)
 		{
-			this.#setError(error?.message || 'Accessible children loading failed');
+			this.#setError(
+				error?.message || 'Accessible children loading failed',
+				() => this.loadSharedChildren(collectionId, parentId, append),
+				error,
+			);
 		}
 		finally
 		{
@@ -284,25 +333,27 @@ export class SidebarAccessibleTreeActions
 		return merged;
 	}
 
-	#clearExpandedBranch(collectionId: number, parentDocId: number): void
-	{
-		const children = this.getSharedChildren(collectionId, parentDocId);
-		for (const child of children)
-		{
-			const childId = Number(child.id);
-			delete this.#state.expandedDocs[childId];
-			this.#clearExpandedBranch(collectionId, childId);
-		}
-	}
-
 	async toggleSharedSection(): Promise<void>
 	{
 		const nextExpanded = !this.#state.sharedSectionExpanded.value;
 		this.#state.sharedSectionExpanded.value = nextExpanded;
 		if (nextExpanded)
 		{
+			// Before the lazy load: what a push marked is read first, and the load joins those reads.
+			this.#onSectionOpen(RefreshKey.SHARED);
 			await this.ensureSharedLoaded();
 		}
+	}
+
+	// The re-read of the section a push asked for: only a page already on screen and out of date.
+	async reloadStaleSharedSection(): Promise<void>
+	{
+		if (!this.#state.sharedHydrated.value || !this.#state.sharedStale.value)
+		{
+			return;
+		}
+
+		await this.loadSharedTree(false);
 	}
 
 	// Lazy entry point: the first expand (or the next expand after a pull marked the set stale)
@@ -374,240 +425,360 @@ export class SidebarAccessibleTreeActions
 	async #loadSharedTreeRequest(append: boolean): Promise<void>
 	{
 		this.#state.sharedLoading.value = true;
-		// Snapshotted before the first request goes out: an invalidation that lands while it is in
-		// flight makes the response obsolete on arrival, and clearing the flag then would swallow the
-		// cascade for good.
+		// Snapshotted before the request goes out: an invalidation that lands while it is in flight
+		// makes the response obsolete on arrival, and clearing the flag then would swallow the cascade
+		// for good.
 		const staleToken = this.#state.sharedStaleToken;
+		if (!append)
+		{
+			this.#sharedPageGeneration++;
+		}
+		const generation = this.#sharedPageGeneration;
+		// A first page read meanwhile has replaced the list and its cursor. A next page read past the old
+		// cursor would skip the rows a new grant pushed over the page boundary and put the old cursor back,
+		// so its answer is dropped: the fresh list offers its own next page.
+		const isSuperseded = () => generation !== this.#sharedPageGeneration;
 		try
 		{
-			let afterCursor = append ? this.#state.sharedCursor.value : null;
-			let appendPage = append;
-			let walked = 0;
-
-			do
+			// One page, one request: the server never answers an empty page with a live cursor.
+			const afterCursor = append ? this.#state.sharedCursor.value : null;
+			const response = await this.#api.listAccessibleTree({ limit: PAGE_SIZE, afterCursor });
+			if (isSuperseded())
 			{
-				const response = await this.#api.listAccessibleTree({ limit: PAGE_SIZE, afterCursor });
-				this.#hydrateAccessibleTree(response, appendPage);
-				afterCursor = response.nextCursor || null;
-				this.#state.sharedCursor.value = afterCursor;
-				this.#state.sharedHasNextPage.value = afterCursor !== null;
-				if (walked === 0)
-				{
-					// Cleared by the first response only, and only when nothing invalidated the section
-					// meanwhile: a pull cascade that lands during the walk must keep the set stale, so
-					// the next expand refetches it.
-					this.#state.sharedHydrated.value = true;
-					if (this.#state.sharedStaleToken === staleToken)
-					{
-						this.#state.sharedStale.value = false;
-					}
-				}
-				// Pages after the first one extend the section instead of replacing it, otherwise the
-				// walk would wipe the rows it just found.
-				appendPage = true;
-				walked++;
+				return;
 			}
-			while (
-				afterCursor !== null
-				&& this.#state.sharedContainers.value.length === 0
-				&& walked < SECTION_EMPTY_PAGE_WALK_LIMIT
-			);
+
+			this.#hydrateAccessibleTree(response, append);
+			this.#takeUnread(response, append);
+			this.#state.sharedCursor.value = response.nextCursor || null;
+			this.#state.sharedHasNextPage.value = this.#state.sharedCursor.value !== null;
+			this.#state.sharedHydrated.value = true;
+			// Only when nothing invalidated the section meanwhile: a pull cascade that lands during
+			// the read must keep the set stale, so the next expand refetches it.
+			if (this.#state.sharedStaleToken === staleToken)
+			{
+				this.#state.sharedStale.value = false;
+			}
+			this.#takeNotifyStates(response.documents);
 		}
 		catch (error)
 		{
-			this.#setError(error?.message || 'Accessible tree loading failed');
+			if (!isSuperseded())
+			{
+				this.#setError(
+					error?.message || 'Accessible tree loading failed',
+					() => this.loadSharedTree(append),
+					error,
+				);
+			}
 		}
 		finally
 		{
-			this.#state.sharedLoading.value = false;
+			// The read that superseded this one owns the flag now.
+			if (!isSuperseded())
+			{
+				this.#state.sharedLoading.value = false;
+			}
 		}
 	}
 
-	// Branches a section page carries, in the coordinates of this namespace.
-	#pageBranches(containers: Object[]): Object[]
+	// The page arrives ordered by grant date and must not be re-sorted. Branches are kept: the
+	// favorites block reads them from the same namespace.
+	#hydrateAccessibleTree(response: Object, append: boolean): void
 	{
-		const seen = new Set();
-		const branches = [];
-		for (const container of containers)
+		const documents = Array.isArray(response?.documents) ? response.documents : [];
+		const current = append ? this.#state.sharedRootDocs.value : [];
+
+		this.#state.sharedRootDocs.value = this.#mergeSharedDocs(current, documents);
+		if (!append)
 		{
-			const collectionId = Number(container?.collectionId);
-			if (!Number.isFinite(collectionId) || collectionId <= 0)
-			{
-				continue;
-			}
-
-			const nodes = Array.isArray(container?.nodes) ? container.nodes : [];
-			for (const node of nodes)
-			{
-				const raw = node?.parentId ?? null;
-				const parentId = raw === null ? null : Number(raw);
-				const key = parentId === null
-					? this.#sharedRootKey(collectionId)
-					: this.#sharedKey(collectionId, parentId);
-				if (seen.has(key))
-				{
-					continue;
-				}
-
-				seen.add(key);
-				branches.push({ collectionId, parentId, key });
-			}
+			this.#sharedRowsChangedAt = this.#tick();
 		}
 
-		return branches;
+		// One serial chain over the rows that stand open, not one per row: a cascade on a wide tree
+		// would otherwise put the whole section on the wire at once.
+		void this.#refetchExpandedBranches(this.#state.sharedRootDocs.value);
 	}
 
-	// A branch and everything that says how much of it has been read. Whoever else is drawing one of
-	// them is told in coordinates, not in the keys of this namespace, so an opened row elsewhere
-	// refills instead of standing empty.
-	#dropBranches(branches: Object[]): void
+	// The count of new rows belongs to the first page; a flagged row on any page says the server knows
+	// about new rows at all.
+	#takeUnread(response: Object, append: boolean): void
 	{
-		if (branches.length === 0)
+		if (!append && Type.isPlainObject(response?.unread))
+		{
+			this.setSharedUnreadCount(response.unread.count, response.unread.cap);
+			this.#state.sharedUnreadKnown.value = true;
+		}
+
+		const documents = Array.isArray(response?.documents) ? response.documents : [];
+		if (documents.some((doc) => doc?.isUnread === true))
+		{
+			this.#state.sharedUnreadKnown.value = true;
+		}
+	}
+
+	// A count above zero is the server's word that new rows are there, even before the list is read: the "..."
+	// of a collapsed section offers to take its dot away.
+	setSharedUnreadCount(count: mixed, cap: mixed = 0): void
+	{
+		this.#sharedCountChangedAt = this.#tick();
+		this.#state.sharedUnreadCount.value = Math.max(0, Number(count) || 0);
+		this.#state.sharedUnreadCountCap.value = Math.max(0, Number(cap) || 0);
+		if (this.#state.sharedUnreadCount.value > 0)
+		{
+			this.#state.sharedUnreadKnown.value = true;
+		}
+	}
+
+	// No count from the server leaves the emptiness of the section unknown, which is not the same as zero.
+	setSharedCount(count: mixed, cap: mixed = 0): void
+	{
+		if (count === null || count === undefined)
+		{
+			this.#state.sharedCount.value = 0;
+			this.#state.sharedCountCap.value = 0;
+			this.#state.sharedCountKnown.value = false;
+
+			return;
+		}
+
+		this.#state.sharedCount.value = Math.max(0, Number(count) || 0);
+		this.#state.sharedCountCap.value = Math.max(0, Number(cap) || 0);
+		this.#state.sharedCountKnown.value = true;
+	}
+
+	// The article was opened in this tab. At the cap the real number is unknown, so it is left for the
+	// server to correct.
+	markSharedOpened(docId: number): void
+	{
+		const id = Number(docId);
+		const roots = this.#state.sharedRootDocs.value;
+		if (!roots.some((doc) => Number(doc.id) === id && doc.isUnread === true))
 		{
 			return;
 		}
 
-		for (const { key } of branches)
-		{
-			delete this.#state.sharedDocsByParent[key];
-			delete this.#state.sharedDocsHydratedByParent[key];
-			delete this.#state.sharedDocsHasNextPageByParent[key];
-			delete this.#state.sharedDocsCursorByParent[key];
-		}
+		this.#state.sharedRootDocs.value = roots.map((doc) => (
+			Number(doc.id) === id ? { ...doc, isUnread: false } : doc
+		));
+		this.#sharedRowChangedAt.set(id, this.#tick());
 
-		this.#onBranchesDropped(branches.map(({ collectionId, parentId }) => ({ collectionId, parentId })));
+		const count = this.#state.sharedUnreadCount.value;
+		if (count > 0 && count < this.#state.sharedUnreadCountCap.value)
+		{
+			this.#state.sharedUnreadCount.value = count - 1;
+			this.#sharedCountChangedAt = this.#tick();
+		}
 	}
 
-	// ALG-F1 (NORMATIVE): lay the API-03 response into the branch namespace. The endpoint returns
-	// branch roots (parentId===null -> sharedRootKey); the sharedKey path stays as a safety net for
-	// a node that still arrives with a parent.
-	#hydrateAccessibleTree(response: Object, append: boolean): void
+	async markAllSharedSeen(): Promise<void>
 	{
-		const containers = Array.isArray(response?.containers) ? response.containers : [];
+		const cleared = new Set();
+		this.#state.sharedRootDocs.value = this.#state.sharedRootDocs.value.map((doc) => {
+			if (doc.isUnread !== true)
+			{
+				return doc;
+			}
+			cleared.add(Number(doc.id));
 
-		if (!append)
+			return { ...doc, isUnread: false };
+		});
+		const count = this.#state.sharedUnreadCount.value;
+		this.#state.sharedUnreadCount.value = 0;
+		const clearedAt = this.#tick();
+
+		try
 		{
-			// Only the branches this page re-reads are dropped. This namespace is not the section's
-			// private copy: the favorites block opens branches of shared documents straight out of it,
-			// and a branch is the same branch wherever it is drawn. Dropping all of it took the rows
-			// out from under a block that was showing them and left an opened row empty.
-			this.#dropBranches(this.#pageBranches(containers));
-			this.#state.sharedContainers.value = [];
+			await this.#api.markAllSharedSeen();
+		}
+		catch (error)
+		{
+			// The dots and the count come back where nothing newer was told meanwhile: there its word stays.
+			if (this.#sharedRowsChangedAt < clearedAt)
+			{
+				this.#state.sharedRootDocs.value = this.#state.sharedRootDocs.value.map((doc) => {
+					const id = Number(doc.id);
+					const untouched = (this.#sharedRowChangedAt.get(id) ?? 0) < clearedAt;
+
+					return cleared.has(id) && untouched && doc.isUnread !== true ? { ...doc, isUnread: true } : doc;
+				});
+			}
+			if (this.#sharedCountChangedAt < clearedAt)
+			{
+				this.#state.sharedUnreadCount.value = count;
+			}
+			this.#notify(this.#messages.sharedMarkAllFailed || error?.message || '');
+		}
+	}
+
+	#tick(): number
+	{
+		this.#sharedUnreadClock++;
+
+		return this.#sharedUnreadClock;
+	}
+
+	// Personal push: the new count and the rows that changed state. The list is not read for it.
+	applySharedUnreadChange(params: Object): void
+	{
+		this.setSharedUnreadCount(params?.count, params?.cap);
+		this.#state.sharedUnreadKnown.value = true;
+
+		// "Mark all as seen" on another page of the reader: no row of the section stays new.
+		if (params?.allRead === true)
+		{
+			this.#state.sharedRootDocs.value = this.#state.sharedRootDocs.value.map((doc) => (
+				doc.isUnread === true ? { ...doc, isUnread: false } : doc
+			));
+			this.#sharedRowsChangedAt = this.#tick();
+
+			return;
 		}
 
-		const seenContainers = new Set(
-			this.#state.sharedContainers.value.map((container) => Number(container.collectionId)),
-		);
-		const nextContainers = [...this.#state.sharedContainers.value];
-		const touchedKeys = new Set();
-
-		for (const container of containers)
+		const read = this.#idSet(params?.read);
+		const unread = this.#idSet(params?.unread);
+		if (read.size === 0 && unread.size === 0)
 		{
-			const collectionId = Number(container?.collectionId);
-			if (!Number.isFinite(collectionId) || collectionId <= 0)
+			return;
+		}
+		const changedAt = this.#tick();
+		for (const id of [...read, ...unread])
+		{
+			this.#sharedRowChangedAt.set(id, changedAt);
+		}
+
+		this.#state.sharedRootDocs.value = this.#state.sharedRootDocs.value.map((doc) => {
+			const id = Number(doc.id);
+			if (unread.has(id))
 			{
-				continue;
+				return doc.isUnread === true ? doc : { ...doc, isUnread: true };
 			}
 
-			if (!seenContainers.has(collectionId))
+			if (read.has(id))
 			{
-				seenContainers.add(collectionId);
-				nextContainers.push({ collectionId, title: String(container?.title ?? '') });
+				return doc.isUnread === true ? { ...doc, isUnread: false } : doc;
 			}
 
-			const nodes = Array.isArray(container?.nodes) ? container.nodes : [];
-			for (const node of nodes)
+			return doc;
+		});
+	}
+
+	#idSet(ids: mixed): Set<number>
+	{
+		const set = new Set();
+		for (const rawId of (Array.isArray(ids) ? ids : []))
+		{
+			const id = Number(rawId);
+			if (Number.isInteger(id) && id > 0)
 			{
-				const parentId = node?.parentId ?? null;
-				const parentKey = parentId === null
-					? this.#sharedRootKey(collectionId)
-					: this.#sharedKey(collectionId, Number(parentId));
-
-				if (!touchedKeys.has(parentKey))
-				{
-					touchedKeys.add(parentKey);
-					if (!append || !Array.isArray(this.#state.sharedDocsByParent[parentKey]))
-					{
-						this.#state.sharedDocsByParent[parentKey] = [];
-					}
-				}
-
-				const bucket = this.#state.sharedDocsByParent[parentKey];
-				if (!bucket.some((item) => Number(item.id) === Number(node.id)))
-				{
-					bucket.push(node);
-				}
+				set.add(id);
 			}
 		}
 
-		const expandedCandidates = [];
-		for (const key of touchedKeys)
-		{
-			this.#state.sharedDocsByParent[key] = sortDocuments(this.#state.sharedDocsByParent[key]);
-			expandedCandidates.push(...(this.#state.sharedDocsByParent[key] || []));
-		}
-		this.#state.sharedContainers.value = nextContainers;
-
-		// One serial chain over every touched branch, not one per branch: a cascade on a wide tree
-		// would otherwise put the whole section on the wire at once.
-		void this.#refetchExpandedBranches(expandedCandidates);
+		return set;
 	}
 
 	// Pull cascade of a document-level ACL change. Arrives on the personal
 	// channel (the receiver has no collection VIEW, so no NOTE_COLLECTION_* watch). A collapsed
-	// section only marks itself stale — the refetch is deferred to the next expand (lazy). Both
+	// section only marks itself stale - the refetch is deferred to the next expand (lazy). Both
 	// the documentIds and requestRefetch shapes reload just the section, never the whole sidebar:
 	// API-03 is a single flat-paginated endpoint, so a surgical per-branch refetch is not possible.
-	applyDocumentAccessCascade(params: Object): void
+	// Returns whether the cascade concerns the section, i.e. whether favorites need a re-read too.
+	applyDocumentAccessCascade(params: Object): boolean
 	{
 		if (!params || typeof params !== 'object')
 		{
-			return;
+			return false;
 		}
 
 		const collectionId = Number(params.collectionId);
 		if (!Number.isFinite(collectionId) || collectionId <= 0)
 		{
-			return;
+			return false;
+		}
+
+		// Document grants inside a base the user can view cannot change this section, and the cascade
+		// is also broadcast to every viewer of the base.
+		if (this.#viewsCollection(collectionId))
+		{
+			return false;
 		}
 
 		// A grant narrowed on an ancestor takes its descendants out of the tree while the ancestor
 		// itself stays a branch root, so the nested branches must be re-read, not just the page.
 		this.#invalidateSection(true);
+
+		return true;
+	}
+
+	// Bases beyond the loaded pages read as not viewable: at worst an extra re-read.
+	#viewsCollection(collectionId: number): boolean
+	{
+		const collections = this.#state.collections.value || [];
+
+		return collections.some((collection) => Number(collection.id) === collectionId);
 	}
 
 	// Tree events that arrive on the personal channel carry sharedScope and are applied in place,
-	// exactly like the collection tree applies its own pull events — a rename or a new child must
+	// exactly like the collection tree applies its own pull events - a rename or a new child must
 	// not cost a section reload. Only changes that can move a branch ROOT in or out of the
 	// accessible set fall back to a refetch: roots are derived server-side (a granted node whose
 	// parent is outside the set), so no local patch can place them correctly.
+	// A push names only what changed: a rename carries no emoji, an emoji change carries no title.
 	applySharedDocumentUpdate(params: Object): boolean
 	{
 		const documentId = Number(params?.documentId);
-		const title = typeof params?.title === 'string' ? params.title : '';
-		if (!Number.isFinite(documentId) || documentId <= 0 || title === '')
+		if (!Number.isFinite(documentId) || documentId <= 0)
 		{
 			return false;
 		}
 
-		let patched = false;
-		for (const docs of Object.values(this.#state.sharedDocsByParent))
+		const patch = {};
+		if (Type.isStringFilled(params.title))
 		{
-			const index = docs.findIndex((doc) => Number(doc.id) === documentId);
-			if (index < 0)
-			{
-				continue;
-			}
-
-			// Title never affects ordering (position does), so the branch keeps its sort.
-			docs[index] = { ...docs[index], title };
-			patched = true;
+			patch.title = params.title;
 		}
 
-		return patched;
+		if ('emoji' in params)
+		{
+			patch.emoji = Type.isStringFilled(params.emoji) ? params.emoji : null;
+		}
+
+		if (Object.keys(patch).length === 0)
+		{
+			return false;
+		}
+
+		// Top-level rows and branches alike; neither field affects ordering, so nothing is re-sorted.
+		const patched = this.#patchSharedDocument(documentId, patch);
+		// A grant recipient learns of the change on this channel only, the row of his favorites included.
+		const favoriteChanged = this.#patchFavorite('document', documentId, patch);
+
+		return patched || favoriteChanged;
 	}
 
-	// documentCreate / documentRestore: a node appears inside an already granted subtree.
+	// The bell states come with the rows themselves, so a row is drawn with its bell at once. A state
+	// already known is kept: it may be a toggle newer than the page that brings the row.
+	#takeNotifyStates(documents: SidebarDocument[]): void
+	{
+		if (!this.#isNotifyEnabled() || !Array.isArray(documents))
+		{
+			return;
+		}
+
+		for (const doc of documents)
+		{
+			const key = String(Number(doc?.id));
+			if (Type.isPlainObject(doc?.notify) && this.#state.favoritesCoverage[key] === undefined)
+			{
+				this.#state.favoritesCoverage[key] = doc.notify;
+			}
+		}
+	}
+
+	// documentCreate / documentRestore: a node appears inside an already granted subtree. A node created
+	// next to a sibling (a copy under its original) moves the rows below it, and their places come along -
+	// or, too many to name, requestRefetch says the branch has to be read again.
 	applySharedDocumentUpsert(params: Object): boolean
 	{
 		const documentId = Number(params?.documentId);
@@ -619,6 +790,15 @@ export class SidebarAccessibleTreeActions
 		{
 			return false;
 		}
+
+		if (params?.requestRefetch === true)
+		{
+			this.#invalidateSection(true);
+
+			return true;
+		}
+
+		this.#applySharedPositions(params?.affectedPositions);
 
 		const parentId = params?.parentId == null ? null : Number(params.parentId);
 		if (parentId === null || !Number.isFinite(parentId) || parentId <= 0)
@@ -645,6 +825,7 @@ export class SidebarAccessibleTreeActions
 			parentId,
 			position: Number.isFinite(Number(params?.position)) ? Number(params.position) : 0,
 			title: typeof params?.title === 'string' ? params.title : '',
+			emoji: Type.isStringFilled(params?.emoji) ? params.emoji : null,
 			hasChildren: params?.hasChildren === true,
 		};
 		const index = bucket.findIndex((item) => Number(item.id) === documentId);
@@ -689,8 +870,6 @@ export class SidebarAccessibleTreeActions
 
 		const orphanedParents = new Set();
 		let removed = false;
-		let rootRemoved = false;
-		const rootKey = this.#sharedRootKey(collectionId);
 
 		for (const rawId of documentIds)
 		{
@@ -698,6 +877,13 @@ export class SidebarAccessibleTreeActions
 			if (!Number.isFinite(documentId) || documentId <= 0)
 			{
 				continue;
+			}
+
+			const roots = this.#state.sharedRootDocs.value;
+			if (roots.some((doc) => Number(doc.id) === documentId))
+			{
+				this.#state.sharedRootDocs.value = roots.filter((doc) => Number(doc.id) !== documentId);
+				removed = true;
 			}
 
 			for (const [key, docs] of Object.entries(this.#state.sharedDocsByParent))
@@ -711,11 +897,7 @@ export class SidebarAccessibleTreeActions
 				const parentId = docs[index].parentId == null ? null : Number(docs[index].parentId);
 				this.#state.sharedDocsByParent[key] = docs.filter((doc) => Number(doc.id) !== documentId);
 				removed = true;
-				if (key === rootKey)
-				{
-					rootRemoved = true;
-				}
-				else if (parentId !== null && parentId > 0)
+				if (parentId !== null && parentId > 0)
 				{
 					orphanedParents.add(parentId);
 				}
@@ -737,31 +919,122 @@ export class SidebarAccessibleTreeActions
 			}
 		}
 
-		if (rootRemoved && (this.#state.sharedDocsByParent[rootKey] || []).length === 0)
-		{
-			// Container with no accessible roots left is no longer a container.
-			this.#state.sharedContainers.value = this.#state.sharedContainers.value.filter(
-				(container) => Number(container.collectionId) !== collectionId,
-			);
-			delete this.#state.sharedDocsByParent[rootKey];
-		}
-
 		return removed;
 	}
 
-	#patchSharedDocument(documentId: number, patch: Object): void
+	// A base came back out of the bin, bringing documents back into the accessible tree. Which ones
+	// is not something a local patch can decide - a document thrown away before the base stayed in
+	// the bin - so the section is re-read, nested branches included.
+	applySharedCollectionRestore(params: Object): boolean
 	{
+		const collectionId = Number(params?.collectionId);
+		if (!Number.isFinite(collectionId) || collectionId <= 0)
+		{
+			return false;
+		}
+
+		this.#invalidateSection(true);
+
+		return true;
+	}
+
+	// The base was removed for good. No ids travel with that push - the base is the whole address -
+	// so its top-level documents and every branch hydrated under it go at once.
+	applySharedCollectionDropped(params: Object): boolean
+	{
+		const collectionId = Number(params?.collectionId);
+		if (!Number.isFinite(collectionId) || collectionId <= 0)
+		{
+			return false;
+		}
+
+		let dropped = false;
+		for (const key of Object.keys(this.#state.sharedDocsByParent))
+		{
+			const coordinates = parseSharedKey(key);
+			if (coordinates === null || coordinates.collectionId !== collectionId)
+			{
+				continue;
+			}
+
+			for (const doc of this.#state.sharedDocsByParent[key])
+			{
+				delete this.#state.expandedDocs[Number(doc.id)];
+			}
+
+			this.#dropSharedBranch(collectionId, coordinates.parentId);
+			dropped = true;
+		}
+
+		const roots = this.#state.sharedRootDocs.value;
+		const nextRoots = roots.filter((doc) => Number(doc.collectionId) !== collectionId);
+		if (nextRoots.length !== roots.length)
+		{
+			this.#state.sharedRootDocs.value = nextRoots;
+			dropped = true;
+		}
+
+		return dropped;
+	}
+
+	#applySharedPositions(entries: mixed): void
+	{
+		if (!Array.isArray(entries) || entries.length === 0)
+		{
+			return;
+		}
+
+		const positionById = new Map();
+		for (const entry of entries)
+		{
+			const id = Number(entry?.id);
+			const position = Number(entry?.position);
+			if (Number.isInteger(id) && id > 0 && Number.isFinite(position))
+			{
+				positionById.set(id, position);
+			}
+		}
+
+		for (const [key, docs] of Object.entries(this.#state.sharedDocsByParent))
+		{
+			if (!docs.some((doc) => positionById.has(Number(doc.id))))
+			{
+				continue;
+			}
+
+			this.#state.sharedDocsByParent[key] = sortDocuments(docs.map((doc) => (
+				positionById.has(Number(doc.id)) ? { ...doc, position: positionById.get(Number(doc.id)) } : doc
+			)));
+		}
+	}
+
+	// A document may be both a top-level row and inside a branch, so both are patched.
+	#patchSharedDocument(documentId: number, patch: Object): boolean
+	{
+		let patched = false;
+		const roots = this.#state.sharedRootDocs.value;
+		if (roots.some((doc) => Number(doc.id) === documentId))
+		{
+			this.#state.sharedRootDocs.value = roots.map(
+				(doc) => (Number(doc.id) === documentId ? { ...doc, ...patch } : doc),
+			);
+			patched = true;
+		}
+
 		for (const docs of Object.values(this.#state.sharedDocsByParent))
 		{
 			const index = docs.findIndex((doc) => Number(doc.id) === documentId);
 			if (index >= 0)
 			{
 				docs[index] = { ...docs[index], ...patch };
+				patched = true;
 			}
 		}
+
+		return patched;
 	}
 
-	#dropSharedBranch(collectionId: number, parentId: number): void
+	#dropSharedBranch(collectionId: number, parentId: number | null): void
 	{
 		const key = this.#sharedKey(collectionId, parentId);
 		delete this.#state.sharedDocsByParent[key];
@@ -782,13 +1055,8 @@ export class SidebarAccessibleTreeActions
 			this.#staleNestedBranches();
 		}
 
-		if (!this.#state.sharedSectionExpanded.value || !this.#state.sharedHydrated.value)
-		{
-			// Collapsed or never hydrated — the refetch is deferred to the next expand (lazy).
-			return;
-		}
-
-		void this.loadSharedTree(false);
+		// A collapsed or never hydrated section is read on the next expand (lazy).
+		this.#markStale(RefreshKey.SHARED);
 	}
 
 	// An access change lands on a subtree, not on a page: a descendant can lose the grant

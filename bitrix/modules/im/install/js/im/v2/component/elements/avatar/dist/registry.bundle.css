@@ -297,13 +297,13 @@
 
 .bx-im-legacy-avatar__container.--general .bx-im-legacy-avatar__icon,
 .bx-im-legacy-avatar__container.--general .bx-im-legacy-avatar__special-type_icon {
-	background-image: url("images/components/base/css/images/chat-type/general.png");
+	background-image: url("images/components/base/css/images/chat-type/general.webp");
 	background-size: cover;
 }
 
 .bx-im-legacy-avatar__container.--generalChannel .bx-im-legacy-avatar__icon,
 .bx-im-legacy-avatar__container.--generalChannel .bx-im-legacy-avatar__special-type_icon {
-	background-image: url("images/components/base/css/images/chat-type/generalChannel.png");
+	background-image: url("images/components/base/css/images/chat-type/generalChannel.webp");
 	background-size: cover;
 }
 
@@ -324,7 +324,7 @@
 
 .bx-im-legacy-avatar__container.--support24Question .bx-im-legacy-avatar__icon,
 .bx-im-legacy-avatar__container.--support24Question .bx-im-legacy-avatar__special-type_icon {
-	background-image: url("images/components/base/css/images/chat-type/support24Question.svg");
+	background-image: url("images/components/base/css/images/chat-type/support24Question.webp");
 	background-color: transparent !important;
 }
 
@@ -446,7 +446,7 @@
 }
 
 .bx-im-avatar__type-icon.--support24Question {
-	background-image: url("images/components/base/css/images/chat-type/support24Question.svg");
+	background-image: url("images/components/base/css/images/chat-type/support24Question.webp");
 }
 
 .bx-im-avatar__type-icon.--support24Notifier {
@@ -476,13 +476,13 @@
 
 /* Full-bleed chat-type images. */
 .bx-im-avatar__type-icon.--general {
-	background-image: url("images/components/base/css/images/chat-type/general.png");
+	background-image: url("images/components/base/css/images/chat-type/general.webp");
 	background-size: cover;
 	border-radius: 11%;
 }
 
 .bx-im-avatar__type-icon.--generalChannel {
-	background-image: url("images/components/base/css/images/chat-type/generalChannel.png");
+	background-image: url("images/components/base/css/images/chat-type/generalChannel.webp");
 	background-size: cover;
 	border-radius: 11%;
 }

@@ -4,6 +4,8 @@
 jn.define('im/messenger/provider/pull/feature', (require, exports, module) => {
 	const { BasePullHandler } = require('im/messenger/provider/pull/base/pull-handler');
 	const { Feature } = require('im/messenger/lib/feature');
+	const { MessengerEmitter } = require('im/messenger/lib/emitter');
+	const { EventType } = require('im/messenger/const');
 
 	/**
 	 * @class FeaturePullHandler
@@ -22,6 +24,11 @@ jn.define('im/messenger/provider/pull/feature', (require, exports, module) => {
 
 			const data = { [params.name]: params.value };
 			Feature.updateExistingImFeatures(data);
+
+			MessengerEmitter.broadcast(EventType.messenger.imFeaturesUpdated, {
+				name: params.name,
+				value: params.value,
+			});
 		}
 	}
 

@@ -1,4 +1,4 @@
-<?
+<?php
 $MESS["IM_MESSAGE_LIST_EMPTY_STATE_TITLE"] = "Напишите что-нибудь, отправьте файл, позвоните или выберите одно из готовых сообщений";
 $MESS["IM_MESSAGE_LIST_EMPTY_STATE_DEFAULT_MESSAGE_1"] = "Здравствуйте!";
 $MESS["IM_MESSAGE_LIST_EMPTY_STATE_DEFAULT_MESSAGE_2"] = "Привет!";

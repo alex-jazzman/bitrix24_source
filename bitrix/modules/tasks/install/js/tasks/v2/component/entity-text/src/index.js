@@ -2,7 +2,7 @@ export { entityTextEditor } from './entity-text-editor';
 export { EntityTextTypes } from './entity-text-editor';
 export { EntityTextArea } from './entity-text-area';
 export { EntityCollapsibleText } from './entity-collapsible-text';
-export { DefaultEditorOptions } from './default-editor-options';
+export { DefaultEditorOptions, filterUnavailableToolbarItems } from './default-editor-options';
 
 export { ActionButton } from './editor-actions/action-button';
 export { CopilotButton } from './editor-actions/copilot-button';

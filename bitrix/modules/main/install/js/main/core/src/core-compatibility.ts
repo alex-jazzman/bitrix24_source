@@ -11,7 +11,7 @@ import Runtime from './lib/runtime';
 import Text from './lib/text';
 import messageFunction, { type MessageFunction } from './lib/loc/message';
 import * as debugNs from './lib/runtime/debug';
-import {isReady} from './lib/event/ready';
+import { isReady } from './lib/event/ready';
 import type bindFn from './lib/event/bind';
 import type unbindFn from './lib/event/unbind';
 import type bindOnceFn from './lib/event/bind-once';
@@ -48,19 +48,19 @@ export const create: typeof Dom.create = Dom.create;
 export const isShown: typeof Dom.isShown = Dom.isShown;
 
 export const addClass: (...args: any[]) => void = function addClass() {
-	Dom.addClass(...Runtime.merge([], Array.from(arguments), [getElement(arguments[0])]) as [any, any]);
+	Dom.addClass(...Runtime.merge([], [...arguments], [getElement(arguments[0])]) as [any, any]);
 };
 
 export const removeClass: (...args: any[]) => void = function removeClass() {
-	Dom.removeClass(...Runtime.merge(Array.from(arguments), [getElement(arguments[0])]) as [any, any]);
+	Dom.removeClass(...Runtime.merge([...arguments], [getElement(arguments[0])]) as [any, any]);
 };
 
 export const hasClass: (...args: any[]) => boolean = function hasClass() {
-	return Dom.hasClass(...Runtime.merge(Array.from(arguments), [getElement(arguments[0])]) as [any, any]);
+	return Dom.hasClass(...Runtime.merge([...arguments], [getElement(arguments[0])]) as [any, any]);
 };
 
 export const toggleClass: (...args: any[]) => void = function toggleClass() {
-	Dom.toggleClass(...Runtime.merge(Array.from(arguments), [getElement(arguments[0])]) as [any, any]);
+	Dom.toggleClass(...Runtime.merge([...arguments], [getElement(arguments[0])]) as [any, any]);
 };
 
 export const cleanNode = (element: string | HTMLElement, removeElement: boolean = false): HTMLElement | null => {
@@ -73,6 +73,7 @@ export const cleanNode = (element: string | HTMLElement, removeElement: boolean 
 		if (removeElement)
 		{
 			Dom.remove(currentElement);
+
 			return currentElement;
 		}
 	}
@@ -82,7 +83,7 @@ export const cleanNode = (element: string | HTMLElement, removeElement: boolean 
 
 export const getCookie: typeof Http.Cookie.get = Http.Cookie.get;
 export const setCookie = (name: string, value: any, options: CookieOptions = {}): void => {
-	const attributes: Record<string, any> = {...options};
+	const attributes: Record<string, any> = { ...options };
 
 	if (Type.isNumber(attributes.expires))
 	{
@@ -98,7 +99,7 @@ export const unbindAll: (target: any, eventName?: string) => void = Event.unbind
 export const bindOnce: typeof bindOnceFn = Event.bindOnce;
 export const ready: (handler: () => void) => void = Event.ready;
 
-export {isReady};
+export { isReady };
 export const debugEnableFlag: boolean = debugNs.debugState;
 export const debugStatus: typeof debugNs.isDebugEnabled = debugNs.isDebugEnabled;
 export const debug: typeof debugNs.default = debugNs.default;
@@ -131,17 +132,20 @@ type TypeCompatLibrary = {
 // BX.type
 export const type: TypeCompatLibrary = {
 	...Object.getOwnPropertyNames(Type)
-		.filter(key => !['name', 'length', 'prototype', 'caller', 'arguments'].includes(key))
+		.filter((key) => !['name', 'length', 'prototype', 'caller', 'arguments'].includes(key))
 		.reduce((acc: Record<string, any>, key) => {
 			acc[key] = (Type as any)[key];
+
 			return acc;
 		}, {}),
 	isNotEmptyString: (value: any) => Type.isString(value) && value !== '',
 	isNotEmptyObject: (value: any) => Type.isObjectLike(value) && Object.keys(value).length > 0,
 	isMapKey: Type.isObject,
 	stringToInt: (value: any) => {
+		// eslint-disable-next-line radix -- an implicit radix keeps '0x1A' as 26
 		const parsed = parseInt(value);
-		return !Number.isNaN(parsed) ? parsed : 0;
+
+		return Number.isNaN(parsed) ? 0 : parsed;
 	},
 };
 
@@ -211,10 +215,6 @@ export const browser: BrowserCompat = {
 	addGlobalFeatures: Browser.addGlobalFeatures,
 };
 
-// eslint-disable-next-line
-const ajax: any = (window as any).BX ? (window as any).BX.ajax : () => {};
-export {ajax};
-
 export function GetWindowScrollSize(doc: Document = document): { scrollWidth: number, scrollHeight: number }
 {
 	return {
@@ -236,7 +236,8 @@ export function GetWindowScrollPos(doc: Document = document): { scrollLeft: numb
 export function GetWindowInnerSize(doc: Document = document): { innerWidth: number, innerHeight: number }
 {
 	const win = getWindow(doc);
-	return {innerWidth: win.innerWidth, innerHeight: win.innerHeight};
+
+	return { innerWidth: win.innerWidth, innerHeight: win.innerHeight };
 }
 
 export function GetWindowSize(doc: Document = document): WindowSize
@@ -264,7 +265,7 @@ export function pos(element: any, relative: boolean = false): any
 	{
 		const clientRect = element.getBoundingClientRect();
 		const root = document.documentElement;
-		const {body} = document;
+		const { body } = document;
 
 		return {
 			top: Math.round(clientRect.top + (root.scrollTop || body.scrollTop)),
@@ -282,8 +283,7 @@ export function pos(element: any, relative: boolean = false): any
 	const h = element.offsetHeight;
 	let first = true;
 
-	// eslint-disable-next-line no-param-reassign
-	for (; element != null; element = element.offsetParent)
+	for (; element !== null && element !== undefined; element = element.offsetParent)
 	{
 		if (!first && relative && (window as any).BX.is_relative(element))
 		{
@@ -296,7 +296,6 @@ export function pos(element: any, relative: boolean = false): any
 		if (first)
 		{
 			first = false;
-			// eslint-disable-next-line no-continue
 			continue;
 		}
 
@@ -323,19 +322,22 @@ export function addCustomEvent(eventObject: any, eventName: any, eventHandler: a
 
 	if (!Type.isObject(eventObject))
 	{
-		console.error('The "eventObject" argument must be an object. Received type '+ typeof(eventObject) + '.');
+		console.error(`The "eventObject" argument must be an object. Received type ${typeof eventObject}.`);
+
 		return;
 	}
 
 	if (!Type.isStringFilled(eventName))
 	{
 		console.error('The "eventName" argument must be a string.');
+
 		return;
 	}
 
 	if (!Type.isFunction(eventHandler))
 	{
-		console.error('The "eventHandler" argument must be a function. Received type '+ typeof(eventHandler) + '.');
+		console.error(`The "eventHandler" argument must be a function. Received type ${typeof eventHandler}.`);
+
 		return;
 	}
 
@@ -384,7 +386,8 @@ export function removeCustomEvent(eventObject: any, eventName: any, eventHandler
 
 	if (!Type.isFunction(eventHandler))
 	{
-		console.error('The "eventHandler" argument must be a function. Received type '+ typeof(eventHandler) + '.');
+		console.error(`The "eventHandler" argument must be a function. Received type ${typeof eventHandler}.`);
+
 		return;
 	}
 

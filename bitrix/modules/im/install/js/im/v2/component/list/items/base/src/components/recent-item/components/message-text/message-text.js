@@ -5,9 +5,8 @@ import { ChatType, MessageComponent, Settings } from 'im.v2.const';
 import { Utils } from 'im.v2.lib.utils';
 import { Parser } from 'im.v2.lib.parser';
 import { RecentManager } from 'im.v2.lib.recent';
-import { Feature, FeatureManager } from 'im.v2.lib.feature';
 import { MessageAvatar, ChatAvatar, AvatarSize } from 'im.v2.component.elements.avatar';
-import { type ImModelUser, type ImModelChat, type ImModelRecentItem, type ImModelMessage } from 'im.v2.model';
+import { type ImModelUser, type ImModelChat, type ImModelRecentItem } from 'im.v2.model';
 
 import { MessageDraft } from './components/draft';
 import { InvitationPlaceholder } from './components/invitation';
@@ -40,11 +39,17 @@ export const MessageText = {
 			type: Object,
 			required: true,
 		},
-		isDraftActive: {
-			type: Boolean,
-			default: false,
+		message: {
+			/** @type ?ImModelMessage */
+			type: Object,
+			default: null,
 		},
-		forceOwnMessage: {
+		previewSourceChat: {
+			/** @type ?ImModelChat */
+			type: Object,
+			default: null,
+		},
+		isDraftActive: {
 			type: Boolean,
 			default: false,
 		},
@@ -71,46 +76,6 @@ export const MessageText = {
 		user(): ImModelUser
 		{
 			return this.$store.getters['users/get'](this.recentItem.dialogId, true);
-		},
-		message(): ?ImModelMessage
-		{
-			if (this.forceOwnMessage && this.recentItem.ownMessageId > 0)
-			{
-				const ownMessage = this.$store.getters['recent/getOwnMessage'](this.recentItem.dialogId);
-				if (ownMessage)
-				{
-					return ownMessage;
-				}
-			}
-
-			return this.$store.getters['recent/getMessage'](this.recentItem.dialogId);
-		},
-		shownChatId(): number
-		{
-			return this.$store.getters['recent/getShownChatId'](this.recentItem.dialogId);
-		},
-		isNestedPreviewSource(): boolean
-		{
-			if (this.forceOwnMessage || !this.isNestedPreviewAvailable)
-			{
-				return false;
-			}
-
-			if (!this.shownChatId || !this.dialog.chatId)
-			{
-				return false;
-			}
-
-			return this.shownChatId !== this.dialog.chatId;
-		},
-		previewSourceChat(): ?ImModelChat
-		{
-			if (!this.isNestedPreviewSource)
-			{
-				return null;
-			}
-
-			return this.$store.getters['chats/getByChatId'](this.shownChatId) ?? null;
 		},
 		needsInvitationPlaceholder(): boolean
 		{
@@ -141,10 +106,6 @@ export const MessageText = {
 			}
 
 			return HiddenTitleByChatType[this.dialog.type] ?? HiddenTitleByChatType.default;
-		},
-		isNestedPreviewAvailable(): boolean
-		{
-			return FeatureManager.isFeatureAvailable(Feature.isCollabPreviewSourceEnabled);
 		},
 		isLastMessageAuthor(): boolean
 		{
@@ -205,13 +166,13 @@ export const MessageText = {
 	},
 	template: `
 		<div class="bx-im-list-recent-item__message_container">
-			<span class="bx-im-list-recent-item__message_text">
+			<span class="bx-im-list-recent-item__message_text" data-testid="recent-item-subtitle">
 				<MessageDraft v-if="isDraftActive" :draftText="recentItem.draft.text" />
 				<InvitationPlaceholder v-else-if="needsInvitationPlaceholder" />
 				<BirthdayPlaceholder v-else-if="needsBirthdayPlaceholder" />
 				<VacationPlaceholder v-else-if="needsVacationPlaceholder" :vacationDate="user.absent" />
 				<template v-else>
-					<template v-if="isNestedPreviewSource && previewSourceChat">
+					<template v-if="previewSourceChat">
 						<ChatAvatar
 							:avatarDialogId="previewSourceChat.dialogId"
 							:contextDialogId="previewSourceChat.dialogId"

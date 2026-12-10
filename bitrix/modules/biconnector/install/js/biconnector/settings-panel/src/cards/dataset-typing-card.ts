@@ -8,6 +8,8 @@ import { type DatasetTypingData, type CardConstructorOptions } from '../types';
 
 declare const BX: any;
 
+const LABEL_ID = 'biconnector-settings-dataset-typing-label';
+
 export class DatasetTypingCard
 {
 	#card: CollapsibleCard;
@@ -60,6 +62,8 @@ export class DatasetTypingCard
 			useAirDesign: true,
 			checked: this.#enabled,
 			disabled: this.#data.locked,
+			accessible: true,
+			ariaLabelledBy: LABEL_ID,
 			handlers: {
 				toggled: () => {
 					if (this.#data.locked)
@@ -76,7 +80,7 @@ export class DatasetTypingCard
 		const optionRow: HTMLElement = Tag.render`
 			<div class="biconnector-settings-card__option-row">
 				${switcherNode}
-				<span class="biconnector-settings-card__option-label">
+				<span class="biconnector-settings-card__option-label" id="${LABEL_ID}">
 					${Loc.getMessage('BICONNECTOR_SETTINGS_PANEL_DATASET_TYPING_TOGGLE') ?? ''}
 				</span>
 			</div>

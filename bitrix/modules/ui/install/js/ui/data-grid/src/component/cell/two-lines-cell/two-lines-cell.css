@@ -1,0 +1,41 @@
+/* The photos stand 12 before the lines, the lines keep to the middle of the photos. The lines (19 and
+   15) fit the box of two lines of a row, so the row keeps its height. */
+.ui-data-grid-two-lines-cell {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	min-width: 0;
+}
+
+.ui-data-grid-two-lines-cell__people {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+}
+
+.ui-data-grid-two-lines-cell__lines {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.ui-data-grid-two-lines-cell__text,
+.ui-data-grid-two-lines-cell__caption {
+	display: block;
+	min-width: 0;
+}
+
+/* A text of ui.system.typography paints itself base-1: the first line takes the colour of its cell,
+   the others are quieter. */
+.ui-data-grid-cell .ui-data-grid-two-lines-cell__text {
+	color: inherit;
+}
+
+.ui-data-grid-two-lines-cell .ui-data-grid-two-lines-cell__more {
+	color: var(--ui-color-base-3);
+}
+
+.ui-data-grid-two-lines-cell .ui-data-grid-two-lines-cell__caption {
+	color: var(--ui-color-base-4);
+}

@@ -3,6 +3,13 @@
 	'use strict';
 
 	const namespace = main_core.Reflection.namespace('BX.Crm.Component');
+
+	// States of the saved form (BindingState of the server) the smart process can no longer open
+	const START_CATALOG_BINDING_WARNINGS = Object.freeze({
+		deleted: 'CRM_TYPE_DETAIL_START_CATALOG_WARNING_DELETED',
+		inactive: 'CRM_TYPE_DETAIL_START_CATALOG_WARNING_INACTIVE',
+		unsuitable: 'CRM_TYPE_DETAIL_START_CATALOG_WARNING_UNSUITABLE'
+	});
 	let instance = null;
 
 	/**
@@ -17,7 +24,12 @@
 		isCreateSectionsViaAutomatedSolutionDetails = false;
 		canEditAutomatedSolution = false;
 		permissionsUrl = null;
+		startCatalogBinding = {
+			state: 'none',
+			formId: 0
+		};
 		#isCancelEventRegistered = false;
+		#isStartCatalogFormCreating = false;
 		constructor(params) {
 			if (main_core.Type.isPlainObject(params)) {
 				this.type = params.type;
@@ -35,6 +47,12 @@
 				this.canEditAutomatedSolution = Boolean(params.canEditAutomatedSolution);
 				if (main_core.Type.isStringFilled(params.permissionsUrl)) {
 					this.permissionsUrl = params.permissionsUrl;
+				}
+				if (main_core.Type.isPlainObject(params.startCatalogBinding)) {
+					this.startCatalogBinding = {
+						state: String(params.startCatalogBinding.state ?? 'none'),
+						formId: main_core.Text.toInteger(params.startCatalogBinding.formId)
+					};
 				}
 			}
 			this.buttonsPanel = document.getElementById('ui-button-panel');
@@ -66,6 +84,7 @@
 			main_core.Dom.removeClass(document.querySelector('body'), 'crm-type-hidden');
 			this.initRelations();
 			this.initCustomSections();
+			this.initStartCatalogBinding();
 		}
 		bindEvents() {
 			main_core.Event.bind(this.saveButton, 'click', event => {
@@ -232,6 +251,10 @@
 					this.type.data[fieldName] = this.isBooleanFieldChecked(fieldNode);
 				}
 			});
+			const startCatalogFormNode = this.#getStartCatalogFormNode();
+			if (startCatalogFormNode) {
+				this.type.setStartCatalogFormId(startCatalogFormNode.value);
+			}
 			// this.type.setConversionMap({
 			// 	sourceTypes: this.collectEntityTypeIds('conversion-source'),
 			// 	destinationTypes: this.collectEntityTypeIds('conversion-destination'),
@@ -504,6 +527,102 @@
 				isNew: this.isNew,
 				permissionsUrl: this.permissionsUrl
 			});
+		}
+
+		/**
+		 * The form is created already pointed at this smart process, so the editor opens on a ready form
+		 * and the choice of the smart process is not left to the employee.
+		 */
+		createStartCatalogForm() {
+			const formNode = this.#getStartCatalogFormNode();
+			if (!formNode || !this.type || this.#isStartCatalogFormCreating) {
+				return;
+			}
+			this.#isStartCatalogFormCreating = true;
+			this.hideErrors();
+			main_core.ajax.runAction('crm.api.startCatalog.createForm', {
+				data: {
+					entityTypeId: this.type.getEntityTypeId()
+				}
+			}).then(response => {
+				this.#isStartCatalogFormCreating = false;
+				this.#selectCreatedStartCatalogForm(formNode, main_core.Text.toInteger(response.data?.formId));
+				const editUrl = response.data?.editUrl;
+				if (main_core.Type.isStringFilled(editUrl)) {
+					BX.SidePanel.Instance.open(editUrl, {
+						cacheable: false
+					});
+				}
+			}).catch(response => {
+				this.#isStartCatalogFormCreating = false;
+				this.showErrors(TypeDetail.#getErrorMessages(response));
+			});
+		}
+
+		/**
+		 * The saved form the smart process can no longer open stays chosen as an item of its own, so saving
+		 * the other settings does not drop the binding, and the warning asks for another form until one is chosen.
+		 */
+		initStartCatalogBinding() {
+			const formNode = this.#getStartCatalogFormNode();
+			const {
+				state,
+				formId
+			} = this.startCatalogBinding;
+			const warningCode = START_CATALOG_BINDING_WARNINGS[state] ?? null;
+			if (!formNode || formId <= 0 || warningCode === null) {
+				return;
+			}
+			const value = String(formId);
+			if (![...formNode.options].some(option => option.value === value)) {
+				const option = document.createElement('option');
+				option.value = value;
+				option.textContent = main_core.Loc.getMessage('CRM_TYPE_DETAIL_START_CATALOG_FORM_UNAVAILABLE');
+				main_core.Dom.append(option, formNode);
+			}
+			formNode.value = value;
+			const warningNode = this.form.querySelector('[data-role="crm-type-start-catalog-warning"]');
+			if (!warningNode) {
+				return;
+			}
+			const alert = new ui_alerts.Alert({
+				text: main_core.Text.encode(main_core.Loc.getMessage(warningCode)),
+				color: ui_alerts.AlertColor.WARNING,
+				size: ui_alerts.AlertSize.MD
+			});
+			alert.renderTo(warningNode);
+			main_core.Event.bind(formNode, 'change', () => {
+				main_core.Dom.style(warningNode, 'display', formNode.value === value ? null : 'none');
+			});
+		}
+		#getStartCatalogFormNode() {
+			return this.form ? this.form.querySelector('[data-role="crm-type-start-catalog-form"]') : null;
+		}
+		#selectCreatedStartCatalogForm(formNode, formId) {
+			if (formId <= 0) {
+				return;
+			}
+			const option = document.createElement('option');
+			option.value = String(formId);
+			option.textContent = main_core.Loc.getMessage('CRM_TYPE_DETAIL_START_CATALOG_FORM_CREATED_NAME', {
+				'#TITLE#': this.form.querySelector('[name="title"]')?.value ?? ''
+			});
+			main_core.Dom.append(option, formNode);
+			formNode.value = String(formId);
+			// a value set by the script raises no change, and the warning of the previous form listens to it
+			formNode.dispatchEvent(new window.Event('change'));
+		}
+		static #getErrorMessages(response) {
+			const errors = response?.errors;
+			if (!main_core.Type.isArrayFilled(errors)) {
+				return [main_core.Loc.getMessage('CRM_TYPE_DETAIL_START_CATALOG_FORM_CREATE_ERROR')];
+			}
+			return errors.map(error => error.message);
+		}
+		static handleStartCatalogCreateFormClick(event) {
+			event.preventDefault();
+			instance?.createStartCatalogForm();
+			return false;
 		}
 		static handleLeftMenuClick(tabName) {
 			if (instance) {

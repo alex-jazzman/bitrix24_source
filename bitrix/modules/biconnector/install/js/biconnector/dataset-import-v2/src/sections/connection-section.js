@@ -2,13 +2,29 @@ import { Dom, Event, Loc, Runtime, Tag, Text } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { mapGetters } from 'ui.vue3.vuex';
 import { SidePanel } from 'ui.sidepanel';
+import { LiveAnnouncer } from 'ui.a11y';
 
+import { captureOpener, isFocusTarget } from '../lib/focus-return';
+import { focusAfterSliderLoad, takeCreateMoreByKeyboard } from '../lib/create-more-focus';
 import { MascotVideo } from './mascot-video';
 import '../css/connection-section.css';
 
 const CONNECTION_ENTITY_ID = 'biconnector-external-connection';
 const TABLE_ENTITY_ID = 'biconnector-external-table';
 const CONNECTION_SLIDER = '/bitrix/components/bitrix/biconnector.externalconnection/slider.php';
+
+function isFocusLost()
+{
+	const active = document.activeElement;
+
+	return active === null || active === document.body || active === document.documentElement;
+}
+
+function hideTagAvatar(event)
+{
+	const { tag } = event.getData();
+	Dom.attr(tag.getAvatarContainer(), 'aria-hidden', 'true');
+}
 
 export const ConnectionSection = {
 	components: { MascotVideo },
@@ -144,6 +160,11 @@ export const ConnectionSection = {
 			this.TagSelector = TagSelector;
 			this.initConnectionSelector();
 			this.initTableSelector();
+			if (takeCreateMoreByKeyboard())
+			{
+				// After «Create more» reloads the frame, the slider puts the focus on its own container.
+				focusAfterSliderLoad(() => this.focusConnectionSelector());
+			}
 		}
 	},
 	beforeUnmount()
@@ -198,6 +219,7 @@ export const ConnectionSection = {
 					dropdownMode: true,
 					popupOptions: {
 						className: 'biconnector-dataset-entity-selector-popup',
+						ariaLabel: this.connectionLabel,
 					},
 					showAvatars: true,
 					compactView: false,
@@ -214,20 +236,33 @@ export const ConnectionSection = {
 					entities: [{ id: CONNECTION_ENTITY_ID }],
 				},
 				events: {
-					onTagAdd: (event) => this.onConnectionSelected(event),
-					onTagRemove: () => this.onConnectionDeselected(),
+					onTagAdd: (event) => {
+						hideTagAvatar(event);
+						this.onConnectionSelected(event);
+						this.updateConnectionSelectorName(event.getTarget());
+					},
+					onTagRemove: (event) => {
+						this.onConnectionDeselected();
+						this.updateConnectionSelectorName(event.getTarget());
+					},
 				},
 			});
 			Dom.addClass(selector.getDialog().getContainer(), 'biconnector-dataset-entity-selector');
 			selector.renderTo(this.$refs.connectionSelector);
+			Dom.attr(selector.getTextBox(), 'aria-label', this.connectionLabel);
+			this.updateConnectionSelectorName(selector);
 
-			const footer = Tag.render`
-				<span class="ui-selector-footer-link ui-selector-footer-link-add">
-					${Text.encode(Loc.getMessage('DATASET_IMPORT_V2_CARD_CONNECTION_CREATE'))}
-				</span>
-			`;
-			Event.bind(footer, 'click', () => this.openConnectionSlider(0));
-			selector.getDialog().getTab('connections').setFooter(footer);
+			// a new connection needs the right to add external data (AC-002)
+			if (this.appParams?.canAddExternalData !== false)
+			{
+				const footer = Tag.render`
+					<button type="button" class="ui-selector-footer-link ui-selector-footer-link-add">
+						${Text.encode(Loc.getMessage('DATASET_IMPORT_V2_CARD_CONNECTION_CREATE'))}
+					</button>
+				`;
+				Event.bind(footer, 'click', () => this.openConnectionSlider(0));
+				selector.getDialog().getTab('connections').setFooter(footer);
+			}
 
 			this.connectionSelector = selector;
 		},
@@ -248,6 +283,7 @@ export const ConnectionSection = {
 					dropdownMode: true,
 					popupOptions: {
 						className: 'biconnector-dataset-entity-selector-popup',
+						ariaLabel: this.tableLabel,
 					},
 					showAvatars: false,
 					compactView: true,
@@ -273,15 +309,44 @@ export const ConnectionSection = {
 					}],
 				},
 				events: {
-					onTagAdd: (event) => this.onTableSelected(event),
-					onTagRemove: () => this.onTableDeselected(),
+					onTagAdd: (event) => {
+						hideTagAvatar(event);
+						this.onTableSelected(event);
+						this.updateTableSelectorName(event.getTarget());
+					},
+					onTagRemove: (event) => {
+						this.onTableDeselected();
+						this.updateTableSelectorName(event.getTarget());
+					},
 				},
 			});
 			Dom.addClass(selector.getDialog().getContainer(), 'biconnector-dataset-entity-selector');
 			selector.setLocked(this.selectedConnectionId <= 0);
 			selector.renderTo(this.$refs.tableSelector);
+			Dom.attr(selector.getTextBox(), 'aria-label', this.tableLabel);
+			this.updateTableSelectorName(selector);
 
 			this.tableSelector = selector;
+		},
+		updateConnectionSelectorName(selector)
+		{
+			const name = selector.getTags().length > 0
+				? Loc.getMessage('DATASET_IMPORT_V2_CONNECTION_CHANGE_CONNECTION_ARIA')
+				: Loc.getMessage('DATASET_IMPORT_V2_CONNECTION_SELECT_CONNECTION_ARIA')
+			;
+			Dom.attr(selector.getAddButtonLink(), 'aria-label', name);
+		},
+		updateTableSelectorName(selector)
+		{
+			const name = selector.getTags().length > 0
+				? Loc.getMessage('DATASET_IMPORT_V2_CONNECTION_CHANGE_TABLE_ARIA')
+				: Loc.getMessage('DATASET_IMPORT_V2_CONNECTION_SELECT_TABLE_ARIA')
+			;
+			Dom.attr(selector.getAddButtonLink(), 'aria-label', name);
+		},
+		focusConnectionSelector()
+		{
+			this.connectionSelector?.getAddButtonLink().focus();
 		},
 		onConnectionSelected(event)
 		{
@@ -357,13 +422,16 @@ export const ConnectionSection = {
 				return;
 			}
 			this.$emit('continue');
+			void this.$nextTick(() => this.$refs.replaceButton?.focus());
 		},
 		onReplace()
 		{
 			this.$emit('replace');
+			void this.$nextTick(() => this.focusConnectionSelector());
 		},
 		openConnectionSlider(connectionId)
 		{
+			const opener = captureOpener();
 			const link = connectionId
 				? `${CONNECTION_SLIDER}?sourceId=${connectionId}&closeAfterCreate=Y`
 				: `${CONNECTION_SLIDER}?closeAfterCreate=Y`
@@ -372,7 +440,21 @@ export const ConnectionSection = {
 				width: 564,
 				allowChangeHistory: false,
 				cacheable: false,
+				events: {
+					onCloseComplete: () => this.restoreFocusAfterConnectionSlider(opener),
+				},
 			});
+		},
+		restoreFocusAfterConnectionSlider(opener)
+		{
+			if (!isFocusLost())
+			{
+				return;
+			}
+
+			// The footer of the closed selector dialog is hidden, then the focus goes to the connection selector.
+			const target = [opener, this.connectionSelector?.getAddButtonLink()].find((node) => isFocusTarget(node));
+			target?.focus();
 		},
 		handleSliderMessage(event)
 		{
@@ -426,6 +508,10 @@ export const ConnectionSection = {
 					},
 				});
 				item.select();
+				LiveAnnouncer.announce(
+					Loc.getMessage('DATASET_IMPORT_V2_CONNECTION_CREATED_ARIA', { '#NAME#': connectionName }),
+					'polite',
+				);
 			}
 			dialog.hide();
 		},
@@ -439,16 +525,22 @@ export const ConnectionSection = {
 			}"
 		>
 			<header class="biconnector-dataset-import-v2-connection-section__header">
-				<span class="biconnector-dataset-import-v2-connection-section__header-icon ui-icon-set --o-link-settings"></span>
-				<span class="biconnector-dataset-import-v2-connection-section__header-title ui-typography-text-md">{{ headerTitle }}</span>
+				<span class="biconnector-dataset-import-v2-connection-section__header-icon ui-icon-set --o-link-settings" aria-hidden="true"></span>
+				<span
+					class="biconnector-dataset-import-v2-connection-section__header-title ui-typography-text-md"
+					role="heading"
+					aria-level="2"
+				>{{ headerTitle }}</span>
 				<template v-if="showSummary && !showSelectors">
 					<button
+						v-if="selectedConnectionName !== ''"
 						type="button"
 						class="biconnector-dataset-import-v2-connection-section__chip"
 						@click="openConnectionSlider(selectedConnectionId)"
 					>
 						<span
 							class="biconnector-dataset-import-v2-connection-section__chip-avatar"
+							aria-hidden="true"
 							:style="{ backgroundImage: 'url(' + selectedConnectionAvatar + ')' }"
 						></span>
 						<span class="biconnector-dataset-import-v2-connection-section__chip-name ui-typography-text-sm">{{ selectedConnectionName }}</span>
@@ -459,6 +551,7 @@ export const ConnectionSection = {
 					></span>
 					<button
 						v-if="!isEditMode"
+						ref="replaceButton"
 						type="button"
 						class="biconnector-dataset-import-v2-connection-section__replace ui-typography-text-sm"
 						@click="onReplace"
@@ -470,7 +563,7 @@ export const ConnectionSection = {
 				v-show="showSelectors"
 				class="biconnector-dataset-import-v2-connection-section__body"
 			>
-				<MascotVideo v-if="showSelectors" :playing="false" />
+				<MascotVideo v-if="showSelectors" :playing="false" aria-hidden="true" />
 				<p class="biconnector-dataset-import-v2-connection-section__empty-text ui-typography-text-sm">{{ emptyHint }}</p>
 				<div class="biconnector-dataset-import-v2-connection-section__form">
 					<label class="biconnector-dataset-import-v2-connection-section__field">
@@ -479,7 +572,11 @@ export const ConnectionSection = {
 					</label>
 					<label class="biconnector-dataset-import-v2-connection-section__field">
 						<span class="biconnector-dataset-import-v2-connection-section__field-label ui-typography-text-sm">{{ tableLabel }}</span>
-						<div ref="tableSelector" class="biconnector-dataset-import-v2-connection-section__selector"></div>
+						<div
+							ref="tableSelector"
+							class="biconnector-dataset-import-v2-connection-section__selector"
+							:inert="selectedConnectionId <= 0"
+						></div>
 					</label>
 				</div>
 				<button

@@ -1,4 +1,5 @@
 import { Loc, Runtime, Text, Type } from 'main.core';
+import { EventEmitter } from 'main.core.events';
 import { type ActionTree, BuilderModel, type GetterTree, type MutationTree, type Store } from 'ui.vue3.vuex';
 import { ServiceLocator } from '../../service/service-locator';
 import type { AccessRightItem, AccessRightSection } from './access-rights-model';
@@ -8,7 +9,17 @@ export type UserGroupsState = {
 	deleted: Set<string>,
 	selectedMember: SelectedMember,
 	sortConfig: Record<string, Record<string, number>>,
+	valueSubtitles: ValueSubtitles,
 }
+
+// userGroupId => rightId => subtitle; set by the host module, kept apart from the values and never saved
+export type ValueSubtitles = Map<string, Map<string, string>>;
+
+export type ValueSubtitleItem = {
+	userGroupId: string,
+	rightId: string,
+	subtitle: ?string,
+};
 
 export type UserGroupsStore = Store<UserGroupsState>;
 
@@ -105,6 +116,7 @@ export class UserGroupsModel extends BuilderModel
 			deleted: new Set(),
 			selectedMember: this.#selectedMember,
 			sortConfig: this.#sortConfig,
+			valueSubtitles: new Map(),
 		};
 	}
 
@@ -191,6 +203,12 @@ export class UserGroupsModel extends BuilderModel
 
 				for (const section of rootState.accessRights.collection.values())
 				{
+					if (section.isReadOnly === true)
+					{
+						// the host drops values of a read only section on save, so a new role gets none there
+						continue;
+					}
+
 					for (const [rightId, right] of section.rights)
 					{
 						if (Type.isNil(right.defaultValue))
@@ -232,6 +250,9 @@ export class UserGroupsModel extends BuilderModel
 
 				return false;
 			},
+			getValueSubtitle: (state) => (userGroupId: string, rightId: string): ?string => {
+				return state.valueSubtitles.get(userGroupId)?.get(rightId) ?? null;
+			},
 			isMaxVisibleUserGroupsReached: (state, getters, rootState, rootGetters): boolean => {
 				if (!rootGetters['application/isMaxVisibleUserGroupsSet'])
 				{
@@ -271,27 +292,62 @@ export class UserGroupsModel extends BuilderModel
 				this.#setMaxAccessRightValuesForRight(store, payload);
 			},
 			setRoleTitle: (store, payload): void => {
+				if (this.#isUserGroupManagementRefused(store, 'setRoleTitle', payload))
+				{
+					return;
+				}
+
 				this.#setRoleTitleAction(store, payload);
 			},
 			addMember: (store, payload): void => {
+				if (this.#isUserGroupManagementRefused(store, 'addMember', payload))
+				{
+					return;
+				}
+
 				this.#addMemberAction(store, payload);
 			},
 			removeMember: (store, payload): void => {
+				if (this.#isUserGroupManagementRefused(store, 'removeMember', payload))
+				{
+					return;
+				}
+
 				this.#removeMemberAction(store, payload);
 			},
 			updateMembersForUserGroup: (store, payload): void => {
+				if (this.#isUserGroupManagementRefused(store, 'updateMembersForUserGroup', payload))
+				{
+					return;
+				}
+
 				this.#updateMembersForUserGroupAction(store, payload);
 			},
 			copyUserGroup: (store, payload): void => {
+				if (this.#isUserGroupManagementRefused(store, 'copyUserGroup', payload))
+				{
+					return;
+				}
+
 				this.#copyUserGroupAction(store, payload);
 			},
 			copySectionValues: (store, payload): void => {
 				this.#copySectionValuesAction(store, payload);
 			},
 			addUserGroup: (store): void => {
+				if (this.#isUserGroupManagementRefused(store, 'addUserGroup'))
+				{
+					return;
+				}
+
 				this.#addUserGroupAction(store);
 			},
 			removeUserGroup: (store, payload): void => {
+				if (this.#isUserGroupManagementRefused(store, 'removeUserGroup', payload))
+				{
+					return;
+				}
+
 				this.#removeUserGroupAction(store, payload);
 			},
 			updateUserGroupSort: (store, payload): void => {
@@ -306,10 +362,42 @@ export class UserGroupsModel extends BuilderModel
 			deleteRight: (store, payload): void => {
 				this.#deleteRightAction(store, payload);
 			},
+			copyRowValues: (store, payload): void => {
+				this.#copyRowValuesAction(store, payload);
+			},
 			selectMember: (store, payload): void => {
 				this.#selectMemberAction(store, payload);
 			},
+			setValueSubtitles: (store, payload): void => {
+				this.#setValueSubtitlesAction(store, payload);
+			},
 		};
+	}
+
+	#setValueSubtitlesAction(store: UserGroupsStore, { items }: { items: ValueSubtitleItem[] }): void
+	{
+		const validItems = items.filter((item: ValueSubtitleItem) => {
+			return Type.isPlainObject(item) && !Type.isNil(item.userGroupId) && !Type.isNil(item.rightId);
+		});
+
+		if (validItems.length !== items.length)
+		{
+			console.warn('ui.accessrights.v2: setValueSubtitles: some items are invalid and skipped', items);
+		}
+
+		if (validItems.length === 0)
+		{
+			return;
+		}
+
+		store.commit('setValueSubtitles', {
+			items: validItems.map((item: ValueSubtitleItem) => ({
+				userGroupId: String(item.userGroupId),
+				rightId: String(item.rightId),
+				// an empty string or null removes the subtitle
+				subtitle: Type.isStringFilled(item.subtitle) ? item.subtitle : null,
+			})),
+		});
 	}
 
 	#setAccessRightValuesAction(store: UserGroupsStore, payload: SetAccessRightValuesPayload): void
@@ -334,6 +422,12 @@ export class UserGroupsModel extends BuilderModel
 			return;
 		}
 
+		if (store.rootGetters['accessRights/isSectionReadOnly'](payload.sectionCode))
+		{
+			// mass actions legally walk every section, so a read-only one is skipped without a warning
+			return;
+		}
+
 		if (!this.#isValueExistsInStructure(store, payload.sectionCode, payload.valueId))
 		{
 			console.warn('ui.accessrights.v2: Attempt to set value to a right that dont exists in structure', payload);
@@ -341,16 +435,45 @@ export class UserGroupsModel extends BuilderModel
 			return;
 		}
 
+		if (store.rootGetters['accessRights/getRightLock'](payload.sectionCode, payload.valueId).isLocked)
+		{
+			// mass actions legally target every right of a column or a section, so a locked one is skipped silently
+			return;
+		}
+		const emptyValue = store.rootGetters['accessRights/getEmptyValue'](payload.sectionCode, payload.valueId);
+		const storedValue = store.state.collection.get(payload.userGroupId).accessRights.get(payload.valueId);
+		const currentValues = storedValue?.values ?? emptyValue;
+
+		// use native Sets instead of Vue-wrapped proxy-sets, they throw an error on `symmetricDifference`
+		const isChanged = !this.#isSetsEqual(new Set(currentValues), new Set(payload.values));
+
+		const isModified = this.#isValueModified(
+			payload.userGroupId,
+			payload.valueId,
+			payload.values,
+			emptyValue,
+		);
+
 		store.commit('setAccessRightValues', {
 			userGroupId: payload.userGroupId,
 			valueId: payload.valueId,
 			values: payload.values,
-			isModified: this.#isValueModified(
-				payload.userGroupId,
-				payload.valueId,
-				payload.values,
-				store.rootGetters['accessRights/getEmptyValue'](payload.sectionCode, payload.valueId),
-			),
+			isModified,
+		});
+
+		if (!isChanged)
+		{
+			// the commit is kept for an equal value: it records an explicit empty value the save payload relies on
+			return;
+		}
+
+		EventEmitter.emit('BX.UI.AccessRights.V2:onValueChange', {
+			guid: store.rootGetters['application/guid'],
+			sectionCode: payload.sectionCode,
+			userGroupId: payload.userGroupId,
+			rightId: payload.valueId,
+			values: new Set(payload.values),
+			isModified,
 		});
 	}
 
@@ -748,6 +871,20 @@ export class UserGroupsModel extends BuilderModel
 			value.isModified = true;
 		}
 
+		for (const section of store.rootState.accessRights.collection.values())
+		{
+			if (section.isReadOnly !== true)
+			{
+				continue;
+			}
+
+			// the host drops values of a read only section on save, so the copy carries none there
+			for (const rightId of section.rights.keys())
+			{
+				copy.accessRights.delete(rightId);
+			}
+		}
+
 		const updatedSortConfig = this.#updateSortConfig(
 			store.state.sortConfig,
 			copy.id,
@@ -757,6 +894,14 @@ export class UserGroupsModel extends BuilderModel
 
 		store.commit('addUserGroup', {
 			userGroup: copy,
+		});
+
+		// the copy is already in the state: the host copies its own data of the source role, which the matrix
+		// does not know, and may set values of the copy right away
+		EventEmitter.emit('BX.UI.AccessRights.V2:onUserGroupCopy', {
+			guid: store.rootGetters['application/guid'],
+			sourceUserGroupId: userGroupId,
+			userGroupId: copy.id,
 		});
 	}
 
@@ -911,6 +1056,18 @@ export class UserGroupsModel extends BuilderModel
 		return Boolean(group);
 	}
 
+	#isUserGroupManagementRefused(store: UserGroupsStore, action: string, payload: ?Object = null): boolean
+	{
+		if (store.rootGetters['application/isUserGroupManagementDisabled'] !== true)
+		{
+			return false;
+		}
+
+		console.warn('ui.accessrights.v2: Attempt to manage user groups when it is disabled', { action, payload });
+
+		return true;
+	}
+
 	#isUserGroupReadOnly(store, userGroupId: string): boolean
 	{
 		return this.#getUserGroup(store.state, userGroupId)?.isReadOnly === true;
@@ -951,6 +1108,43 @@ export class UserGroupsModel extends BuilderModel
 		const section: ?AccessRightSection = store.rootState.accessRights.collection.get(sectionCode);
 
 		return section?.rights.has(valueId);
+	}
+
+	// fills new rows of a group with the values the roles already have in the source rows
+	#copyRowValuesAction(store: UserGroupsStore, { sectionCode, valuesFrom }): void
+	{
+		for (const userGroup: UserGroup of store.state.collection.values())
+		{
+			for (const [rowId: string, sourceRightId: string] of valuesFrom)
+			{
+				const sourceValues = userGroup.accessRights.get(sourceRightId)?.values;
+				if (!sourceValues || sourceValues.size === 0)
+				{
+					continue;
+				}
+
+				const values = new Set(sourceValues);
+				if (userGroup.isReadOnly)
+				{
+					// a read-only role can not change, the copy only shows the value it already has in the source row
+					store.commit('setAccessRightValues', {
+						userGroupId: userGroup.id,
+						valueId: rowId,
+						values,
+						isModified: false,
+					});
+
+					continue;
+				}
+
+				void store.dispatch('setAccessRightValues', {
+					sectionCode,
+					userGroupId: userGroup.id,
+					valueId: rowId,
+					values,
+				});
+			}
+		}
 	}
 
 	#deleteRightAction(store: UserGroupsState, { rightId }): void
@@ -1008,6 +1202,7 @@ export class UserGroupsModel extends BuilderModel
 			},
 			removeUserGroup: (state, { userGroupId }) => {
 				state.collection.delete(userGroupId);
+				state.valueSubtitles.delete(userGroupId);
 			},
 			markUserGroupForDeletion: (state, { userGroupId }) => {
 				state.deleted.add(userGroupId);
@@ -1029,10 +1224,44 @@ export class UserGroupsModel extends BuilderModel
 						role.accessRights.delete(rightId);
 					}
 				}
+
+				for (const [userGroupId, subtitles] of state.valueSubtitles)
+				{
+					subtitles.delete(rightId);
+					if (subtitles.size === 0)
+					{
+						state.valueSubtitles.delete(userGroupId);
+					}
+				}
 			},
 			selectMember: (state, { member }) => {
 				// eslint-disable-next-line no-param-reassign
 				state.selectedMember = member;
+			},
+			setValueSubtitles: (state, { items }) => {
+				for (const { userGroupId, rightId, subtitle } of items)
+				{
+					const subtitles = state.valueSubtitles.get(userGroupId);
+					if (subtitle === null)
+					{
+						subtitles?.delete(rightId);
+						if (subtitles?.size === 0)
+						{
+							state.valueSubtitles.delete(userGroupId);
+						}
+
+						continue;
+					}
+
+					if (subtitles)
+					{
+						subtitles.set(rightId, subtitle);
+					}
+					else
+					{
+						state.valueSubtitles.set(userGroupId, new Map([[rightId, subtitle]]));
+					}
+				}
 			},
 		};
 	}

@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, call_lib_backgroundDialog, main_core, im_v2_lib_desktopApi, main_popup, ui_a11y, ui_buttons, call_mapping, call_lib_callTokenManager, call_lib_settingsManager, call_lib_stuckCallFinishTracker, main_core_events, ui_dialogs_messagebox, ui_notification, im_lib_localstorage, im_v2_const, im_v2_lib_desktop, call_lib_a11y, call_lib_analytics, call_lib_hardware, call_infrastructure_broadcastChannel, call_application_incoming, call_lib_reconnectHistory, im_v2_lib_promo, ui_switcher, call_component_lobby, call_legacy_component_userListPopup, call_legacy_component_userList, call_lib_mediaRegistry) {
+(function (exports, call_lib_backgroundDialog, main_core, im_v2_lib_desktopApi, call_lib_mediaLog, main_core_events, call_lib_backgroundBlur, call_lib_analytics, call_lib_hardware, call_mapping, call_lib_callTokenManager, call_lib_settingsManager, call_lib_stuckCallFinishTracker, main_popup, ui_a11y, ui_buttons, ui_dialogs_messagebox, ui_notification, im_lib_localstorage, im_v2_const, im_v2_lib_desktop, call_lib_a11y, call_infrastructure_broadcastChannel, call_application_incoming, call_lib_reconnectHistory, im_v2_lib_promo, ui_switcher, call_component_lobby, call_legacy_component_userListPopup, call_legacy_component_userList) {
 	'use strict';
 
 	// screensharing workaround
@@ -96,7 +96,9 @@ this.BX = this.BX || {};
 		}
 		_onStopSharingClick() {
 			this.close();
-			this.callbacks.onStopSharingClick();
+			this.callbacks.onStopSharingClick({
+				origin: call_lib_mediaLog.MediaSource.DesktopFloating
+			});
 		}
 		_onChangeScreenClick() {
 			this.callbacks.onChangeScreenClick();
@@ -119,7 +121,13 @@ this.BX = this.BX || {};
 					this.screenToUse = this.screens[0];
 				}
 			}).catch(error => {
-				console.log('save existing screens error', error);
+				call_lib_mediaLog.MediaLog.write({
+					event: call_lib_mediaLog.MediaLogEvent.ScreenshareFloatingWindowError,
+					level: call_lib_mediaLog.MediaLogLevel.Error,
+					kind: call_lib_mediaLog.MediaKind.Screen,
+					phase: 'save_existing_screens',
+					error: call_lib_mediaLog.MediaLog.describeError(error)
+				});
 			});
 		}
 		show() {
@@ -320,6 +328,1507 @@ this.BX = this.BX || {};
 		}
 	}
 
+	const ClientPlatform = 'web';
+	const ClientVersion = '1.0.0';
+	const MediaStreamsKinds = {
+		Camera: 1,
+		Microphone: 2,
+		Screen: 3,
+		ScreenAudio: 4
+	};
+	const CALL_STATE = {
+		CONNECTED: 'Connected',
+		PROGRESSING: 'Progressing',
+		TERMINATED: 'Terminated'
+	};
+	const VIDEO_QUEUE = {
+		INITIAL: '',
+		ENABLE: 'enable',
+		DISABLE: 'disable'
+	};
+	const AUDIO_QUEUE = {
+		INITIAL: '',
+		ENABLE: 'enable',
+		DISABLE: 'disable'
+	};
+	const MONITORING_METRICS = {
+		COUNT_TRACKS: 'COUNT_TRACKS',
+		COUNT_VIDEO_TRACKS: 'COUNT_VIDEO_TRACKS',
+		COUNT_AUDIO_TRACKS: 'COUNT_AUDIO_TRACKS',
+		PACKET_LOST_RECEIVE: 'PACKET_LOST_RECEIVE',
+		PACKET_LOST_SEND: 'PACKET_LOST_SEND',
+		BITRATE_IN: 'BITRATE_IN',
+		BITRATE_OUT: 'BITRATE_OUT',
+		CONN_SCORE_CURRENT: 'CONN_SCORE_CURRENT',
+		FRAMES_LOSS: 'FRAMES_LOSS',
+		FREEZE_COUNT: 'FREEZE_COUNT',
+		TOTAL_FREEZE_DURATION: 'TOTAL_FREEZE_DURATION',
+		JITTER: 'JITTER',
+		FRAMES_DECODED: 'FRAMES_DECODED',
+		FRAMES_DROPPED: 'FRAMES_DROPPED',
+		FRAMES_RECEIVED: 'FRAMES_RECEIVED'
+	};
+	const MONITORING_METRICS_PROMETHEUS = {
+		COUNT_TRACKS: 'webrtc_active_tracks',
+		COUNT_VIDEO_TRACKS: 'webrtc_active_video_tracks',
+		COUNT_AUDIO_TRACKS: 'webrtc_active_audio_tracks',
+		PACKET_LOST_RECEIVE: 'webrtc_packets_lost_receive_total',
+		PACKET_LOST_SEND: 'webrtc_packets_lost_send_total',
+		BITRATE_IN: 'webrtc_bitrate_receive_bps',
+		BITRATE_OUT: 'webrtc_bitrate_send_bps',
+		CONN_SCORE_CURRENT: 'webrtc_connection_score',
+		FRAMES_LOSS: 'webrtc_frames_lost_total',
+		FREEZE_COUNT: 'webrtc_freeze_count_total',
+		TOTAL_FREEZE_DURATION: 'webrtc_freeze_duration_seconds_total',
+		JITTER: 'webrtc_jitter_seconds',
+		FRAMES_DECODED: 'webrtc_frames_decoded_total',
+		FRAMES_DROPPED: 'webrtc_frames_dropped_total',
+		FRAMES_RECEIVED: 'webrtc_frames_received_total'
+	};
+	const RecorderStatus = {
+		UNAVAILABLE: 0,
+		// recording not available at the moment
+		NONE: 1,
+		// recording not started but available
+		ENABLED: 2,
+		// recording started and not paused
+		DISABLED: 3,
+		// recording stopped and can not be resumed
+		PAUSED: 4,
+		// recording started and paused
+		DESTROYED: 5 // recording will be aborted and no results will be provided
+	};
+	const CloudRecordStatus = {
+		NONE: 1,
+		// record not started
+		STARTED: 2,
+		// record started and not paused
+		STOPPED: 3,
+		// record stopped and can not be resumed
+		PAUSED: 4,
+		// record started and paused
+		DESTROYED: 5 // record will be aborted and no results will be provided
+	};
+	const CloudRecordKind = {
+		AUDIO: 1,
+		VIDEO: 2
+	};
+	const JoinRequestFailedCodes = {
+		CanNotCreateRoom: 1,
+		InputError: 2,
+		AccessDenied: 3,
+		RoomNotFound: 5,
+		MalfunctioningSignaling: 7,
+		JsonParsingError: 'JsonParsingError',
+		UnexpectedResponse: 'UnexpectedResponse',
+		FailedRequest: 'FailedRequest',
+		JoinTimeout: 'JoinTimeout',
+		AbortedRequest: 'AbortedRequest',
+		BodyReadError: 'BodyReadError',
+		UnknownError: 'UnknownError'
+	};
+
+	// Mirrors CALL_TOKEN_TIMEOUT_ERROR_CODE of call.lib.call-token-manager.
+	const CallTokenFailedCodes = {
+		Timeout: 'CallTokenTimeout'
+	};
+	const ConnectionType = {
+		PeerToPeer: 0,
+		MediaServer: 1
+	};
+	const CloseCode = {
+		Normal: 1000,
+		Reconnect: 4001
+	};
+	const CallApiEvent = {
+		Reconnected: 'Reconnected',
+		Connected: 'Connected'
+	};
+	const LOG_LEVEL = {
+		INFO: 'INFO',
+		WARNING: 'WARNING',
+		ERROR: 'ERROR'
+	};
+	const MONITORING_EVENTS_NAME_LIST = {
+		TRACK_SUBSCRIPTION_FAILED: 'webrtc_track_subscription_failed',
+		TRACK_SUBSCRIPTION_DELAY: 'webrtc_track_subscription_delay',
+		HIGH_PACKET_LOSS_SEND: 'webrtc_high_packet_loss_send',
+		HIGH_PACKET_LOSS_RECEIVE: 'webrtc_high_packet_loss_receive',
+		CPU_ISSUES: 'webrtc_cpu_issues',
+		AUTO_QUALITY_DEGRADED: 'webrtc_auto_quality_degraded',
+		AUTO_QUALITY_IMPROVED: 'webrtc_auto_quality_improved',
+		NETWORK_ISSUES: 'webrtc_network_issues',
+		NETWORK_LATENCY_MS: 'webrtc_network_latency_ms',
+		PEER_CONNECTION_REFUSED: 'webrtc_peer_connection_refused',
+		// PEER_CONNECTION_ISSUES: 'webrtc_peer_connection_issues', // removed
+		PEER_CONNECTION_ISSUES_HANDLING_OFFER: 'webrtc_peer_connection_issues_handling_offer',
+		PEER_CONNECTION_ISSUES_HANDLING_ANSWER: 'webrtc_peer_connection_issues_handling_answer',
+		PEER_CONNECTION_ISSUES_ADDING_ICE_CANDIDATE: 'webrtc_peer_connection_issues_adding_ice_candidate',
+		USER_CAMERA_DISABLED: 'webrtc_user_camera_disabled',
+		USER_RECONNECTED: 'webrtc_user_reconnected',
+		LOCAL_VIDEO_STREAM_RECEIVING_FAILED: 'webrtc_local_video_stream_receiving_failed',
+		LOCAL_MICROPHONE_STREAM_RECEIVING_FAILED: 'webrtc_local_microphone_stream_receiving_failed',
+		LOCAL_SCREEN_STREAM_RECEIVING_FAILED: 'webrtc_local_screen_stream_receiving_failed',
+		LOCAL_VIDEO_STREAM_PUBLICATION_FAILED: 'webrtc_local_video_stream_publication_failed',
+		LOCAL_MICROPHONE_STREAM_PUBLICATION_FAILED: 'webrtc_local_microphone_stream_publication_failed',
+		LOCAL_SCREEN_STREAM_PUBLICATION_FAILED: 'webrtc_local_screen_stream_publication_failed',
+		STREAM_FAILURE_TOTAL: 'webrtc_stream_failure_total',
+		// not implemented yet
+		RECONNECT_ATTEMPTS: 'webrtc_reconnect_attempts',
+		// not implemented yet
+		RECONNECT_DURATION_SECONDS: 'webrtc_reconnect_duration_seconds',
+		// not implemented yet
+		CPU_USAGE_PERCENT: 'webrtc_cpu_usage_percent',
+		// not implemented yet
+		HIGH_PACKET_LOSS_PERCENT: 'webrtc_packet_loss_percent',
+		// not implemented yet
+		SUBSCRIPTION_DELAY_MS: 'webrtc_subscription_delay_ms' // not implemented yet
+	};
+	const ReconnectionReason = {
+		PingPongMissed: 'PingPongMissed',
+		PeerConnectionFailed: 'PeerConnectionFailed',
+		WsTransportClosed: 'WsTransportClosed',
+		LeaveCommand: 'LeaveCommand',
+		JoinResponseError: 'JoinResponseError'
+	};
+	const CALL_HARDWARE_PERMISSIONS_STATE = Object.freeze({
+		DENIED: 'denied',
+		PROMPT: 'prompt',
+		GRANTED: 'granted'
+	});
+
+	const lsKey$1 = {
+		enableNoiseSuppression: 'bx-call-settings-enable-noise-suppression'
+	};
+	const NOISE_SUPPRESSION_WORKLET_PATH = '/bitrix/js/call/lib/noise-suppression-worklet/src/noise-suppression-worklet.js?nocache=23022026';
+
+	// addModule fetches the worklet together with the two megabytes of rnnoise behind it and compiles the
+	// lot, and the microphone is not published until it returns. A capture still waiting here has already
+	// cost the call more than the effect is worth: give up and transmit the raw device instead.
+	const WORKLET_LOAD_TIMEOUT = 1500;
+	class NoiseSuppressionService {
+		// What the capture layer reports as the cost of the noise suppression: the two awaits below are the
+		// only ones that can take seconds, and neither of them is bounded by a timeout.
+		lastTimings = {
+			resumeMs: 0,
+			workletMs: 0
+		};
+		async turn(stream) {
+			this.lastTimings = {
+				resumeMs: 0,
+				workletMs: 0
+			};
+			if (!this.audioCtx) {
+				this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+				this.destination = this.audioCtx.createMediaStreamDestination();
+			} else if (!this.#isDestinationLive()) {
+				// The output track was stopped from the outside (a legacy engine tears its local stream down
+				// before recapturing). Rebuild the destination only - keeping the context keeps the sample rate
+				// the processed stream is clocked by.
+				this.inputSource?.disconnect();
+				this.noiseSuppressionNode?.disconnect();
+				this.destination = this.audioCtx.createMediaStreamDestination();
+			}
+			if (this.audioCtx.state === 'suspended') {
+				const resumeStartedAt = performance.now();
+				await this.audioCtx.resume();
+				this.lastTimings.resumeMs = Math.round(performance.now() - resumeStartedAt);
+			}
+			try {
+				if (stream && (!this.inputSource || this.inputStream !== stream)) {
+					this.inputStream?.getAudioTracks().forEach(track => {
+						const trackInNewStream = stream.getTrackById(track.id);
+						if (!trackInNewStream) {
+							track.stop();
+						}
+					});
+					// The replaced source node stays wired into the graph until it is unplugged explicitly.
+					this.inputSource?.disconnect();
+					this.inputSource = this.audioCtx.createMediaStreamSource(stream);
+					this.inputStream = stream;
+				} else if (!stream && !this.inputSource) {
+					return;
+				}
+				if (!this.noiseSuppressionNode) {
+					const workletStartedAt = performance.now();
+					try {
+						await this.#addWorkletModule();
+					} finally {
+						// the time a capture gave up on is the number the whole measurement is about
+						this.lastTimings.workletMs = Math.round(performance.now() - workletStartedAt);
+					}
+					this.noiseSuppressionNode = new AudioWorkletNode(this.audioCtx, 'NoiseSuppressorWorklet');
+				}
+				if (this.previousEnable === Boolean(this.previousEnable) && this.previousEnable !== this.enable) {
+					this.inputSource.disconnect();
+				}
+				if (this.enable) {
+					this.inputSource.connect(this.noiseSuppressionNode);
+					this.noiseSuppressionNode.connect(this.destination);
+				} else {
+					this.inputSource.connect(this.destination);
+				}
+				this.previousEnable = this.enable;
+			} catch (error) {
+				// turn(stream) is the getUserMedia path, which falls back to the raw stream: on any
+				// init error roll back so noiseSuppressionInputStream stays null; don't stop input
+				// tracks (they belong to that raw stream). The toggle path (no stream) leaves the
+				// running graph intact.
+				if (stream) {
+					this.audioCtx?.close();
+					this.audioCtx = null;
+					this.destination = null;
+					this.inputSource = null;
+					this.inputStream = null;
+					this.noiseSuppressionNode = null;
+					this.previousEnable = null;
+				} else {
+					call_lib_mediaLog.MediaLog.write({
+						event: call_lib_mediaLog.MediaLogEvent.MicNoiseSuppression,
+						level: call_lib_mediaLog.MediaLogLevel.Error,
+						kind: call_lib_mediaLog.MediaKind.Microphone,
+						action: 'fail',
+						enabled: this.enable,
+						error: call_lib_mediaLog.MediaLog.describeError(error)
+					});
+				}
+				throw error;
+			}
+		}
+
+		// The module keeps loading after the deadline and lands in the browser cache on its own, so the next
+		// capture has a chance at the effect this one let go.
+		async #addWorkletModule() {
+			const loading = this.audioCtx.audioWorklet.addModule(NOISE_SUPPRESSION_WORKLET_PATH);
+			// the deadline may win the race, and the rejection of a loser nobody awaits surfaces as unhandled
+			loading.catch(() => {});
+			let deadline = null;
+			try {
+				await Promise.race([loading, new Promise((resolve, reject) => {
+					deadline = setTimeout(() => reject(new DOMException(`The noise suppression worklet did not load in ${WORKLET_LOAD_TIMEOUT} ms`, 'TimeoutError')), WORKLET_LOAD_TIMEOUT);
+				})]);
+			} finally {
+				clearTimeout(deadline);
+			}
+		}
+		#isDestinationLive() {
+			return Boolean(this.destination?.stream?.getAudioTracks()?.some(track => track.readyState === 'live'));
+		}
+		stop() {
+			if (this.audioCtx) {
+				this.audioCtx.close();
+				this.audioCtx = null;
+				this.destination = null;
+			}
+			if (this.inputSource) {
+				this.inputSource = null;
+				this.inputStream.getAudioTracks().forEach(track => {
+					track.stop();
+				});
+				this.inputStream = null;
+			}
+			if (this.noiseSuppressionNode) {
+				this.noiseSuppressionNode = null;
+			}
+			if (this.previousEnable === Boolean(this.previousEnable)) {
+				this.previousEnable = null;
+			}
+		}
+		get enable() {
+			return localStorage ? localStorage.getItem(lsKey$1.enableNoiseSuppression) !== 'N' : true;
+		}
+		set enable(enableNoiseSuppression) {
+			if (localStorage) {
+				localStorage.setItem(lsKey$1.enableNoiseSuppression, enableNoiseSuppression ? 'Y' : 'N');
+			}
+		}
+	}
+
+	const STREAM_QUALITY = {
+		HIGH: 2,
+		MEDIUM: 1,
+		LOW: 0,
+		NO_VIDEO: -1
+	};
+	const LOCAL_STREAM_QUALITY_HEIGHT = {
+		HIGH: 720,
+		MEDIUM: 360,
+		LOW: 180,
+		NO_VIDEO: 0
+	};
+
+	const lsKey = {
+		enableMicAutoParameters: 'bx-im-settings-enable-mic-auto-parameters',
+		enableMirroring: 'bx-im-settings-camera-enable-mirroring'
+	};
+	const CallEvents = {
+		...call_lib_hardware.HardwareEvents,
+		onChangeMirroringVideo: 'onChangeMirroringVideo',
+		onChangeMicrophoneMuted: 'onChangeMicrophoneMuted',
+		onChangeCameraOn: 'onChangeCameraOn',
+		onChangeMicrophonePermission: 'onChangeMicrophonePermission',
+		onChangeCameraPermission: 'onChangeCameraPermission',
+		onChangeMaxLocalStreamQualityHeight: 'onChangeMaxLocalStreamQualityHeight',
+		onBackgroundBlurInitFailed: 'onBackgroundBlurInitFailed',
+		onNoiseSuppressionSwitched: 'onNoiseSuppressionSwitched'
+	};
+
+	// How long a capture waits for the worker and the segmentation model before it gives up on the effect.
+	const BACKGROUND_BLUR_INIT_TIMEOUT = 30000;
+
+	// How long a noise suppression switch waits for the one before it to release the graph.
+	const NOISE_SUPPRESSION_SWITCH_TIMEOUT = 10000;
+	function waitFor(timeout) {
+		return new Promise(resolve => {
+			setTimeout(resolve, timeout);
+		});
+	}
+
+	// Name of the error the background blur service raises when its pipeline never became ready.
+	const BACKGROUND_BLUR_INIT_ERROR = 'BackgroundBlurInitFailed';
+
+	// a write through a property names no caller
+	function createSystemTrace() {
+		return {
+			source: call_lib_mediaLog.MediaSource.System,
+			reason: call_lib_mediaLog.MediaReason.Unspecified
+		};
+	}
+
+	/**
+	 * Why the camera state changed. A decision - the user's own or the room's - moves the user's intent to
+	 * broadcast video together with the actual state; a technical failure moves the actual state alone, so the
+	 * intent survives it and the engine can bring the camera back. A write with no reason is a decision.
+	 */
+	const CameraStateReason = Object.freeze({
+		User: 'user',
+		Policy: 'policy',
+		Failure: 'failure'
+	});
+	class CallHardwareManager extends call_lib_hardware.HardwareManager {
+		Events = CallEvents;
+		#noiseSuppression;
+		#noiseSuppressionSwitch = Promise.resolve();
+		#noiseSuppressionSwitchId = 0;
+		#maxLocalStreamQualityHeight = LOCAL_STREAM_QUALITY_HEIGHT.HIGH;
+		// answers whether the call being run right now can publish a composed track; see the getter
+		#processedVideoCarrierCheck = null;
+		// Captures that have not returned yet, from the first wait on - see cancelPendingCameraCapture.
+		#pendingCameraCaptures = new Set();
+		#lastMicCaptureTimings = {
+			gumMs: 0,
+			noiseSuppressionMs: 0,
+			resumeMs: 0,
+			workletMs: 0,
+			applied: false,
+			seq: 0
+		};
+		constructor() {
+			super();
+			this._isCameraOn = false;
+			this._cameraIntent = false;
+			this._isMicrophoneMuted = false;
+			this.#noiseSuppression = new NoiseSuppressionService();
+			this.CALL_HARDWARE_PERMISSIONS_STATE = CALL_HARDWARE_PERMISSIONS_STATE;
+		}
+		get enableMicAutoParameters() {
+			return localStorage ? localStorage.getItem(lsKey.enableMicAutoParameters) !== 'N' : true;
+		}
+		set enableMicAutoParameters(enableMicAutoParameters) {
+			if (localStorage) {
+				localStorage.setItem(lsKey.enableMicAutoParameters, enableMicAutoParameters ? 'Y' : 'N');
+			}
+		}
+		get enableMirroring() {
+			return localStorage ? localStorage.getItem(lsKey.enableMirroring) !== 'N' : true;
+		}
+		set enableMirroring(enableMirroring) {
+			if (this.enableMirroring !== enableMirroring) {
+				this.emit(this.Events.onChangeMirroringVideo, {
+					enableMirroring: enableMirroring
+				});
+				if (DesktopApi.isDesktop()) {
+					DesktopApi.emit(this.Events.onChangeMirroringVideo, [enableMirroring]);
+				}
+				if (localStorage) {
+					localStorage.setItem(lsKey.enableMirroring, enableMirroring ? 'Y' : 'N');
+				}
+			}
+		}
+		get isCameraOn() {
+			return this._isCameraOn;
+		}
+		set isCameraOn(isCameraOn) {
+			this.setIsCameraOn({
+				isCameraOn,
+				trace: createSystemTrace()
+			});
+		}
+
+		/**
+		 * What the user asked for, as opposed to what the camera is actually doing. Never written directly:
+		 * it follows the actual state on every change but a technical failure.
+		 */
+		get cameraIntent() {
+			return this._cameraIntent;
+		}
+
+		/*
+			the setter 'isCameraOn' is duplicated by that function
+		to emit additional params in 'onChangeCameraOn' event
+			for task-565624 off all participants mic/cam/screenshare
+			*/
+
+		setIsCameraOn(options) {
+			const reason = options.reason ?? CameraStateReason.Policy;
+			const isCameraOn = options.isCameraOn;
+
+			// Outside the equality guard on purpose: a decision has to reach the intent even when the actual
+			// state is already there - a room banning video after a failure had already put the camera out.
+			if (reason !== CameraStateReason.Failure) {
+				this._cameraIntent = isCameraOn;
+			}
+			if (this._isCameraOn === isCameraOn) {
+				return;
+			}
+			this._isCameraOn = isCameraOn;
+			this.emit(this.Events.onChangeCameraOn, {
+				...options,
+				reason
+			});
+		}
+
+		/**
+		 * Hardware outlives a call, the intent must not: left behind, it would turn the camera on in the next
+		 * call on its own. Called when the call connection is torn down.
+		 */
+		resetCameraIntent() {
+			this._cameraIntent = this._isCameraOn;
+		}
+		get isMicrophoneMuted() {
+			return this._isMicrophoneMuted;
+		}
+		set isMicrophoneMuted(isMicrophoneMuted) {
+			if (this._isMicrophoneMuted !== isMicrophoneMuted) {
+				this._isMicrophoneMuted = isMicrophoneMuted;
+				this.emit(this.Events.onChangeMicrophoneMuted, {
+					isMicrophoneMuted: this._isMicrophoneMuted,
+					trace: createSystemTrace()
+				});
+			}
+		}
+
+		/*
+			the setter 'isMicrophoneMuted' is duplicated by that function
+		to emit additional params in 'onChangeMicrophoneMuted' event
+			for task-565624 off all participants mic/cam/screenshare
+			*/
+
+		setIsMicrophoneMuted(options) {
+			if (this._isMicrophoneMuted !== options.isMicrophoneMuted) {
+				this._isMicrophoneMuted = options.isMicrophoneMuted;
+				this.emit(this.Events.onChangeMicrophoneMuted, options);
+			}
+		}
+		async getUserMedia(constraints, options = {}) {
+			// Registered before the first wait: the call can end while the camera or noise suppression
+			// is still starting, and a capture cancelled then must not go on to start the effect.
+			const abort = new AbortController();
+			this.#pendingCameraCaptures.add(abort);
+
+			// the caller's signal covers the time the request spent queued before reaching this layer
+			if (options.signal?.aborted) {
+				abort.abort();
+			} else if (options.signal) {
+				main_core.Event.bind(options.signal, 'abort', () => abort.abort());
+			}
+			try {
+				return await this.#captureUserMedia(constraints, abort.signal);
+			} finally {
+				this.#pendingCameraCaptures.delete(abort);
+			}
+		}
+		async #captureUserMedia(constraints, signal) {
+			const captureStartedAt = performance.now();
+			const stream = await super.getUserMedia(constraints);
+			const gumMs = Math.round(performance.now() - captureStartedAt);
+			if (!stream) {
+				return stream;
+			}
+			let processedStream = stream;
+			if (stream.getAudioTracks?.()?.length > 0) {
+				const noiseSuppressionStartedAt = performance.now();
+				let applied = false;
+				let suppressionError = null;
+				try {
+					processedStream = await this.addNoiseSuppression(stream);
+					applied = this.enableNoiseSuppression;
+				} catch (error) {
+					suppressionError = error;
+				}
+				this.#recordMicCaptureTimings({
+					gumMs,
+					noiseSuppressionMs: Math.round(performance.now() - noiseSuppressionStartedAt),
+					applied,
+					error: suppressionError
+				});
+			}
+			return this.#addBackgroundBlur(processedStream, signal);
+		}
+
+		// This layer is the only one that sees the stages of a microphone capture apart. The seconds between
+		// joining a call and the microphone reaching the room are spent here, and nothing downstream can tell
+		// which stage took them.
+		#recordMicCaptureTimings({
+			gumMs,
+			noiseSuppressionMs,
+			applied,
+			error
+		}) {
+			const {
+				resumeMs,
+				workletMs
+			} = this.#noiseSuppression.lastTimings;
+			this.#lastMicCaptureTimings = {
+				gumMs,
+				noiseSuppressionMs,
+				resumeMs,
+				workletMs,
+				applied,
+				// a capture served from the stream manager's cache leaves this number untouched, which is how
+				// the layer that logs the stages tells whose capture they belong to
+				seq: this.#lastMicCaptureTimings.seq + 1
+			};
+
+			// one record closes the capture, and its action is the outcome: a capture that gave up on the
+			// effect reports the stages it spent under fallback_raw instead of claiming readiness next to it
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.MicNoiseSuppression,
+				level: error ? call_lib_mediaLog.MediaLogLevel.Warning : call_lib_mediaLog.MediaLogLevel.Info,
+				kind: call_lib_mediaLog.MediaKind.Microphone,
+				action: error ? 'fallback_raw' : 'ready',
+				// enabled is the setting, applied is what the microphone handed over really goes through:
+				// they part when the setting is on and the effect did not survive the capture
+				enabled: this.enableNoiseSuppression,
+				applied,
+				gumMs,
+				noiseSuppressionMs,
+				resumeMs,
+				workletMs,
+				...(error ? {
+					error: call_lib_mediaLog.MediaLog.describeError(error)
+				} : {})
+			});
+		}
+		get lastMicCaptureTimings() {
+			return {
+				...this.#lastMicCaptureTimings
+			};
+		}
+
+		// The camera track leaves this layer processed or not at all: what the pipeline captures stays
+		// behind it, and the call gets the track the worker composes.
+		async #addBackgroundBlur(stream, signal) {
+			// cheap checks go first: the gate getter creates a WebGL context on its first call,
+			// an audio-only capture or a disabled effect must not pay for it
+			// a probe running now, or one interrupted earlier, leaves the service reading as disabled
+			// while the mode it measures is still wanted: that capture has to reach the probe and wait
+			// on the same verdict, not return early with the camera untouched
+			if (!call_lib_backgroundBlur.backgroundBlurService.isEnabled && !call_lib_backgroundBlur.backgroundBlurService.hasPendingProbedMode || stream.getVideoTracks?.()?.length === 0) {
+				return stream;
+			}
+			if (!this.isBackgroundBlurSupported) {
+				this.#dropEffectThisMachineCannotRun();
+				return stream;
+			}
+
+			// cancelled while the camera was still being captured: nothing of the effect has started yet
+			if (signal.aborted) {
+				return this.#releaseAbandonedCapture(stream);
+			}
+			return this.#composeCameraTrack(stream, signal);
+		}
+
+		/**
+		 * Gives up on the camera captures that have not returned yet. With the effect on,
+		 * what stands between a captured camera and the track the call gets is a measurement, a
+		 * picture and a model - tens of seconds of it in the worst case - and the stop that arrives
+		 * inside that window is deferred to its end, because the capture layer will not release a
+		 * kind while a request for it is in flight. Until then the camera light stays on and the
+		 * worker composes for a call that has already ended.
+		 */
+		cancelPendingCameraCapture() {
+			this.#pendingCameraCaptures.forEach(abort => abort.abort());
+		}
+
+		/**
+		 * A capture nobody waits for any more: the call it was started for is over, or the camera
+		 * was switched off while the effect was starting. The camera is let go here instead of at
+		 * the end of that wait, and the stream comes back without the video track - which the
+		 * capture layer reads as a kind that did not arrive.
+		 *
+		 * Quiet, unlike the failure next to it: this is what the caller asked for, and the camera
+		 * state it left behind is the one it wants.
+		 */
+		#releaseAbandonedCapture(stream) {
+			stream.getVideoTracks().forEach(track => {
+				track.stop();
+				stream.removeTrack(track);
+			});
+			return stream;
+		}
+		async #composeCameraTrack(stream, signal) {
+			// A stored preference is not a measurement: on a machine this build never probed - after a
+			// model bump, a hardware change or a cleared verdict - nothing yet says the pipeline can
+			// run here. The camera is not handed to the call untouched while that is being decided:
+			// the stored mode is a standing request to hide this room, and publishing raw behind it -
+			// even with the interface honestly showing the effect as off - broadcasts exactly what the
+			// user asked to keep out of the call, before they can see it happening. So the capture
+			// waits for the verdict, the way it already waits for a pipeline to start.
+			if (!call_lib_backgroundBlur.AvailabilityGate.isProven()) {
+				const measured = await this.#measureBeforeCapture(signal);
+				if (signal.aborted) {
+					return this.#releaseAbandonedCapture(stream);
+				}
+				if (!measured) {
+					// nothing was decided inside the budget: there is no verdict to trust and no effect to
+					// publish behind, so the camera is left off with the offer to turn it on without the
+					// effect - which is where a choice this consequential belongs
+					return this.#handleBackgroundBlurInitFailure(stream, new Error('The background effect could not be measured in time'));
+				}
+
+				// measured and refused, or switched off by the user while it ran: the raw camera is what
+				// the interface promises now, and it is what goes out
+				if (!call_lib_backgroundBlur.backgroundBlurService.isEnabled) {
+					return stream;
+				}
+			}
+			try {
+				const processed = await call_lib_backgroundBlur.backgroundBlurService.processStream(stream, {
+					readyTimeoutMs: BACKGROUND_BLUR_INIT_TIMEOUT,
+					signal
+				});
+
+				// the effect gave the capture up along with us and handed back the camera it was given
+				return signal.aborted ? this.#releaseAbandonedCapture(processed) : processed;
+			} catch (error) {
+				// whatever the failure says, nobody is waiting for this camera any more
+				if (signal.aborted) {
+					return this.#releaseAbandonedCapture(stream);
+				}
+				if (error?.name === BACKGROUND_BLUR_INIT_ERROR) {
+					return this.#handleBackgroundBlurInitFailure(stream, error);
+				}
+				console.error('Call: background blur failed, falling back to the raw stream', error);
+				return stream;
+			}
+		}
+
+		/**
+		 * The camera is about to go out untouched while the stored choice still asks for the effect,
+		 * and this time no measurement will change that: the browser lost an API the pipeline needs,
+		 * the bar was raised, this renderer ended up on the denylist. The choice is not left standing
+		 * over it. It hides nothing - the room goes out either way - and the menu item that would let
+		 * the user see and change it is hidden by the very same check, so the choice would sit there
+		 * unreachable, promising what no call delivers. Switched off, the interface says what actually
+		 * goes out and the next call opens honestly.
+		 *
+		 * Two refusals are not about the machine at all, and neither may touch the stored choice.
+		 * A feature flag that is off says the effect is not on offer right now - turned back on, it
+		 * has to find the picture the user chose still chosen, not erased by a camera they happened
+		 * to open in between. And in the desktop application the effect is the native one: this
+		 * service does not compose it, and its stored mode is not what that interface shows.
+		 */
+		#dropEffectThisMachineCannotRun() {
+			const {
+				passed,
+				reason
+			} = call_lib_backgroundBlur.AvailabilityGate.checkStatic();
+			if (!passed && (reason === call_lib_backgroundBlur.GateReason.Flag || reason === call_lib_backgroundBlur.GateReason.Desktop)) {
+				return;
+			}
+			call_lib_backgroundBlur.backgroundBlurService.setModeAutomatically(call_lib_backgroundBlur.BlurMode.Off);
+			// and it is said out loud: the choice being dropped here was made to keep this room out of
+			// the call, and the camera below publishes it. Nothing else would tell the user - no
+			// pipeline ever ran, so there is no effect to be seen stopping.
+			call_lib_backgroundBlur.backgroundBlurService.reportUnavailable(reason ?? 'the environment does not support it');
+		}
+
+		// The probe is bounded here rather than in the service: what is being protected is the capture,
+		// and a camera that never appears is a failure of its own. The budget is the one a pipeline
+		// start already gets - the same wait, for the same reason. A measurement that outlives it is
+		// not wasted: it still lands, and the mode it restores republishes through the usual path.
+		async #measureBeforeCapture(signal) {
+			let budgetTimeout = null;
+			try {
+				return await Promise.race([call_lib_backgroundBlur.backgroundBlurService.ensureProbedMode(), new Promise(resolve => {
+					budgetTimeout = setTimeout(() => resolve(false), BACKGROUND_BLUR_INIT_TIMEOUT);
+				}),
+				// giving the capture up ends the wait, not the measurement: it goes on and its
+				// verdict serves the next one. Nothing unbinds this - the signal is aborted once
+				// and goes away with the capture
+				new Promise(resolve => {
+					main_core.Event.bind(signal, 'abort', () => resolve(false));
+				})]);
+			} finally {
+				clearTimeout(budgetTimeout);
+			}
+		}
+
+		// The pipeline never became ready: its camera track is already released, so the camera is left off
+		// instead of being published raw, and the call window offers to turn it on without the effect.
+		// The stream comes back without the video track it was asked for - the capture layer reads that
+		// as a kind that did not arrive and stops waiting for it.
+		#handleBackgroundBlurInitFailure(stream, error) {
+			console.error('Call: background blur pipeline did not start, the camera is left off', error);
+			stream.getVideoTracks().forEach(track => {
+				track.stop();
+				// and out of the stream with it: a consumer that finds a video track treats the capture
+				// as a success and publishes what it got - an ended track is a black tile at the other
+				// end and a camera state that says on while nothing goes out. Throwing instead would
+				// fail the whole capture, and a combined one carries the microphone: an effect that
+				// could not start is no reason to leave the call without audio.
+				stream.removeTrack(track);
+			});
+			this.isCameraOn = false;
+			this.emit(this.Events.onBackgroundBlurInitFailed, {});
+			return stream;
+		}
+		get backgroundBlurMode() {
+			return call_lib_backgroundBlur.backgroundBlurService.mode;
+		}
+		set backgroundBlurMode(mode) {
+			call_lib_backgroundBlur.backgroundBlurService.setMode(mode);
+		}
+
+		// The same switch, but the funnel is told nobody chose it: an effect the code had to drop is a
+		// failure to report, not a preference to count.
+		setBackgroundBlurModeAutomatically(mode) {
+			call_lib_backgroundBlur.backgroundBlurService.setModeAutomatically(mode);
+		}
+		get isBackgroundBlurEnabled() {
+			return call_lib_backgroundBlur.backgroundBlurService.isEnabled;
+		}
+
+		// What the capture and the reconciliation ask: can this machine run the effect. Not the menu
+		// gate - that one also weighs the window width, and a narrowed window must not strand a running
+		// pipeline by making the reconciliation give up on the track it publishes.
+		get isBackgroundBlurSupported() {
+			return !window.BXDesktopSystem && call_lib_backgroundBlur.AvailabilityGate.isUsable() && call_lib_backgroundBlur.backgroundBlurService.isSupported();
+		}
+
+		// resolves to whether the picture is the one being composed now - a caller that shows it as
+		// chosen has to know when it never arrived
+		setBackgroundImage(imageBackground) {
+			return call_lib_backgroundBlur.backgroundBlurService.setImageBackground(imageBackground);
+		}
+		get backgroundImageId() {
+			return call_lib_backgroundBlur.backgroundBlurService.backgroundImageId;
+		}
+
+		// The picture the effect composes right now, gallery or no gallery.
+		get backgroundImage() {
+			return call_lib_backgroundBlur.backgroundBlurService.backgroundImage;
+		}
+
+		// Tells whether the given track is what a running pipeline publishes: such a track carries the
+		// effect already and follows a mode change without being replaced.
+		isBackgroundBlurTrack(track) {
+			return call_lib_backgroundBlur.backgroundBlurService.isProcessedTrack(track);
+		}
+
+		/**
+		 * Whether the call being run right now can publish a track composed here. The effect leaves
+		 * this layer as a camera track like any other, and a runtime that captures and publishes
+		 * video its own way never receives it - offering the effect there promises what that call
+		 * cannot send. Answered by the controller, which is the one that knows the call; outside a
+		 * call, and with nobody to ask, the answer is yes.
+		 */
+		get canPublishProcessedVideo() {
+			return this.#processedVideoCarrierCheck ? this.#processedVideoCarrierCheck() !== false : true;
+		}
+
+		// Registered once by the controller and read on every menu: the answer follows the call the
+		// user is in, without this layer being told about each of them.
+		setProcessedVideoCarrierCheck(check) {
+			this.#processedVideoCarrierCheck = main_core.Type.isFunction(check) ? check : null;
+		}
+
+		/**
+		 * Takes down the pipeline that publishes the given track, and with it the camera that pipeline
+		 * captures from and the worker it runs on - the worker goes back to the warm pool, where the
+		 * next capture picks it up already loaded. A track no pipeline produced is left alone.
+		 */
+		stopBackgroundPipelineFor(track) {
+			return Boolean(track) && call_lib_backgroundBlur.backgroundBlurService.stopByOutputTrack(track);
+		}
+		async addNoiseSuppression(stream) {
+			// A new capture gets a graph of its own: the outgoing audio recovers from a device change only when
+			// the pipeline and the stream carrying it are renewed together, exactly as joining a call does.
+			// Keeping the graph and restarting only the stream (or the other way round) leaves the remote side
+			// mute.
+			if (this.noiseSuppressionInputStream !== stream) {
+				this.stopNoiseSuppression();
+			}
+			await this.turnNoiseSuppression(stream);
+			const processedAudioTracks = this.#noiseSuppression.destination.stream.getAudioTracks();
+			const videoTracks = stream.getVideoTracks();
+			return new MediaStream([...videoTracks, ...processedAudioTracks]);
+		}
+		async turnNoiseSuppression(stream) {
+			await this.#noiseSuppression.turn(stream);
+		}
+
+		// The toggle path: a refused switch leaves the running graph as it was, so the kept setting is rolled
+		// back to describe the audio actually sent. Switches wait for each other - the checkbox stays clickable
+		// while the graph is rebuilt, and two switches running at once would rewire the same input node.
+		// Only the switch the user asked for last owns the setting: an older one neither applies its value nor
+		// rolls back to what the newer one has already replaced, and it reports nothing. That is what keeps a
+		// switch that lost its turn - to a newer click or to the timeout below - from speaking for the graph.
+		switchNoiseSuppression(enable) {
+			// The setting belongs to the last click alone: a switch overtaken while it waited, or one that
+			// outlived its turn on the timeout below, neither applies its value nor rolls anything back.
+			const switchId = ++this.#noiseSuppressionSwitchId;
+			const isLatest = () => switchId === this.#noiseSuppressionSwitchId;
+			// A switch waits for the one before it, but not forever: the graph is rebuilt behind a worklet that
+			// is fetched over the network, and a single fetch left hanging would take the toggle down with it
+			// until the page is reloaded.
+			const itsTurn = Promise.race([this.#noiseSuppressionSwitch, waitFor(NOISE_SUPPRESSION_SWITCH_TIMEOUT)]);
+			const switched = itsTurn.then(async () => {
+				if (!isLatest()) {
+					return;
+				}
+				const previousEnable = this.enableNoiseSuppression;
+				this.enableNoiseSuppression = enable;
+				try {
+					await this.turnNoiseSuppression();
+				} catch (error) {
+					if (isLatest()) {
+						this.enableNoiseSuppression = previousEnable;
+					}
+					throw error;
+				} finally {
+					if (isLatest()) {
+						this.emit(this.Events.onNoiseSuppressionSwitched, {
+							enable: this.enableNoiseSuppression
+						});
+					}
+				}
+			});
+
+			// The queue carries the turn of the next switch, not the outcome of this one: a refusal belongs to
+			// the caller alone and must not reject the switch waiting behind it.
+			this.#noiseSuppressionSwitch = switched.catch(() => {});
+			return switched;
+		}
+		stopNoiseSuppression() {
+			this.#noiseSuppression.stop();
+		}
+		get enableNoiseSuppression() {
+			return this.#noiseSuppression.enable;
+		}
+		set enableNoiseSuppression(enableNoiseSuppression) {
+			this.#noiseSuppression.enable = enableNoiseSuppression;
+		}
+		get noiseSuppressionInputStream() {
+			return this.#noiseSuppression.inputStream;
+		}
+		get noiseSuppressionOutputStream() {
+			return this.#noiseSuppression.destination?.stream ?? null;
+		}
+		get maxLocalStreamQualityHeight() {
+			return this.#maxLocalStreamQualityHeight;
+		}
+		set maxLocalStreamQualityHeight(value) {
+			if (this.#maxLocalStreamQualityHeight !== value) {
+				this.#maxLocalStreamQualityHeight = value;
+				this.emit(this.Events.onChangeMaxLocalStreamQualityHeight, {
+					maxLocalStreamQualityHeight: value
+				});
+			}
+		}
+		async checkPermissions() {
+			const permissions = await super.checkPermissions();
+			const {
+				microphonePermission,
+				cameraPermission
+			} = permissions ?? {};
+			if (microphonePermission) {
+				const parentMicHandler = microphonePermission.onchange;
+				microphonePermission.onchange = event => {
+					if (parentMicHandler) {
+						parentMicHandler.call(microphonePermission, event);
+					}
+					this.emit(this.Events.onChangeMicrophonePermission, {
+						state: event.target.state
+					});
+				};
+			}
+			if (cameraPermission) {
+				const parentCamHandler = cameraPermission.onchange;
+				cameraPermission.onchange = event => {
+					if (parentCamHandler) {
+						parentCamHandler.call(cameraPermission, event);
+					}
+					this.emit(this.Events.onChangeCameraPermission, {
+						state: event.target.state
+					});
+				};
+			}
+			return permissions;
+		}
+	}
+	const Hardware = new CallHardwareManager();
+
+	// A request that was superseded by a newer one is rejected with this error name so clients can tell
+	// it apart from a genuine media-acquisition failure and skip the fallback capture.
+	const STREAM_MANAGER_SUPERSEDED = 'StreamManagerError_superseded';
+	// A kind that was asked for and deliberately not handed over: the background effect that could
+	// not start releases the camera rather than publishing the room untouched. Told apart from a
+	// supersession because nothing is coming afterwards - there is no newer request to wait for,
+	// and asking again only opens the camera for an attempt that fails the same way.
+	const STREAM_MANAGER_WITHHELD = 'StreamManagerError_withheld';
+	class StreamManager {
+		#streams;
+		#tracks;
+		#trackRequests;
+		#requestSeq;
+		#micRequestChain;
+		#isLegacyDesktop;
+		constructor() {
+			this.#streams = {};
+			this.#tracks = {};
+			this.#trackRequests = {};
+			this.#requestSeq = {};
+			this.#micRequestChain = null;
+			this.#isLegacyDesktop = window?.BXDesktopSystem?.GetProperty('versionParts')?.[3] < 78;
+		}
+		getLocalStream(mediaStreamKind) {
+			return this.#tracks[mediaStreamKind]?.track || null;
+		}
+
+		// What a capture in flight is going to deliver, if one is running. A consumer that reacts to a
+		// missing track has to tell "not captured yet" from "not captured at all": the first calls for
+		// waiting, the second for a capture - and asking for one mid-capture starts a second camera.
+		getPendingRequest(mediaStreamKind) {
+			return this.#trackRequests[mediaStreamKind]?.promise ?? null;
+		}
+		setLocalStream(mediaStreamKind, track) {
+			this.#tracks[mediaStreamKind] = {
+				track
+			};
+		}
+		clearStream(mediaStreamKind) {
+			delete this.#tracks[mediaStreamKind];
+			delete this.#trackRequests[mediaStreamKind];
+		}
+		async getUserMedia(constraints) {
+			const promises = this.#getUserMedia(constraints);
+			return this.#processGetUserMediaPromises(promises);
+		}
+		async getUserScreen() {
+			const promises = this.#getUserScreen();
+			return this.#processGetUserMediaPromises(promises);
+		}
+
+		/**
+		 * Lets go of a captured track, and of whatever stands behind it.
+		 *
+		 * With the background effect on, the track handed out here is the one a worker composes -
+		 * the camera it composes from belongs to the pipeline, not to this stream. Stopping the
+		 * composed track alone leaves that camera captured and the worker running: stop() raises no
+		 * "ended" on the track it is called on, so nothing tells the pipeline, and it is left to a
+		 * watchdog that looks once a second. For that second the camera light stays on after the
+		 * user turned the camera off, and a capture started right away - a device switch, the next
+		 * call - opens a second camera next to the one still running.
+		 */
+		static #releaseTrack(track) {
+			if (!track) {
+				return;
+			}
+
+			// a track no pipeline composed is not touched by this, and stops the way it always did
+			Hardware.stopBackgroundPipelineFor(track);
+			track.stop();
+		}
+		stopStream(mediaStreamKind) {
+			const trackRequest = this.#trackRequests[mediaStreamKind];
+			const hasLocalTrack = Boolean(this.#tracks[mediaStreamKind]);
+			if (trackRequest) {
+				if (mediaStreamKind === MediaStreamsKinds.Camera) {
+					// With the background effect on, a capture resolves long after it has the camera:
+					// the deferred stop below would then keep the camera and the worker for the whole
+					// of that wait, for a call that is already leaving. The request's own signal reaches a
+					// capture still queued behind the microphone chain, before Hardware has seen it.
+					trackRequest.abort?.abort();
+					Hardware.cancelPendingCameraCapture();
+				}
+				const requestSeq = this.#requestSeq[mediaStreamKind];
+				trackRequest.promise?.then(() => {
+					// Skip a deferred stop if a newer request superseded the one it was
+					// scheduled for, so it can't kill a freshly requested track.
+					if (this.#requestSeq[mediaStreamKind] === requestSeq) {
+						this.stopStream(mediaStreamKind);
+					}
+				})?.catch(() => {
+					// The original request rejected (superseded/failed) - it produced no track to stop, and its
+					// own consumer already handled the rejection. Swallow it so it isn't an unhandled rejection.
+				});
+				delete this.#trackRequests[mediaStreamKind];
+			}
+			if (this.#tracks[mediaStreamKind]) {
+				if (mediaStreamKind === MediaStreamsKinds.Microphone) {
+					Hardware.stopNoiseSuppression();
+				}
+				StreamManager.#releaseTrack(this.#tracks[mediaStreamKind].track);
+				delete this.#tracks[mediaStreamKind];
+			}
+			if (mediaStreamKind === MediaStreamsKinds.Microphone && !trackRequest && !hasLocalTrack && Hardware.noiseSuppressionInputStream) {
+				// What holds the device is the noise suppression graph, not the cache entry: #tracks keeps only the
+				// graph's processed output, while the raw mic lives in noiseSuppressionInputStream. A capture that
+				// fails erases its cache entry without touching the graph an earlier capture left behind, so the
+				// branch above finds nothing to reap and the raw mic stays captured with nobody consuming it. Here
+				// no capture is in flight to adopt that graph and no track is cached, so this teardown is its last
+				// owner. It cannot mute a live publication: every caller reaches this only after stopping its own
+				// stream. A raw-fallback mic (the graph failed to init) leaves no input stream, so it is untouched.
+				Hardware.stopNoiseSuppression();
+			}
+			if (mediaStreamKind === MediaStreamsKinds.Microphone && !trackRequest) {
+				// Drop the mic capture chain at this teardown boundary so the next session starts a fresh chain,
+				// but only when no mic capture is in flight (trackRequest was falsy on entry). Resetting while a
+				// capture is still running would let a new capture run in parallel against the shared
+				// NoiseSuppression graph, losing the serialization the chain provides (an old late getUserMedia
+				// could close the AudioContext / stop the new raw track). A truly hung in-flight capture is not
+				// force-broken here (needs NS-session cancellation). Mid device-switch this is reached only from
+				// CallApi.#releaseStream, and only for a call that leaves needToStopStreams on - the plain engine
+				// turns it off for the CallApi it creates, so its switch never passes through here.
+				this.#micRequestChain = null;
+			}
+		}
+
+		/**
+		 * Gathers the kinds of one request into a single stream.
+		 *
+		 * A kind can be asked for in its own promise while another comes from the cache or from a
+		 * request already in flight, and then the two settle independently. Two of the ways one can
+		 * fail are not media failures at all: a kind that was withheld deliberately - the effect
+		 * that could not start releases the camera - and a kind a newer request has taken over.
+		 * Neither says anything about the kind that did arrive, and throwing on them would hand the
+		 * caller nothing. Callers stop their previous stream before asking, so that is not merely a
+		 * capture that failed: PlainCall.replaceLocalMediaStream() would leave the call without a
+		 * published microphone because the camera was withheld - the one thing the withholding is
+		 * written to avoid.
+		 *
+		 * A real failure of any kind still fails the request, as before. And when nothing arrived at
+		 * all, the neutral reason is what the caller sees: it is the difference between a capture
+		 * that ends quietly and one that has to be reported.
+		 */
+		#processGetUserMediaPromises(promises) {
+			return Promise.allSettled(promises).then(results => {
+				const tracks = new Map();
+				let neutralReason = null;
+				results.forEach(result => {
+					if (result.reason) {
+						const name = result.reason.name;
+						if (name !== STREAM_MANAGER_WITHHELD && name !== STREAM_MANAGER_SUPERSEDED) {
+							throw result.reason;
+						}
+						neutralReason = neutralReason ?? result.reason;
+						return;
+					}
+					result.value.forEach(track => {
+						tracks.set(track.id, track);
+					});
+				});
+				if (tracks.size > 0) {
+					return new MediaStream([...tracks.values()]);
+				}
+				throw neutralReason ?? {
+					name: 'StreamManagerError_getUserMedia',
+					message: 'Could not get any media stream'
+				};
+			});
+		}
+		#getUserMedia(constraints) {
+			const promises = [];
+			const newConstraints = {
+				video: false,
+				audio: false
+			};
+			const videoPromise = this.#getMediaPromise(constraints.video, MediaStreamsKinds.Camera);
+			const audioPromise = this.#getMediaPromise(constraints.audio, MediaStreamsKinds.Microphone);
+			if (videoPromise) {
+				promises.push(videoPromise);
+			} else if (constraints.video) {
+				newConstraints.video = constraints.video;
+			}
+			if (audioPromise) {
+				promises.push(audioPromise);
+			} else if (constraints.audio) {
+				newConstraints.audio = constraints.audio;
+			}
+			if (promises.length === Number(Boolean(constraints.video)) + Number(Boolean(constraints.audio))) {
+				return promises;
+			}
+
+			// Seq captured per kind when this request is registered below. Every completion handler
+			// checks it so a late old request (divergent constraints run in parallel) can never mutate
+			// the current #tracks/#trackRequests - it only stops its own now-stale result.
+			const requestSeq = {};
+
+			// Microphone captures share one NoiseSuppressionService (a single AudioContext / input stream /
+			// destination). Running divergent-constraint captures truly in parallel lets a new capture tear
+			// down and recreate that graph via stopNoiseSuppression()/turn() while an older turn() is still
+			// mutating it - which can stop the new input or return a dead processed track. The seq-guard only
+			// protects state at settle time, not the NS graph mutation during the in-flight turn(). So chain
+			// each new mic capture on the previous one's settle: the NS reconfiguration is never concurrent,
+			// and last-request-wins still holds (the newest constraints run last, and older settled captures
+			// are seq-stale so they cannot mutate current state).
+			// Cancelled by stopStream(Camera): the capture may still be waiting for its turn below
+			const cameraAbort = newConstraints.video ? new AbortController() : null;
+			const launchOptions = {
+				signal: cameraAbort?.signal
+			};
+			let mediaRequest;
+			if (newConstraints.audio) {
+				const previousMicRequest = this.#micRequestChain ?? Promise.resolve();
+				mediaRequest = previousMicRequest.then(() => {
+					// Skip a dead intermediate selection: if a newer mic request already superseded this one
+					// before its turn to run, don't capture/reconfigure NS at all - return a no-op so the
+					// newest request is not delayed behind a request nobody wants anymore.
+					const micSuperseded = !this.#isCurrentRequest(MediaStreamsKinds.Microphone, requestSeq);
+					const videoSuperseded = !newConstraints.video || !this.#isCurrentRequest(MediaStreamsKinds.Camera, requestSeq);
+					if (micSuperseded && videoSuperseded) {
+						return null;
+					}
+					return Hardware.getUserMedia(newConstraints, launchOptions);
+				});
+				this.#micRequestChain = mediaRequest.catch(() => {});
+			} else {
+				mediaRequest = Hardware.getUserMedia(newConstraints, launchOptions);
+			}
+			const streamPromise = new Promise((resolve, reject) => {
+				mediaRequest.then(stream => {
+					if (!stream) {
+						// This mic capture was skipped as superseded-before-launch. Report it as a superseded
+						// no-op (not a media failure) so the client does not run a fallback.
+						reject({
+							name: STREAM_MANAGER_SUPERSEDED,
+							message: 'Media request superseded before capture'
+						});
+						return;
+					}
+					const videoTrack = stream.getVideoTracks()?.[0];
+					const audioTrack = stream.getAudioTracks()?.[0];
+
+					// FINAL partial-supersede contract: supersede-drop applies ONLY to a single-kind request (a
+					// standalone device switch) - a stale one is dropped so the switch's stale capture no-ops. A
+					// multi-kind (combined initial) request always resolves with every track it captured; a kind of it
+					// that a newer standalone switch superseded is left in the resolved stream (the switch replaces that
+					// kind at the consumer). Each current kind is committed to #tracks (the reuse cache reaped by
+					// stopStream); a superseded kind is not cached - its newer owner caches its own.
+					// A standalone device switch is a request for one kind - that is what the supersede-drop
+					// above is about. Counted by the tracks that came back instead, a combined capture that
+					// lost one of them - the effect that could not start releases the camera and leaves the
+					// microphone - reads as a switch, and the drop takes the track it did get: the call ends
+					// up with neither, where it was meant to end up with sound and no camera.
+					const requestedKindCount = Number(Boolean(newConstraints.video)) + Number(Boolean(newConstraints.audio));
+					const isDeviceSwitch = requestedKindCount === 1;
+					const videoSuperseded = Boolean(videoTrack) && !this.#isCurrentRequest(MediaStreamsKinds.Camera, requestSeq);
+					const audioSuperseded = Boolean(audioTrack) && !this.#isCurrentRequest(MediaStreamsKinds.Microphone, requestSeq);
+					if (videoTrack) {
+						if (!videoSuperseded) {
+							StreamManager.#releaseTrack(this.#tracks[MediaStreamsKinds.Camera]?.track);
+							this.#tracks[MediaStreamsKinds.Camera] = {
+								track: videoTrack,
+								constraints: constraints.video
+							};
+							delete this.#trackRequests[MediaStreamsKinds.Camera];
+						} else if (isDeviceSwitch) {
+							stream.removeTrack(videoTrack);
+							StreamManager.#releaseTrack(videoTrack);
+						}
+					}
+					if (audioTrack) {
+						if (!audioSuperseded) {
+							if (audioTrack.id !== this.#tracks[MediaStreamsKinds.Microphone]?.track.id) {
+								this.#tracks[MediaStreamsKinds.Microphone]?.track?.stop();
+							}
+
+							// The cache entry is refreshed even when the track is the same object: with noise
+							// suppression the processed track survives a device switch, and its constraints are what
+							// the next request is deduplicated against - stale ones would hand back the old device.
+							this.#tracks[MediaStreamsKinds.Microphone] = {
+								track: audioTrack,
+								constraints: constraints.audio
+							};
+							delete this.#trackRequests[MediaStreamsKinds.Microphone];
+						} else if (isDeviceSwitch) {
+							stream.removeTrack(audioTrack);
+
+							// audioTrack is only the processed OUTPUT; the raw mic lives in noiseSuppressionInputStream.
+							// That output belongs to the noise suppression graph, not to this request: while the graph
+							// still hands it out, disposing of it is the next capture's job - it replaces the graph and
+							// releases the raw mic behind it. A raw-fallback track (the graph failed to init) has no
+							// graph behind it, so it is this request's to stop.
+							if (!Hardware.noiseSuppressionOutputStream?.getTrackById(audioTrack.id)) {
+								audioTrack.stop();
+							}
+						}
+					}
+
+					// A kind that was asked for and did not arrive - the capture layer refused it, or a consumer
+					// released it on the way out, as the effect that could not start does with the camera -
+					// has no track to cache and nothing left to wait for. An entry left behind here would go
+					// on telling everyone that a capture of that kind is still on its way.
+					if (newConstraints.video && !videoTrack && this.#isCurrentRequest(MediaStreamsKinds.Camera, requestSeq)) {
+						delete this.#trackRequests[MediaStreamsKinds.Camera];
+					}
+					if (newConstraints.audio && !audioTrack && this.#isCurrentRequest(MediaStreamsKinds.Microphone, requestSeq)) {
+						delete this.#trackRequests[MediaStreamsKinds.Microphone];
+					}
+					const remainingTracks = stream.getTracks();
+					if (remainingTracks.length === 0) {
+						// Nothing to hand back, and the reason decides what the consumer does about it. A kind taken
+						// over by a newer request is a neutral no-op: that request delivers it, and a fallback here
+						// would unseat the device it selected. A kind that was asked for and never arrived is not -
+						// nobody owes it, and the consumer has to end up without it instead of waiting.
+						const withheld = newConstraints.video && !videoTrack || newConstraints.audio && !audioTrack;
+						const reason = new Error(withheld ? 'Media request delivered nothing' : 'Media request superseded');
+						reason.name = withheld ? STREAM_MANAGER_WITHHELD : STREAM_MANAGER_SUPERSEDED;
+						reject(reason);
+						return;
+					}
+					resolve(remainingTracks);
+				}).catch(error => {
+					let anyCurrent = false;
+					if (newConstraints.video) {
+						if (this.#isCurrentRequest(MediaStreamsKinds.Camera, requestSeq)) {
+							anyCurrent = true;
+							delete this.#tracks[MediaStreamsKinds.Camera];
+							delete this.#trackRequests[MediaStreamsKinds.Camera];
+						}
+					}
+					if (newConstraints.audio) {
+						if (this.#isCurrentRequest(MediaStreamsKinds.Microphone, requestSeq)) {
+							anyCurrent = true;
+							delete this.#tracks[MediaStreamsKinds.Microphone];
+							delete this.#trackRequests[MediaStreamsKinds.Microphone];
+						}
+					}
+
+					// getUserMedia is atomic: on failure no kind was captured. Report SUPERSEDED only when
+					// EVERY requested kind was already superseded (each is re-delivered by its newer owner, so
+					// the consumer must not fall back). If any requested kind is still current, its genuine
+					// failure must propagate so that kind's consumer can fall back / report it.
+					reject(anyCurrent ? error : {
+						name: STREAM_MANAGER_SUPERSEDED,
+						message: 'Media request superseded'
+					});
+				});
+			});
+			if (newConstraints.video) {
+				requestSeq[MediaStreamsKinds.Camera] = this.#setTrackRequest(MediaStreamsKinds.Camera, streamPromise, newConstraints.video, cameraAbort);
+			}
+			if (newConstraints.audio) {
+				requestSeq[MediaStreamsKinds.Microphone] = this.#setTrackRequest(MediaStreamsKinds.Microphone, streamPromise, newConstraints.audio);
+			}
+			promises.push(streamPromise);
+			return promises;
+		}
+		#setTrackRequest(kind, promise, constraints, abort = null) {
+			this.#requestSeq[kind] = (this.#requestSeq[kind] || 0) + 1;
+			this.#trackRequests[kind] = {
+				promise,
+				constraints,
+				abort
+			};
+			return this.#requestSeq[kind];
+		}
+		#isCurrentRequest(kind, requestSeq) {
+			// A kind absent from the snapshot was not registered by this request, so it is not stale.
+			return requestSeq[kind] === undefined || this.#requestSeq[kind] === requestSeq[kind];
+		}
+		#getUserScreen() {
+			const promises = [];
+			let streamRequest = null;
+			const videoPromise = this.#getMediaPromise(undefined, MediaStreamsKinds.Screen);
+			const audioPromise = this.#getMediaPromise(undefined, MediaStreamsKinds.ScreenAudio);
+			if (videoPromise) {
+				promises.push(videoPromise);
+			}
+			if (audioPromise) {
+				promises.push(audioPromise);
+			}
+			if (promises.length > 0) {
+				return promises;
+			}
+			const screenConstraints = this.#getScreenConstraints();
+			if (this.#isLegacyDesktop) {
+				streamRequest = Hardware.getUserMedia(screenConstraints);
+			} else if (navigator.mediaDevices.getDisplayMedia) {
+				streamRequest = navigator.mediaDevices.getDisplayMedia(screenConstraints);
+			} else {
+				const error = {
+					message: 'Screen sharing is not supported'
+				};
+				promises.push(Promise.reject(error));
+				return promises;
+			}
+			const streamPromise = new Promise((resolve, reject) => {
+				streamRequest.then(stream => {
+					const videoTrack = stream.getVideoTracks()?.[0];
+					const audioTrack = stream.getAudioTracks()?.[0];
+					if (videoTrack) {
+						this.#tracks[MediaStreamsKinds.Screen]?.track?.stop();
+						this.#tracks[MediaStreamsKinds.Screen] = {
+							track: videoTrack
+						};
+						delete this.#trackRequests[MediaStreamsKinds.Screen];
+					}
+					if (audioTrack) {
+						this.#tracks[MediaStreamsKinds.ScreenAudio]?.track?.stop();
+						this.#tracks[MediaStreamsKinds.ScreenAudio] = {
+							track: audioTrack
+						};
+						delete this.#trackRequests[MediaStreamsKinds.ScreenAudio];
+					}
+					resolve(stream.getTracks());
+				}).catch(error => {
+					delete this.#tracks[MediaStreamsKinds.Screen];
+					delete this.#tracks[MediaStreamsKinds.ScreenAudio];
+					delete this.#trackRequests[MediaStreamsKinds.Screen];
+					delete this.#trackRequests[MediaStreamsKinds.ScreenAudio];
+					reject(error);
+				});
+			});
+			this.#setTrackRequest(MediaStreamsKinds.Screen, streamPromise, undefined);
+			this.#setTrackRequest(MediaStreamsKinds.ScreenAudio, streamPromise, undefined);
+			promises.push(streamPromise);
+			return promises;
+		}
+		#isSameConstraints(constraintsA, constraintsB) {
+			if (!constraintsA && !constraintsB) {
+				return true;
+			}
+			if (!constraintsA || !constraintsB) {
+				return false;
+			}
+			const keys1 = Object.keys(constraintsA);
+			const keys2 = Object.keys(constraintsB);
+			if (keys1.length !== keys2.length) {
+				return false;
+			}
+			for (const key of keys1) {
+				if (JSON.stringify(constraintsA[key]) !== JSON.stringify(constraintsB[key])) {
+					return false;
+				}
+			}
+			return true;
+		}
+		#getMediaPromise(constraints, kind) {
+			const trackRequest = this.#trackRequests[kind];
+			if (constraints && trackRequest) {
+				// Reuse an in-flight request only when its constraints match; a request
+				// for a different device must not receive the previous device's promise.
+				if (this.#isSameConstraints(constraints, trackRequest.constraints)) {
+					return trackRequest.promise;
+				}
+				return null;
+			}
+			const localTrack = this.#tracks[kind];
+			const isSameConstraints = this.#isSameConstraints(constraints, localTrack?.constraints);
+			// With a raw-fallback mic (NS init failed → no input stream) the local track is itself
+			// the live device track, so don't gate reuse on noiseSuppressionInputStream.
+			const isInputTrackLived = kind !== MediaStreamsKinds.Microphone || !Hardware.noiseSuppressionInputStream || Hardware.noiseSuppressionInputStream.getAudioTracks().length > 0 && Hardware.noiseSuppressionInputStream.getAudioTracks()[0].readyState === 'live';
+			if (localTrack?.track?.readyState === 'live' && isInputTrackLived && isSameConstraints) {
+				return Promise.resolve([localTrack.track]);
+			}
+			return null;
+		}
+		#getScreenConstraints() {
+			const screenShareWidth = 1920;
+			const screenShareHeight = 1080;
+			if (this.#isLegacyDesktop) {
+				return {
+					video: {
+						mandatory: {
+							chromeMediaSource: 'screen',
+							maxWidth: screenShareWidth,
+							maxHeight: screenShareHeight,
+							maxFrameRate: 5
+						}
+					}
+				};
+			}
+			return {
+				video: {
+					cursor: 'always',
+					width: {
+						ideal: screenShareWidth
+					},
+					height: {
+						ideal: screenShareHeight
+					}
+				},
+				systemAudio: 'include',
+				audio: true
+			};
+		}
+	}
+	const CallStreamManager = new StreamManager();
+
+	/**
+	 * What the call publishes from its camera right now, for whoever has to look at that track instead
+	 * of opening a camera of their own - the preview in the background gallery, above all.
+	 *
+	 * A layer of its own rather than a few getters on the hardware layer: the answers come from the
+	 * capture layer, and the capture layer is built on the hardware one. Asking it back from there
+	 * closes a circle, and in a circle one of the two modules is still empty when the other is being
+	 * evaluated. Here both are below this file, and nothing points back up.
+	 */
+	class CameraTrackInfo {
+		// raised by the call around a republish it starts for the effect; see isCapturePending
+		#republishPending = false;
+
+		// The camera track the call publishes right now, effect or no effect. A preview borrows it
+		// instead of opening the camera a second time: two captures of one device mean two ISP
+		// pipelines running side by side while the user is judging how the first one looks.
+		get published() {
+			const track = CallStreamManager.getLocalStream(MediaStreamsKinds.Camera);
+			return track?.readyState === 'live' ? track : null;
+		}
+
+		// The processed camera track the capture publishes right now, if there is one. The background
+		// dialog shows it in its preview instead of opening a second capture of the same camera: a mode
+		// switch reaches such a track without replacing it, so the preview never goes stale.
+		get processed() {
+			const track = CallStreamManager.getLocalStream(MediaStreamsKinds.Camera);
+			return call_lib_backgroundBlur.backgroundBlurService.isProcessedTrack(track) ? track : null;
+		}
+
+		/**
+		 * Whether the camera is on its way: a capture in flight, or a republish the call has begun
+		 * and not finished. This is what separates "the effect has not arrived yet" from "it is not
+		 * coming": a preview waiting for the call's processed track has to wait through the whole
+		 * pipeline start - a cold worker, wasm and model warm-up is up to half a minute - and must
+		 * not start composing an effect of its own next to the one being built.
+		 *
+		 * The republish flag is needed because the capture layer is emptied before the capture is
+		 * asked for, and in between there is nothing for a request to be found in.
+		 */
+		get isCapturePending() {
+			return this.#republishPending || CallStreamManager.getPendingRequest(MediaStreamsKinds.Camera) !== null;
+		}
+
+		// Raised by the call for the whole of a republish it starts for the effect, and lowered when
+		// that republish settles - whether it published anything or not.
+		setRepublishPending(pending) {
+			this.#republishPending = pending === true;
+		}
+	}
+	const CameraTrack = new CameraTrackInfo();
+
 	function lpad(str, length, chr) {
 		str = str.toString();
 		chr = chr || ' ';
@@ -447,6 +1956,8 @@ this.BX = this.BX || {};
 		onUserCameraState: 'onUserCameraState',
 		onCameraPublishing: 'onCameraPublishing',
 		onMicrophonePublishing: 'onMicrophonePublishing',
+		onMicrophoneMutedBySystem: 'onMicrophoneMutedBySystem',
+		onMicrophoneSilent: 'onMicrophoneSilent',
 		onNeedResetMediaDevicesState: 'onNeedResetMediaDevicesState',
 		onUserVideoPaused: 'onUserVideoPaused',
 		onUserScreenState: 'onUserScreenState',
@@ -455,6 +1966,7 @@ this.BX = this.BX || {};
 		onUserVoiceStopped: 'onUserVoiceStopped',
 		onUserFloorRequest: 'onUserFloorRequest',
 		onTurnOnCamera: 'onTurnOnCamera',
+		onCameraRecoveryFailed: 'onCameraRecoveryFailed',
 		onAllParticipantsAudioMuted: 'onAllParticipantsAudioMuted',
 		onAllParticipantsVideoMuted: 'onAllParticipantsVideoMuted',
 		onAllParticipantsScreenshareMuted: 'onAllParticipantsScreenshareMuted',
@@ -464,6 +1976,7 @@ this.BX = this.BX || {};
 		onUserRoleChanged: 'onUserRoleChanged',
 		onParticipantMuted: 'onParticipantMuted',
 		onUserEmotion: 'onUserEmotion',
+		onUserReaction: 'onUserReaction',
 		onTrackSubscriptionFailed: 'onTrackSubscriptionFailed',
 		onUserStatsReceived: 'onUserStatsReceived',
 		onCustomMessage: 'onCustomMessage',
@@ -480,6 +1993,8 @@ this.BX = this.BX || {};
 		onRemoteMediaStopped: 'onRemoteMediaStopped',
 		onBadNetworkIndicator: 'onBadNetworkIndicator',
 		onConnectionQualityChanged: 'onConnectionQualityChanged',
+		onQoSStateChanged: 'onQoSStateChanged',
+		onQoSNotifyRequested: 'onQoSNotifyRequested',
 		onNetworkProblem: 'onNetworkProblem',
 		onReconnecting: 'onReconnecting',
 		onReconnected: 'onReconnected',
@@ -512,163 +2027,38 @@ this.BX = this.BX || {};
 		jwt: 2
 	};
 
-	const ClientPlatform = 'web';
-	const ClientVersion = '1.0.0';
-	const MediaStreamsKinds = {
-		Camera: 1,
-		Microphone: 2,
-		Screen: 3,
-		ScreenAudio: 4
-	};
-	const CALL_STATE = {
-		CONNECTED: 'Connected',
-		PROGRESSING: 'Progressing',
-		TERMINATED: 'Terminated'
-	};
-	const VIDEO_QUEUE = {
-		INITIAL: '',
-		ENABLE: 'enable',
-		DISABLE: 'disable'
-	};
-	const AUDIO_QUEUE = {
-		INITIAL: '',
-		ENABLE: 'enable',
-		DISABLE: 'disable'
-	};
-	const MONITORING_METRICS = {
-		COUNT_TRACKS: 'COUNT_TRACKS',
-		COUNT_VIDEO_TRACKS: 'COUNT_VIDEO_TRACKS',
-		COUNT_AUDIO_TRACKS: 'COUNT_AUDIO_TRACKS',
-		PACKET_LOST_RECEIVE: 'PACKET_LOST_RECEIVE',
-		PACKET_LOST_SEND: 'PACKET_LOST_SEND',
-		BITRATE_IN: 'BITRATE_IN',
-		BITRATE_OUT: 'BITRATE_OUT',
-		CONN_SCORE_CURRENT: 'CONN_SCORE_CURRENT',
-		FRAMES_LOSS: 'FRAMES_LOSS',
-		FREEZE_COUNT: 'FREEZE_COUNT',
-		TOTAL_FREEZE_DURATION: 'TOTAL_FREEZE_DURATION',
-		JITTER: 'JITTER',
-		FRAMES_DECODED: 'FRAMES_DECODED',
-		FRAMES_DROPPED: 'FRAMES_DROPPED',
-		FRAMES_RECEIVED: 'FRAMES_RECEIVED'
-	};
-	const MONITORING_METRICS_PROMETHEUS = {
-		COUNT_TRACKS: 'webrtc_active_tracks',
-		COUNT_VIDEO_TRACKS: 'webrtc_active_video_tracks',
-		COUNT_AUDIO_TRACKS: 'webrtc_active_audio_tracks',
-		PACKET_LOST_RECEIVE: 'webrtc_packets_lost_receive_total',
-		PACKET_LOST_SEND: 'webrtc_packets_lost_send_total',
-		BITRATE_IN: 'webrtc_bitrate_receive_bps',
-		BITRATE_OUT: 'webrtc_bitrate_send_bps',
-		CONN_SCORE_CURRENT: 'webrtc_connection_score',
-		FRAMES_LOSS: 'webrtc_frames_lost_total',
-		FREEZE_COUNT: 'webrtc_freeze_count_total',
-		TOTAL_FREEZE_DURATION: 'webrtc_freeze_duration_seconds_total',
-		JITTER: 'webrtc_jitter_seconds',
-		FRAMES_DECODED: 'webrtc_frames_decoded_total',
-		FRAMES_DROPPED: 'webrtc_frames_dropped_total',
-		FRAMES_RECEIVED: 'webrtc_frames_received_total'
-	};
-	const RecorderStatus = {
-		UNAVAILABLE: 0,
-		// recording not available at the moment
-		NONE: 1,
-		// recording not started but available
-		ENABLED: 2,
-		// recording started and not paused
-		DISABLED: 3,
-		// recording stopped and can not be resumed
-		PAUSED: 4,
-		// recording started and paused
-		DESTROYED: 5 // recording will be aborted and no results will be provided
-	};
-	const CloudRecordStatus = {
-		NONE: 1,
-		// record not started
-		STARTED: 2,
-		// record started and not paused
-		STOPPED: 3,
-		// record stopped and can not be resumed
-		PAUSED: 4,
-		// record started and paused
-		DESTROYED: 5 // record will be aborted and no results will be provided
-	};
-	const CloudRecordKind = {
-		AUDIO: 1,
-		VIDEO: 2
-	};
-	const JoinRequestFailedCodes = {
-		CanNotCreateRoom: 1,
-		InputError: 2,
-		AccessDenied: 3,
-		RoomNotFound: 5,
-		MalfunctioningSignaling: 7,
-		JsonParsingError: 'JsonParsingError',
-		UnexpectedResponse: 'UnexpectedResponse',
-		FailedRequest: 'FailedRequest',
-		AbortedRequest: 'AbortedRequest',
-		BodyReadError: 'BodyReadError',
-		UnknownError: 'UnknownError'
-	};
-	const ConnectionType = {
-		PeerToPeer: 0,
-		MediaServer: 1
-	};
-	const CloseCode = {
-		Normal: 1000,
-		Reconnect: 4001
-	};
-	const CallApiEvent = {
-		Reconnected: 'Reconnected',
-		Connected: 'Connected'
-	};
-	const LOG_LEVEL = {
-		INFO: 'INFO',
-		WARNING: 'WARNING',
-		ERROR: 'ERROR'
-	};
-	const MONITORING_EVENTS_NAME_LIST = {
-		TRACK_SUBSCRIPTION_FAILED: 'webrtc_track_subscription_failed',
-		TRACK_SUBSCRIPTION_DELAY: 'webrtc_track_subscription_delay',
-		HIGH_PACKET_LOSS_SEND: 'webrtc_high_packet_loss_send',
-		HIGH_PACKET_LOSS_RECEIVE: 'webrtc_high_packet_loss_receive',
-		CPU_ISSUES: 'webrtc_cpu_issues',
-		AUTO_QUALITY_DEGRADED: 'webrtc_auto_quality_degraded',
-		AUTO_QUALITY_IMPROVED: 'webrtc_auto_quality_improved',
-		NETWORK_ISSUES: 'webrtc_network_issues',
-		NETWORK_LATENCY_MS: 'webrtc_network_latency_ms',
-		PEER_CONNECTION_REFUSED: 'webrtc_peer_connection_refused',
-		// PEER_CONNECTION_ISSUES: 'webrtc_peer_connection_issues', // removed
-		PEER_CONNECTION_ISSUES_HANDLING_OFFER: 'webrtc_peer_connection_issues_handling_offer',
-		PEER_CONNECTION_ISSUES_HANDLING_ANSWER: 'webrtc_peer_connection_issues_handling_answer',
-		PEER_CONNECTION_ISSUES_ADDING_ICE_CANDIDATE: 'webrtc_peer_connection_issues_adding_ice_candidate',
-		USER_CAMERA_DISABLED: 'webrtc_user_camera_disabled',
-		USER_RECONNECTED: 'webrtc_user_reconnected',
-		LOCAL_VIDEO_STREAM_RECEIVING_FAILED: 'webrtc_local_video_stream_receiving_failed',
-		LOCAL_MICROPHONE_STREAM_RECEIVING_FAILED: 'webrtc_local_microphone_stream_receiving_failed',
-		LOCAL_SCREEN_STREAM_RECEIVING_FAILED: 'webrtc_local_screen_stream_receiving_failed',
-		LOCAL_VIDEO_STREAM_PUBLICATION_FAILED: 'webrtc_local_video_stream_publication_failed',
-		LOCAL_MICROPHONE_STREAM_PUBLICATION_FAILED: 'webrtc_local_microphone_stream_publication_failed',
-		LOCAL_SCREEN_STREAM_PUBLICATION_FAILED: 'webrtc_local_screen_stream_publication_failed',
-		STREAM_FAILURE_TOTAL: 'webrtc_stream_failure_total',
-		// not implemented yet
-		RECONNECT_ATTEMPTS: 'webrtc_reconnect_attempts',
-		// not implemented yet
-		RECONNECT_DURATION_SECONDS: 'webrtc_reconnect_duration_seconds',
-		// not implemented yet
-		CPU_USAGE_PERCENT: 'webrtc_cpu_usage_percent',
-		// not implemented yet
-		HIGH_PACKET_LOSS_PERCENT: 'webrtc_packet_loss_percent',
-		// not implemented yet
-		SUBSCRIPTION_DELAY_MS: 'webrtc_subscription_delay_ms' // not implemented yet
-	};
-	const ReconnectionReason = {
-		PingPongMissed: 'PingPongMissed',
-		PeerConnectionFailed: 'PeerConnectionFailed',
-		WsTransportClosed: 'WsTransportClosed',
-		LeaveCommand: 'LeaveCommand',
-		JoinResponseError: 'JoinResponseError'
-	};
+	// Shared by all engines: mobile providers mirror this shape, so mixed web-mobile calls interoperate.
+	const reactionType = 'reaction';
+	const reactionVersion = 1;
+
+	/** `senderId` is stamped by the transport; `userId` is for name resolving, and `senderId` wins on a mismatch. */
+	function createReactionEnvelope(reactionId, author) {
+		return {
+			type: reactionType,
+			v: reactionVersion,
+			reactionId,
+			userId: author.userId,
+			firstName: author.firstName,
+			lastName: author.lastName
+		};
+	}
+
+	/**
+	 * Returns null for an unknown type or version, so newer senders do not break us.
+	 * Compared by value: iOS signaling sends top-level fields as strings ('1', '42').
+	 */
+	function parseReactionEnvelope(envelope) {
+		if (!envelope || String(envelope.type) !== reactionType || Number(envelope.v) !== reactionVersion) {
+			return null;
+		}
+		const userId = Number(envelope.userId);
+		return {
+			reactionId: envelope.reactionId,
+			userId: Number.isInteger(userId) && userId > 0 ? userId : envelope.userId,
+			firstName: envelope.firstName,
+			lastName: envelope.lastName
+		};
+	}
 
 	class JoinResponseError extends Error {
 		constructor(error, code) {
@@ -761,6 +2151,8 @@ this.BX = this.BX || {};
 		[MediaStreamsKinds.ScreenAudio]: 'sharingAudio'
 	};
 	const blankAvatar = '/bitrix/js/im/images/blank.gif';
+	const RINGING_DEVICE_ID_STORAGE_KEY = 'call_ringing_device_id';
+	let ringingDeviceId = '';
 	const CALL_ALREADY_FINISHED_EVENT = 'BX.Call.Engine:callAlreadyFinished';
 	let userData = {};
 	let usersInProcess = {};
@@ -1166,6 +2558,23 @@ this.BX = this.BX || {};
 			return v.toString(16);
 		});
 	};
+	const getRingingDeviceId = () => {
+		if (ringingDeviceId) {
+			return ringingDeviceId;
+		}
+		try {
+			const storedId = window.localStorage.getItem(RINGING_DEVICE_ID_STORAGE_KEY);
+			if (main_core.Type.isStringFilled(storedId)) {
+				ringingDeviceId = storedId;
+				return ringingDeviceId;
+			}
+			ringingDeviceId = getUuidv4();
+			window.localStorage.setItem(RINGING_DEVICE_ID_STORAGE_KEY, ringingDeviceId);
+		} catch {
+			ringingDeviceId = getUuidv4();
+		}
+		return ringingDeviceId;
+	};
 	function reportConnectionResult(callId, connectionResult) {
 		BX.ajax.runAction("call.CallManager.reportConnection", {
 			data: {
@@ -1406,13 +2815,13 @@ this.BX = this.BX || {};
 		}
 		const nowDate = new Date();
 		let startDate = new Date(startTime);
-		if (startDate.getTime() < nowDate.getTime()) {
+		if (!Number.isFinite(startDate.getTime())) {
+			return '';
+		}
+		if (startDate > nowDate) {
 			startDate = nowDate;
 		}
-		let totalTime = nowDate - startDate;
-		if (totalTime <= 0) {
-			totalTime = 0;
-		}
+		const totalTime = nowDate - startDate;
 		let second = Math.floor(totalTime / 1000);
 		let hour = Math.floor(second / 60 / 60);
 		if (hour > 0) {
@@ -1426,18 +2835,17 @@ this.BX = this.BX || {};
 	}
 	function getTimeInSeconds(startTime) {
 		if (!startTime) {
-			return '';
+			return 0;
 		}
 		const nowDate = new Date();
 		let startDate = new Date(startTime);
-		if (startDate.getTime() < nowDate.getDate()) {
+		if (!Number.isFinite(startDate.getTime())) {
+			return 0;
+		}
+		if (startDate > nowDate) {
 			startDate = nowDate;
 		}
-		let totalTime = nowDate - startDate;
-		if (totalTime <= 0) {
-			totalTime = 0;
-		}
-		return Math.floor(totalTime / 1000);
+		return Math.floor((nowDate - startDate) / 1000);
 	}
 	const isConferenceChatEnabled = () => {
 		return BX.message('conference_chat_enabled');
@@ -1478,16 +2886,54 @@ this.BX = this.BX || {};
 	}
 
 	/**
-	 * Offline reclassification gate (STATUS-01): a network FailedRequest reported while the client is
-	 * confirmed offline. navigator is not read here — isOnline is passed in for testability, so the
-	 * boundary stays strictly navigator.onLine === false at the single call site (controller.js).
+	 * Name of the rejection: its own name when it has one, its type otherwise. Never an empty
+	 * string, so an error carrying no message still reaches analytics identifiable.
+	 *
+	 * @param {*} error
+	 * @returns {string}
+	 */
+	function getCallConnectionErrorClass(error) {
+		if (main_core.Type.isStringFilled(error?.name)) {
+			return error.name;
+		}
+		if (main_core.Type.isObject(error)) {
+			return 'Object';
+		}
+
+		// '[object Null]' -> 'null': the own type name of a primitive rejection
+		return Object.prototype.toString.call(error).slice(8, -1).toLowerCase();
+	}
+	const EMPTY_CALL_TOKEN_CODE = 'EMPTY_CALL_TOKEN';
+
+	/**
+	 * The call token is missing: every caller of this says the same thing the same way, so the outcome is
+	 * one status on the dashboard and not one per call site. The code is explicit - the text rule of
+	 * `getUnknownErrorType` stays as the fallback for builds that do not carry the code yet.
+	 *
+	 * @returns {Error}
+	 */
+	function createEmptyCallTokenError() {
+		const error = new Error('Empty callToken');
+		error.code = EMPTY_CALL_TOKEN_CODE;
+		return error;
+	}
+
+	/**
+	 * Offline reclassification gate (STATUS-01): a network failure of the entry reported while the
+	 * client is confirmed offline. All three shapes such a failure takes belong here - a request that
+	 * failed outright, one that ran out of its own time, and a token the server was never asked for
+	 * (`CallTokenManager.getToken` swallows the failed load and answers with nothing) - because an
+	 * offline client produces any of them for the same reason. navigator is not read here — isOnline is
+	 * passed in for testability, so the boundary stays strictly navigator.onLine === false at the single
+	 * call site (controller.js).
 	 *
 	 * @param {string} errorCode
 	 * @param {boolean} isOnline
 	 * @returns {boolean}
 	 */
 	function isOfflineJoinFailure(errorCode, isOnline) {
-		return errorCode === JoinRequestFailedCodes.FailedRequest && isOnline === false;
+		const isNetworkFailure = errorCode === JoinRequestFailedCodes.FailedRequest || errorCode === JoinRequestFailedCodes.JoinTimeout || errorCode === EMPTY_CALL_TOKEN_CODE;
+		return isNetworkFailure && isOnline === false;
 	}
 
 	// Bounded resilience for the user-initiated /v2/join: a transient network blip
@@ -1519,14 +2965,23 @@ this.BX = this.BX || {};
 		return state;
 	};
 	const getJoinRetryDelay = attempt => Math.min(JOIN_RETRY_BASE_DELAY_MS * 2 ** (attempt - 1), JOIN_RETRY_MAX_DELAY_MS);
+
+	// The last attempt has no retry to fall back on, so it gets a longer, still bounded window.
+	const JOIN_LAST_ATTEMPT_TIMEOUT_MS = 30000;
+	const getJoinAttemptTimeout = attempt => attempt < JOIN_RETRY_MAX_ATTEMPTS ? JOIN_REQUEST_TIMEOUT_MS : JOIN_LAST_ATTEMPT_TIMEOUT_MS;
 	const isTransientJoinFailure = error => error instanceof JoinResponseError && error.code === JoinRequestFailedCodes.FailedRequest;
-	const createJoinAbortError = () => {
+	const createJoinAbortError = (lastAttemptError = null) => {
 		const error = new Error('Join request aborted');
 		error.name = 'AbortError';
 		// Keep the machine-readable cancel code so a retry aborted out of the loop (external cancel
 		// during backoff) still classifies as AbortedRequest in getCallConnectionErrorCode, not
 		// CLIENT_UNCLASSIFIED — this plain Error skips the fetch-catch JoinResponseError wrapping.
 		error.code = JoinRequestFailedCodes.AbortedRequest;
+
+		// The cancel hides why the join was still retrying; the caller reports that reason instead.
+		if (lastAttemptError) {
+			error.lastAttemptError = lastAttemptError;
+		}
 		return error;
 	};
 	const waitJoinRetryBackoff = (state, ms) => new Promise(resolve => {
@@ -1720,25 +3175,30 @@ this.BX = this.BX || {};
 				const timeoutId = setTimeout(() => {
 					timedOut = true;
 					abortController.abort();
-				}, JOIN_REQUEST_TIMEOUT_MS);
+				}, getJoinAttemptTimeout(attempt));
 				try {
 					return await Promise.race([runJoinAttempt(state, abortController, callOptions, chatId, mustCreate), attemptSettled]);
 				} catch (error) {
 					// External abort (abortGetCallConnectionData) stops the cycle at once, no retry.
 					if (state.externalAborted) {
-						throw createJoinAbortError();
+						throw createJoinAbortError(lastError);
 					}
-					lastError = error;
+
+					// A self-inflicted per-attempt timeout is an online transport failure (externalAborted
+					// is already handled above): keep it FailedRequest so the outcome is not reclassified
+					// as AbortedRequest outside the navigator.onLine boundary.
+					lastError = timedOut ? new JoinResponseError(error, JoinRequestFailedCodes.FailedRequest) : error;
 					const canRetry = (timedOut || isTransientJoinFailure(error)) && attempt < JOIN_RETRY_MAX_ATTEMPTS;
 					if (!canRetry) {
-						// A self-inflicted per-attempt timeout is an online transport failure (externalAborted
-						// is already handled above): keep it FailedRequest so the outcome is not reclassified
-						// as AbortedRequest outside the navigator.onLine boundary.
-						throw timedOut ? new JoinResponseError(error, JoinRequestFailedCodes.FailedRequest) : error;
+						// A self-inflicted timeout is our own limit running out, not a request the network
+						// refused: its own code keeps the two apart on the dashboard (externalAborted is
+						// already handled above, so this is never a cancellation). The offline gate counts it
+						// alongside FailedRequest, so an offline client is still not reported as an error.
+						throw timedOut ? new JoinResponseError(error, JoinRequestFailedCodes.JoinTimeout) : error;
 					}
 					await waitJoinRetryBackoff(state, getJoinRetryDelay(attempt));
 					if (state.externalAborted) {
-						throw createJoinAbortError();
+						throw createJoinAbortError(lastError);
 					}
 				} finally {
 					clearTimeout(timeoutId);
@@ -1820,6 +3280,16 @@ this.BX = this.BX || {};
 	const isStreamQualityFeatureEnabled = () => {
 		return main_core.Extension.getSettings('call.core')?.isStreamQualityFeatureEnabled;
 	};
+	const isAudioLossResilienceEnabled = () => {
+		return main_core.Extension.getSettings('call.core')?.isAudioLossResilienceEnabled;
+	};
+	const getMediaSwitchParams = () => {
+		const callSettings = main_core.Extension.getSettings('call.core')?.call || {};
+		return {
+			answerTimeoutMs: callSettings.mediaSwitchAnswerTimeoutMs,
+			deadlineMs: callSettings.mediaSwitchDeadlineMs
+		};
+	};
 	const isPictureInPictureFeatureEnabled = () => {
 		return main_core.Extension.getSettings('call.core')?.isPictureInPictureFeatureEnabled;
 	};
@@ -1871,7 +3341,38 @@ this.BX = this.BX || {};
 
 	/* ws logger */
 
+	// built on demand: a page that does not serve call.lib.media-log yet must not break the whole
+	// extension at import time
+	let mediaLogEvents = null;
+	function isMediaLogEvent(event) {
+		mediaLogEvents ??= new Set(Object.values(call_lib_mediaLog.MediaLogEvent));
+		return mediaLogEvents.has(event);
+	}
+	function toMediaLogEntry(params) {
+		if (main_core.Type.isPlainObject(params)) {
+			if (isMediaLogEvent(params.event)) {
+				return params;
+			}
+
+			// an old record can mean something else by `event` - a DOM event name, say. Such a value stays
+			// a field of the record and does not enter the event namespace of the journal
+			return {
+				...params,
+				event: call_lib_mediaLog.MediaLogEvent.LegacyText,
+				...(main_core.Type.isUndefined(params.event) ? {} : {
+					legacyEvent: params.event
+				})
+			};
+		}
+		return {
+			event: call_lib_mediaLog.MediaLogEvent.LegacyText,
+			message: logToString(params),
+			level: call_lib_mediaLog.MediaLogLevel.Info
+		};
+	}
 	function sendLog(params) {
+		call_lib_mediaLog.MediaLog.setConsoleMirror(isConsoleLogsEnabled);
+		call_lib_mediaLog.MediaLog.write(toMediaLogEntry(params));
 		const evnt = new main_core.Event.BaseEvent({
 			data: params
 		});
@@ -1913,6 +3414,15 @@ this.BX = this.BX || {};
 			return null;
 		}
 		return isLegacyCall(call.provider, call.scheme) ? call.id : call.uuid;
+	}
+	function getAnalyticsCallIdentifier(call) {
+		if (!call) {
+			return null;
+		}
+
+		// The numeric fallback is for a call with an empty room identifier: historical records have such,
+		// and a numeric key names the call better than no key at all.
+		return main_core.Type.isStringFilled(call.uuid) ? call.uuid : call.id;
 	}
 	function getClickLinkInterceptor() {
 		const handleClick = event => {
@@ -1997,6 +3507,7 @@ this.BX = this.BX || {};
 		getLogMessage,
 		logToString,
 		getUuidv4,
+		getRingingDeviceId,
 		reportConnectionResult,
 		sendTelemetryEvent,
 		isDesktop,
@@ -2036,6 +3547,8 @@ this.BX = this.BX || {};
 		canUseNewCallApi,
 		getSyncCallInvitePeriod,
 		isStreamQualityFeatureEnabled,
+		isAudioLossResilienceEnabled,
+		getMediaSwitchParams,
 		getCloudRecordSettings,
 		getNqeParams,
 		isUserControlFeatureEnabled,
@@ -2072,13 +3585,533 @@ this.BX = this.BX || {};
 		isCloudRecordLogEnabled,
 		getCallConnectionErrorCode,
 		getCallConnectionErrorMessage,
+		getCallConnectionErrorClass,
 		isOfflineJoinFailure,
+		createEmptyCallTokenError,
 		isLegacyCall,
 		getCallIdentifier,
+		getAnalyticsCallIdentifier,
 		getClickLinkInterceptor,
 		getDisconnectedUsers,
 		getCallInvitePeriod
 	};
+
+	// a camera that cannot be re-captured would otherwise be asked again on every pass
+	const MaxReconcileAttempts = 3;
+
+	/**
+	 * What it takes to put a re-captured camera track in front of the participants, asked of the runtime
+	 * exactly as its own camera switch asks it. A switch alone replaces the track on the sender and
+	 * leaves the local renderer on the previous one; publishing the captured track once more is what
+	 * refreshes the self view. ServerPlainCall exposes both, and running them at once means two captures
+	 * of the same camera with different constraints and a pipeline over each - so they are chained.
+	 *
+	 * An empty list is a runtime that captures and publishes video its own way: the composed track has
+	 * no way of reaching anyone there. Every screen that offers the effect asks this first, so that it
+	 * is not offered where it cannot arrive.
+	 */
+	function buildBackgroundRepublishSteps(call) {
+		const steps = [];
+		if (!call) {
+			return steps;
+		}
+
+		// Only where CallApi has a publication of its own to keep: a 1:1 call without a media server
+		// reaches the participants through its own peer connection, and the switch there finds no sender
+		// to replace the track on. It answers that with a refusal, and a refusal from a step that had
+		// nothing to do used to fail the whole republish over a track already on its way out.
+		if (main_core.Type.isFunction(call.CallApi?.switchActiveVideoDevice) && call.CallApi.isVideoPublished?.()) {
+			steps.push(() => call.CallApi.switchActiveVideoDevice(call.cameraId));
+		}
+		if (main_core.Type.isFunction(call.replaceLocalMediaStream)) {
+			steps.push(() => call.replaceLocalMediaStream());
+		} else if (main_core.Type.isFunction(call.CallApi?.enableVideo)) {
+			steps.push(() => call.CallApi.enableVideo({
+				calledFrom: 'backgroundEffect',
+				skipUnpause: true
+			}));
+		}
+		return steps;
+	}
+
+	// Outside a call the answer is yes: the choice is stored and applied by the next capture, which
+	// goes through the capture layer whatever call it ends up serving.
+	function canPublishProcessedVideo(call) {
+		return !call || buildBackgroundRepublishSteps(call).length > 0;
+	}
+
+	/**
+	 * Keeps what the camera publishes in line with the chosen background mode, for whichever screen
+	 * owns the call. The call window and the public conference run their own controllers over the
+	 * same runtimes, and the effect has to travel the same way in both: a contract split in two is
+	 * how one of them ends up publishing the room behind an interface that promises a background.
+	 *
+	 * The host supplies the call, a log and a voice for the one thing that is not the same on both
+	 * screens - telling the user their camera was switched off.
+	 */
+	class BackgroundPublication {
+		#getCall;
+		#log;
+		#notify;
+		// The call whose camera was switched off because a capture could not get a verdict in time,
+		// and which is owed the news if the measurement comes back positive. The call itself, not a
+		// flag: the measurement can outlive it, and what it says then is nothing to the next call.
+		#cameraOffByFailure = null;
+		#handlers = null;
+		// a republish in flight: a second one started over it would fight the capture of the first
+		#republishInFlight = false;
+		// re-captures spent on the current call, so a camera that cannot be re-captured is asked a
+		// bounded number of times rather than on every pass
+		#attempts = 0;
+		#attemptsCall = null;
+		// whether a pass is already waiting behind a capture in flight
+		#captureWaitPending = false;
+		constructor({
+			getCall,
+			log,
+			notify
+		}) {
+			this.#getCall = getCall;
+			this.#log = log ?? (() => {});
+			// what the user is told, in the voice of the screen they are looking at
+			this.#notify = notify ?? (() => {});
+		}
+
+		// Everything the effect says to the call it runs in, and everything the call says back.
+		// Both screens listen to the same three things: without them a conference publishes the room
+		// behind a failure nobody explained.
+		attach() {
+			if (this.#handlers) {
+				return;
+			}
+			this.#handlers = {
+				modeChange: event => this.#onModeChange(event),
+				error: event => this.#onError(event),
+				initFailed: () => this.#onInitFailed()
+			};
+			main_core_events.EventEmitter.subscribe(call_lib_backgroundBlur.BackgroundBlurEvent.onModeChange, this.#handlers.modeChange);
+			main_core_events.EventEmitter.subscribe(call_lib_backgroundBlur.BackgroundBlurEvent.onError, this.#handlers.error);
+			Hardware.subscribe(Hardware.Events.onBackgroundBlurInitFailed, this.#handlers.initFailed);
+		}
+
+		/**
+		 * Whether this unit is still the one serving a call.
+		 *
+		 * Neither of the two things a running republish watches can answer that. The conference
+		 * controller leaves the finished call in currentCall when the user walks out, and nothing
+		 * in that teardown puts the camera state back - so a chain started before the exit would
+		 * find both of them unchanged and go on, capturing the camera again for a call nobody is
+		 * in. The handlers are the honest signal: detach() takes them away, and it is the one
+		 * thing that always runs when this unit stops serving.
+		 */
+		#isActive() {
+			return this.#handlers !== null;
+		}
+		detach() {
+			if (!this.#handlers) {
+				return;
+			}
+			main_core_events.EventEmitter.unsubscribe(call_lib_backgroundBlur.BackgroundBlurEvent.onModeChange, this.#handlers.modeChange);
+			main_core_events.EventEmitter.unsubscribe(call_lib_backgroundBlur.BackgroundBlurEvent.onError, this.#handlers.error);
+			Hardware.unsubscribe(Hardware.Events.onBackgroundBlurInitFailed, this.#handlers.initFailed);
+			this.#handlers = null;
+		}
+
+		// The user has decided about the camera themselves, so a measurement that comes back later has
+		// nothing left to tell them - see #offerCameraBackAfterFailure.
+		forgetCameraTakenByFailure() {
+			this.#cameraOffByFailure = null;
+		}
+
+		// whether a re-publication is running right now; the host asks before starting anything of
+		// its own over the same camera
+		get isRepublishInFlight() {
+			return this.#republishInFlight;
+		}
+
+		/**
+		 * Brings what the camera publishes in line with the chosen mode. Written as a reconciliation
+		 * rather than as a reaction to one request on purpose: mode changes arrive faster than a
+		 * re-publication completes, and a dropped request used to leave a raw track behind an effect
+		 * the interface shows as on - or a live pipeline behind an effect already switched off.
+		 */
+		reconcile() {
+			// a pass that arrives after the call window closed or the conference was left: the
+			// camera of a call nobody is in is not this unit's to touch any more
+			if (!this.#isActive()) {
+				return;
+			}
+			if (!Hardware.isBackgroundBlurSupported) {
+				return;
+			}
+
+			// a new call starts with the budget full: what could not be re-captured in the previous one
+			// is no reason to leave this one publishing through a pipeline nobody wants
+			if (this.#attemptsCall !== this.#getCall()) {
+				this.#attemptsCall = this.#getCall();
+				this.#attempts = 0;
+			}
+
+			// a republish in flight reconciles again when it settles: counting this pass would spend an
+			// attempt on work that was never started, and a few quick mode switches would exhaust the budget
+			if (this.#republishInFlight) {
+				return;
+			}
+			const cameraTrack = CallStreamManager.getLocalStream(MediaStreamsKinds.Camera);
+			const publishesLiveTrack = cameraTrack?.readyState === 'live';
+			const publishesThroughPipeline = publishesLiveTrack && Hardware.isBackgroundBlurTrack(cameraTrack);
+			// An ended track publishes nothing, whichever kind it was, and has to be re-captured. A track
+			// that is missing entirely is a different state: the capture layer simply has not produced one
+			// yet, and asking for a re-capture in the middle of a capture would fight it. The one case that
+			// does need one with an empty manager - a republish that already failed - asks explicitly.
+			const cameraTrackIsDead = Boolean(cameraTrack) && !publishesLiveTrack;
+
+			// a blur <-> image switch recomposes the frames the pipeline already publishes: the track
+			// stays as it is and nobody sees a gap
+			if (publishesThroughPipeline && Hardware.isBackgroundBlurEnabled) {
+				this.#attempts = 0;
+				return;
+			}
+
+			// outside a call, or with the camera off, the choice is stored and applied by the next capture
+			if (!this.#getCall() || !Hardware.isCameraOn) {
+				this.#attempts = 0;
+				return;
+			}
+
+			// the camera already publishes a raw track and the effect is off - nothing to change
+			if (!publishesThroughPipeline && !cameraTrackIsDead && !Hardware.isBackgroundBlurEnabled) {
+				this.#attempts = 0;
+				return;
+			}
+
+			// A capture in flight is about to replace whatever the manager holds - and while the camera
+			// is being captured for the first time it holds nothing at all. Re-capturing now would stop
+			// that capture and start a second one over the same camera, and whichever landed last would
+			// win. The reconciliation is repeated when the capture settles instead: it may well come
+			// back with the pipeline already attached, and then there is nothing left to republish.
+			if (this.#waitForCameraCapture()) {
+				return;
+			}
+
+			// a camera that cannot be re-captured would otherwise be asked again on every pass
+			if (this.#attempts >= MaxReconcileAttempts) {
+				this.#log('Giving up on republishing the local video with the background effect');
+				return;
+			}
+			this.#attempts++;
+
+			// turning the effect on publishes through a pipeline; turning it off publishes raw again -
+			// a pipeline left in passthrough would keep the worker and its per-frame WebGL churn
+			// running for the rest of the call
+			this.#republish();
+		}
+
+		// Reschedules the reconciliation behind a camera capture in flight. Returns whether there was
+		// one - and so whether this pass has nothing to do but wait for it.
+		#waitForCameraCapture() {
+			if (this.#captureWaitPending) {
+				return true;
+			}
+			const pending = CallStreamManager.getPendingRequest(MediaStreamsKinds.Camera);
+			if (!pending) {
+				return false;
+			}
+
+			// a capture that fails leaves the manager empty, and the pass that follows is the one that
+			// re-captures: both outcomes reconcile, only the flag has to be cleared either way
+			const settled = () => {
+				this.#captureWaitPending = false;
+				this.reconcile();
+			};
+			this.#captureWaitPending = true;
+			// both outcomes reconcile, and the catch is only there because a settled handler that
+			// throws would otherwise surface as an unhandled rejection
+			pending.then(settled, settled).catch(() => {});
+			return true;
+		}
+
+		/**
+		 * Re-captures the camera and hands the new track to the participants the way a camera switch does:
+		 * the only track replacement the effect costs, and only when it is turned on mid-call. Every
+		 * runtime is asked exactly what its own setCameraId asks of it.
+		 */
+		#republish() {
+			if (this.#republishInFlight) {
+				return;
+			}
+			const call = this.#getCall();
+			// The call can end between a failed republish and the retry it asks for. Stopping the stream
+			// and raising the flag before finding that out would leave the flag set for the rest of this
+			// controller's life and block every later republish.
+			if (!call) {
+				return;
+			}
+			const steps = buildBackgroundRepublishSteps(call);
+
+			// Some runtimes publish video their own way and never come through Hardware.getUserMedia,
+			// so the effect cannot reach the participants at all. Nothing is retried and nothing is
+			// stored either: the same check keeps the item out of this call's interface, so there is no
+			// promise here to take back - and the choice belongs to the user, not to the call they
+			// happened to be in when it was made.
+			if (steps.length === 0) {
+				this.#log('This call runtime cannot republish the local video, the background effect stays out of it');
+				return;
+			}
+			let failed = false;
+			// The chain outlives the tick that started it, and the user can switch the camera off or
+			// leave the call in the middle of it. Every step is gated on the republish still being
+			// wanted: a late capture must not be started, and a late track must not reach the sender
+			// behind a camera button that already says off - or behind a conference the user has
+			// already walked out of, which is what the first of the three answers.
+			const stillWanted = () => this.#isActive() && this.#getCall() === call && Hardware.isCameraOn;
+			const onFailure = error => {
+				failed = true;
+				this.#log('Could not republish the local video with the background effect', error);
+				call_lib_mediaLog.MediaLog.write({
+					event: call_lib_mediaLog.MediaLogEvent.CameraBackgroundFailed,
+					level: call_lib_mediaLog.MediaLogLevel.Warning,
+					kind: call_lib_mediaLog.MediaKind.Camera,
+					source: call_lib_mediaLog.MediaSource.Background,
+					phase: 'republish',
+					mode: Hardware.backgroundBlurMode,
+					error: call_lib_mediaLog.MediaLog.describeError(error)
+				});
+			};
+
+			// The manager holds the raw camera track captured before the effect was turned on and would
+			// hand it back to the re-capture as a cache hit, skipping the capture layer entirely. Dropping
+			// it forces the runtime through Hardware.getUserMedia, where the pipeline is attached.
+			//
+			// A track a pipeline composes takes that pipeline with it - the manager releases both, so the
+			// camera behind the old track and its worker are gone before the re-capture starts rather
+			// than a watchdog tick later. On a weak machine that overlap is what delayed the new capture.
+			CallStreamManager.stopStream(MediaStreamsKinds.Camera);
+			this.#republishInFlight = true;
+			// The camera is now neither published nor being captured, and stays that way until a step
+			// below reaches the capture layer. Anyone waiting for the effect to appear - the preview in
+			// the background dialog - reads this to tell that gap from a call that is not going to
+			// republish at all.
+			CameraTrack.setRepublishPending(true);
+
+			// Every step is asked of the runtime because that runtime needs it: one replaces the track
+			// on the sender, the other refreshes what the local view is looking at. A step that fails
+			// leaves those two disagreeing, so the republish failed even if its neighbour went through
+			// - it is retried as a whole. The chain runs to the end regardless: a runtime that throws
+			// synchronously must not skip the settle handler.
+			let chain = Promise.resolve();
+			steps.forEach(step => {
+				chain = chain.then(() => stillWanted() ? step() : null).catch(onFailure);
+			});
+			chain.then(() => {
+				this.#republishInFlight = false;
+				CameraTrack.setRepublishPending(false);
+				if (!stillWanted()) {
+					this.#log('The background republish was abandoned: the camera is off or the call is over');
+
+					// whatever the chain captured before it was abandoned must not stay live behind a
+					// camera button that says off. Only for this call, though: once the controller has
+					// moved on, the stream in the manager belongs to the next one
+					if (this.#getCall() === call) {
+						CallStreamManager.stopStream(MediaStreamsKinds.Camera);
+					}
+
+					// the attempt was spent on work that was cancelled, not on a failing runtime
+					this.#attempts = 0;
+					return;
+				}
+				if (failed) {
+					this.#handleFailure();
+					return;
+				}
+
+				// the mode could have been switched again while this republish was in flight, and the
+				// track that just went out may already be the wrong one
+				this.reconcile();
+			}).catch(error => this.#log('The background republish did not settle cleanly', error));
+		}
+
+		/**
+		 * The camera is stopped before the re-capture on purpose, to force the capture layer to run
+		 * again - so a re-capture that fails leaves no video at all. Left alone that shows up as a lit
+		 * camera button over nothing, which is exactly what the user cannot diagnose.
+		 *
+		 * The effect is dropped first: when the pipeline was the reason, the raw camera comes back and
+		 * the call keeps its video, with the interface honestly showing the effect as off. Only when
+		 * the camera itself is gone is it switched off for real, with a notification saying so.
+		 */
+		#handleFailure() {
+			if (Hardware.isBackgroundBlurEnabled) {
+				this.#log('Republishing with the background effect failed, falling back to the raw camera');
+				Hardware.setBackgroundBlurModeAutomatically(call_lib_backgroundBlur.BlurMode.Off);
+
+				// the re-capture is asked for here rather than left to the reconciliation the mode change
+				// triggers: the failed attempt left the manager without a camera track at all, and an
+				// absent track reads there as "the raw camera is already published, nothing to do"
+				this.#republish();
+				return;
+			}
+			this.#log('Republishing the raw camera failed as well, the camera is switched off');
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.CameraForcedOff,
+				level: call_lib_mediaLog.MediaLogLevel.Warning,
+				kind: call_lib_mediaLog.MediaKind.Camera,
+				source: call_lib_mediaLog.MediaSource.Background,
+				reason: call_lib_mediaLog.MediaReason.BackgroundRepublishFailed
+			});
+			Hardware.setIsCameraOn({
+				isCameraOn: false,
+				reason: CameraStateReason.Policy,
+				trace: {
+					source: call_lib_mediaLog.MediaSource.Background,
+					reason: call_lib_mediaLog.MediaReason.BackgroundRepublishFailed
+				}
+			});
+			this.#notify(main_core.Loc.getMessage('CALL_BACKGROUND_EFFECT_INIT_FAILED'));
+		}
+
+		/**
+		 * The background effect is applied inside the capture, so it reaches the participants either with
+		 * the track a running pipeline already publishes, or with a track captured anew.
+		 */
+		#onModeChange(event) {
+			const automatic = event?.getData()?.automatic === true;
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.CameraBackgroundChanged,
+				kind: call_lib_mediaLog.MediaKind.Camera,
+				source: automatic ? call_lib_mediaLog.MediaSource.System : call_lib_mediaLog.MediaSource.Background,
+				mode: Hardware.backgroundBlurMode,
+				automatic
+			});
+
+			// a pipeline failure switches the effect off by itself and is already reported as an
+			// error: counting it as a chosen mode too would distort the funnel of the feature
+			if (!automatic) {
+				call_lib_analytics.Analytics.getInstance().onBackgroundEffectChange({
+					mode: Hardware.backgroundBlurMode,
+					callId: this.#getCall() ? Util.getCallIdentifier(this.#getCall()) : undefined
+				});
+			}
+
+			// an effect switched off by the code, with a pipeline still publishing behind it
+			if (automatic && !Hardware.isBackgroundBlurEnabled) {
+				this.#reportEffectDropped();
+			}
+			this.reconcile();
+			this.#offerCameraBackAfterFailure(automatic);
+		}
+
+		/**
+		 * An effect that stops in the middle of a call takes the hiding with it: what the camera
+		 * publishes next is the room. The interface stops claiming an effect, but a picture that
+		 * suddenly shows the room does not say why - so it is said out loud, to the one person who
+		 * cannot see their own outgoing video.
+		 *
+		 * Only the drop of an effect that was actually composing counts. A probe drops the mode for
+		 * its own duration, and nothing is published behind it then.
+		 */
+		#reportEffectDropped() {
+			if (!this.#getCall()) {
+				return;
+			}
+			const cameraTrack = CallStreamManager.getLocalStream(MediaStreamsKinds.Camera);
+			if (!Hardware.isBackgroundBlurTrack(cameraTrack)) {
+				return;
+			}
+			this.#notify(main_core.Loc.getMessage('CALL_BACKGROUND_EFFECT_STOPPED'));
+		}
+
+		/**
+		 * Says that the camera this controller switched off can be switched back on. A capture that
+		 * could not reach a verdict inside its budget leaves the camera off rather than publishing
+		 * the room behind a stored effect - and the measurement it gave up on keeps running, so a
+		 * machine that turns out to be capable restores the mode a minute later. That restore is
+		 * the moment the reason for the camera being off disappears, and without a word about it
+		 * the user is left with an error and a dark tile on hardware that works.
+		 *
+		 * What it does not do is turn the camera on. The user was told the camera stayed off and
+		 * that switching it on is theirs to do; a camera that starts transmitting a minute later
+		 * on its own contradicts exactly that, however capable the machine turned out to be. So
+		 * the reason is announced as gone and the button is one click away.
+		 *
+		 * A measurement that comes back negative says nothing at all: there is nothing to offer.
+		 */
+		#offerCameraBackAfterFailure(automatic) {
+			const call = this.#cameraOffByFailure;
+			if (!call) {
+				return;
+			}
+
+			// one word per failure, whichever way this mode change went: a choice the user made after
+			// being told the effect failed is theirs, and nothing here is going to talk over it
+			this.#cameraOffByFailure = null;
+
+			// and only in the call it was taken from: a measurement can outlive the call that
+			// started it, and what it says then means nothing on a different screen
+			if (!automatic || call !== this.#getCall() || Hardware.isCameraOn || !Hardware.isBackgroundBlurEnabled) {
+				return;
+			}
+			this.#log('The background effect was measured after all, the camera can be turned back on');
+			this.#notify(main_core.Loc.getMessage('CALL_BACKGROUND_EFFECT_READY'));
+		}
+
+		/**
+		 * An effect failure is reported twice: the funnel gets the type of the failure, the call log gets
+		 * the message - support answers "why is my background gone" from the log of that very call.
+		 */
+		#onError(event) {
+			const {
+				type,
+				message,
+				fatal
+			} = event.getData();
+			call_lib_analytics.Analytics.getInstance().onBackgroundError({
+				errorType: type,
+				callId: this.#getCall() ? Util.getCallIdentifier(this.#getCall()) : undefined
+			});
+			this.#getCall()?.log(`Background effect error: type=${type}, fatal=${fatal}, message=${message}`);
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.CameraBackgroundFailed,
+				level: fatal ? call_lib_mediaLog.MediaLogLevel.Error : call_lib_mediaLog.MediaLogLevel.Warning,
+				kind: call_lib_mediaLog.MediaKind.Camera,
+				source: call_lib_mediaLog.MediaSource.Background,
+				errorType: type,
+				fatal: fatal === true,
+				message
+			});
+
+			// A fatal error takes the effect with it: the mode drops to Off right after this, and by
+			// then the pipeline is out of the service - the drop cannot be recognised there any more.
+			// Here it still can, and what the user needs to know is the same either way.
+			if (fatal) {
+				this.#reportEffectDropped();
+			}
+
+			// The effect is composing, just not as fast as the camera delivers, and the participants
+			// see it stutter. Dropping it would smooth the picture and uncover the room, which is
+			// the user's trade to make and nobody else's - so they are told, and the switch stays
+			// where they can reach it.
+			if (type === call_lib_backgroundBlur.BackgroundErrorType.Performance) {
+				this.#notify(main_core.Loc.getMessage('CALL_BACKGROUND_EFFECT_SLOW'));
+			}
+
+			// The machine was asked and said no, and the choice that hid this room is being dropped
+			// while the camera goes on publishing. This is the one thing the user has to hear: they
+			// asked for the room to stay out of the call, and it is about to be in it. A line in the
+			// log and a number in the funnel are for us; the sentence is for them.
+			if (type === call_lib_backgroundBlur.BackgroundErrorType.Unavailable) {
+				this.#notify(main_core.Loc.getMessage('CALL_BACKGROUND_EFFECT_STOPPED'));
+			}
+		}
+		#onInitFailed() {
+			// The camera is off and the capture is over, but the measurement it waited for may still
+			// be running: a machine slow to load the engine can pass it a minute later. What it
+			// restores then is the mode, and the reconciliation behind it needs a camera that is on -
+			// which is the one thing this failure took away.
+			this.#cameraOffByFailure = this.#getCall();
+			this.#notify(main_core.Loc.getMessage('CALL_BACKGROUND_EFFECT_INIT_FAILED'));
+		}
+	}
 
 	/**
 	 * Auto-close policy of a call hint: the single owner of the "hide after N ms" timer.
@@ -2805,6 +4838,7 @@ this.BX = this.BX || {};
 			this.serviceEnabled = false;
 			this.settingsEnabled = false;
 			this.recordingMinUsers = 1000;
+			this.autoStartRecordingAvailable = false;
 			this.agreementAccepted = false;
 			this.tariffAvailable = false;
 			this.baasAvailable = false;
@@ -2830,6 +4864,9 @@ this.BX = this.BX || {};
 			}
 			if (options.recordingMinUsers) {
 				this.recordingMinUsers = options.recordingMinUsers;
+			}
+			if (options.autoStartRecordingAvailable !== undefined) {
+				this.autoStartRecordingAvailable = options.autoStartRecordingAvailable;
 			}
 			if (options.agreementAccepted !== undefined) {
 				this.agreementAccepted = options.agreementAccepted;
@@ -2876,6 +4913,12 @@ this.BX = this.BX || {};
 		}
 		set recordingMinUsers(value) {
 			this._recordingMinUsers = value;
+		}
+		get autoStartRecordingAvailable() {
+			return this._autoStartRecordingAvailable;
+		}
+		set autoStartRecordingAvailable(flag) {
+			this._autoStartRecordingAvailable = flag;
 		}
 		get agreementAccepted() {
 			return this._agreementAccepted;
@@ -2957,302 +5000,6 @@ this.BX = this.BX || {};
 	}
 	const CallAI = new CallAi();
 
-	const STREAM_QUALITY = {
-		HIGH: 2,
-		MEDIUM: 1,
-		LOW: 0,
-		NO_VIDEO: -1
-	};
-	const LOCAL_STREAM_QUALITY_HEIGHT = {
-		HIGH: 720,
-		MEDIUM: 360,
-		LOW: 180,
-		NO_VIDEO: 0
-	};
-
-	const lsKey$1 = {
-		enableNoiseSuppression: 'bx-call-settings-enable-noise-suppression'
-	};
-	const NOISE_SUPPRESSION_WORKLET_PATH = '/bitrix/js/call/lib/noise-suppression-worklet/src/noise-suppression-worklet.js?nocache=23022026';
-	class NoiseSuppressionService {
-		async turn(stream) {
-			if (!this.audioCtx) {
-				this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-				this.destination = this.audioCtx.createMediaStreamDestination();
-			} else if (!this.#isDestinationLive()) {
-				// The output track was stopped from the outside (a legacy engine tears its local stream down
-				// before recapturing). Rebuild the destination only - keeping the context keeps the sample rate
-				// the processed stream is clocked by.
-				this.inputSource?.disconnect();
-				this.noiseSuppressionNode?.disconnect();
-				this.destination = this.audioCtx.createMediaStreamDestination();
-			}
-			if (this.audioCtx.state === 'suspended') {
-				await this.audioCtx.resume();
-			}
-			try {
-				if (stream && (!this.inputSource || this.inputStream !== stream)) {
-					this.inputStream?.getAudioTracks().forEach(track => {
-						const trackInNewStream = stream.getTrackById(track.id);
-						if (!trackInNewStream) {
-							track.stop();
-						}
-					});
-					// The replaced source node stays wired into the graph until it is unplugged explicitly.
-					this.inputSource?.disconnect();
-					this.inputSource = this.audioCtx.createMediaStreamSource(stream);
-					this.inputStream = stream;
-				} else if (!stream && !this.inputSource) {
-					return;
-				}
-				if (!this.noiseSuppressionNode) {
-					await this.audioCtx.audioWorklet.addModule(NOISE_SUPPRESSION_WORKLET_PATH);
-					this.noiseSuppressionNode = new AudioWorkletNode(this.audioCtx, 'NoiseSuppressorWorklet');
-				}
-				if (this.previousEnable === Boolean(this.previousEnable) && this.previousEnable !== this.enable) {
-					this.inputSource.disconnect();
-				}
-				if (this.enable) {
-					this.inputSource.connect(this.noiseSuppressionNode);
-					this.noiseSuppressionNode.connect(this.destination);
-				} else {
-					this.inputSource.connect(this.destination);
-				}
-				this.previousEnable = this.enable;
-			} catch (error) {
-				// turn(stream) is the getUserMedia path, which falls back to the raw stream: on any
-				// init error roll back so noiseSuppressionInputStream stays null; don't stop input
-				// tracks (they belong to that raw stream). The toggle path (no stream) leaves the
-				// running graph intact.
-				if (stream) {
-					this.audioCtx?.close();
-					this.audioCtx = null;
-					this.destination = null;
-					this.inputSource = null;
-					this.inputStream = null;
-					this.noiseSuppressionNode = null;
-					this.previousEnable = null;
-				}
-				throw error;
-			}
-		}
-		#isDestinationLive() {
-			return Boolean(this.destination?.stream?.getAudioTracks()?.some(track => track.readyState === 'live'));
-		}
-		stop() {
-			if (this.audioCtx) {
-				this.audioCtx.close();
-				this.audioCtx = null;
-				this.destination = null;
-			}
-			if (this.inputSource) {
-				this.inputSource = null;
-				this.inputStream.getAudioTracks().forEach(track => {
-					track.stop();
-				});
-				this.inputStream = null;
-			}
-			if (this.noiseSuppressionNode) {
-				this.noiseSuppressionNode = null;
-			}
-			if (this.previousEnable === Boolean(this.previousEnable)) {
-				this.previousEnable = null;
-			}
-		}
-		get enable() {
-			return localStorage ? localStorage.getItem(lsKey$1.enableNoiseSuppression) !== 'N' : true;
-		}
-		set enable(enableNoiseSuppression) {
-			if (localStorage) {
-				localStorage.setItem(lsKey$1.enableNoiseSuppression, enableNoiseSuppression ? 'Y' : 'N');
-			}
-		}
-	}
-
-	const lsKey = {
-		enableMicAutoParameters: 'bx-im-settings-enable-mic-auto-parameters',
-		enableMirroring: 'bx-im-settings-camera-enable-mirroring'
-	};
-	const CallEvents = {
-		...call_lib_hardware.HardwareEvents,
-		onChangeMirroringVideo: 'onChangeMirroringVideo',
-		onChangeMicrophoneMuted: 'onChangeMicrophoneMuted',
-		onChangeCameraOn: 'onChangeCameraOn',
-		onChangeMicrophonePermission: 'onChangeMicrophonePermission',
-		onChangeCameraPermission: 'onChangeCameraPermission',
-		onChangeMaxLocalStreamQualityHeight: 'onChangeMaxLocalStreamQualityHeight'
-	};
-	const CALL_HARDWARE_PERMISSIONS_STATE = Object.freeze({
-		DENIED: 'denied',
-		PROMPT: 'prompt',
-		GRANTED: 'granted'
-	});
-	class CallHardwareManager extends call_lib_hardware.HardwareManager {
-		Events = CallEvents;
-		#noiseSuppression;
-		#maxLocalStreamQualityHeight = LOCAL_STREAM_QUALITY_HEIGHT.HIGH;
-		constructor() {
-			super();
-			this._isCameraOn = false;
-			this._isMicrophoneMuted = false;
-			this.#noiseSuppression = new NoiseSuppressionService();
-			this.CALL_HARDWARE_PERMISSIONS_STATE = CALL_HARDWARE_PERMISSIONS_STATE;
-		}
-		get enableMicAutoParameters() {
-			return localStorage ? localStorage.getItem(lsKey.enableMicAutoParameters) !== 'N' : true;
-		}
-		set enableMicAutoParameters(enableMicAutoParameters) {
-			if (localStorage) {
-				localStorage.setItem(lsKey.enableMicAutoParameters, enableMicAutoParameters ? 'Y' : 'N');
-			}
-		}
-		get enableMirroring() {
-			return localStorage ? localStorage.getItem(lsKey.enableMirroring) !== 'N' : true;
-		}
-		set enableMirroring(enableMirroring) {
-			if (this.enableMirroring !== enableMirroring) {
-				this.emit(this.Events.onChangeMirroringVideo, {
-					enableMirroring: enableMirroring
-				});
-				if (DesktopApi.isDesktop()) {
-					DesktopApi.emit(this.Events.onChangeMirroringVideo, [enableMirroring]);
-				}
-				if (localStorage) {
-					localStorage.setItem(lsKey.enableMirroring, enableMirroring ? 'Y' : 'N');
-				}
-			}
-		}
-		get isCameraOn() {
-			return this._isCameraOn;
-		}
-		set isCameraOn(isCameraOn) {
-			if (this._isCameraOn !== isCameraOn) {
-				this._isCameraOn = isCameraOn;
-				this.emit(this.Events.onChangeCameraOn, {
-					isCameraOn: this._isCameraOn
-				});
-			}
-		}
-
-		/*
-			the setter 'isCameraOn' is duplicated by that function
-		to emit additional params in 'onChangeCameraOn' event
-			for task-565624 off all participants mic/cam/screenshare
-			*/
-
-		setIsCameraOn(options) {
-			if (this._isCameraOn !== options.isCameraOn) {
-				this._isCameraOn = options.isCameraOn;
-				this.emit(this.Events.onChangeCameraOn, options);
-			}
-		}
-		get isMicrophoneMuted() {
-			return this._isMicrophoneMuted;
-		}
-		set isMicrophoneMuted(isMicrophoneMuted) {
-			if (this._isMicrophoneMuted !== isMicrophoneMuted) {
-				this._isMicrophoneMuted = isMicrophoneMuted;
-				this.emit(this.Events.onChangeMicrophoneMuted, {
-					isMicrophoneMuted: this._isMicrophoneMuted
-				});
-			}
-		}
-
-		/*
-			the setter 'isMicrophoneMuted' is duplicated by that function
-		to emit additional params in 'onChangeMicrophoneMuted' event
-			for task-565624 off all participants mic/cam/screenshare
-			*/
-
-		setIsMicrophoneMuted(options) {
-			if (this._isMicrophoneMuted !== options.isMicrophoneMuted) {
-				this._isMicrophoneMuted = options.isMicrophoneMuted;
-				this.emit(this.Events.onChangeMicrophoneMuted, options);
-			}
-		}
-		async getUserMedia(constraints) {
-			const stream = await super.getUserMedia(constraints);
-			if (!stream || stream.getAudioTracks?.()?.length === 0) {
-				return stream;
-			}
-			try {
-				return await this.addNoiseSuppression(stream);
-			} catch (error) {
-				console.error('Call: noise suppression init failed, falling back to raw stream', error);
-				return stream;
-			}
-		}
-		async addNoiseSuppression(stream) {
-			// A new capture gets a graph of its own: the outgoing audio recovers from a device change only when
-			// the pipeline and the stream carrying it are renewed together, exactly as joining a call does.
-			// Keeping the graph and restarting only the stream (or the other way round) leaves the remote side
-			// mute.
-			if (this.noiseSuppressionInputStream !== stream) {
-				this.stopNoiseSuppression();
-			}
-			await this.turnNoiseSuppression(stream);
-			const processedAudioTracks = this.#noiseSuppression.destination.stream.getAudioTracks();
-			const videoTracks = stream.getVideoTracks();
-			return new MediaStream([...videoTracks, ...processedAudioTracks]);
-		}
-		async turnNoiseSuppression(stream) {
-			await this.#noiseSuppression.turn(stream);
-		}
-		stopNoiseSuppression() {
-			this.#noiseSuppression.stop();
-		}
-		get enableNoiseSuppression() {
-			return this.#noiseSuppression.enable;
-		}
-		set enableNoiseSuppression(enableNoiseSuppression) {
-			this.#noiseSuppression.enable = enableNoiseSuppression;
-		}
-		get noiseSuppressionInputStream() {
-			return this.#noiseSuppression.inputStream;
-		}
-		get noiseSuppressionOutputStream() {
-			return this.#noiseSuppression.destination?.stream ?? null;
-		}
-		get maxLocalStreamQualityHeight() {
-			return this.#maxLocalStreamQualityHeight;
-		}
-		set maxLocalStreamQualityHeight(value) {
-			if (this.#maxLocalStreamQualityHeight !== value) {
-				this.#maxLocalStreamQualityHeight = value;
-				this.emit(this.Events.onChangeMaxLocalStreamQualityHeight, {
-					maxLocalStreamQualityHeight: value
-				});
-			}
-		}
-		async checkPermissions() {
-			const permissions = await super.checkPermissions();
-			const {
-				microphonePermission,
-				cameraPermission
-			} = permissions ?? {};
-			const parentMicHandler = microphonePermission.onchange;
-			microphonePermission.onchange = event => {
-				if (parentMicHandler) {
-					parentMicHandler.call(microphonePermission, event);
-				}
-				this.emit(this.Events.onChangeMicrophonePermission, {
-					state: event.target.state
-				});
-			};
-			const parentCamHandler = cameraPermission.onchange;
-			cameraPermission.onchange = event => {
-				if (parentCamHandler) {
-					parentCamHandler.call(cameraPermission, event);
-				}
-				this.emit(this.Events.onChangeCameraPermission, {
-					state: event.target.state
-				});
-			};
-			return permissions;
-		}
-	}
-	const Hardware = new CallHardwareManager();
-
 	const removeUdpFromSdp = sdp => {
 		const updatedSdp = [];
 		sdp.split(/(\r\n|\r|\n)/).filter(RegExp.prototype.test.bind(/^([a-z])=(.*)/)).forEach(el => {
@@ -3262,6 +5009,109 @@ this.BX = this.BX || {};
 		});
 		return `${updatedSdp.join('\r\n')}\r\n`;
 	};
+
+	// Request Opus in-band FEC (RFC 7587) on the audio codec by appending useinbandfec=1 to its fmtp
+	// line. Append-only and idempotent: an existing useinbandfec is left untouched and DTX is never
+	// added. A no-op when the sdp declares no Opus fmtp line. Line terminators are preserved as-is.
+	//
+	// Best-effort only: per RFC 7587 §7.1 useinbandfec is a receive-side parameter that advertises our
+	// decoder's capability, so on a sendonly offer it does not directly enable FEC in our outgoing
+	// encoder. Effective outgoing FEC depends on whether the SFU/remote peer returns useinbandfec=1 in
+	// the answer. The function stays idempotent and harmless regardless.
+	const addOpusInbandFec = sdp => {
+		const parts = sdp.split(/(\r\n|\r|\n)/);
+
+		// Payload types are numbered per media section, so an Opus PT is tracked only within the m=audio
+		// section that declares it and reset on every new m= line. Sharing one set across sections could
+		// append useinbandfec to a non-Opus codec that happens to reuse the same PT in another audio
+		// section (e.g. Microphone vs ScreenAudio), corrupting the SDP. Within a section a=rtpmap always
+		// precedes the matching a=fmtp, so a single pass is sufficient.
+		let inAudioSection = false;
+		let opusPayloadTypes = new Set();
+		return parts.map(part => {
+			if (part.startsWith('m=')) {
+				inAudioSection = part.startsWith('m=audio');
+				opusPayloadTypes = new Set();
+				return part;
+			}
+			if (inAudioSection && part.startsWith('a=rtpmap:')) {
+				const match = part.match(/^a=rtpmap:(\d+)\s+opus\/48000/i);
+				if (match) {
+					opusPayloadTypes.add(match[1]);
+				}
+				return part;
+			}
+			if (inAudioSection && part.startsWith('a=fmtp:') && !/useinbandfec/i.test(part)) {
+				const match = part.match(/^a=fmtp:(\d+)\s/);
+				if (match && opusPayloadTypes.has(match[1])) {
+					return `${part};useinbandfec=1`;
+				}
+			}
+			return part;
+		}).join('');
+	};
+
+	// Soft ceiling for the microphone audio sender, in bits per second. Keeps audio bounded so it
+	// does not compete with video for bandwidth while staying above the Opus voice range.
+	const AUDIO_MAX_BITRATE = 32000;
+
+	// Effective maxBitrate for an audio sender: never above the soft ceiling. Returns maxBitrate when
+	// bitrate is missing (null/undefined/NaN), otherwise Math.min(bitrate, maxBitrate). Keeps the audio
+	// ceiling durable against later bitrate changes driven by video quality switches.
+	function clampAudioBitrate(bitrate, maxBitrate = AUDIO_MAX_BITRATE) {
+		if (bitrate === null || bitrate === undefined || Number.isNaN(bitrate)) {
+			return maxBitrate;
+		}
+		return Math.min(bitrate, maxBitrate);
+	}
+
+	// Raise networkPriority and clamp maxBitrate on every encoding of an RTCRtpSendParameters object so
+	// microphone audio does not starve behind video traffic. Mutates and returns params in place, since
+	// RTCRtpSender.setParameters() must receive the very object produced by the preceding
+	// getParameters() call. The ceiling is applied as the minimum of any existing limit and maxBitrate,
+	// so a stricter cap already set (e.g. by an earlier audio quality downshift) is preserved rather than
+	// raised on the next microphone publication. A no-op when encodings are absent. SDP-level FEC is
+	// applied elsewhere and must never leak into RTP encodings here.
+	function applyAudioSenderEncodings(params, maxBitrate) {
+		if (!params || !Array.isArray(params.encodings) || params.encodings.length === 0) {
+			return params;
+		}
+		params.encodings.forEach(encoding => {
+			Object.assign(encoding, {
+				networkPriority: 'high',
+				priority: 'high',
+				maxBitrate: clampAudioBitrate(encoding.maxBitrate, maxBitrate)
+			});
+		});
+		return params;
+	}
+
+	// Read the microphone sender parameters, apply applyAudioSenderEncodings and push them with
+	// setParameters. Shared by the media-server and legacy clients; logFn(message, level) delegates to
+	// each client's own logger. No-op when the sender or its encodings are absent; silent back-off on any
+	// setParameters failure.
+	async function setAudioSenderParams(sender, maxBitrate, logFn) {
+		if (!sender) {
+			return;
+		}
+		let params;
+		try {
+			params = sender.getParameters();
+		} catch (e) {
+			logFn(`Setting audio sender params failed: ${e}`, LOG_LEVEL.WARNING);
+			return;
+		}
+		if (!params || !params.encodings || params.encodings.length === 0) {
+			logFn('Setting audio sender params failed: has no encodings in the sender parameters', LOG_LEVEL.WARNING);
+			return;
+		}
+		try {
+			await sender.setParameters(applyAudioSenderEncodings(params, maxBitrate));
+			logFn('Setting audio sender params succeeded', LOG_LEVEL.INFO);
+		} catch (e) {
+			logFn(`Setting audio sender params failed: ${e}`, LOG_LEVEL.WARNING);
+		}
+	}
 
 	/**
 	 * Network Quality Evaluator
@@ -3733,6 +5583,15 @@ this.BX = this.BX || {};
 			this.peerConnectionAbortController = null;
 			this.previousPeerConnections = [];
 			this.isWaitingAnswer = false;
+			this.answerTimeoutMs = config.answerTimeoutMs ?? 10000;
+			this.answerTimer = null;
+			// The answer-latch timeout only applies inside a P2P->MediaServer switch window; ordinary
+			// renegotiation on a group call must not force a reconnect. CallApi flips this for the switch.
+			this.duringMediaSwitch = config.duringMediaSwitch === true;
+			// A server created mid-switch must inherit the already computed expected set, not start empty: an empty
+			// set makes a connected subscriber look like a ready subscribe-only path and closes the window before
+			// the real sources publish.
+			this.expectedMediaSwitchSources = Array.isArray(config.expectedMediaSwitchSources) ? config.expectedMediaSwitchSources : [];
 			this.offersStack = 0;
 			this.pendingOffer = null;
 			this.pendingCandidates = {
@@ -3751,6 +5610,7 @@ this.BX = this.BX || {};
 			this.senderKinds = new WeakMap();
 			this.callStatsInterval = null;
 			this.statsTimeout = 3000;
+			this.audioLossResilienceEnabled = config.audioLossResilienceEnabled;
 			if (config.autoBalanceEnabled) {
 				this.nqe = new NetworkQualityEvaluator({
 					...config
@@ -3780,6 +5640,7 @@ this.BX = this.BX || {};
 			this.isConnected = false;
 		}
 		deactivate() {
+			this.#clearAnswerTimer();
 			this.isConnected = false;
 			if (this.publisherPeerConnection) {
 				this.previousPeerConnections.push(this.publisherPeerConnection);
@@ -3858,8 +5719,12 @@ this.BX = this.BX || {};
 						direction: 'sendonly'
 					};
 					if (mediaStreamKind === MediaStreamsKinds.Camera) {
-						const width = mediaStreamTrack.getSettings().width;
-						const height = mediaStreamTrack.getSettings().height;
+						// not the track's own settings: a track carrying the background effect is a
+						// generator and reports no size, which sizes the layers off an undefined width
+						const {
+							width,
+							height
+						} = call_lib_backgroundBlur.backgroundBlurService.getTrackFrameSize(mediaStreamTrack);
 						addTrackSignal.type = 'VIDEO';
 						addTrackSignal.width = width;
 						addTrackSignal.height = height;
@@ -3893,6 +5758,9 @@ this.BX = this.BX || {};
 					}
 					this.offersStack++;
 					await this.#sendOffer();
+					if (mediaStreamKind === MediaStreamsKinds.Microphone && this.audioLossResilienceEnabled) {
+						await this.#setAudioSenderParams();
+					}
 					resolve(false);
 				} catch (e) {
 					reject(e);
@@ -3928,6 +5796,11 @@ this.BX = this.BX || {};
 			this.#log('Setting bitrate started');
 			const isSimulcast = mediaStreamKind === MediaStreamsKinds.Camera && this.publicationParams.videoSimulcast;
 			const sender = this.#getSender(mediaStreamKind);
+
+			// Keep the microphone soft ceiling durable: a video quality switch must not lift it.
+			if (mediaStreamKind === MediaStreamsKinds.Microphone && this.audioLossResilienceEnabled) {
+				bitrate = clampAudioBitrate(bitrate);
+			}
 			if (sender) {
 				const params = sender.getParameters();
 				if (!params || !params.encodings || params.encodings.length === 0) {
@@ -3945,6 +5818,42 @@ this.BX = this.BX || {};
 						this.#log(`Setting bitrate failed: ${e}`, LOG_LEVEL.WARNING);
 					}
 				}
+			}
+		}
+
+		// Best-effort audio priority/ceiling on the microphone sender. Routed through the serialized
+		// #updateSender pipeline so it can no longer race changeStreamQuality/setBitrate over the same
+		// sender's getParameters()/setParameters() snapshots. The try/catch is a silent back-off: a
+		// rejected or lost update never breaks or hangs microphone publication (this is awaited from
+		// addTrack). clampAudioBitrate keeps a stricter existing ceiling rather than raising it.
+		async #setAudioSenderParams() {
+			const sender = this.#getSender(MediaStreamsKinds.Microphone);
+			if (!sender) {
+				return;
+			}
+			let params;
+			try {
+				params = sender.getParameters();
+			} catch (e) {
+				this.#log(`Setting audio sender params failed: ${e}`, LOG_LEVEL.WARNING);
+				return;
+			}
+			if (!params || !params.encodings || params.encodings.length === 0) {
+				this.#log('Setting audio sender params failed: has no encodings in the sender parameters', LOG_LEVEL.WARNING);
+				return;
+			}
+			const encodings = {};
+			params.encodings.forEach(encoding => {
+				encodings[encoding.rid] = {
+					networkPriority: 'high',
+					priority: 'high',
+					maxBitrate: clampAudioBitrate(encoding.maxBitrate, AUDIO_MAX_BITRATE)
+				};
+			});
+			try {
+				await this.#updateSender(sender, encodings);
+			} catch (e) {
+				this.#log(`Setting audio sender params failed: ${e}`, LOG_LEVEL.WARNING);
 			}
 		}
 		changeTrackActivity(mediaStreamKind, isActive) {
@@ -4177,7 +6086,11 @@ this.BX = this.BX || {};
 					if (this.savedSenderEncodings[sender.track.id]) {
 						const encodings = this.savedSenderEncodings[sender.track.id];
 						delete this.savedSenderEncodings[sender.track.id];
-						return this.#updateSender(sender, encodings);
+
+						// Adopt the recursive update: the outer promise settles with its result (resolve or reject)
+						// instead of hanging. Returning the promise from a new Promise executor never settles it.
+						resolve(this.#updateSender(sender, encodings));
+						return;
 					}
 				}
 				resolve();
@@ -4305,7 +6218,8 @@ this.BX = this.BX || {};
 			for (const index of mLines.audio) {
 				filteredLines[index] = this.#updateMLine(filteredLines[index], [audioCodecId]);
 			}
-			return filteredLines.join('\r\n');
+			const result = filteredLines.join('\r\n');
+			return this.audioLossResilienceEnabled ? addOpusInbandFec(result) : result;
 		}
 		#updateMLine(line, codecIds) {
 			const lineDetails = line.split(' ');
@@ -4313,7 +6227,7 @@ this.BX = this.BX || {};
 		}
 		async #updateVideoEncodings(sender, track) {
 			const params = sender.getParameters();
-			const width = track?.getSettings().width || Hardware.maxLocalStreamQualityHeight;
+			const width = call_lib_backgroundBlur.backgroundBlurService.getTrackFrameSize(track).width || Hardware.maxLocalStreamQualityHeight;
 			const encodingsFromVideoWidth = this.#getEncodingsFromVideoWidth(width);
 			if (params && params?.encodings?.length > 0) {
 				const encodings = {};
@@ -4362,21 +6276,7 @@ this.BX = this.BX || {};
 			if (state === 'failed') {
 				const logMessage = `State of ${subscriber ? 'subscriber' : 'publisher'} peer connection for media server #${this.id} changed to ${state}, reconnecting`;
 				this.#log(logMessage, LOG_LEVEL.WARNING);
-				if (this.peerConnectionFailed) {
-					return;
-				}
-				const additionalData = {
-					reconnectionReason: 'ON_CONNECTION_STATE_CHANGED',
-					reconnectionReasonInfo: logMessage
-				};
-				this.#triggerEvents('down', [this.id, additionalData]);
-				const issue = {
-					name: MONITORING_EVENTS_NAME_LIST.PEER_CONNECTION_REFUSED,
-					withCounter: true
-				};
-				this.#triggerEvents('peerConnectionIssue', [this.id, issue]);
-				this.peerConnectionFailed = true;
-				clearInterval(this.callStatsInterval);
+				this.#escalateRecovery('ON_CONNECTION_STATE_CHANGED', logMessage);
 			} else if (state === 'connected') {
 				if (this.trackToUpdateEncodings && !subscriber) {
 					const track = this.trackToUpdateEncodings;
@@ -4387,6 +6287,7 @@ this.BX = this.BX || {};
 					}
 				}
 				this.#triggerEvents('up', [this.id, subscriber]);
+				this.#maybeCloseMediaSwitchWindow();
 			}
 		}
 		#onIceconnectionstatechange(subscriber) {
@@ -4464,6 +6365,7 @@ this.BX = this.BX || {};
 			}
 		}
 		async #answerHandler(data) {
+			this.#clearAnswerTimer();
 			this.#log('pcType: PUBLISHER; Start handling a remote answer');
 			let hasError = false;
 			const pendingCandidates = this.pendingCandidates.publisher.length;
@@ -4503,6 +6405,7 @@ this.BX = this.BX || {};
 					this.#log('pcType: PUBLISHER; Handling a remote answer succeeded');
 					this.isWaitingAnswer = false;
 					await this.#sendOffer();
+					this.#maybeCloseMediaSwitchWindow();
 				}
 			}
 		}
@@ -4535,8 +6438,9 @@ this.BX = this.BX || {};
 				this.#log('Start sending an offer');
 				this.isWaitingAnswer = true;
 				this.offersStack--;
+				const peerConnection = this.publisherPeerConnection;
 				try {
-					let offer = await this.publisherPeerConnection.createOffer();
+					let offer = await peerConnection.createOffer();
 					let sdp = this.#filterCodecs(offer.sdp);
 					if (BX.message('call_use_tcp_sdp') === 'Y') {
 						sdp = removeUdpFromSdp(sdp);
@@ -4545,20 +6449,128 @@ this.BX = this.BX || {};
 						sdp,
 						type: offer.type
 					};
-					await this.publisherPeerConnection.setLocalDescription(offer);
+
+					// Recovery may have replaced or torn down the connection while createOffer() was pending.
+					// Drop this stale negotiation instead of applying it to the current connection.
+					if (this.peerConnectionFailed || this.publisherPeerConnection !== peerConnection) {
+						this.#log('Dropping a stale offer: the connection was recovered while it was prepared');
+						return;
+					}
+					await peerConnection.setLocalDescription(offer);
 					this.#sendSignal({
 						offer
 					});
 					this.#log('Sending an offer succeeded');
+
+					// Arm the answer-wait timeout only after the offer is actually on the wire: a slow local
+					// createOffer/setLocalDescription must not consume the answer budget and trip a reconnect
+					// before the server could even reply.
+					if (this.duringMediaSwitch) {
+						this.#startAnswerTimer();
+					}
 				} catch (e) {
-					this.#log(`Sending an offer failed: ${e}`, LOG_LEVEL.ERROR);
+					const logMessage = `Sending an offer failed: ${e}`;
+					this.#log(logMessage, LOG_LEVEL.ERROR);
 					this.isWaitingAnswer = false;
-					await this.#sendOffer();
+					this.#clearAnswerTimer();
+
+					// Only a 1-1 media switch escalates a local offer failure to reconnect. Outside the switch
+					// (e.g. a large group room, where MediaServer recovery is server-driven via
+					// reconnectMediaServer) keep master's behaviour and resume the queued renegotiation:
+					// marking the connection failed here would drop later offers and stall ordinary
+					// (re)publication until an unrelated reconnect.
+					if (this.duringMediaSwitch) {
+						this.#escalateRecovery('SENDING_OFFER', logMessage);
+					} else {
+						await this.#sendOffer();
+					}
+					return;
 				}
 			}
 		}
+		#startAnswerTimer() {
+			this.#clearAnswerTimer();
+			this.answerTimer = setTimeout(() => this.#onAnswerTimeout(), this.answerTimeoutMs);
+		}
+		#clearAnswerTimer() {
+			if (this.answerTimer) {
+				clearTimeout(this.answerTimer);
+				this.answerTimer = null;
+			}
+		}
+		clearPendingAnswerTimer() {
+			this.#clearAnswerTimer();
+		}
+		closeMediaSwitchWindowIfConnected() {
+			// A subscribe-only path can already be connected when the switch window opens, with no further
+			// offer or connectionstatechange to trigger the window close; do it here so a later ordinary
+			// publication is not caught by the switch answer-timeout.
+			this.#maybeCloseMediaSwitchWindow();
+		}
+		#isMediaPathConnected() {
+			// Complete only when the subscriber path is up AND every source the switch expected to publish is
+			// actually published with the publisher path up. Gating on the full expected set keeps the window
+			// open while a slower source (camera/screen still capturing) has not published yet, so its later
+			// offer stays inside the answer-timeout. With no expected sources the path is subscribe-only.
+			const subscriberUp = this.subscriberPeerConnection?.connectionState === 'connected';
+			if (!subscriberUp) {
+				return false;
+			}
+			const expectedSources = this.expectedMediaSwitchSources;
+			if (!expectedSources || expectedSources.length === 0) {
+				return true;
+			}
+			const publisherUp = this.publisherPeerConnection?.connectionState === 'connected';
+			if (!publisherUp) {
+				return false;
+			}
+			const publishedSources = new Set((this.publisherPeerConnection?.getSenders?.() || []).map(sender => sender.track?.source).filter(source => source !== undefined && source !== null));
+			return expectedSources.every(source => publishedSources.has(source));
+		}
+		#maybeCloseMediaSwitchWindow() {
+			// The switch window (and its per-offer answer timeout) must cover the whole initial renegotiation
+			// series, but no longer: once the media path is connected and the offer queue has drained, close
+			// it so ordinary later renegotiation (camera/screen toggles on an established SFU call) is not
+			// subjected to the switch answer-timeout and a false reconnect.
+			if (!this.duringMediaSwitch || this.offersStack > 0 || this.isWaitingAnswer) {
+				return;
+			}
+			if (!this.#isMediaPathConnected()) {
+				return;
+			}
+			this.duringMediaSwitch = false;
+			this.expectedMediaSwitchSources = [];
+			this.#clearAnswerTimer();
+			// Let the owning CallApi mirror the closed window on its aggregate switch state.
+			this.#triggerEvents('mediaSwitchWindowClosed', [this.id]);
+		}
+		#onAnswerTimeout() {
+			this.#clearAnswerTimer();
+			this.isWaitingAnswer = false;
+			const logMessage = `Answer timeout on media switch after ${this.answerTimeoutMs}ms, reconnecting`;
+			this.#log(logMessage, LOG_LEVEL.WARNING);
+			this.#escalateRecovery('ANSWER_TIMEOUT', logMessage);
+		}
+		#escalateRecovery(reason, logMessage) {
+			if (this.peerConnectionFailed) {
+				return;
+			}
+			const additionalData = {
+				reconnectionReason: reason,
+				reconnectionReasonInfo: logMessage
+			};
+			this.#triggerEvents('down', [this.id, additionalData]);
+			const issue = {
+				name: MONITORING_EVENTS_NAME_LIST.PEER_CONNECTION_REFUSED,
+				withCounter: true
+			};
+			this.#triggerEvents('peerConnectionIssue', [this.id, issue]);
+			this.peerConnectionFailed = true;
+			clearInterval(this.callStatsInterval);
+		}
 		#beforeDisconnect() {
 			clearInterval(this.callStatsInterval);
+			this.#clearAnswerTimer();
 			this.isConnected = false;
 			this.peerConnectionFailed = false;
 			this.isWaitingAnswer = false;
@@ -4571,415 +6583,6 @@ this.BX = this.BX || {};
 			this.trackToUpdateEncodings = null;
 		}
 	}
-
-	// A request that was superseded by a newer one is rejected with this error name so clients can tell
-	// it apart from a genuine media-acquisition failure and skip the fallback capture.
-	const STREAM_MANAGER_SUPERSEDED = 'StreamManagerError_superseded';
-	class StreamManager {
-		#streams;
-		#tracks;
-		#trackRequests;
-		#requestSeq;
-		#micRequestChain;
-		#isLegacyDesktop;
-		constructor() {
-			this.#streams = {};
-			this.#tracks = {};
-			this.#trackRequests = {};
-			this.#requestSeq = {};
-			this.#micRequestChain = null;
-			this.#isLegacyDesktop = window?.BXDesktopSystem?.GetProperty('versionParts')?.[3] < 78;
-		}
-		getLocalStream(mediaStreamKind) {
-			return this.#tracks[mediaStreamKind]?.track || null;
-		}
-		setLocalStream(mediaStreamKind, track) {
-			this.#tracks[mediaStreamKind] = {
-				track
-			};
-		}
-		clearStream(mediaStreamKind) {
-			delete this.#tracks[mediaStreamKind];
-			delete this.#trackRequests[mediaStreamKind];
-		}
-		async getUserMedia(constraints) {
-			const promises = this.#getUserMedia(constraints);
-			return this.#processGetUserMediaPromises(promises);
-		}
-		async getUserScreen() {
-			const promises = this.#getUserScreen();
-			return this.#processGetUserMediaPromises(promises);
-		}
-		stopStream(mediaStreamKind) {
-			const trackRequest = this.#trackRequests[mediaStreamKind];
-			const hasLocalTrack = Boolean(this.#tracks[mediaStreamKind]);
-			if (trackRequest) {
-				const requestSeq = this.#requestSeq[mediaStreamKind];
-				trackRequest.promise?.then(() => {
-					// Skip a deferred stop if a newer request superseded the one it was
-					// scheduled for, so it can't kill a freshly requested track.
-					if (this.#requestSeq[mediaStreamKind] === requestSeq) {
-						this.stopStream(mediaStreamKind);
-					}
-				})?.catch(() => {
-					// The original request rejected (superseded/failed) - it produced no track to stop, and its
-					// own consumer already handled the rejection. Swallow it so it isn't an unhandled rejection.
-				});
-				delete this.#trackRequests[mediaStreamKind];
-			}
-			if (this.#tracks[mediaStreamKind]) {
-				if (mediaStreamKind === MediaStreamsKinds.Microphone) {
-					Hardware.stopNoiseSuppression();
-				}
-				this.#tracks[mediaStreamKind].track.stop();
-				delete this.#tracks[mediaStreamKind];
-			}
-			if (mediaStreamKind === MediaStreamsKinds.Microphone && !trackRequest && !hasLocalTrack && Hardware.noiseSuppressionInputStream) {
-				// What holds the device is the noise suppression graph, not the cache entry: #tracks keeps only the
-				// graph's processed output, while the raw mic lives in noiseSuppressionInputStream. A capture that
-				// fails erases its cache entry without touching the graph an earlier capture left behind, so the
-				// branch above finds nothing to reap and the raw mic stays captured with nobody consuming it. Here
-				// no capture is in flight to adopt that graph and no track is cached, so this teardown is its last
-				// owner. It cannot mute a live publication: every caller reaches this only after stopping its own
-				// stream. A raw-fallback mic (the graph failed to init) leaves no input stream, so it is untouched.
-				Hardware.stopNoiseSuppression();
-			}
-			if (mediaStreamKind === MediaStreamsKinds.Microphone && !trackRequest) {
-				// Drop the mic capture chain at this teardown boundary so the next session starts a fresh chain,
-				// but only when no mic capture is in flight (trackRequest was falsy on entry). Resetting while a
-				// capture is still running would let a new capture run in parallel against the shared
-				// NoiseSuppression graph, losing the serialization the chain provides (an old late getUserMedia
-				// could close the AudioContext / stop the new raw track). A truly hung in-flight capture is not
-				// force-broken here (needs NS-session cancellation). Mid device-switch this is reached only from
-				// CallApi.#releaseStream, and only for a call that leaves needToStopStreams on - the plain engine
-				// turns it off for the CallApi it creates, so its switch never passes through here.
-				this.#micRequestChain = null;
-			}
-		}
-		#processGetUserMediaPromises(promises) {
-			return Promise.allSettled(promises).then(results => {
-				const tracks = new Map();
-				results.forEach(result => {
-					if (result.reason) {
-						throw result.reason;
-					}
-					result.value.forEach(track => {
-						tracks.set(track.id, track);
-					});
-				});
-				if (tracks.size > 0) {
-					return new MediaStream([...tracks.values()]);
-				}
-				throw {
-					name: 'StreamManagerError_getUserMedia',
-					message: 'Could not get any media stream'
-				};
-			});
-		}
-		#getUserMedia(constraints) {
-			const promises = [];
-			const newConstraints = {
-				video: false,
-				audio: false
-			};
-			const videoPromise = this.#getMediaPromise(constraints.video, MediaStreamsKinds.Camera);
-			const audioPromise = this.#getMediaPromise(constraints.audio, MediaStreamsKinds.Microphone);
-			if (videoPromise) {
-				promises.push(videoPromise);
-			} else if (constraints.video) {
-				newConstraints.video = constraints.video;
-			}
-			if (audioPromise) {
-				promises.push(audioPromise);
-			} else if (constraints.audio) {
-				newConstraints.audio = constraints.audio;
-			}
-			if (promises.length === Number(Boolean(constraints.video)) + Number(Boolean(constraints.audio))) {
-				return promises;
-			}
-
-			// Seq captured per kind when this request is registered below. Every completion handler
-			// checks it so a late old request (divergent constraints run in parallel) can never mutate
-			// the current #tracks/#trackRequests - it only stops its own now-stale result.
-			const requestSeq = {};
-
-			// Microphone captures share one NoiseSuppressionService (a single AudioContext / input stream /
-			// destination). Running divergent-constraint captures truly in parallel lets a new capture tear
-			// down and recreate that graph via stopNoiseSuppression()/turn() while an older turn() is still
-			// mutating it - which can stop the new input or return a dead processed track. The seq-guard only
-			// protects state at settle time, not the NS graph mutation during the in-flight turn(). So chain
-			// each new mic capture on the previous one's settle: the NS reconfiguration is never concurrent,
-			// and last-request-wins still holds (the newest constraints run last, and older settled captures
-			// are seq-stale so they cannot mutate current state).
-			let mediaRequest;
-			if (newConstraints.audio) {
-				const previousMicRequest = this.#micRequestChain ?? Promise.resolve();
-				mediaRequest = previousMicRequest.then(() => {
-					// Skip a dead intermediate selection: if a newer mic request already superseded this one
-					// before its turn to run, don't capture/reconfigure NS at all - return a no-op so the
-					// newest request is not delayed behind a request nobody wants anymore.
-					const micSuperseded = !this.#isCurrentRequest(MediaStreamsKinds.Microphone, requestSeq);
-					const videoSuperseded = !newConstraints.video || !this.#isCurrentRequest(MediaStreamsKinds.Camera, requestSeq);
-					if (micSuperseded && videoSuperseded) {
-						return null;
-					}
-					return Hardware.getUserMedia(newConstraints);
-				});
-				this.#micRequestChain = mediaRequest.catch(() => {});
-			} else {
-				mediaRequest = Hardware.getUserMedia(newConstraints);
-			}
-			const streamPromise = new Promise((resolve, reject) => {
-				mediaRequest.then(stream => {
-					if (!stream) {
-						// This mic capture was skipped as superseded-before-launch. Report it as a superseded
-						// no-op (not a media failure) so the client does not run a fallback.
-						reject({
-							name: STREAM_MANAGER_SUPERSEDED,
-							message: 'Media request superseded before capture'
-						});
-						return;
-					}
-					const videoTrack = stream.getVideoTracks()?.[0];
-					const audioTrack = stream.getAudioTracks()?.[0];
-
-					// FINAL partial-supersede contract: supersede-drop applies ONLY to a single-kind request (a
-					// standalone device switch) - a stale one is dropped so the switch's stale capture no-ops. A
-					// multi-kind (combined initial) request always resolves with every track it captured; a kind of it
-					// that a newer standalone switch superseded is left in the resolved stream (the switch replaces that
-					// kind at the consumer). Each current kind is committed to #tracks (the reuse cache reaped by
-					// stopStream); a superseded kind is not cached - its newer owner caches its own.
-					const capturedKindCount = (videoTrack ? 1 : 0) + (audioTrack ? 1 : 0);
-					const isDeviceSwitch = capturedKindCount === 1;
-					const videoSuperseded = Boolean(videoTrack) && !this.#isCurrentRequest(MediaStreamsKinds.Camera, requestSeq);
-					const audioSuperseded = Boolean(audioTrack) && !this.#isCurrentRequest(MediaStreamsKinds.Microphone, requestSeq);
-					if (videoTrack) {
-						if (!videoSuperseded) {
-							this.#tracks[MediaStreamsKinds.Camera]?.track?.stop();
-							this.#tracks[MediaStreamsKinds.Camera] = {
-								track: videoTrack,
-								constraints: constraints.video
-							};
-							delete this.#trackRequests[MediaStreamsKinds.Camera];
-						} else if (isDeviceSwitch) {
-							stream.removeTrack(videoTrack);
-							videoTrack.stop();
-						}
-					}
-					if (audioTrack) {
-						if (!audioSuperseded) {
-							if (audioTrack.id !== this.#tracks[MediaStreamsKinds.Microphone]?.track.id) {
-								this.#tracks[MediaStreamsKinds.Microphone]?.track?.stop();
-							}
-
-							// The cache entry is refreshed even when the track is the same object: with noise
-							// suppression the processed track survives a device switch, and its constraints are what
-							// the next request is deduplicated against - stale ones would hand back the old device.
-							this.#tracks[MediaStreamsKinds.Microphone] = {
-								track: audioTrack,
-								constraints: constraints.audio
-							};
-							delete this.#trackRequests[MediaStreamsKinds.Microphone];
-						} else if (isDeviceSwitch) {
-							stream.removeTrack(audioTrack);
-
-							// audioTrack is only the processed OUTPUT; the raw mic lives in noiseSuppressionInputStream.
-							// That output belongs to the noise suppression graph, not to this request: while the graph
-							// still hands it out, disposing of it is the next capture's job - it replaces the graph and
-							// releases the raw mic behind it. A raw-fallback track (the graph failed to init) has no
-							// graph behind it, so it is this request's to stop.
-							if (!Hardware.noiseSuppressionOutputStream?.getTrackById(audioTrack.id)) {
-								audioTrack.stop();
-							}
-						}
-					}
-					const remainingTracks = stream.getTracks();
-					if (remainingTracks.length === 0) {
-						// A single-kind (device-switch) request whose only kind was superseded: report a superseded no-op
-						// (not a media failure) so the consumer does not run a fallback; the newer request owns that kind.
-						reject({
-							name: STREAM_MANAGER_SUPERSEDED,
-							message: 'Media request superseded'
-						});
-						return;
-					}
-					resolve(remainingTracks);
-				}).catch(error => {
-					let anyCurrent = false;
-					if (newConstraints.video) {
-						if (this.#isCurrentRequest(MediaStreamsKinds.Camera, requestSeq)) {
-							anyCurrent = true;
-							delete this.#tracks[MediaStreamsKinds.Camera];
-							delete this.#trackRequests[MediaStreamsKinds.Camera];
-						}
-					}
-					if (newConstraints.audio) {
-						if (this.#isCurrentRequest(MediaStreamsKinds.Microphone, requestSeq)) {
-							anyCurrent = true;
-							delete this.#tracks[MediaStreamsKinds.Microphone];
-							delete this.#trackRequests[MediaStreamsKinds.Microphone];
-						}
-					}
-
-					// getUserMedia is atomic: on failure no kind was captured. Report SUPERSEDED only when
-					// EVERY requested kind was already superseded (each is re-delivered by its newer owner, so
-					// the consumer must not fall back). If any requested kind is still current, its genuine
-					// failure must propagate so that kind's consumer can fall back / report it.
-					reject(anyCurrent ? error : {
-						name: STREAM_MANAGER_SUPERSEDED,
-						message: 'Media request superseded'
-					});
-				});
-			});
-			if (newConstraints.video) {
-				requestSeq[MediaStreamsKinds.Camera] = this.#setTrackRequest(MediaStreamsKinds.Camera, streamPromise, newConstraints.video);
-			}
-			if (newConstraints.audio) {
-				requestSeq[MediaStreamsKinds.Microphone] = this.#setTrackRequest(MediaStreamsKinds.Microphone, streamPromise, newConstraints.audio);
-			}
-			promises.push(streamPromise);
-			return promises;
-		}
-		#setTrackRequest(kind, promise, constraints) {
-			this.#requestSeq[kind] = (this.#requestSeq[kind] || 0) + 1;
-			this.#trackRequests[kind] = {
-				promise,
-				constraints
-			};
-			return this.#requestSeq[kind];
-		}
-		#isCurrentRequest(kind, requestSeq) {
-			// A kind absent from the snapshot was not registered by this request, so it is not stale.
-			return requestSeq[kind] === undefined || this.#requestSeq[kind] === requestSeq[kind];
-		}
-		#getUserScreen() {
-			const promises = [];
-			let streamRequest = null;
-			const videoPromise = this.#getMediaPromise(undefined, MediaStreamsKinds.Screen);
-			const audioPromise = this.#getMediaPromise(undefined, MediaStreamsKinds.ScreenAudio);
-			if (videoPromise) {
-				promises.push(videoPromise);
-			}
-			if (audioPromise) {
-				promises.push(audioPromise);
-			}
-			if (promises.length > 0) {
-				return promises;
-			}
-			const screenConstraints = this.#getScreenConstraints();
-			if (this.#isLegacyDesktop) {
-				streamRequest = Hardware.getUserMedia(screenConstraints);
-			} else if (navigator.mediaDevices.getDisplayMedia) {
-				streamRequest = navigator.mediaDevices.getDisplayMedia(screenConstraints);
-			} else {
-				const error = {
-					message: 'Screen sharing is not supported'
-				};
-				promises.push(Promise.reject(error));
-				return promises;
-			}
-			const streamPromise = new Promise((resolve, reject) => {
-				streamRequest.then(stream => {
-					const videoTrack = stream.getVideoTracks()?.[0];
-					const audioTrack = stream.getAudioTracks()?.[0];
-					if (videoTrack) {
-						this.#tracks[MediaStreamsKinds.Screen]?.track?.stop();
-						this.#tracks[MediaStreamsKinds.Screen] = {
-							track: videoTrack
-						};
-						delete this.#trackRequests[MediaStreamsKinds.Screen];
-					}
-					if (audioTrack) {
-						this.#tracks[MediaStreamsKinds.ScreenAudio]?.track?.stop();
-						this.#tracks[MediaStreamsKinds.ScreenAudio] = {
-							track: audioTrack
-						};
-						delete this.#trackRequests[MediaStreamsKinds.ScreenAudio];
-					}
-					resolve(stream.getTracks());
-				}).catch(error => {
-					delete this.#tracks[MediaStreamsKinds.Screen];
-					delete this.#tracks[MediaStreamsKinds.ScreenAudio];
-					delete this.#trackRequests[MediaStreamsKinds.Screen];
-					delete this.#trackRequests[MediaStreamsKinds.ScreenAudio];
-					reject(error);
-				});
-			});
-			this.#setTrackRequest(MediaStreamsKinds.Screen, streamPromise, undefined);
-			this.#setTrackRequest(MediaStreamsKinds.ScreenAudio, streamPromise, undefined);
-			promises.push(streamPromise);
-			return promises;
-		}
-		#isSameConstraints(constraintsA, constraintsB) {
-			if (!constraintsA && !constraintsB) {
-				return true;
-			}
-			if (!constraintsA || !constraintsB) {
-				return false;
-			}
-			const keys1 = Object.keys(constraintsA);
-			const keys2 = Object.keys(constraintsB);
-			if (keys1.length !== keys2.length) {
-				return false;
-			}
-			for (const key of keys1) {
-				if (JSON.stringify(constraintsA[key]) !== JSON.stringify(constraintsB[key])) {
-					return false;
-				}
-			}
-			return true;
-		}
-		#getMediaPromise(constraints, kind) {
-			const trackRequest = this.#trackRequests[kind];
-			if (constraints && trackRequest) {
-				// Reuse an in-flight request only when its constraints match; a request
-				// for a different device must not receive the previous device's promise.
-				if (this.#isSameConstraints(constraints, trackRequest.constraints)) {
-					return trackRequest.promise;
-				}
-				return null;
-			}
-			const localTrack = this.#tracks[kind];
-			const isSameConstraints = this.#isSameConstraints(constraints, localTrack?.constraints);
-			// With a raw-fallback mic (NS init failed → no input stream) the local track is itself
-			// the live device track, so don't gate reuse on noiseSuppressionInputStream.
-			const isInputTrackLived = kind !== MediaStreamsKinds.Microphone || !Hardware.noiseSuppressionInputStream || Hardware.noiseSuppressionInputStream.getAudioTracks().length > 0 && Hardware.noiseSuppressionInputStream.getAudioTracks()[0].readyState === 'live';
-			if (localTrack?.track?.readyState === 'live' && isInputTrackLived && isSameConstraints) {
-				return Promise.resolve([localTrack.track]);
-			}
-			return null;
-		}
-		#getScreenConstraints() {
-			const screenShareWidth = 1920;
-			const screenShareHeight = 1080;
-			if (this.#isLegacyDesktop) {
-				return {
-					video: {
-						mandatory: {
-							chromeMediaSource: 'screen',
-							maxWidth: screenShareWidth,
-							maxHeight: screenShareHeight,
-							maxFrameRate: 5
-						}
-					}
-				};
-			}
-			return {
-				video: {
-					cursor: 'always',
-					width: {
-						ideal: screenShareWidth
-					},
-					height: {
-						ideal: screenShareHeight
-					}
-				},
-				systemAudio: 'include',
-				audio: true
-			};
-		}
-	}
-	const CallStreamManager = new StreamManager();
 
 	/**
 	 * Process one stats tick without allowing incomplete data or processing errors
@@ -5038,6 +6641,7 @@ this.BX = this.BX || {};
 			content,
 			error,
 			from: rawMessage.senderSid,
+			senderUserId: rawMessage.userId,
 			timestamp: Math.floor(Date.now() / 1000)
 		};
 	};
@@ -5057,6 +6661,103 @@ this.BX = this.BX || {};
 			this.track = track;
 			this.subscribed = true;
 		}
+	}
+
+	// The kind of a remote medium comes from the signaling, while the Track that carries it lives on
+	// and gets its media object replaced. The table keeps the two in step through a pair of invariants:
+	// one source holds one Track, and one media object belongs to one source. Every record the table
+	// had to give up is reported back, so the caller can announce the freed kind and log the crossing.
+	const RemoteMediaDetachReason = {
+		Sid: 'sid',
+		Media: 'media'
+	};
+
+	// Table keys are source ids, and an object key is always a string: numeric kinds have to be
+	// restored so a reported source is comparable with the one the caller passed in.
+	function restoreSource(key) {
+		const numeric = Number(key);
+		return key === '' || Number.isNaN(numeric) ? key : numeric;
+	}
+	function detachCrossedSources({
+		tracks,
+		sid,
+		source,
+		mediaTrack
+	}) {
+		const detached = [];
+		Object.keys(tracks).forEach(key => {
+			if (String(key) === String(source)) {
+				return;
+			}
+			const track = tracks[key];
+			if (!track) {
+				return;
+			}
+			let reason = null;
+			if (track.id === sid) {
+				// The sid changed its kind, so the record under the previous kind is dead.
+				reason = RemoteMediaDetachReason.Sid;
+			} else if (mediaTrack && track.track === mediaTrack) {
+				// The media object moved to another kind, so the previous record holds what is not its own.
+				reason = RemoteMediaDetachReason.Media;
+			}
+			if (reason) {
+				// eslint-disable-next-line no-param-reassign -- the caller owns the table, it is kept in place
+				delete tracks[key];
+				detached.push({
+					source: restoreSource(key),
+					track,
+					reason
+				});
+			}
+		});
+		return detached;
+	}
+	function attachRemoteMedia({
+		tracks,
+		sid,
+		source,
+		mediaTrack
+	}) {
+		const detached = detachCrossedSources({
+			tracks,
+			sid,
+			source,
+			mediaTrack
+		});
+		// Only a key the table owns can hold a Track: an inherited one would answer with a member of
+		// the prototype.
+		const current = Object.hasOwn(tracks, source) ? tracks[source] : null;
+		let track = null;
+		if (current && current.id === sid) {
+			// The camera placeholder without media and a repeated subscription of the same kind: the
+			// object is the same one, only the media behind it arrives or is renewed.
+			track = current;
+			if (mediaTrack) {
+				track.setTrack(mediaTrack);
+			}
+		} else {
+			track = new Track(sid, source, mediaTrack);
+		}
+
+		// eslint-disable-next-line no-param-reassign -- the caller owns the table, it is kept in place
+		tracks[source] = track;
+		return {
+			track,
+			detached
+		};
+	}
+	function releaseRemoteMedia({
+		tracks,
+		source
+	}) {
+		if (!tracks || !Object.hasOwn(tracks, source)) {
+			return null;
+		}
+		const track = tracks[source] ?? null;
+		// eslint-disable-next-line no-param-reassign -- the caller owns the table, it is kept in place
+		delete tracks[source];
+		return track;
 	}
 
 	const calcBitrateSumFromArray = ({
@@ -5217,6 +6918,998 @@ this.BX = this.BX || {};
 		return Boolean(settings.deviceId) && settings.deviceId !== audioDeviceId;
 	}
 
+	/**
+	 * Thin QoS logger. Logs are gated behind a debug flag (OFF by default) so the
+	 * browser console stays clean in production.
+	 *
+	 * Toggle at runtime from the dev-tools console (no page reload needed):
+	 *   localStorage.setItem('qos_debug', '1');   // enable
+	 *   localStorage.removeItem('qos_debug');      // disable
+	 * Or open the call page with ?qos_debug=1 in the URL.
+	 *
+	 * Usage:
+	 *   qosLogger.logStats(payload)               – wire payload sent to server (ReportStats)
+	 *   qosLogger.logSendStats(payload, ok)       – send result (ok = signal sent successfully)
+	 *   qosLogger.logServerState(state, reason)   – received QoSState from server
+	 *   qosLogger.logLocalDiagnostic(result, diag) – local diagnostic result with metrics
+	 *   qosLogger.logResolved(resolved)           – resolved composite state from QoSResolver
+	 *
+	 * IMPORTANT: Never log participant IDs, tokens, or other sensitive fields.
+	 */
+	/**
+	 * Read the debug flag once at module load time.
+	 * Checks URL parameter first, then localStorage.
+	 */
+	function readDebugFlag() {
+		try {
+			if (typeof window === 'undefined') {
+				return false;
+			}
+			if (typeof URLSearchParams !== 'undefined') {
+				const params = new URLSearchParams(window.location.search);
+				if (params.get('qos_debug') === '1') {
+					return true;
+				}
+			}
+			try {
+				return window.localStorage?.getItem('qos_debug') === '1';
+			} catch {
+				return false;
+			}
+		} catch {
+			return false;
+		}
+	}
+	const PREFIX = '[QoS]';
+
+	/**
+	 * Returns true when QoS debug logging is currently active.
+	 * Evaluated live on every call so the flag can be toggled at runtime from the
+	 * dev-tools console via localStorage('qos_debug') without a page reload.
+	 */
+	function isQoSDebugEnabled() {
+		return readDebugFlag();
+	}
+
+	/**
+	 * Log the wire ReportStats payload collected this tick before it is sent to the server.
+	 * Receives the payload object (the wire-ready ReportStats per API-01).
+	 *
+	 * @param {object|null} payload - The wire payload built by QoSCollector (payload field).
+	 */
+	function logStats(payload) {
+		if (!isQoSDebugEnabled() || !payload) {
+			return;
+		}
+
+		// eslint-disable-next-line no-console
+		console.info(PREFIX, 'Collected ReportStats payload:', JSON.parse(JSON.stringify(payload)));
+	}
+
+	/**
+	 * Log the result of sending ReportStats to the media server.
+	 *
+	 * @param {object|null} payload - The wire payload that was sent.
+	 * @param {boolean}     sent    - True when #sendSignal succeeded, false when it failed.
+	 */
+	function logSendStats(payload, sent) {
+		if (!isQoSDebugEnabled()) {
+			return;
+		}
+
+		// eslint-disable-next-line no-console
+		console.info(PREFIX, `ReportStats send ${sent ? 'OK' : 'FAILED'}`, payload ? {
+			audio: payload.audio,
+			videoLimitation: payload.video ? {
+				qualityLimitation: payload.video.qualityLimitation,
+				encodeTimeMs: payload.video.encodeTimeMs,
+				framesEncoded: payload.video.framesEncoded
+			} : undefined,
+			intervalMs: payload.intervalMs
+		} : null);
+	}
+
+	/**
+	 * Log a QoSState received from the server for any participant.
+	 *
+	 * @param {object}  qosState - Raw QoSState DTO received from signaling.
+	 * @param {boolean} isSelf   - True when the state is for the local participant.
+	 */
+	function logServerState(qosState, isSelf) {
+		if (!isQoSDebugEnabled()) {
+			return;
+		}
+
+		// eslint-disable-next-line no-console
+		console.info(PREFIX, `Server QoSState ${isSelf ? '(self)' : '(remote)'} (raw from backend):`, qosState);
+	}
+
+	/**
+	 * Log the local diagnostic result together with key per-stream diagnostics that
+	 * influenced it. Useful for calibrating thresholds by observing which signal
+	 * (loss / RTT / jitter / freeze / ratios) triggered a state change.
+	 *
+	 * @param {{ state: string, reason: string }} result      - Output of QoSLocalDiagnostic.diagnose().
+	 * @param {object|null}                       diagnostics - Full diagnostics object from QoSCollector (may be null or {}).
+	 */
+	function logLocalDiagnostic(result, diagnostics) {
+		if (!isQoSDebugEnabled()) {
+			return;
+		}
+
+		// eslint-disable-next-line no-console
+		console.info(PREFIX, 'Local diagnostic:', {
+			result: {
+				state: result.state,
+				reason: result.reason
+			},
+			audio: {
+				loss: diagnostics?.audio?.lossPercent,
+				rtt: diagnostics?.audio?.rtt,
+				jitter: diagnostics?.audio?.jitter
+			},
+			video: {
+				loss: diagnostics?.video?.lossPercent,
+				rtt: diagnostics?.video?.rtt,
+				jitter: diagnostics?.video?.jitter,
+				bwRatio: diagnostics?.video?.bandwidthRatio,
+				cpuRatio: diagnostics?.video?.cpuRatio,
+				qualityLimitation: diagnostics?.video?.qualityLimitation
+			}
+		});
+	}
+
+	/**
+	 * Log the resolved composite QoS state produced by QoSResolver.
+	 *
+	 * @param {{ state: string, reason: string, source: string }} resolved
+	 */
+	function logResolved(resolved) {
+		if (!isQoSDebugEnabled()) {
+			return;
+		}
+
+		// eslint-disable-next-line no-console
+		console.info(PREFIX, 'Resolved QoS:', resolved);
+	}
+
+	/**
+	 * Single source of truth for the QoS feature flag and feature gating.
+	 *
+	 * Read the flag from call.core Extension settings (injected via config.php oninit → settings.isQoSEnabled).
+	 * All QoS code must call isQoSEnabled() before doing anything observable.
+	 * When the flag is off the module is a no-op and existing behaviour is unchanged.
+	 *
+	 * Flag is OFF by default. Enable via Bitrix module option 'call_qos_enabled' or per-user CUserOptions.
+	 */
+
+	/**
+	 * Returns true when the QoS indicator feature is enabled on this portal/user.
+	 * Reads from the extension settings object injected by config.php.
+	 */
+	function isQoSEnabled() {
+		return main_core.Extension.getSettings('call.core')?.isQoSEnabled === true;
+	}
+
+	// ─── Wire contract field names (NORMATIVE — matches backend SDD API-01 / DTO-01) ──
+	// Outbound stream keys (top-level keys of ReportStats payload):
+	const CONTRACT_AUDIO = 'audio'; // outbound audio stream
+	const CONTRACT_VIDEO = 'video'; // outbound video stream
+
+	// Common per-stream wire fields:
+	const CONTRACT_PACKETS_LOST = 'packetsLost'; // Δ packets lost
+	const CONTRACT_PACKETS_RECEIVED = 'packetsReceived'; // Δ packets delivered on our uplink (sent - lost)
+	const CONTRACT_RTT = 'rtt'; // round-trip time, ms
+	const CONTRACT_JITTER = 'jitter'; // jitter, ms
+	const CONTRACT_QUALITY_LIMITATION = 'qualityLimitation'; // 'none'|'cpu'|'bandwidth'
+	const CONTRACT_ENCODE_TIME_MS = 'encodeTimeMs'; // Δ encode time, ms (optional)
+	const CONTRACT_FRAMES_ENCODED = 'framesEncoded'; // Δ frames encoded (optional)
+
+	// Top-level wire field for the interval duration:
+	const CONTRACT_INTERVAL_MS = 'intervalMs'; // measurement interval length, ms
+
+	// QoSState fields (received from server) — NORMATIVE (DTO-01):
+	const CONTRACT_QOS_STATE_KEY = 'qosState';
+	const CONTRACT_QOS_STATE_FIELD_PARTICIPANT_ID = 'participantId';
+	const CONTRACT_QOS_STATE_FIELD_STATE = 'state'; // 'neutral'|'medium'|'bad'
+	const CONTRACT_QOS_STATE_FIELD_REASON = 'reason'; // 'none'|'network'|'loss'|'cpu'|'bandwidth'
+	const CONTRACT_QOS_STATE_FIELD_NOTIFY = 'notify'; // bool — server-throttled red notification flag
+
+	// WS signal key for sending stats to server (NORMATIVE):
+	const CONTRACT_REPORT_STATS_SIGNAL_KEY = 'reportStats';
+
+	// ─── end contract ────────────────────────────────────────────────────────────
+
+	// Severity ranking for qualityLimitationReason, used when aggregating multiple
+	// outbound-rtp reports of the same kind (e.g. camera + screen share): the worst
+	// (highest-ranked) reason wins.
+	const QUALITY_LIMITATION_RANK = {
+		none: 0,
+		other: 1,
+		bandwidth: 2,
+		cpu: 3
+	};
+	function worstQualityLimitation(current, next) {
+		const cur = current || 'none';
+		const nxt = next || 'none';
+		const curRank = QUALITY_LIMITATION_RANK[cur] ?? 0;
+		const nxtRank = QUALITY_LIMITATION_RANK[nxt] ?? 0;
+		return nxtRank > curRank ? nxt : cur;
+	}
+
+	// The wire contract allows only none|cpu|bandwidth. WebRTC may also report
+	// 'other' (kept in the aggregate for local ranking), so map any value outside
+	// the contract to 'none' before serialization.
+	const WIRE_QUALITY_LIMITATION = {
+		none: true,
+		cpu: true,
+		bandwidth: true
+	};
+	function toWireQualityLimitation(value) {
+		return WIRE_QUALITY_LIMITATION[value] === true ? value : 'none';
+	}
+
+	/**
+	 * QoS metric collector.
+	 *
+	 * Collects per-tick metric deltas from already-processed stats reports produced
+	 * by Call#processPublisherStats and Call#processSubscriberStats.
+	 *
+	 * Does NOT duplicate any existing stat collection — reads only the enriched
+	 * report entries that Call has already computed.
+	 *
+	 * Usage (from Call#processStats):
+	 *   const { payload, diagnostics } = this.#qosCollector?.collectStats(processedStats) ?? {};
+	 *   if (payload) { this.#sendSignal({ reportStats: payload }, mediaServerId); }
+	 *   if (diagnostics) { this.#qosLocalDiagnostic?.diagnose(diagnostics); }
+	 */
+	class QoSCollector {
+		// Per-report-id snapshots for computing outbound deltas.
+		#prevOutboundSnapshots = {};
+
+		// (Inbound snapshots are no longer part of the wire payload; kept for
+		//  diagnostics computed from subscriber stats in future phases.)
+
+		/**
+		 * Compute a split { payload, diagnostics } from one stats-tick's processed data.
+		 *
+		 * @param {Object} processedStats - { publisher: Array, subscriber: Array }
+		 * @returns {{ payload: Object|null, diagnostics: Object|null }}
+		 *   payload    — wire-ready ReportStats matching backend API-01 (outbound only).
+		 *   diagnostics — client-only fields consumed by QoSLocalDiagnostic.diagnose().
+		 */
+		collectStats(processedStats) {
+			if (!isQoSEnabled()) {
+				return {
+					payload: null,
+					diagnostics: null
+				};
+			}
+
+			// Collect outbound metrics from publisher stats.
+			// The result object has { payloadAudio, payloadVideo, diagAudio, diagVideo }.
+			const outbound = processedStats.publisher ? this.#collectOutbound(processedStats.publisher) : {
+				payloadAudio: null,
+				payloadVideo: null,
+				diagAudio: null,
+				diagVideo: null
+			};
+
+			// Build the wire payload (ReportStats per API-01).
+			// intervalMs is computed inside #collectOutbound; carried on the outbound result.
+			const hasStream = outbound.payloadAudio || outbound.payloadVideo;
+			const payload = hasStream ? {
+				[CONTRACT_INTERVAL_MS]: outbound.intervalMs,
+				...(outbound.payloadAudio ? {
+					[CONTRACT_AUDIO]: outbound.payloadAudio
+				} : {}),
+				...(outbound.payloadVideo ? {
+					[CONTRACT_VIDEO]: outbound.payloadVideo
+				} : {})
+			} : null;
+
+			// Build diagnostics (client-only; consumed by QoSLocalDiagnostic).
+			const hasDiag = outbound.diagAudio || outbound.diagVideo;
+			const diagnostics = hasDiag ? {
+				...(outbound.diagAudio ? {
+					audio: outbound.diagAudio
+				} : {}),
+				...(outbound.diagVideo ? {
+					video: outbound.diagVideo
+				} : {})
+			} : null;
+			return {
+				payload,
+				diagnostics
+			};
+		}
+
+		/**
+		 * Reset all accumulated snapshots (call on disconnect/reconnect).
+		 */
+		reset() {
+			this.#prevOutboundSnapshots = {};
+		}
+
+		// ─── private ─────────────────────────────────────────────────────────────
+
+		/**
+		 * Extract outbound audio/video metrics from publisher stats entries.
+		 *
+		 * Returns both wire-payload fields and diagnostic-only fields for each stream.
+		 * Snapshot is updated ONCE per call (single tick boundary).
+		 */
+		#collectOutbound(publisherStats) {
+			const outboundById = {};
+			const remoteInboundByLocalId = {};
+			publisherStats.forEach(report => {
+				if (report.type === 'outbound-rtp') {
+					outboundById[report.id] = report;
+				} else if (report.type === 'remote-inbound-rtp') {
+					remoteInboundByLocalId[report.localId] = report;
+				}
+			});
+			let payloadAudio = null;
+			let payloadVideo = null;
+			let diagAudio = null;
+			let diagVideo = null;
+			let intervalMs = 3000; // fallback interval
+
+			// Per-kind accumulators. Several outbound-rtp reports of the same kind
+			// (camera + screen share, microphone + screen audio) are aggregated instead
+			// of overwritten, so no track is silently dropped from the report:
+			//  - packet counters are summed (interval totals across tracks);
+			//  - rtt/jitter take the worst (max) across tracks;
+			//  - encodeTime/framesEncoded are summed;
+			//  - qualityLimitation/ratios take the worst.
+			let audioAcc = null;
+			let videoAcc = null;
+
+			// Snapshots to write at the end of this tick (updated once per tick).
+			const nextSnapshots = {};
+			Object.keys(outboundById).forEach(reportId => {
+				const outbound = outboundById[reportId];
+				const remoteInbound = remoteInboundByLocalId[reportId] || null;
+				const hasPrev = Object.prototype.hasOwnProperty.call(this.#prevOutboundSnapshots, reportId);
+				const prev = hasPrev ? this.#prevOutboundSnapshots[reportId] : {};
+
+				// ── Interval calculation ──────────────────────────────────────────
+				const now = Date.now();
+				const prevNow = prev.timestamp || 0;
+				// Real interval between snapshots in ms; fallback to 3000 ms on first tick.
+				const tickIntervalMs = prevNow > 0 ? Math.max(now - prevNow, 1) : 3000;
+				// Only a report that actually emits deltas this tick may set the payload
+				// interval. A first snapshot (hasPrev === false) is baseline-only and its
+				// 3000 ms fallback must not overwrite the real interval of the tracks that do
+				// emit — otherwise their rates would be computed against a wrong duration.
+				if (hasPrev) {
+					intervalMs = tickIntervalMs; // use last computed (single tick dominates)
+				}
+
+				// ── Cumulative → delta ────────────────────────────────────────────
+				// Packets sent delta (used as "packetsReceived" by the server — these are our outbound).
+				const packetsSentDelta = Math.max(0, (outbound.packetsSent || 0) - (prev.packetsSent || 0));
+
+				// Packets-lost delta. Prefer computing it from the cumulative
+				// remote-inbound-rtp counter with our own snapshot: Call#processPublisherStats
+				// attaches packetsLostData to the outbound report only when the remote-inbound
+				// report is processed first, so relying on it makes loss order-dependent and it
+				// can be silently missing (reported as 0). Fall back to the pre-computed
+				// packetsLostData when no remote-inbound report is available this tick.
+				const lostCumulative = remoteInbound && typeof remoteInbound.packetsLost === 'number' ? Math.max(0, remoteInbound.packetsLost) : null;
+				// After a remote-inbound gap the stored cumulative is null. Re-baseline to the
+				// returned counter (emit 0 this tick) instead of delta'ing across the gap: the
+				// multi-interval delta would overlap the per-tick fallback already reported in the
+				// gap and inflate loss against a single-interval packetsReceived denominator.
+				const prevLostCumulative = typeof prev.packetsLostCumulative === 'number' ? prev.packetsLostCumulative : null;
+				const packetsLostDelta = lostCumulative !== null ? prevLostCumulative !== null ? Math.max(0, lostCumulative - prevLostCumulative) : 0 : Math.max(0, outbound.packetsLostData?.currentPacketsLost || 0);
+
+				// Total encode time delta (cumulative seconds → delta seconds).
+				const totalEncodeTimeDelta = Math.max(0, (outbound.totalEncodeTime || 0) - (prev.totalEncodeTime || 0));
+
+				// Frames encoded delta (cumulative → delta).
+				const framesEncodedDelta = Math.max(0, (outbound.framesEncoded || 0) - (prev.framesEncoded || 0));
+
+				// ── Instantaneous metrics ─────────────────────────────────────────
+				// RTT: remote-inbound-rtp.roundTripTime is in seconds → convert to ms.
+				const rttMs = remoteInbound ? (remoteInbound.roundTripTime || 0) * 1000 : 0;
+				// Jitter: remote-inbound-rtp.jitter is in seconds → convert to ms.
+				const jitterMs = remoteInbound ? (remoteInbound.jitter || 0) * 1000 : 0;
+
+				// qualityLimitation: instantaneous reason from outbound-rtp.
+				const qualityLimitationReason = outbound.qualityLimitationReason || 'none';
+
+				// ── Quality limitation duration ratios (video diagnostics only) ───
+				// qualityLimitationDurations is cumulative seconds per category.
+				const qld = outbound.qualityLimitationDurations || null;
+				const prevQld = prev.qualityLimitationDurations || null;
+				const intervalSec = tickIntervalMs / 1000;
+				let bandwidthRatio = 0;
+				let cpuRatio = 0;
+				if (qld) {
+					const dBandwidth = Math.max(0, (qld.bandwidth || 0) - (prevQld ? prevQld.bandwidth || 0 : 0));
+					const dCpu = Math.max(0, (qld.cpu || 0) - (prevQld ? prevQld.cpu || 0 : 0));
+					bandwidthRatio = Math.min(dBandwidth / Math.max(intervalSec, 0.001), 1);
+					cpuRatio = Math.min(dCpu / Math.max(intervalSec, 0.001), 1);
+				}
+
+				// Loss percent is computed per-kind after the loop from the aggregated
+				// packet totals (see audioAcc/videoAcc), so no per-track value is needed here.
+
+				// ── Save snapshot for next tick ───────────────────────────────────
+				// One write per tick — cumulative fields + timestamp.
+				nextSnapshots[reportId] = {
+					packetsSent: outbound.packetsSent || 0,
+					// Store the cumulative lost counter when present, or null to mark a
+					// remote-inbound gap so the next tick re-baselines instead of delta'ing
+					// across it.
+					packetsLostCumulative: lostCumulative !== null ? lostCumulative : null,
+					totalEncodeTime: outbound.totalEncodeTime || 0,
+					framesEncoded: outbound.framesEncoded || 0,
+					qualityLimitationDurations: qld ? {
+						bandwidth: qld.bandwidth || 0,
+						cpu: qld.cpu || 0,
+						none: qld.none || 0,
+						other: qld.other || 0
+					} : null,
+					timestamp: now
+				};
+
+				// First snapshot for this report ID (or after reset / new report ID):
+				// store the baseline only, never emit it. Its cumulative counters would
+				// otherwise be sent whole as a delta over the fallback interval and spike
+				// the server-side QoS. The next tick deltas against this baseline
+				// (mirrors the mobile collector, which returns null on the first sample).
+				if (!hasPrev) {
+					return;
+				}
+
+				// ── Build per-stream objects ──────────────────────────────────────
+				const isAudio = outbound.kind === 'audio' || outbound.source === MediaStreamsKinds.Microphone;
+				const isVideo = outbound.kind === 'video' || outbound.source === MediaStreamsKinds.Camera || outbound.source === MediaStreamsKinds.Screen;
+				if (isAudio) {
+					if (!audioAcc) {
+						audioAcc = {
+							packetsLost: 0,
+							packetsSent: 0,
+							rttMs: 0,
+							jitterMs: 0
+						};
+					}
+					audioAcc.packetsLost += packetsLostDelta;
+					audioAcc.packetsSent += packetsSentDelta;
+					audioAcc.rttMs = Math.max(audioAcc.rttMs, rttMs);
+					audioAcc.jitterMs = Math.max(audioAcc.jitterMs, jitterMs);
+				} else if (isVideo) {
+					// encodeTimeMs: Δ total encode time in ms (converted from seconds).
+					const encodeTimeMsDelta = Math.round(totalEncodeTimeDelta * 1000);
+					if (!videoAcc) {
+						videoAcc = {
+							packetsLost: 0,
+							packetsSent: 0,
+							rttMs: 0,
+							jitterMs: 0,
+							encodeTimeMs: 0,
+							framesEncoded: 0,
+							qualityLimitation: 'none',
+							bandwidthRatio: 0,
+							cpuRatio: 0
+						};
+					}
+					videoAcc.packetsLost += packetsLostDelta;
+					videoAcc.packetsSent += packetsSentDelta;
+					videoAcc.rttMs = Math.max(videoAcc.rttMs, rttMs);
+					videoAcc.jitterMs = Math.max(videoAcc.jitterMs, jitterMs);
+					videoAcc.encodeTimeMs += encodeTimeMsDelta;
+					videoAcc.framesEncoded += framesEncodedDelta;
+					videoAcc.qualityLimitation = worstQualityLimitation(videoAcc.qualityLimitation, qualityLimitationReason);
+					videoAcc.bandwidthRatio = Math.max(videoAcc.bandwidthRatio, bandwidthRatio);
+					videoAcc.cpuRatio = Math.max(videoAcc.cpuRatio, cpuRatio);
+				}
+			});
+
+			// ── Build per-kind payload/diagnostics from the aggregated accumulators ──
+			if (audioAcc) {
+				// Wire payload (API-01). packetsSent already counts every RTP packet put on
+				// the wire, lost ones included (same basis as Util.calcLocalPacketsLost, which
+				// divides by packetsSent). The wire field is packetsReceived — delivered
+				// packets — so send sent - lost; the backend's lost / (lost + received) then
+				// equals lost / sent instead of double-counting lost in the denominator.
+				payloadAudio = {
+					[CONTRACT_PACKETS_LOST]: audioAcc.packetsLost,
+					[CONTRACT_PACKETS_RECEIVED]: Math.max(0, audioAcc.packetsSent - audioAcc.packetsLost),
+					[CONTRACT_RTT]: audioAcc.rttMs,
+					[CONTRACT_JITTER]: audioAcc.jitterMs
+				};
+
+				// Diagnostic fields (client-only): loss over packets sent (lost / sent).
+				diagAudio = {
+					lossPercent: audioAcc.packetsSent > 0 ? Math.round(audioAcc.packetsLost / audioAcc.packetsSent * 100) : 0,
+					rtt: audioAcc.rttMs,
+					jitter: audioAcc.jitterMs
+				};
+			}
+			if (videoAcc) {
+				// freezeCount / freezeDurationMs / framesDecoded are receive-side metrics
+				// (freezes and decoding happen on the receiver). They are N/A for the
+				// sender's own outbound report, so we omit them entirely (backend confirmed
+				// the sender may skip them; AC-019 - missing field = no escalation by it).
+				// Wire payload (API-01, outbound video: sender-relevant fields only):
+				// packetsReceived carries delivered packets (sent - lost); see payloadAudio.
+				payloadVideo = {
+					[CONTRACT_PACKETS_LOST]: videoAcc.packetsLost,
+					[CONTRACT_PACKETS_RECEIVED]: Math.max(0, videoAcc.packetsSent - videoAcc.packetsLost),
+					[CONTRACT_RTT]: videoAcc.rttMs,
+					[CONTRACT_JITTER]: videoAcc.jitterMs,
+					[CONTRACT_QUALITY_LIMITATION]: toWireQualityLimitation(videoAcc.qualityLimitation),
+					[CONTRACT_ENCODE_TIME_MS]: videoAcc.encodeTimeMs,
+					[CONTRACT_FRAMES_ENCODED]: videoAcc.framesEncoded
+				};
+
+				// Diagnostic fields (client-only): loss over packets sent (lost / sent).
+				diagVideo = {
+					lossPercent: videoAcc.packetsSent > 0 ? Math.round(videoAcc.packetsLost / videoAcc.packetsSent * 100) : 0,
+					rtt: videoAcc.rttMs,
+					jitter: videoAcc.jitterMs,
+					freezeCount: 0,
+					framesDecoded: 0,
+					qualityLimitation: videoAcc.qualityLimitation,
+					bandwidthRatio: videoAcc.bandwidthRatio,
+					cpuRatio: videoAcc.cpuRatio
+				};
+			}
+
+			// Commit all snapshot updates at once (single write per tick).
+			Object.assign(this.#prevOutboundSnapshots, nextSnapshots);
+			return {
+				payloadAudio,
+				payloadVideo,
+				diagAudio,
+				diagVideo,
+				intervalMs
+			};
+		}
+	}
+
+	/**
+	 * Default diagnostic thresholds (calibratable — see Q-2).
+	 * All values are documented with their units.
+	 *
+	 * RTT, jitter — milliseconds.
+	 * Loss — percent (0–100 integer, as produced by QoSCollector).
+	 * freezeCount — absolute count per stats tick.
+	 */
+	const DEFAULT_DIAGNOSTIC_CONFIG = {
+		// Round-trip time thresholds (ms)
+		rttMediumMs: 150,
+		rttBadMs: 300,
+		// Packet-loss thresholds (%)
+		lossMediumPct: 3,
+		lossBadPct: 10,
+		// Jitter threshold — medium only (ms)
+		jitterMediumMs: 50,
+		// Video freeze events per tick that trigger medium
+		freezeCountMedium: 1,
+		// Quality limitation duration ratios (0..1) — Q-2: calibratable thresholds.
+		// Fraction of the stats interval spent under encoder bandwidth/cpu throttling.
+		// NOTE: limitation (bandwidth or cpu) escalates to 'medium' at most — never to 'bad'.
+		// The codec compensates throttling by lowering bitrate, so video remains watchable.
+		// Real 'bad' is reserved for actual degradation: high loss / RTT / freezes.
+		limitationMediumRatio: 0.5 // >= 50% of interval under limitation → medium (max)
+	};
+
+	/**
+	 * QoS state levels — ordered for worst-of comparison.
+	 * neutral < medium < bad
+	 */
+	const STATE_RANK = {
+		neutral: 0,
+		medium: 1,
+		bad: 2
+	};
+	const RANK_STATE = ['neutral', 'medium', 'bad'];
+
+	/**
+	 * Returns the worse of two QoS state strings.
+	 * @param {string} a
+	 * @param {string} b
+	 * @returns {string}
+	 */
+	function worstState(a, b) {
+		const rankA = STATE_RANK[a] ?? 0;
+		const rankB = STATE_RANK[b] ?? 0;
+		return RANK_STATE[Math.max(rankA, rankB)];
+	}
+
+	/**
+	 * Local QoS diagnostic for the local participant's own streams.
+	 *
+	 * Evaluates outbound (uplink) diagnostic metrics from a single stats tick and
+	 * returns a local quality assessment.
+	 *
+	 * Only own streams are diagnosed here. Remote participants' states come from
+	 * the server and must NOT be touched.
+	 *
+	 * Reason priority (maps to backend DTO-01 reason enum):
+	 *   'cpu'       — only when qualityLimitationReason === 'cpu' confirmed on video-out.
+	 *   'bandwidth' — bandwidth quality limitation confirmed on video-out.
+	 *   'loss'      — high packet loss on audio or video.
+	 *   'network'   — high RTT / jitter — general network instability.
+	 *   'none'      — neutral, no issues detected.
+	 */
+	class QoSLocalDiagnostic {
+		#config;
+
+		/**
+		 * @param {Object} [config] - Override specific thresholds.
+		 *   Merged with DEFAULT_DIAGNOSTIC_CONFIG; unknown keys are ignored.
+		 */
+		constructor(config = {}) {
+			this.#config = {
+				...DEFAULT_DIAGNOSTIC_CONFIG,
+				...config
+			};
+		}
+
+		/**
+		 * Analyse one stats tick and return a local QoS assessment for the local
+		 * participant's own streams.
+		 *
+		 * @param {Object|null} diagnostics - The diagnostics object produced by QoSCollector
+		 *   for the current tick. May be null/empty when no streams are active.
+		 *   Shape: { audio?: { lossPercent, rtt, jitter },
+		 *            video?: { lossPercent, rtt, jitter, freezeCount, framesDecoded,
+		 *                      qualityLimitation, bandwidthRatio, cpuRatio } }
+		 * @returns {{ state: string, reason: string }}
+		 *   state  is 'neutral'|'medium'|'bad',
+		 *   reason is 'none'|'network'|'loss'|'cpu'|'bandwidth'.
+		 */
+		diagnose(diagnostics) {
+			if (!isQoSEnabled()) {
+				return {
+					state: 'neutral',
+					reason: 'none'
+				};
+			}
+			if (!diagnostics) {
+				return {
+					state: 'neutral',
+					reason: 'none'
+				};
+			}
+			let state = 'neutral';
+			let reason = 'none';
+			const cfg = this.#config;
+
+			// --- Outbound audio diagnostics ---
+			const audioDiag = diagnostics.audio;
+			if (audioDiag) {
+				const {
+					newState,
+					newReason
+				} = this.#evaluateStreamMetrics(audioDiag, cfg);
+				state = worstState(state, newState);
+				if (newState !== 'neutral') {
+					reason = newReason;
+				}
+			}
+
+			// --- Outbound video diagnostics ---
+			// Resolve the video stream's own (state, reason) in isolation, then merge it
+			// into the aggregate. The reason must follow whichever stream owns the final
+			// worst state: video may override the reason only when it escalates to a
+			// strictly heavier state; on an equal state the audio reason wins (audio-first
+			// priority — audio degradation is the more critical signal in a call).
+			const videoDiag = diagnostics.video;
+			if (videoDiag) {
+				const {
+					newState,
+					newReason
+				} = this.#evaluateStreamMetrics(videoDiag, cfg);
+				let videoState = 'neutral';
+				let videoReason = 'none';
+
+				// CPU limitation is capped at 'medium' below, so only attribute the reason to
+				// 'cpu' when the escalation itself is 'medium'. A 'bad' state driven by
+				// loss/RTT must keep its network reason, not be mislabelled as CPU.
+				if (newState !== 'neutral') {
+					videoState = newState;
+					videoReason = videoDiag.qualityLimitation === 'cpu' && newState === 'medium' ? 'cpu' : newReason;
+				}
+
+				// Escalate by quality limitation duration ratios.
+				// cpu throttling → 'cpu'; bandwidth throttling → 'bandwidth'.
+				// These fire even when loss/RTT/jitter are in normal ranges (encoder adapts
+				// bitrate so no packet loss is visible, but the stream is constrained).
+				const cpuRatio = videoDiag.cpuRatio;
+				const bandwidthRatio = videoDiag.bandwidthRatio;
+
+				// CPU limitation: capped at 'medium' — codec adapts bitrate so video stays watchable.
+				// 'bad' is reserved for actual degradation (loss/RTT/freezes).
+				if (cpuRatio !== undefined && cpuRatio !== null && cpuRatio >= cfg.limitationMediumRatio) {
+					videoState = worstState(videoState, 'medium');
+					// cpu limitation wins over network/bandwidth within the video stream.
+					videoReason = 'cpu';
+				}
+
+				// Bandwidth limitation: capped at 'medium' for the same reason (encoder compensates).
+				if (bandwidthRatio !== undefined && bandwidthRatio !== null && bandwidthRatio >= cfg.limitationMediumRatio) {
+					videoState = worstState(videoState, 'medium');
+					// Only assign 'bandwidth' if cpu hasn't already claimed the reason.
+					if (videoReason !== 'cpu') {
+						videoReason = 'bandwidth';
+					}
+				}
+
+				// Merge: override the aggregate reason only when video escalates the state.
+				if (videoState !== 'neutral') {
+					if (worstState(state, videoState) !== state) {
+						reason = videoReason;
+					}
+					state = worstState(state, videoState);
+				}
+			}
+
+			// Ensure reason is 'none' when state is neutral.
+			if (state === 'neutral') {
+				reason = 'none';
+			}
+			return {
+				state,
+				reason
+			};
+		}
+
+		// ─── private ─────────────────────────────────────────────────────────────
+
+		/**
+		 * Evaluate a single stream's diagnostics object against configured thresholds.
+		 *
+		 * @param {Object} metrics - Diagnostics metrics for one stream.
+		 * @param {Object} cfg     - Merged config.
+		 * @returns {{ newState: string, newReason: string }}
+		 */
+		#evaluateStreamMetrics(metrics, cfg) {
+			let newState = 'neutral';
+			let newReason = 'none';
+
+			// RTT — only outbound streams carry this field.
+			const rtt = metrics.rtt;
+			if (rtt !== undefined && rtt !== null) {
+				if (rtt >= cfg.rttBadMs) {
+					newState = worstState(newState, 'bad');
+					newReason = 'network';
+				} else if (rtt >= cfg.rttMediumMs) {
+					newState = worstState(newState, 'medium');
+					newReason = 'network';
+				}
+			}
+
+			// Packet loss — maps to reason 'loss'.
+			const loss = metrics.lossPercent;
+			if (loss !== undefined && loss !== null) {
+				if (loss >= cfg.lossBadPct) {
+					newState = worstState(newState, 'bad');
+					newReason = 'loss';
+				} else if (loss >= cfg.lossMediumPct) {
+					newState = worstState(newState, 'medium');
+					newReason = 'loss';
+				}
+			}
+
+			// Jitter — maps to reason 'network'.
+			const jitter = metrics.jitter;
+			if (jitter !== undefined && jitter !== null && jitter >= cfg.jitterMediumMs) {
+				newState = worstState(newState, 'medium');
+				if (newReason === 'none') {
+					newReason = 'network';
+				}
+			}
+
+			// Freeze count delta (video only; ignored for audio streams).
+			const freezeCount = metrics.freezeCount;
+			if (freezeCount !== undefined && freezeCount !== null && freezeCount >= cfg.freezeCountMedium) {
+				newState = worstState(newState, 'medium');
+				if (newReason === 'none') {
+					newReason = 'network';
+				}
+			}
+			return {
+				newState,
+				newReason
+			};
+		}
+	}
+
+	/**
+	 * Default resolver / smoothing configuration (calibratable — Q-2).
+	 *
+	 * recoveryTicksRequired — number of consecutive ticks with an equal-or-better
+	 *   local state required before the smoothed local branch improves.
+	 *   Degradation is applied immediately (asymmetric smoothing).
+	 *
+	 * downlinkStaleTicks — number of statsTimeout intervals that form the freshness
+	 *   window for the last received server QoSState. Downlink is considered stale
+	 *   when no server state has been received within (statsTimeout × downlinkStaleTicks).
+	 *   Default: 3 (~9 s at statsTimeout = 3000 ms).
+	 *
+	 * uplinkSendFailThreshold — number of consecutive stats ticks on which #sendSignal
+	 *   must fail before the uplink is considered degraded for local-state escalation.
+	 *   A single transient failure is not escalated immediately.
+	 *   Default: 2.
+	 */
+	const DEFAULT_RESOLVER_CONFIG = {
+		// Consecutive ticks with better state before recovery is accepted (≥1).
+		recoveryTicksRequired: 3,
+		// Number of consecutive send-fail ticks before uplink is treated as degraded.
+		uplinkSendFailThreshold: 2,
+		// Downlink freshness window expressed as a multiple of statsTimeout.
+		downlinkStaleTicks: 3
+	};
+
+	/**
+	 * QoS composite resolver (ALG-01 NORMATIVE).
+	 *
+	 * Implements worst-of merging of server state and local diagnostic state for
+	 * the LOCAL participant only. Remote participants' states arrive from the
+	 * server and must NOT pass through this resolver.
+	 *
+	 * Algorithm:
+	 *   resolveSelfQos(serverState, serverReason, serverFresh, localState, localReason):
+	 *     candidates = [localState]
+	 *     if serverFresh: candidates.append(serverState)
+	 *     merged = worst(candidates)
+	 *     smoothed = smoothLocalBranch(merged)   ← asymmetric; degradation immediate, recovery delayed
+	 *     reason = serverReason if serverFresh else localReason
+	 *     return { state: smoothed, reason, source: serverFresh ? 'server' : 'local' }
+	 *
+	 * Smoothing applies ONLY to the merged/local branch (the server already smooths
+	 * its own assessments). Worsening is immediate; improvement requires
+	 * `recoveryTicksRequired` consecutive equal-or-better ticks.
+	 *
+	 * Reason priority (Q-5): fresh server reason takes precedence; otherwise local reason.
+	 *
+	 * State values: 'neutral' | 'medium' | 'bad'
+	 * Reason values: 'none' | 'network' | 'loss' | 'cpu' | 'bandwidth'
+	 */
+	class QoSResolver {
+		#config;
+
+		// Smoothed state of the last resolved result (local branch).
+		#smoothedState = 'neutral';
+
+		// Counter of consecutive ticks where the candidate state was better than
+		// the current smoothed state.
+		#recoveryTicks = 0;
+
+		// Last non-'none' reason seen; used as fallback when the smoothed state is
+		// non-neutral but the current tick's reason is 'none' (recovery smoothing lag).
+		#lastReason = 'none';
+
+		/**
+		 * @param {Object} [config] - Override smoothing parameters.
+		 *   Merged with DEFAULT_RESOLVER_CONFIG.
+		 */
+		constructor(config = {}) {
+			this.#config = {
+				...DEFAULT_RESOLVER_CONFIG,
+				...config
+			};
+		}
+
+		/**
+		 * Resolve the self (local participant) QoS state for one tick.
+		 *
+		 * @param {string}  serverState   - Server-supplied QoS state ('neutral'|'medium'|'bad').
+		 * @param {string}  serverReason  - Server-supplied reason string ('none'|'network'|'loss'|'cpu'|'bandwidth').
+		 * @param {boolean} serverFresh   - Whether the server state was received within the staleness window.
+		 * @param {string}  localState    - Locally diagnosed state from QoSLocalDiagnostic.
+		 * @param {string}  localReason   - Locally diagnosed reason.
+		 * @returns {{ state: string, reason: string, source: string }}
+		 */
+		resolveSelfQos(serverState, serverReason, serverFresh, localState, localReason) {
+			if (!isQoSEnabled()) {
+				return {
+					state: 'neutral',
+					reason: 'none',
+					source: 'local'
+				};
+			}
+
+			// Build candidate list per ALG-01.
+			const candidates = [localState || 'neutral'];
+			if (serverFresh) {
+				candidates.push(serverState || 'neutral');
+			}
+
+			// worst-of merge
+			const merged = candidates.reduce((acc, s) => worstState(acc, s), 'neutral');
+
+			// Asymmetric smoothing (local branch only).
+			const smoothed = this.#smooth(merged);
+
+			// Attribute source/reason to the branch that actually contributed the worse
+			// candidate. Using 'server' for any fresh server tick (even when the worst
+			// state came from local diagnostics) made the controller treat a locally
+			// detected 'bad' as server-owned and suppress the local notification while the
+			// server kept sending fresh 'neutral'/'medium' without notify=true.
+			const serverCandidate = serverState || 'neutral';
+			const localCandidate = localState || 'neutral';
+			const source = serverFresh && worstState(serverCandidate, localCandidate) === serverCandidate ? 'server' : 'local';
+			const rawReason = source === 'server' ? serverReason || 'none' : localReason || 'none';
+			let reason;
+			if (smoothed === 'neutral') {
+				// Clear last-reason memory on full recovery.
+				this.#lastReason = 'none';
+				reason = 'none';
+			} else if (rawReason !== 'none') {
+				// Real reason for this tick — remember it for the local recovery fallback below.
+				this.#lastReason = rawReason;
+				reason = rawReason;
+			} else if (source === 'local') {
+				// Local recovery smoothing: the state is still non-neutral while the current
+				// tick already reports 'none'. Fall back to the last local reason so the UI
+				// never shows a coloured antenna with no label.
+				reason = this.#lastReason !== 'none' ? this.#lastReason : 'network';
+			} else {
+				// Server-source but the server sent no reason: stay in the server domain and
+				// use a generic network reason. Do NOT reuse #lastReason here — it may hold a
+				// locally derived reason and must not be attributed to a server-source state.
+				reason = 'network';
+			}
+			return {
+				state: smoothed,
+				reason,
+				source
+			};
+		}
+
+		/**
+		 * Reset smoothing state (call on disconnect/reconnect).
+		 */
+		reset() {
+			this.#smoothedState = 'neutral';
+			this.#recoveryTicks = 0;
+			this.#lastReason = 'none';
+		}
+
+		// ─── private ─────────────────────────────────────────────────────────────
+
+		/**
+		 * Apply asymmetric smoothing to the merged candidate state.
+		 *
+		 * Degradation (worse state): applied immediately.
+		 * Recovery (better state): applied only after recoveryTicksRequired
+		 *   consecutive ticks with equal-or-better candidate.
+		 *
+		 * @param {string} candidate - The merged worst-of candidate for this tick.
+		 * @returns {string} The smoothed state.
+		 */
+		#smooth(candidate) {
+			const STATE_RANK = {
+				neutral: 0,
+				medium: 1,
+				bad: 2
+			};
+			const candidateRank = STATE_RANK[candidate] ?? 0;
+			const smoothedRank = STATE_RANK[this.#smoothedState] ?? 0;
+			if (candidateRank >= smoothedRank) {
+				// Degradation or same level — apply immediately, reset recovery counter.
+				this.#smoothedState = candidate;
+				this.#recoveryTicks = 0;
+			} else {
+				// Candidate is better — count consecutive improvement ticks.
+				this.#recoveryTicks += 1;
+				if (this.#recoveryTicks >= this.#config.recoveryTicksRequired) {
+					this.#smoothedState = candidate;
+					this.#recoveryTicks = 0;
+				}
+				// Otherwise keep the current (worse) smoothed state.
+			}
+			return this.#smoothedState;
+		}
+	}
+
 	function isRepublishAllowed(mediaStreamKind, isCameraOn) {
 		if (mediaStreamKind === MediaStreamsKinds.Camera) {
 			return Boolean(isCameraOn);
@@ -5224,21 +7917,326 @@ this.BX = this.BX || {};
 		return true;
 	}
 
+	/**
+	 * Names the sender of a room message by the user id the server put on it: the local participant,
+	 * a participant of the current room, or nobody. An id that matches nothing in the room earns
+	 * no rights — the caller decides what to do with such a message.
+	 *
+	 * Pure logic, no side effects: the room composition and the own user id come from the caller's state.
+	 */
+
+	const RoomSenderKind = {
+		Unknown: 'unknown',
+		Self: 'self',
+		Participant: 'participant'
+	};
+
+	/**
+	 * The room composition is keyed by user id, so an id names at most one participant and the lookup
+	 * needs no scan. The own side is checked first: it is the only kind allowed to report a failed
+	 * subscription, and a composition that happened to hold our own id must not take that right away.
+	 *
+	 * @param {?string} senderUserId user id of the sender as the server confirmed it
+	 * @param {{ownUserId: number|string, participants: Object}} room own user id and participants by user id
+	 * @returns {{kind: string, participant: ?Object}} kind is one of RoomSenderKind; participant is set
+	 *          for RoomSenderKind.Participant only
+	 */
+	function resolveRoomSender(senderUserId, {
+		ownUserId,
+		participants
+	} = {}) {
+		if (!senderUserId) {
+			return unknownSender();
+		}
+
+		// Loose on purpose: the id comes out of the socket as a string while the own one is kept as a
+		// number, and the rest of this code compares them the same way.
+		// eslint-disable-next-line eqeqeq
+		if (senderUserId == ownUserId) {
+			return {
+				kind: RoomSenderKind.Self,
+				participant: null
+			};
+		}
+		const room = participants ?? {};
+		if (!Object.hasOwn(room, senderUserId)) {
+			return unknownSender();
+		}
+		return {
+			kind: RoomSenderKind.Participant,
+			participant: room[senderUserId]
+		};
+	}
+	function unknownSender() {
+		return {
+			kind: RoomSenderKind.Unknown,
+			participant: null
+		};
+	}
+
+	/**
+	 * Decides the fate of a SubscriptionFailed message. The message is sent by the subscriber whose
+	 * subscription broke, so two different things arrive on one event name: a request to republish our
+	 * own track, and the echo of our own request. Each is honoured only for the sender entitled to it,
+	 * and the republications a room can force on us are capped for the whole media session.
+	 *
+	 * Pure logic, no side effects: the caller reads its own state, applies the verdict and logs the reason.
+	 */
+
+	const SubscriptionFailedAction = {
+		Republish: 'republish',
+		MarkFailed: 'markFailed',
+		Ignore: 'ignore'
+	};
+
+	/**
+	 * Forced republications of one track source per media session. The per-episode budget
+	 * (republicationTries) is reset by regular actions such as a camera toggle, so it caps a burst but
+	 * not a whole media session. The counter itself lives with the call api instance: a re-entry into
+	 * the conference builds a new one and starts from zero.
+	 */
+	const FORCED_REPUBLICATION_LIMIT = 10;
+
+	/**
+	 * @param {Object} request
+	 * @param {{kind: string, participant: ?Object}} request.sender result of resolveRoomSender
+	 * @param {{userId: number|string, trackSource: number, trackId: ?string}} request.content message body
+	 * @param {number|string} request.ownUserId
+	 * @param {?Object} request.targetParticipant participant owning content.userId, null when gone
+	 * @param {boolean} request.hasPendingSubscription whether a subscription to content.trackId is in flight
+	 * @param {boolean} request.isSourceRepublishable whether a republication of content.trackSource can
+	 *   hand a track back at all - the engine answers by the kinds its getTrack has a branch for
+	 * @param {boolean} request.isSourcePublished whether we publish content.trackSource at all
+	 * @param {number} request.forcedRepublications republications of content.trackSource forced so far
+	 * @param {number} request.forcedRepublicationLimit
+	 * @returns {{action: string, reason: string}} action is one of SubscriptionFailedAction
+	 */
+	function resolveSubscriptionFailedAction({
+		sender,
+		content,
+		ownUserId,
+		targetParticipant,
+		hasPendingSubscription,
+		isSourceRepublishable = false,
+		isSourcePublished = false,
+		forcedRepublications = 0,
+		forcedRepublicationLimit = FORCED_REPUBLICATION_LIMIT
+	}) {
+		if (sender?.kind !== RoomSenderKind.Self && sender?.kind !== RoomSenderKind.Participant) {
+			return ignore('unknown-sender');
+		}
+
+		// Loose on purpose: the message carries the user id as the server typed it, and the receiver
+		// compares it the same way. A strict comparison here would change today's behaviour.
+		// eslint-disable-next-line eqeqeq
+		if (content?.userId == ownUserId) {
+			if (sender.kind === RoomSenderKind.Self) {
+				return ignore('self-asked-republish');
+			}
+
+			// A kind a republication cannot hand a track back for is worse than useless to republish: the
+			// republication unpublishes the source, gets nothing back and ends by releasing the capture slot
+			// of the kind - and a kind that shares its slot with another one takes that one down with it.
+			// Which kinds those are is known where the capture is taken, so the engine answers and the
+			// policy only asks; the answer defaults to a refusal, so an adapter that says nothing about a
+			// kind refuses it. Named ahead of the publication of the source because it holds whatever we
+			// publish: the kind itself has nothing to put back.
+			if (!isSourceRepublishable) {
+				return ignore('source-not-republishable');
+			}
+
+			// A source we do not publish has nothing to republish: there the republication begins with a
+			// capture, so a message about the screen would open the system picker and one about the
+			// microphone would take the microphone, with nobody on this side asking for either. The regular
+			// caller asks itself the same question before asking for a republication. The refusal stands
+			// ahead of the budget on purpose: a message we refuse must cost nothing, or a burst about a
+			// source we are silent on would empty its budget for the whole media session and leave the
+			// source without recovery once we do publish it.
+			if (!isSourcePublished) {
+				return ignore('source-not-published');
+			}
+			if (forcedRepublications >= forcedRepublicationLimit) {
+				return ignore('forced-republication-budget-spent');
+			}
+			return {
+				action: SubscriptionFailedAction.Republish,
+				reason: 'remote-asked-republish'
+			};
+		}
+
+		// A broken subscription is known to its own side only, so a report about somebody else's track
+		// is a fact nobody but us can state.
+		if (sender.kind !== RoomSenderKind.Self) {
+			return ignore('foreign-mark-failed');
+		}
+		if (!targetParticipant) {
+			return ignore('unknown-target');
+		}
+		if (hasPendingSubscription || !targetParticipant.getTrack(content.trackSource)) {
+			return {
+				action: SubscriptionFailedAction.MarkFailed,
+				reason: 'own-subscription-failed'
+			};
+		}
+		return ignore('no-local-failure');
+	}
+	function ignore(reason) {
+		return {
+			action: SubscriptionFailedAction.Ignore,
+			reason
+		};
+	}
+
 	// Distinct result from getLocalAudio when the microphone capture was superseded by a newer request.
 	// Returned per-call so each caller reads the status of its own capture, never a shared instance field.
 	const GET_LOCAL_AUDIO_SUPERSEDED$1 = Symbol('GetLocalAudioSuperseded');
 
+	// When a local track was muted by the OS, to report how long the mute lasted.
+	const trackMutedAt = new WeakMap();
+
 	// How long an audio device switch may hold its lock before later switches are allowed to run again.
 	const SWITCH_AUDIO_DEVICE_LOCK_TIMEOUT$1 = 15000;
+
+	// How a switch of the video device ended for a published camera: production logs are searched by these lines.
+	const VIDEO_SWITCH_OUTCOME$1 = Object.freeze({
+		switched: 'switched',
+		released: 'released',
+		withheld: 'withheld'
+	});
+	const VIDEO_SWITCH_RESULT_LOG$1 = Object.freeze({
+		[VIDEO_SWITCH_OUTCOME$1.switched]: 'Switching a video device succeeded',
+		[VIDEO_SWITCH_OUTCOME$1.released]: 'Switching a video device ended with the camera released: it is switched off',
+		[VIDEO_SWITCH_OUTCOME$1.withheld]: 'Switching a video device ended without a camera: the effect could not start'
+	});
+	// The result the media log records for each outcome.
+	const VIDEO_SWITCH_RESULT$1 = Object.freeze({
+		[VIDEO_SWITCH_OUTCOME$1.switched]: 'succeeded',
+		[VIDEO_SWITCH_OUTCOME$1.released]: 'released',
+		[VIDEO_SWITCH_OUTCOME$1.withheld]: 'withheld'
+	});
+
+	// Why a track is being republished: production logs are read by this value to tell a recovery from a loop.
+	const REPUBLISH_REASON$1 = Object.freeze({
+		subscriptionFailed: 'subscriptionFailed',
+		streamQuality: 'streamQuality',
+		mediaServerSwitch: 'mediaServerSwitch',
+		unknown: 'unknown'
+	});
+
+	// Track kinds accepted from outside: a SubscriptionFailed message carries the kind, and an unknown
+	// one must never reach the republication state - `__proto__` there would resolve to Object.prototype.
+	const KNOWN_MEDIA_STREAM_KINDS$1 = Object.freeze(Object.values(MediaStreamsKinds));
+	function isKnownMediaStreamKind$1(mediaStreamKind) {
+		return KNOWN_MEDIA_STREAM_KINDS$1.includes(mediaStreamKind);
+	}
+
+	// Kinds a republication can hand a track back for: exactly the ones getTrack has a branch of its own
+	// for. ScreenAudio has none - the sound of a shared screen comes with the capture of the screen - so a
+	// republication of it unpublishes the sound, gets no track and ends in #releaseStream, which releases
+	// the screen capture both kinds share and stops the video of the share with it. Keep this list and the
+	// branches of getTrack in step.
+	const REPUBLISHABLE_MEDIA_STREAM_KINDS$1 = new Set([MediaStreamsKinds.Camera, MediaStreamsKinds.Microphone, MediaStreamsKinds.Screen]);
+	function isRepublishableMediaStreamKind$1(mediaStreamKind) {
+		return REPUBLISHABLE_MEDIA_STREAM_KINDS$1.has(mediaStreamKind);
+	}
+
+	// Where the capture of a kind is kept. The sound of a shared screen belongs to the capture of the
+	// screen itself, so both screen kinds read the same slot.
+	const STREAM_SLOT_BY_KIND$1 = Object.freeze({
+		[MediaStreamsKinds.Camera]: 'cameraStream',
+		[MediaStreamsKinds.Microphone]: 'microphoneStream',
+		[MediaStreamsKinds.Screen]: 'screenStream',
+		[MediaStreamsKinds.ScreenAudio]: 'screenStream'
+	});
+
+	// Why a source goes back on the wire after a republication window ended. Only the journal line depends on
+	// the reason: whether to publish at all is decided by the state of the source at that moment.
+	const RESTORE_REASON$1 = Object.freeze({
+		suppressedEnable: 'suppressedEnable',
+		windowEnded: 'windowEnded',
+		captureLeftUnpublished: 'captureLeftUnpublished'
+	});
+	const RESTORE_REASON_LOG$1 = Object.freeze({
+		[RESTORE_REASON$1.suppressedEnable]: Object.freeze({
+			[MediaStreamsKinds.Microphone]: 'Applying the microphone enable a republication window suppressed',
+			[MediaStreamsKinds.Camera]: 'Applying the camera enable a republication window suppressed'
+		}),
+		[RESTORE_REASON$1.windowEnded]: Object.freeze({
+			[MediaStreamsKinds.Microphone]: 'Restoring the microphone publication a republication window left behind',
+			[MediaStreamsKinds.Camera]: 'Restoring the camera publication a republication window left behind'
+		}),
+		[RESTORE_REASON$1.captureLeftUnpublished]: Object.freeze({
+			[MediaStreamsKinds.Microphone]: 'Publishing the microphone capture a republication left unpublished in its slot',
+			[MediaStreamsKinds.Camera]: 'Publishing the camera capture a republication left unpublished in its slot'
+		})
+	});
+	function createRepublicationState$1() {
+		const state = Object.create(null);
+		KNOWN_MEDIA_STREAM_KINDS$1.forEach(mediaStreamKind => {
+			state[mediaStreamKind] = {
+				tries: 0,
+				isActive: false,
+				// Deadline of the window: both awaits inside it can hang for good.
+				deadline: null,
+				// An enable the window suppressed and nobody repeats.
+				enableSuppressed: false,
+				// Tells one window of this kind from the next: a republication whose window was closed under
+				// it must not publish on top of the republication that replaced it.
+				generation: 0
+			};
+		});
+		return state;
+	}
+
+	// Republications the room has forced on us with SubscriptionFailed, counted per kind for the whole
+	// media session: unlike the attempt budget above, regular actions never refund this one. The media
+	// session, and not the call, is the real boundary - the counter lives with this api instance, and a
+	// fresh attachToConference builds a new one, so a re-entry into the conference starts from zero.
+	function createForcedRepublicationState$1() {
+		const state = Object.create(null);
+		KNOWN_MEDIA_STREAM_KINDS$1.forEach(mediaStreamKind => {
+			state[mediaStreamKind] = 0;
+		});
+		return state;
+	}
+
+	// The state a participant is kept in for every kind of media that has a state of its own. It is read
+	// by the connection quality report and by the choice of quality, so a freed kind has to leave it
+	// wherever a record of that kind is released.
+	const PARTICIPANT_MEDIA_STATE_FIELD = {
+		[MediaStreamsKinds.Camera]: 'videoEnabled',
+		[MediaStreamsKinds.Microphone]: 'audioEnabled',
+		[MediaStreamsKinds.Screen]: 'screenSharingEnabled'
+	};
+	function setParticipantMediaState(participant, source, enabled) {
+		const field = PARTICIPANT_MEDIA_STATE_FIELD[source];
+		if (participant && field) {
+			// eslint-disable-next-line no-param-reassign -- the state belongs to the participant itself
+			participant[field] = enabled;
+		}
+	}
+
+	/**
+	 * @deprecated Only instantiated for large rooms (see Util.canUseNewCallApi), and the large calls project was cancelled.
+	 * Regular calls run on CallLegacy from call-api-legacy.js: make runtime changes there, this class is frozen.
+	 */
 	class Call {
+		// the journal tells a cancelled screen picker from a failed publication by it
+		#screenCaptureCancelled = false;
+		#screenCaptureDeniedBySystem = false;
 		#privateProperties = {
 			canReconnect: true,
 			logs: {},
 			isloggingEnable: true,
+			isLogRouteKnown: false,
+			detachLogSink: null,
+			isDeliveringMediaLogRecord: false,
 			loggerCallback: null,
 			abortController: new AbortController(),
 			mediaServers: new Map(),
 			previousMediaServers: null,
+			duringMediaSwitch: false,
+			expectedMediaSwitchSources: [],
 			prevParticipantsWithLargeDataLoss: new Set(),
 			tracksDataFromSocket: {},
 			realTracksIds: {},
@@ -5266,24 +8264,9 @@ this.BX = this.BX || {};
 			pendingSubscriptions: {},
 			publicationTimeout: 10000,
 			republicationTries: 3,
-			republication: {
-				[MediaStreamsKinds.Camera]: {
-					tries: 0,
-					isActive: false
-				},
-				[MediaStreamsKinds.Microphone]: {
-					tries: 0,
-					isActive: false
-				},
-				[MediaStreamsKinds.Screen]: {
-					tries: 0,
-					isActive: false
-				},
-				[MediaStreamsKinds.ScreenAudio]: {
-					tries: 0,
-					isActive: false
-				}
-			},
+			republication: createRepublicationState$1(),
+			forcedRepublications: createForcedRepublicationState$1(),
+			forcedRepublicationLimit: FORCED_REPUBLICATION_LIMIT,
 			subscriptionTimeout: 1500,
 			subscriptionTries: 5,
 			cameraStream: null,
@@ -5356,8 +8339,34 @@ this.BX = this.BX || {};
 			videoQueue: VIDEO_QUEUE.INITIAL,
 			audioQueue: AUDIO_QUEUE.INITIAL,
 			videoStreamSetupErrorList: {},
+			// QoS state for local participant (populated from server QoSState events).
+			localQosState: 'neutral',
+			localQosReason: 'none',
 			mediaServersCurrentQuality: new Map()
 		};
+
+		// QoS collector instance; null when feature flag is off.
+		#qosCollector = null;
+
+		// P3: Local diagnostic and composite resolver instances; null when flag is off.
+		#qosLocalDiagnostic = null;
+		#qosResolver = null;
+
+		// P3.T2: Timestamp (ms) of the last received server QoSState for the local participant.
+		// Used to determine downlink staleness.
+		#qosLastServerStateTs = 0;
+
+		// Last self QoS state emitted via QoSStateChanged. Used to skip redundant emits
+		// on every stats tick when the resolved state/reason/source has not changed.
+		#lastEmittedSelfQos = null;
+
+		// P3.T2: Whether a reconnect / ping-timeout is currently in progress.
+		// Tracked via Reconnecting / Reconnected events to raise uplink staleness.
+		#qosUplinkStale = false;
+
+		// P3.T2: Counter of consecutive stats ticks on which #sendSignal failed.
+		// Uplink is treated as degraded only after reaching uplinkSendFailThreshold.
+		#qosUplinkSendFailCount = 0;
 		constructor() {
 			this.sendLeaveBound = this.#sendLeave.bind(this);
 			this.beforeDisconnectBound = this.#beforeDisconnect.bind(this, {
@@ -5372,6 +8381,7 @@ this.BX = this.BX || {};
 			this.onPeerConnectionIssueBound = this.#onPeerConnectionIssue.bind(this);
 			this.onMediaServerDownBound = this.#onMediaServerDown.bind(this);
 			this.onMediaServerUpBound = this.#onMediaServerUp.bind(this);
+			this.onMediaServerSwitchWindowClosedBound = this.#onMediaServerSwitchWindowClosed.bind(this);
 			this.monitoringEvents = [];
 			this.monitoringDelayTime = 30000;
 			this.monitoringIntervalTime = 5000;
@@ -5392,23 +8402,44 @@ this.BX = this.BX || {};
 				framesDropped: 0,
 				framesReceived: 0
 			};
-			this.globalLogHandler = event => {
-				this.setLog(event.data);
-			};
-			main_core.Event.EventEmitter.subscribe('BX.Call.Logger:sendLog', this.globalLogHandler);
+			call_lib_mediaLog.MediaLog.setConsoleMirror(Util.isConsoleLogsEnabled);
+			this.#privateProperties.detachLogSink = call_lib_mediaLog.MediaLog.attachSink({
+				deliver: record => this.#deliverMediaLogRecord(record)
+			});
 			this.initConnectionEvent();
 			Hardware.maxLocalStreamQualityHeight = LOCAL_STREAM_QUALITY_HEIGHT.HIGH;
+			if (isQoSDebugEnabled()) {
+				// eslint-disable-next-line no-console
+				console.info('[QoS] init: enabled=' + isQoSEnabled());
+			}
+
+			// Initialise QoS collector — no-op when feature flag is off.
+			if (isQoSEnabled()) {
+				this.#qosCollector = new QoSCollector();
+				// P3: local diagnostic and composite resolver.
+				this.#qosLocalDiagnostic = new QoSLocalDiagnostic();
+				this.#qosResolver = new QoSResolver();
+			}
 		}
 		get iceServers() {
 			const mediaServer = this.#getPublishingMediaServer();
 			const iceServers = mediaServer?.iceServers ?? null;
-			return main_core.Type.isArray(iceServers) ? iceServers : null;
+
+			// an empty list would leave a P2P connection without STUN and TURN, so the caller falls back to its own
+			return main_core.Type.isArrayFilled(iceServers) ? iceServers : null;
 		}
 		get remoteParticipantsCount() {
 			return Object.keys(this.#privateProperties.remoteParticipants).length;
 		}
 		get isMediaMutedBySystem() {
 			return this.#privateProperties.mediaMutedBySystem;
+		}
+
+		// Audio-loss resilience (Opus FEC + capped audio params) targets group rooms only.
+		// Group SFU rooms are Small (ROOM_TYPE_SMALL) and Large (ROOM_TYPE_BIG); only Personal
+		// (ROOM_TYPE_1TO1) is a 1-on-1 call and is excluded from the feature.
+		#isGroupRoom() {
+			return this.#privateProperties.roomType !== RoomType.Personal;
 		}
 		set needToStopStreams(needToStopStreams) {
 			this.#privateProperties.needToStopStreams = Boolean(needToStopStreams);
@@ -5441,10 +8472,7 @@ this.BX = this.BX || {};
 		// a zombie-room close session) can be garbage collected instead of
 		// living and reporting as long as the page.
 		releaseGlobalSubscriptions() {
-			if (this.globalLogHandler) {
-				main_core.Event.EventEmitter.unsubscribe('BX.Call.Logger:sendLog', this.globalLogHandler);
-				this.globalLogHandler = null;
-			}
+			call_lib_mediaLog.MediaLog.requeue(this.takeUnsentLogRecords());
 			if (this.observedConnection && this.connectionChangeHandler) {
 				this.observedConnection.removeEventListener('change', this.connectionChangeHandler);
 			}
@@ -5622,8 +8650,20 @@ this.BX = this.BX || {};
 				this.startAggregateMonitoringEvents();
 			}
 		}
-		onPublishFailed(kind) {
+		onPublishFailed(kind, {
+			finalCaptureFailure = true
+		} = {}) {
+			// Read before the state is reset. This is the ending of a republication window that brings no
+			// confirmation with it, so an enable suppressed inside the window has nothing else left to apply it.
+			const suppressedIntent = this.#takeSuppressedPublicationIntent(kind);
 			this.#updateRepublicationState(kind);
+			// A source whose capture/track is genuinely gone will not come up for this switch, so it must stop
+			// blocking the media-path readiness check. A mere signaling timeout (trackCreated ack lost) is NOT
+			// final: the track was sent and may still arrive, and this is exactly the lost-answer hang the watchdog
+			// recovers — dropping it there would emit a false MediaConnected and cancel the protection.
+			if (finalCaptureFailure) {
+				this.#dropExpectedMediaSwitchSource(kind);
+			}
 			this.#triggerEvents('PublishFailed', [kind]);
 			let eventName;
 			if (kind === MediaStreamsKinds.Camera) {
@@ -5639,8 +8679,14 @@ this.BX = this.BX || {};
 					withCounter: true
 				});
 			}
+			if (suppressedIntent) {
+				// Only what the window suppressed: repeating an enable on every refused publication would be a
+				// cycle of its own, enable -> publication refused -> enable.
+				this.#restorePublicationByCurrentIntent(kind, RESTORE_REASON$1.suppressedEnable);
+			}
 		}
 		async connect(options) {
+			call_lib_mediaLog.MediaLog.resumeCollecting();
 			this.setLog(`Connecting to the call (desktop: ${Util.isDesktop()})`, LOG_LEVEL.INFO);
 			this.#privateProperties.callState = CALL_STATE.PROGRESSING;
 			for (let key in options) {
@@ -5677,6 +8723,7 @@ this.BX = this.BX || {};
 					this.#privateProperties.monitoringJwtToken = mediaServerInfo.monitoringJwtToken;
 					this.#privateProperties.monitoringEnvironment = mediaServerInfo.monitoringEnvironment;
 					this.#privateProperties.monitoringRegion = mediaServerInfo.monitoringRegion;
+					call_lib_mediaLog.MediaLog.setRouteAvailable(Boolean(this.#privateProperties.monitoringLogsServerUrl) || Boolean(Util.isKibanaLogsEnabled()));
 					const roomTypes = Object.values(RoomType);
 					if (!roomTypes.includes(this.#privateProperties.roomType)) {
 						this.#triggerEvents('Failed', [{
@@ -5698,6 +8745,7 @@ this.BX = this.BX || {};
 				}
 			}
 			if (this.#privateProperties.abortController.signal.aborted) {
+				this.#applyLogRoute();
 				this.#beforeDisconnect({
 					destroySocket: true
 				});
@@ -5706,6 +8754,9 @@ this.BX = this.BX || {};
 			if (this.#privateProperties.monitoringServerUrl || this.#privateProperties.monitoringLogsServerUrl) {
 				this.startAggregateMonitoringEvents();
 			}
+
+			// after the aggregation reset, otherwise records moved to the OTLP batch are wiped
+			this.#applyLogRoute();
 			this.#privateProperties.abortController.signal.addEventListener('abort', this.beforeDisconnectBound);
 			this.#privateProperties.socketConnection?.close(CloseCode.Reconnect);
 			const autoSubscribe = this.#privateProperties.autoSubscribe ? 1 : 0;
@@ -5730,6 +8781,12 @@ this.BX = this.BX || {};
 			this.#privateProperties.ownInflightPublicationCids.clear();
 			this.#privateProperties.latestPublicationCidBySource = {};
 			this.#privateProperties.needToDisableAudioAfterPublish = false;
+
+			// P3.T2: Transport is broken — mark uplink as stale so the resolver
+			// raises own antenna to a network-degraded state immediately.
+			if (isQoSEnabled()) {
+				this.#qosUplinkStale = true;
+			}
 			const reasonText = reason ? `, reason: ${reason}` : '';
 			const detailsText = data.reconnectionReasonInfo ? `, details: ${data.reconnectionReasonInfo}` : '';
 			const reconnectLog = `Starting reconnection attempt #${++this.#privateProperties.reconnectionAttempt}${reasonText}${detailsText}`;
@@ -5753,6 +8810,15 @@ this.BX = this.BX || {};
 			const disconnectOptions = main_core.Type.isObject(options) ? options : {};
 			window.removeEventListener('unload', this.sendLeaveBound);
 			this.#clearPingInterval();
+
+			// Reset QoS delta snapshots so next session starts fresh.
+			this.#qosCollector?.reset();
+			// P3: reset resolver smoothing state and staleness flags.
+			this.#qosResolver?.reset();
+			this.#qosLastServerStateTs = 0;
+			this.#lastEmittedSelfQos = null;
+			this.#qosUplinkStale = false;
+			this.#qosUplinkSendFailCount = 0;
 			this.#clearPingTimeout();
 			clearInterval(this.#privateProperties.callStatsInterval);
 			this.#updateRepublicationState(MediaStreamsKinds.Camera);
@@ -5782,6 +8848,114 @@ this.BX = this.BX || {};
 			});
 			this.#reconnect({
 				reconnectionReason: 'TEST_RECONNECTION'
+			});
+		}
+		setMediaSwitchInProgress(inProgress, expectedSources = []) {
+			this.#privateProperties.duringMediaSwitch = inProgress;
+			const sources = Array.isArray(expectedSources) ? expectedSources : [];
+			for (const mediaServer of this.#privateProperties.mediaServers.values()) {
+				mediaServer.duringMediaSwitch = inProgress;
+				mediaServer.expectedMediaSwitchSources = inProgress ? sources : [];
+				if (!inProgress) {
+					// The switch window closed; drop any answer-latch timer still pending so a later
+					// post-switch renegotiation is not caught by it.
+					mediaServer.clearPendingAnswerTimer();
+				}
+			}
+			if (inProgress) {
+				this.#privateProperties.expectedMediaSwitchSources = sources;
+				// The SFU transport may already be connected when the switch opens (no fresh 'up' event will
+				// fire), so confirm the current state now instead of waiting out the deadline, and close the
+				// window right away for a subscribe-only path so a later ordinary publication is not caught by
+				// the switch timeout.
+				this.#checkMediaSwitchConnected();
+				this.#getPublishingMediaServer()?.closeMediaSwitchWindowIfConnected?.();
+			}
+		}
+		isMediaSwitchInProgress() {
+			return this.#privateProperties.duringMediaSwitch === true;
+		}
+		#dropExpectedMediaSwitchSource(source) {
+			if (!this.#privateProperties.duringMediaSwitch) {
+				return;
+			}
+			const expected = this.#privateProperties.expectedMediaSwitchSources;
+			if (!expected || !expected.includes(source)) {
+				return;
+			}
+
+			// The source will not publish for this switch (capture failed or the user turned it off), so it no
+			// longer blocks readiness. Update both the aggregate set and the publishing media server's copy so
+			// the deadline is not held waiting for a sender that will never appear.
+			const next = expected.filter(entry => entry !== source);
+			this.#privateProperties.expectedMediaSwitchSources = next;
+			const mediaServer = this.#getPublishingMediaServer();
+			if (mediaServer) {
+				mediaServer.expectedMediaSwitchSources = next;
+			}
+			this.#checkMediaSwitchConnected();
+			mediaServer?.closeMediaSwitchWindowIfConnected?.();
+		}
+		#onMediaServerSwitchWindowClosed(mediaServerId) {
+			// Only the publishing media server's window governs the aggregate switch: in RoomType.Large a
+			// secondary (subscribe-only) server can connect its subscriber first and close its own window, and
+			// clearing the shared duringMediaSwitch on that event would drop the switch before the publishing
+			// server confirms — no MediaConnected would follow and the deadline would fire a false reconnect.
+			if (Number(mediaServerId) !== Number(this.#privateProperties.publishingMediaServerId)) {
+				return;
+			}
+
+			// The window closes only on a connected media path, and that readiness can be reached only at close
+			// time (the last expected source published after both peers were already 'connected', with no fresh
+			// 'up' event). The engine deadline is released solely on MediaConnected, which #onMediaServerUp emits
+			// on connection events but not in this close-time case, so re-check here before clearing the switch,
+			// otherwise the switch completes yet the deadline fires a false reconnect.
+			this.#checkMediaSwitchConnected();
+
+			// The publishing media server closed its own switch window once every expected source published;
+			// mirror that on the aggregate Call state, otherwise isMediaSwitchInProgress() keeps reporting a switch
+			// in progress and a later ordinary reconnect would falsely re-arm the watchdog or put a freshly created
+			// media server into switch mode.
+			this.#privateProperties.duringMediaSwitch = false;
+			this.#privateProperties.expectedMediaSwitchSources = [];
+		}
+		#checkMediaSwitchConnected() {
+			if (!this.#privateProperties.duringMediaSwitch) {
+				return;
+			}
+			const mediaServer = this.#getPublishingMediaServer();
+			if (mediaServer && this.#isMediaPathConnected(mediaServer)) {
+				this.#triggerEvents('MediaConnected', []);
+			}
+		}
+		#isMediaPathConnected(mediaServer) {
+			// Complete only when the subscriber path is up AND every source the engine said would publish is
+			// actually published with its publisher path up. Gating on the full expected set keeps the deadline
+			// and the window in place while a slower source (camera/screen still capturing) has not published
+			// yet. With no expected sources the path is subscribe-only: the subscriber being up is enough.
+			const subscriberIsUp = mediaServer.subscriberPeerConnection?.connectionState === 'connected';
+			if (!subscriberIsUp) {
+				return false;
+			}
+			const expectedSources = this.#privateProperties.expectedMediaSwitchSources;
+			if (!expectedSources || expectedSources.length === 0) {
+				return true;
+			}
+			const publisherIsUp = mediaServer.publisherPeerConnection?.connectionState === 'connected';
+			if (!publisherIsUp) {
+				return false;
+			}
+			const publishedSources = new Set((mediaServer.publisherPeerConnection?.getSenders?.() || []).map(sender => sender.track?.source).filter(source => source !== undefined && source !== null));
+			return expectedSources.every(source => publishedSources.has(source));
+		}
+		reconnectAfterMediaSwitchTimeout() {
+			if (this.#privateProperties.isReconnecting) {
+				return;
+			}
+			this.setLog('Media switch deadline exceeded, reconnecting', LOG_LEVEL.WARNING);
+			this.#beforeDisconnect();
+			this.#reconnect({
+				reconnectionReason: 'MEDIA_SWITCH_DEADLINE'
 			});
 		}
 		#processMediaServers(mediaServersToProcess) {
@@ -5890,6 +9064,7 @@ this.BX = this.BX || {};
 			if (videoTrack) {
 				await this.publishTrack(MediaStreamsKinds.Camera, videoTrack, this.#getStreamQualityOptions(MediaStreamsKinds.Camera));
 			} else {
+				this.#logPublishFailed(MediaStreamsKinds.Camera, 'no_track');
 				this.#releaseStream(MediaStreamsKinds.Camera);
 				this.onPublishFailed(MediaStreamsKinds.Camera);
 			}
@@ -5900,12 +9075,21 @@ this.BX = this.BX || {};
 				// The same contract enableAudio follows: a device chosen while nothing was published only
 				// updated audioDeviceId, the live stream still runs on the old one. Release it, or getLocalAudio
 				// keeps the existing stream and the selected device is lost.
+				call_lib_mediaLog.MediaLog.write({
+					event: call_lib_mediaLog.MediaLogEvent.MicRepublish,
+					kind: call_lib_mediaLog.MediaKind.Microphone,
+					source: call_lib_mediaLog.MediaSource.System,
+					level: call_lib_mediaLog.MediaLogLevel.Info,
+					trigger: 'device_mismatch',
+					calledFrom: 'startStream'
+				});
 				this.#releaseStream(MediaStreamsKinds.Microphone);
 			}
 			const audioTrack = await this.getLocalAudio();
 			if (audioTrack === GET_LOCAL_AUDIO_SUPERSEDED$1) ; else if (audioTrack) {
 				await this.publishTrack(MediaStreamsKinds.Microphone, audioTrack, this.#getStreamQualityOptions(MediaStreamsKinds.Microphone));
 			} else {
+				this.#logPublishFailed(MediaStreamsKinds.Microphone, 'no_track');
 				this.#releaseStream(MediaStreamsKinds.Microphone);
 				this.onPublishFailed(MediaStreamsKinds.Microphone);
 			}
@@ -5966,6 +9150,11 @@ this.BX = this.BX || {};
 				// The join succeeded, so the reason of the previous failure must not outlive it: kept here, it
 				// would hand the join delay to the next reconnection of a lost transport, which asks for the fast one.
 				this.#privateProperties.lastReconnectionReason = null;
+
+				// P3.T2: Transport restored — clear uplink staleness flag.
+				if (isQoSEnabled()) {
+					this.#qosUplinkStale = false;
+				}
 				if (data.joinResponse.oneToOneType) {
 					this.#triggerEvents('ConnectionTypeChanged', [{
 						type: data.joinResponse.oneToOneType
@@ -5995,6 +9184,17 @@ this.BX = this.BX || {};
 				}
 				this.#privateProperties.pingIntervalDuration = data.joinResponse.pingInterval * 1000;
 				this.#privateProperties.pingTimeoutDuration = this.#privateProperties.pingIntervalDuration * 2.5;
+
+				// Logged on join, not when the timeout is armed: the log leaves through a channel of
+				// its own and dies together with the connection the watchdog exists for, while the
+				// join happens while the link is known to be alive. It also keeps the log readable -
+				// the timeout is re-armed on every pong. One line per joinResponse, not per media
+				// server: the configuration comes once for the room and the deadline is shared.
+				if (this.#privateProperties.pingIntervalDuration) {
+					this.setLog(`Ping watchdog armed: interval ${this.#privateProperties.pingIntervalDuration}ms, ` + `deadline ${this.#privateProperties.pingTimeoutDuration}ms`, LOG_LEVEL.INFO);
+				} else {
+					this.setLog('Ping watchdog is not armed: the server sent no ping interval', LOG_LEVEL.WARNING);
+				}
 				for (let id of this.#privateProperties.mediaServers.keys()) {
 					this.#startPingInterval(id);
 				}
@@ -6022,23 +9222,25 @@ this.BX = this.BX || {};
 				const participant = this.#privateProperties.remoteParticipants[participantId];
 				this.#clearPendingSubscriptions(participantId);
 				if (participant) {
-					this.setLog(`Participant with id ${participantId} (sid: ${data.participantReconnecting.sid}) is reconnecting`, LOG_LEVEL.INFO);
+					this.setLog(`Participant with id ${participantId} is reconnecting`, LOG_LEVEL.INFO);
 					Object.values(participant.tracks).forEach(track => {
 						delete this.#privateProperties.tracksDataFromSocket[track.id];
 					});
 					this.#triggerEvents('ParticipantReconnecting', [participant]);
 				} else {
-					this.setLog(`Got participantReconnecting signal for a non-existent participant with id ${participantId} (sid: ${data.participantReconnecting.sid})`, LOG_LEVEL.WARNING);
+					this.setLog(`Got participantReconnecting signal for a non-existent participant with id ${participantId}`, LOG_LEVEL.WARNING);
 				}
 			} else if (data?.participantReconnected) {
 				const participantId = data.participantReconnected.userId;
 				const participant = this.#privateProperties.remoteParticipants[participantId];
 				this.#clearPendingSubscriptions(participantId);
 				if (participant) {
-					this.setLog(`Participant with id ${participantId} (sid: ${data.participantReconnected.sid}) is reconnected`, LOG_LEVEL.INFO);
+					// Neither signal of a reconnection carries a sid: once the composition has arrived,
+					// sidChanged is the only thing that writes the sid of a participant.
+					this.setLog(`Participant with id ${participantId} is reconnected`, LOG_LEVEL.INFO);
 					this.#triggerEvents('ParticipantReconnected', [participant]);
 				} else {
-					this.setLog(`Got participantReconnected signal for a non-existent participant with id ${participantId} (sid: ${data.participantReconnected.sid})`, LOG_LEVEL.WARNING);
+					this.setLog(`Got participantReconnected signal for a non-existent participant with id ${participantId}`, LOG_LEVEL.WARNING);
 				}
 			} else if (data?.trackCreated) {
 				const participantId = data.trackCreated.userId;
@@ -6050,6 +9252,14 @@ this.BX = this.BX || {};
 				if (participantId == this.#privateProperties.userId) {
 					const timeout = this.#privateProperties.pendingPublications[cid];
 					const isOwnPublication = isOwnInflightPublication(cid, this.#privateProperties.pendingPublications, this.#privateProperties.ownInflightPublicationCids);
+					// Read before the deadline is disarmed. The kind comes from the media server, and everything
+					// below is keyed by it, so a confirmation of our own publication carrying an unknown one has
+					// to leave - and leaves without closing the republication window. The deadline is the only
+					// ending left able to close it, and it carries the known kind we published ourselves.
+					if (isOwnPublication && !isKnownMediaStreamKind$1(source)) {
+						this.setLog(`Ignoring a trackCreated with an unknown track kind ${source} (sid: ${trackId})`, LOG_LEVEL.WARNING);
+						return;
+					}
 					clearTimeout(this.#privateProperties.pendingPublications[cid]);
 					delete this.#privateProperties.pendingPublications[cid];
 					if (!timeout) {
@@ -6069,13 +9279,23 @@ this.BX = this.BX || {};
 						this.setLog(`Ignoring a superseded trackCreated (cid: ${cid}) for kind ${source} (sid: ${trackId})`, LOG_LEVEL.WARNING);
 						return;
 					}
-					this.setLog(`Publishing a local track with kind ${source} (sid: ${trackId}) succeeded`, LOG_LEVEL.INFO);
+					if (source === MediaStreamsKinds.Screen || source === MediaStreamsKinds.ScreenAudio) {
+						call_lib_mediaLog.MediaLog.write({
+							event: call_lib_mediaLog.MediaLogEvent.ScreensharePublishSucceeded,
+							kind: this.#mediaKindName(source),
+							source: call_lib_mediaLog.MediaSource.System,
+							level: call_lib_mediaLog.MediaLogLevel.Info,
+							trackSid: trackId
+						});
+					} else {
+						this.setLog(`Publishing a local track with kind ${this.#mediaKindName(source)} (sid: ${trackId}) succeeded`, LOG_LEVEL.INFO);
+					}
 					this.#privateProperties.localTracks[source] = track;
 					this.#triggerEvents('PublishSucceed', [source]);
-					// Re-arm the watchdog on confirmed success by clearing only isActive (so a later
+					// Re-arm the watchdog on confirmed success by closing only the window (so a later
 					// SubscriptionFailed can republish again). Keep the attempt budget (tries) so a persistent
 					// SubscriptionFailed->republish loop stays capped by republicationTries.
-					this.#privateProperties.republication[source].isActive = false;
+					this.#closeRepublicationWindow(source);
 					this.#onTrackPublishResult(trackId, source, 'trackCreated');
 					if (source === MediaStreamsKinds.Microphone) {
 						this.#reconcilePublishedMicrophoneState();
@@ -6118,14 +9338,11 @@ this.BX = this.BX || {};
 					const track = Object.values(participant.tracks)?.find(track => track?.id === trackId);
 					delete this.#privateProperties.tracksDataFromSocket[trackId];
 					if (track) {
-						if (track.source === MediaStreamsKinds.Microphone) {
-							participant.audioEnabled = false;
-						} else if (track.source === MediaStreamsKinds.Camera) {
-							participant.videoEnabled = false;
-						} else if (track.source === MediaStreamsKinds.Screen) {
-							participant.screenSharingEnabled = false;
-						}
-						participant.removeTrack(track.source);
+						setParticipantMediaState(participant, track.source, false);
+						releaseRemoteMedia({
+							tracks: participant.tracks,
+							source: track.source
+						});
 						this.setLog(`Deleting a track with id ${trackId} from a participant with id ${participantId} (sid: ${participant.sid}) succeeded`, LOG_LEVEL.INFO);
 						this.#triggerEvents('RemoteMediaRemoved', [participant, track]);
 					} else {
@@ -6178,7 +9395,7 @@ this.BX = this.BX || {};
 				data.connectionQuality.updates.forEach(participant => {
 					Object.values(participantsToUpdate).forEach(remoteParticipant => {
 						participant.score > this.#privateProperties.minimalConnectionQuality;
-						if (participant.participantSid === remoteParticipant.sid && (!remoteParticipant.isMutedVideo || !remoteParticipant.connectionQuality) && !remoteParticipant.screenSharingEnabled) {
+						if (participant.participantSid === remoteParticipant.sid && (isQoSEnabled() || !remoteParticipant.isMutedVideo || !remoteParticipant.connectionQuality) && !remoteParticipant.screenSharingEnabled) {
 							participants[remoteParticipant.userId] = participant.score;
 							// commented out for now, since a lot of log generated by this
 							//this.setLog(`Quality of connection with a participant with id ${remoteParticipant.userId} (sid: ${remoteParticipant.sid}) changed to ${participant.score}`, hasGoodQuality ? LOG_LEVEL.INFO : LOG_LEVEL.WARNING);
@@ -6195,6 +9412,73 @@ this.BX = this.BX || {};
 						}
 					});
 				});
+			}
+			// QoSState: server-evaluated quality state per participant (QoS feature, DTO-01 NORMATIVE).
+			// state: 'neutral'|'medium'|'bad'; reason: 'none'|'network'|'loss'|'cpu'|'bandwidth'.
+			// participantId is the sessionID and used directly as userId for tile addressing.
+			else if (isQoSEnabled() && data?.[CONTRACT_QOS_STATE_KEY]) {
+				const qosStateData = data[CONTRACT_QOS_STATE_KEY];
+				// participantId from the server is the sessionID; used as-is for participant lookup.
+				const participantId = qosStateData[CONTRACT_QOS_STATE_FIELD_PARTICIPANT_ID];
+				const remoteParticipant = this.#privateProperties.remoteParticipants[participantId];
+				if (remoteParticipant) {
+					// Store QoS state on the participant — same pattern as connectionQuality.
+					remoteParticipant.qosState = qosStateData[CONTRACT_QOS_STATE_FIELD_STATE] || 'neutral';
+					remoteParticipant.qosReason = qosStateData[CONTRACT_QOS_STATE_FIELD_REASON] || 'none';
+
+					// Log received server state for remote participant.
+					logServerState(qosStateData, false);
+
+					// Emit QoSStateChanged for the remote participant directly from server data.
+					// QoS must be visible even when the viewer has no active camera subscription
+					// to this participant (camera off / audio-only) — the antenna is independent
+					// of the video subscription (matches the legacy branch).
+					this.#triggerEvents('QoSStateChanged', [{
+						participantId,
+						qosState: remoteParticipant.qosState,
+						qosReason: remoteParticipant.qosReason
+					}]);
+				} else if (String(participantId) === String(this.#privateProperties.userId)) {
+					// Local participant: parse state/reason/notify per DTO-01.
+					const serverState = qosStateData[CONTRACT_QOS_STATE_FIELD_STATE] || 'neutral';
+					const serverReason = qosStateData[CONTRACT_QOS_STATE_FIELD_REASON] || 'none';
+					const serverNotify = Boolean(qosStateData[CONTRACT_QOS_STATE_FIELD_NOTIFY]);
+					this.#privateProperties.localQosState = serverState;
+					this.#privateProperties.localQosReason = serverReason;
+
+					// Log received server state for self.
+					logServerState(qosStateData, true);
+
+					// P3.T2: record timestamp so downlink-staleness detector can check freshness.
+					this.#qosLastServerStateTs = Date.now();
+
+					// server notify=true: show red notification immediately (server-throttled path).
+					// No local anti-spam applied — trust the server's throttling decision.
+					if (serverNotify) {
+						this.#triggerEvents('QoSNotifyRequested', [{
+							participantId
+						}]);
+					}
+
+					// P3.T3: the resolver will emit QoSStateChanged on the next stats tick.
+					// Do NOT emit here — the resolver is the single source of truth for own antenna.
+					// (The resolver runs in #processStats and emits the resolved composite state.)
+
+					// Fallback: if no media server is connected the stats event loop is not
+					// running, so #processStats will never fire and the UI would miss this update.
+					// In that case run the resolver once directly so the state is not lost.
+					if (this.#qosResolver && this.#privateProperties.mediaServers.size === 0) {
+						const resolved = this.#qosResolver.resolveSelfQos(serverState, serverReason, true,
+						// freshly received — server state is definitely fresh
+						'neutral', 'none');
+						this.#triggerEvents('QoSStateChanged', [{
+							participantId,
+							qosState: resolved.state,
+							qosReason: resolved.reason,
+							source: resolved.source
+						}]);
+					}
+				}
 			} else if (data.pongResp) {
 				this.#privateProperties.rtt[mediaServerId] = Date.now() - data.pongResp.lastPingTimestamp;
 				this.#resetPingTimeout(mediaServerId);
@@ -6327,7 +9611,14 @@ this.BX = this.BX || {};
 		#createMediaServer(config) {
 			const mediaServer = new MediaServer({
 				...config,
-				...Util.getNqeParams()
+				...Util.getNqeParams(),
+				audioLossResilienceEnabled: Util.isAudioLossResilienceEnabled() && this.#isGroupRoom(),
+				...Util.getMediaSwitchParams(),
+				duringMediaSwitch: this.#privateProperties.duringMediaSwitch,
+				// A media server created while a switch is active must inherit the already computed expected set,
+				// not start empty: an empty set makes a connected subscriber look like a ready subscribe-only path
+				// and closes the window before the real sources publish, leaving the later offers unprotected.
+				expectedMediaSwitchSources: this.#privateProperties.duringMediaSwitch ? this.#privateProperties.expectedMediaSwitchSources : []
 			});
 			this.#privateProperties.mediaServers.set(mediaServer.id, mediaServer);
 			mediaServer.on('log', this.setLogBound);
@@ -6338,6 +9629,7 @@ this.BX = this.BX || {};
 			mediaServer.on('peerConnectionIssue', this.onPeerConnectionIssueBound);
 			mediaServer.on('down', this.onMediaServerDownBound);
 			mediaServer.on('up', this.onMediaServerUpBound);
+			mediaServer.on('mediaSwitchWindowClosed', this.onMediaServerSwitchWindowClosedBound);
 			return mediaServer;
 		}
 		#removeMediaServerEvents(mediaServer) {
@@ -6348,6 +9640,7 @@ this.BX = this.BX || {};
 			mediaServer.off('peerConnectionIssue', this.onPeerConnectionIssueBound);
 			mediaServer.off('down', this.onMediaServerDownBound);
 			mediaServer.off('up', this.onMediaServerUpBound);
+			mediaServer.off('mediaSwitchWindowClosed', this.onMediaServerSwitchWindowClosedBound);
 		}
 		#onPeerConnectionIssue(mediaServerId, issue) {
 			if (this.#privateProperties.monitoringServerUrl) {
@@ -6384,15 +9677,17 @@ this.BX = this.BX || {};
 					this.#privateProperties.tracksToProcess = [];
 				}
 			}
+
+			// A peer connection reached 'connected'. During a media switch, re-evaluate real ICE readiness
+			// (from the peer-connection states, not the always-true legacy flags) and release the watchdog
+			// once the media path is up.
+			this.#checkMediaSwitchConnected();
 		}
 		#onAutoQuality(currentQuality, previousQuality, mediaServerId) {
 			// currentQuality is a numeric level (STREAM_QUALITY.LOW..STREAM_QUALITY.HIGH) coming from NQE
 			if (typeof currentQuality !== 'number' || !Number.isInteger(currentQuality) || currentQuality < STREAM_QUALITY.LOW || currentQuality > STREAM_QUALITY.HIGH) {
 				return;
 			}
-
-			// NQE logging.
-			this.setLog(`NQE: auto-quality changed from ${previousQuality} to ${currentQuality}`, LOG_LEVEL.INFO);
 
 			// Save current quality for this media server
 			this.#privateProperties.mediaServersCurrentQuality.set(mediaServerId, currentQuality);
@@ -6405,6 +9700,17 @@ this.BX = this.BX || {};
 			if (currentQuality > minimalQuality) {
 				return;
 			}
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.CameraQualityChanged,
+				kind: call_lib_mediaLog.MediaKind.Camera,
+				source: call_lib_mediaLog.MediaSource.Quality,
+				level: call_lib_mediaLog.MediaLogLevel.Info,
+				reason: this.#autoQualityReason(currentQuality, previousQuality),
+				previous: this.#qualityName(previousQuality),
+				current: this.#qualityName(currentQuality),
+				maxHeight: this.#qualityHeight(currentQuality),
+				applied: true
+			});
 
 			// Monitoring events
 			if (previousQuality !== null && currentQuality < previousQuality) {
@@ -6463,6 +9769,114 @@ this.BX = this.BX || {};
 				},
 				onStatsReceived: processedStats => {
 					this.#triggerEvents('CallStatsReceived', [processedStats]);
+
+					// Send QoS report to server on every stats tick (fire-and-forget).
+					// Collector now returns { payload, diagnostics }:
+					//   payload     — wire-ready ReportStats (API-01); sent to server.
+					//   diagnostics — client-only fields consumed by QoSLocalDiagnostic.
+					if (this.#qosCollector) {
+						const {
+							payload,
+							diagnostics
+						} = this.#qosCollector.collectStats(processedStats);
+
+						// P3.T2 uplink-staleness: #sendSignal returns false when socket is closed.
+						// The uplink-stale flag is also set by #reconnect when transport breaks.
+						// A single transient send failure is not escalated immediately — only after
+						// uplinkSendFailThreshold consecutive failed ticks (see DEFAULT_RESOLVER_CONFIG).
+						if (payload) {
+							// Log the wire payload before sending.
+							logStats(payload);
+							const sent = this.#sendSignal({
+								[CONTRACT_REPORT_STATS_SIGNAL_KEY]: payload
+							}, mediaServerId);
+							if (sent === false) {
+								this.#qosUplinkSendFailCount += 1;
+							} else {
+								// Successful send — reset the consecutive-fail counter.
+								this.#qosUplinkSendFailCount = 0;
+							}
+
+							// Log send outcome.
+							logSendStats(payload, sent !== false);
+						}
+
+						// P3: Run local diagnostic and composite resolver for own antenna.
+						// Self QoS reflects the user's UPLINK, which lives only on the publishing media
+						// server. In Large rooms the client holds several media servers (one publishing +
+						// subscriber-only servers for remote streams) and #processStats fires once per
+						// server per tick. The resolver is a single shared instance with a stateful,
+						// tick-counted smoothing window (#recoveryTicks / #smoothedState): running it for
+						// every server let each server feed a different local state into the same window,
+						// so the calibrated recovery window collapsed to ~1/N of its intended duration and
+						// latched onto the worst server. Gate the self resolver to the publishing server so
+						// it runs exactly once per stats interval. Small/1-1 rooms have a single server that
+						// is also the publishing one, so their behaviour is unchanged.
+						const publishingMediaServerId = this.#privateProperties.publishingMediaServerId;
+						const isPublishingServer = publishingMediaServerId !== null && Number(mediaServerId) === Number(publishingMediaServerId);
+						if (this.#qosLocalDiagnostic && this.#qosResolver && isPublishingServer) {
+							// P3.T1: Diagnose own streams from this tick's diagnostics.
+							// diagnose() receives the client-only diagnostics object (not the wire payload).
+							const {
+								state: localState,
+								reason: localReason
+							} = this.#qosLocalDiagnostic.diagnose(diagnostics);
+							logLocalDiagnostic({
+								state: localState,
+								reason: localReason
+							}, diagnostics);
+
+							// P3.T2: Determine downlink staleness.
+							// Downlink window = downlinkStaleTicks × statsTimeout (from DEFAULT_RESOLVER_CONFIG).
+							const downlinkWindowMs = this.#privateProperties.statsTimeout * DEFAULT_RESOLVER_CONFIG.downlinkStaleTicks;
+							const serverFresh = this.#qosLastServerStateTs > 0 && Date.now() - this.#qosLastServerStateTs <= downlinkWindowMs;
+
+							// P3.T2: Uplink staleness — reconnect in progress (#qosUplinkStale, set by #reconnect,
+							// remains an immediate signal). Send-fail path uses a consecutive-fail threshold so
+							// a single transient failure does not escalate the antenna.
+							const sendFailDegraded = this.#qosUplinkSendFailCount >= DEFAULT_RESOLVER_CONFIG.uplinkSendFailThreshold;
+							const uplinkStale = sendFailDegraded || this.#qosUplinkStale;
+
+							// When uplink or downlink is stale, override local state to at least 'medium'
+							// with network cause (smoothing in resolver will handle rapid fluctuations).
+							let effectiveLocalState = localState;
+							let effectiveLocalReason = localReason;
+							if (uplinkStale || !serverFresh && this.#qosLastServerStateTs > 0) {
+								// Only escalate if current local assessment is not already worse.
+								if (localState === 'neutral') {
+									effectiveLocalState = 'medium';
+									effectiveLocalReason = 'network';
+								}
+							}
+
+							// P3.T3: Composite resolver — worst-of server + local, with smoothing.
+							const serverState = this.#privateProperties.localQosState || 'neutral';
+							const serverReason = this.#privateProperties.localQosReason || 'none';
+							const resolved = this.#qosResolver.resolveSelfQos(serverState, serverReason, serverFresh, effectiveLocalState, effectiveLocalReason);
+
+							// Log resolver decision.
+							logResolved(resolved);
+
+							// Emit resolved state via the same pipeline as Phase 2, but only when it
+							// actually changed — the resolver runs every stats tick and re-emitting an
+							// unchanged state would trigger redundant view/store/DOM updates.
+							const last = this.#lastEmittedSelfQos;
+							if (!last || last.state !== resolved.state || last.reason !== resolved.reason || last.source !== resolved.source) {
+								this.#lastEmittedSelfQos = {
+									state: resolved.state,
+									reason: resolved.reason,
+									source: resolved.source
+								};
+								const participantId = this.#privateProperties.userId;
+								this.#triggerEvents('QoSStateChanged', [{
+									participantId,
+									qosState: resolved.state,
+									qosReason: resolved.reason,
+									source: resolved.source
+								}]);
+							}
+						}
+					}
 				}
 			});
 		}
@@ -6858,11 +10272,21 @@ this.BX = this.BX || {};
 			if (localParticipant) {
 				prevScore = this.#privateProperties.localConnectionQuality;
 				this.#privateProperties.localConnectionQuality = score;
-				needToSetScore = (!this.#privateProperties.localTracks[MediaStreamsKinds.Camera]?.muted || !prevScore) && !this.#privateProperties.localTracks[MediaStreamsKinds.Screen];
+				if (isQoSEnabled()) {
+					// QoS: show quality regardless of camera mute state.
+					needToSetScore = !this.#privateProperties.localTracks[MediaStreamsKinds.Screen];
+				} else {
+					needToSetScore = (!this.#privateProperties.localTracks[MediaStreamsKinds.Camera]?.muted || !prevScore) && !this.#privateProperties.localTracks[MediaStreamsKinds.Screen];
+				}
 			} else if (remoteParticipant) {
 				prevScore = remoteParticipant.connectionQuality;
 				remoteParticipant.connectionQuality = score;
-				needToSetScore = (!remoteParticipant.isMutedVideo || !prevScore) && !remoteParticipant.screenSharingEnabled;
+				if (isQoSEnabled()) {
+					// QoS: show quality regardless of remote camera mute state.
+					needToSetScore = !remoteParticipant.screenSharingEnabled;
+				} else {
+					needToSetScore = (!remoteParticipant.isMutedVideo || !prevScore) && !remoteParticipant.screenSharingEnabled;
+				}
 			}
 			if (needToSetScore) {
 				if (prevScore !== score) {
@@ -6993,6 +10417,8 @@ this.BX = this.BX || {};
 				return;
 			}
 			const audioTrack = this.#privateProperties.microphoneStream?.getAudioTracks()[0];
+			// The intent an open window suppressed is what the sync below applies, so it is answered here.
+			this.#takeSuppressedPublicationIntent(MediaStreamsKinds.Microphone);
 
 			// Honour system mute too, not only user mute. Under system mute disableAudio() runs before
 			// mediaMutedBySystem is set and the publication may still lack a sid, so a late trackCreated would
@@ -7003,6 +10429,7 @@ this.BX = this.BX || {};
 				}
 				localTrack.muted = true;
 				if (!this.#privateProperties.microphonePausedOnServer) {
+					this.#logMuteIntentEnforced('publish_result', true);
 					this.pauseTrack(MediaStreamsKinds.Microphone, true);
 				}
 			} else {
@@ -7011,9 +10438,23 @@ this.BX = this.BX || {};
 				}
 				localTrack.muted = false;
 				if (this.#privateProperties.microphonePausedOnServer) {
+					this.#logMuteIntentEnforced('publish_result', false);
 					this.unpauseTrack(MediaStreamsKinds.Microphone);
 				}
 			}
+		}
+		#logMuteIntentEnforced(trigger, muted, details = {}) {
+			call_lib_mediaLog.MediaLog.write({
+				...details,
+				event: call_lib_mediaLog.MediaLogEvent.MicMuteIntentEnforced,
+				kind: call_lib_mediaLog.MediaKind.Microphone,
+				source: call_lib_mediaLog.MediaSource.System,
+				level: call_lib_mediaLog.MediaLogLevel.Warning,
+				trigger,
+				muted,
+				mutedByUser: Hardware.isMicrophoneMuted,
+				mutedBySystem: this.#privateProperties.mediaMutedBySystem
+			});
 		}
 
 		// Mirror of #reconcilePublishedMicrophoneState for the camera. Whatever raced while the publication
@@ -7030,6 +10471,12 @@ this.BX = this.BX || {};
 			// Honour a system mute too: under it the capture stays alive for onunmute, but it must not
 			// transmit, and a late publication result would otherwise re-enable it.
 			const shouldTransmit = Hardware.isCameraOn && !this.#privateProperties.mediaMutedBySystem;
+			// Answering the marker and applying it are two statements, and a confirmed publication answers it
+			// whatever the outcome: with a live capture the enable is already satisfied, and a camera the user
+			// switched off or a system mute has made it stale. Taking it inside the condition below would leave
+			// it set in exactly those cases, and the next onPublishFailed reads a leftover marker as a fresh
+			// press - one publication attempt nobody asked for, and a new camera request when the capture is gone.
+			const suppressedIntent = this.#takeSuppressedPublicationIntent(MediaStreamsKinds.Camera);
 			if (hasLiveCapture) {
 				videoTrack.enabled = shouldTransmit;
 			}
@@ -7037,6 +10484,15 @@ this.BX = this.BX || {};
 			// isVideoPublished() reads this flag: claiming otherwise would tell callers that a track is going
 			// out when there is nothing left to send, and a re-capture never gets started.
 			localTrack.muted = !(shouldTransmit && hasLiveCapture);
+			if (suppressedIntent && shouldTransmit && !hasLiveCapture) {
+				// An enable arrived while the window was open and was suppressed; the capture it would have
+				// taken is gone by now, so there is nothing here to bring to the intent. Left alone this is a
+				// dark camera under a camera button that is on.
+				this.setLog('Applying the camera enable a republication window suppressed', LOG_LEVEL.INFO);
+				void this.enableVideo({
+					calledFrom: 'reconcilePublishedCameraState'
+				});
+			}
 			if (!shouldTransmit && !this.#privateProperties.cameraPausedOnServer) {
 				this.pauseTrack(MediaStreamsKinds.Camera, true);
 			} else if (shouldTransmit && hasLiveCapture && this.#privateProperties.cameraPausedOnServer) {
@@ -7090,6 +10546,14 @@ this.BX = this.BX || {};
 				if (!isCurrentPublication(trackId, source, this.#privateProperties.latestPublicationCidBySource)) {
 					return;
 				}
+				call_lib_mediaLog.MediaLog.write({
+					event: source === MediaStreamsKinds.Camera ? call_lib_mediaLog.MediaLogEvent.CameraPublishTimeout : this.#publishFailedEvent(source),
+					kind: this.#mediaKindName(source),
+					source: call_lib_mediaLog.MediaSource.System,
+					level: call_lib_mediaLog.MediaLogLevel.Warning,
+					phase: 'timeout',
+					timeoutMs: this.#privateProperties.publicationTimeout
+				});
 				if (source === MediaStreamsKinds.Camera && this.#privateProperties.videoQueue) {
 					this.#onTrackPublishResult(trackId, source, '#addPendingPublication');
 				} else if (source === MediaStreamsKinds.Microphone) {
@@ -7099,7 +10563,12 @@ this.BX = this.BX || {};
 					this.#privateProperties.audioQueue = AUDIO_QUEUE.INITIAL;
 					this.#privateProperties.needToDisableAudioAfterPublish = false;
 				}
-				this.onPublishFailed(source);
+
+				// Signaling timeout (no trackCreated), not a final capture failure: keep the source expected so the
+				// switch watchdog recovers instead of falsely completing on a publication that was never confirmed.
+				this.onPublishFailed(source, {
+					finalCaptureFailure: false
+				});
 			}, this.#privateProperties.publicationTimeout);
 		}
 		#addPendingSubscription(participant, track, tries) {
@@ -7168,7 +10637,7 @@ this.BX = this.BX || {};
 						this.#triggerEvents('PublishSucceed', [mediaStreamKind]);
 					}
 				}).catch(error => {
-					this.setLog(`Publishing a track with kind ${mediaStreamKind} failed: ${error}`, LOG_LEVEL.ERROR);
+					this.#logPublishFailed(mediaStreamKind, 'addTrack', error);
 					clearTimeout(this.#privateProperties.pendingPublications[mediaStreamTrack.id]);
 					delete this.#privateProperties.pendingPublications[mediaStreamTrack.id];
 					if (mediaStreamKind === MediaStreamsKinds.Microphone) {
@@ -7179,15 +10648,29 @@ this.BX = this.BX || {};
 						this.#privateProperties.needToDisableAudioAfterPublish = false;
 					}
 					this.#releaseStream(mediaStreamKind);
-					this.#triggerEvents('PublishFailed', [mediaStreamKind]);
+					// A definitive publish failure, reported the way the rest of the class reports one: the
+					// bare event drops the expected media-switch source and nothing else, while a republication
+					// waits for onPublishFailed to close its window and every later enable* of this kind reads
+					// that window.
+					this.onPublishFailed(mediaStreamKind);
 				});
 			} else {
-				this.setLog(`Media server for publishing not found`, LOG_LEVEL.ERROR);
+				// the camera capture is kept and published on connecting, so for it this is no failure
+				this.#logPublishFailed(mediaStreamKind, 'no_server', null, mediaStreamKind === MediaStreamsKinds.Camera);
 				if (mediaStreamKind === MediaStreamsKinds.Microphone) {
 					// No media server: nothing will ever drain the audio queue for this publish, free it.
 					this.#privateProperties.audioQueue = AUDIO_QUEUE.INITIAL;
 					this.#privateProperties.needToDisableAudioAfterPublish = false;
+				} else if (mediaStreamKind === MediaStreamsKinds.Camera) {
+					// Same for the camera queue; the capture is kept, the engine publishes it on connecting.
+					this.setLog('Publishing the camera deferred until the session is established: releasing the video queue', LOG_LEVEL.INFO);
+					this.#privateProperties.videoQueue = VIDEO_QUEUE.INITIAL;
 				}
+				// Same reason as the queues above: no publication started, so neither a confirmation nor a
+				// deadline will ever report a result - a republication that ends here would leave its window
+				// open and every enable* of this kind suppressed until the call ends. Only the window is
+				// closed: the attempt it spent is not bought back by an ending that published nothing.
+				this.#closeRepublicationWindow(mediaStreamKind);
 			}
 		}
 		async changeStreamQuality(streamQualityOptions) {
@@ -7207,7 +10690,7 @@ this.BX = this.BX || {};
 						}
 						if (mediaServer && trackPublished) {
 							this.setLog('Add sender transceiver - direction: sendonly', LOG_LEVEL.INFO);
-							await this.republishTrack(kind);
+							await this.republishTrack(kind, REPUBLISH_REASON$1.streamQuality);
 						}
 					} else if (['videoBitrate', 'audioBitrate', 'screenBitrate'].includes(key)) {
 						const kind = key === 'videoBitrate' ? MediaStreamsKinds.Camera : key === 'screenBitrate' ? MediaStreamsKinds.Screen : MediaStreamsKinds.Microphone;
@@ -7218,7 +10701,11 @@ this.BX = this.BX || {};
 				}
 			}
 		}
-		async republishTrack(mediaStreamKind) {
+		async republishTrack(mediaStreamKind, reason = REPUBLISH_REASON$1.unknown) {
+			if (!isKnownMediaStreamKind$1(mediaStreamKind)) {
+				this.setLog(`Skip republishing a track with an unknown kind ${mediaStreamKind}`, LOG_LEVEL.WARNING);
+				return;
+			}
 			const {
 				tries,
 				isActive
@@ -7227,41 +10714,286 @@ this.BX = this.BX || {};
 				return;
 			}
 			if (!isRepublishAllowed(mediaStreamKind, Hardware.isCameraOn)) {
-				this.setLog(`Skip republishing a track with kind ${mediaStreamKind}: camera is turned off by user`, LOG_LEVEL.INFO);
+				this.setLog(`Skip republishing a track with kind ${this.#mediaKindName(mediaStreamKind)}: camera is turned off by user`, LOG_LEVEL.INFO);
 				return;
 			}
 			this.#updateRepublicationState(mediaStreamKind, true);
-			this.setLog(`Start republishing a track with kind ${mediaStreamKind}`, LOG_LEVEL.INFO);
-			await this.unpublishTrack(mediaStreamKind);
-			const track = await this.getTrack(mediaStreamKind);
-			if (track === GET_LOCAL_AUDIO_SUPERSEDED$1) {
-				// A newer microphone capture superseded this republish; it owns the device now. Cancel
-				// neutrally - no release, no onPublishFailed - and free the republication slot.
-				this.setLog(`Republishing a track with kind ${mediaStreamKind} cancelled: capture superseded`, LOG_LEVEL.INFO);
-				this.#updateRepublicationState(mediaStreamKind);
-			} else if (track) {
-				await this.publishTrack(mediaStreamKind, track, this.#getStreamQualityOptions(mediaStreamKind));
+			this.#chargeForcedRepublication(mediaStreamKind, reason);
+			const generation = this.#privateProperties.republication[mediaStreamKind].generation;
+			if (mediaStreamKind === MediaStreamsKinds.Microphone) {
+				call_lib_mediaLog.MediaLog.write({
+					event: call_lib_mediaLog.MediaLogEvent.MicRepublish,
+					kind: call_lib_mediaLog.MediaKind.Microphone,
+					source: call_lib_mediaLog.MediaSource.System,
+					level: call_lib_mediaLog.MediaLogLevel.Warning,
+					trigger: 'publish_retry',
+					tries: tries + 1,
+					reason
+				});
 			} else {
-				this.setLog(`Republishing a track with kind ${mediaStreamKind} failed: track not found`, LOG_LEVEL.ERROR);
-				this.#updateRepublicationState(mediaStreamKind);
-				this.#releaseStream(mediaStreamKind);
-				this.onPublishFailed(mediaStreamKind);
+				this.setLog(`Start republishing a track with kind ${this.#mediaKindName(mediaStreamKind)} (reason: ${reason})`, LOG_LEVEL.INFO);
 			}
+
+			// Kept outside the try so every ending that lost the window can hand back what this attempt took.
+			let capturedTrack = null;
+			try {
+				await this.unpublishTrack(mediaStreamKind);
+				if (!this.#ownsRepublicationWindow(mediaStreamKind, generation)) {
+					return;
+				}
+				if (this.#abortRepublishing(mediaStreamKind)) {
+					return;
+				}
+				const track = await this.getTrack(mediaStreamKind);
+				capturedTrack = track === GET_LOCAL_AUDIO_SUPERSEDED$1 ? null : track;
+				if (!this.#ownsRepublicationWindow(mediaStreamKind, generation)) {
+					this.#settleLostWindowCapture(mediaStreamKind, capturedTrack);
+					return;
+				}
+				if (track === GET_LOCAL_AUDIO_SUPERSEDED$1) {
+					// A newer microphone capture superseded this republish; it owns the device now. Cancel
+					// neutrally - no release, no onPublishFailed - and free the republication slot.
+					this.setLog(`Republishing a track with kind ${this.#mediaKindName(mediaStreamKind)} cancelled: capture superseded`, LOG_LEVEL.INFO);
+					this.#updateRepublicationState(mediaStreamKind);
+					return;
+				}
+				if (track) {
+					if (this.#abortRepublishing(mediaStreamKind)) {
+						return;
+					}
+
+					// From here the publication has a deadline of its own: publishTrack arms one and reports
+					// through onPublishFailed, which ends the window and applies what it suppressed. Two deadlines
+					// over one window would both report the same ending.
+					this.#disarmRepublicationDeadline(mediaStreamKind);
+					await this.publishTrack(mediaStreamKind, track, this.#getStreamQualityOptions(mediaStreamKind));
+					return;
+				}
+				this.#logPublishFailed(mediaStreamKind, 'republish_no_track');
+				this.setLog(`Republishing a track with kind ${this.#mediaKindName(mediaStreamKind)} failed: track not found`, LOG_LEVEL.ERROR);
+			} catch (error) {
+				// Both awaits above can reject, and no caller waits for this promise: a rejection leaving here
+				// is an unhandled one on top of a republication window that nobody else would ever close.
+				this.#logPublishFailed(mediaStreamKind, 'republish_error', error);
+				this.setLog(`Republishing a track with kind ${this.#mediaKindName(mediaStreamKind)} failed: ${error}`, LOG_LEVEL.ERROR);
+			}
+			if (!this.#ownsRepublicationWindow(mediaStreamKind, generation)) {
+				this.#settleLostWindowCapture(mediaStreamKind, capturedTrack);
+				return;
+			}
+			this.#updateRepublicationState(mediaStreamKind);
+			this.#releaseStream(mediaStreamKind);
+			this.onPublishFailed(mediaStreamKind);
+		}
+
+		// A republication that lost its window publishes nothing itself, so what becomes of the capture it came
+		// back with depends on where that capture ended up. The two places another owner can reach a track
+		// through are the capture slot of the kind and the sender transmitting it, and the three answers they
+		// give are different: transmitted - somebody published it and owns it; in the slot and transmitted by
+		// nobody - the kind has a capture and no publication, which is a lit device indicator with nothing on
+		// the wire; in neither - nothing points at the track any more and it is this attempt's alone.
+		#settleLostWindowCapture(mediaStreamKind, track) {
+			if (typeof track?.stop !== 'function') {
+				return;
+			}
+			if (this.#isTransmittedTrack(track)) {
+				return;
+			}
+			const capture = this.#privateProperties[STREAM_SLOT_BY_KIND$1[mediaStreamKind]];
+			if (!capture?.getTracks?.()?.includes(track)) {
+				// #releaseStream is not the way to let this one go: it works on the capture slot of the kind, and
+				// by now that slot holds the capture of somebody who is still using it.
+				this.setLog(`Releasing the capture a republication with kind ${this.#mediaKindName(mediaStreamKind)} took before it lost its window`, LOG_LEVEL.INFO);
+				track.onended = null;
+				track.stop();
+				return;
+			}
+			if (this.#privateProperties.localTracks[mediaStreamKind] || this.#isSourceFlowInProgress(mediaStreamKind)) {
+				// The source is on the wire with another capture, or an enable, a mute or a device switch of this
+				// kind is still running - and such a flow ends by either publishing what is in the slot or
+				// releasing it. Either way the slot has an owner who will settle it.
+				return;
+			}
+
+			// Nobody else is coming for this one: the deadline of the window has already made its restore, and
+			// that restore may well have found no track exactly because this capture had not returned yet. So the
+			// source is brought to the state the user holds it in - published if it is on, let go if it is not.
+			if (!this.#isSourceOnByUser(mediaStreamKind)) {
+				this.setLog(`Releasing the capture with kind ${this.#mediaKindName(mediaStreamKind)} a republication left unpublished: the source is off`, LOG_LEVEL.INFO);
+				this.#releaseStream(mediaStreamKind);
+				return;
+			}
+			this.#restorePublicationByCurrentIntent(mediaStreamKind, RESTORE_REASON$1.captureLeftUnpublished);
+		}
+
+		// A flow of this kind that is still running holds the capture slot for as long as it runs, so a
+		// republication that lost its window has nothing to decide about what is in the slot.
+		#isSourceFlowInProgress(mediaStreamKind) {
+			if (mediaStreamKind === MediaStreamsKinds.Microphone) {
+				return this.#privateProperties.audioQueue !== AUDIO_QUEUE.INITIAL || Boolean(this.#privateProperties.switchActiveAudioDeviceInProgress);
+			}
+			if (mediaStreamKind === MediaStreamsKinds.Camera) {
+				return this.#privateProperties.videoQueue !== VIDEO_QUEUE.INITIAL || Boolean(this.#privateProperties.switchActiveVideoDeviceInProgress);
+			}
+			return false;
+		}
+		#isTransmittedTrack(track) {
+			const senders = this.#getPublishingMediaServer()?.publisherPeerConnection?.getSenders?.() ?? [];
+			return senders.some(sender => sender.track === track);
+		}
+		#abortRepublishing(mediaStreamKind) {
+			if (isRepublishAllowed(mediaStreamKind, Hardware.isCameraOn)) {
+				return false;
+			}
+			this.setLog(`Abort republishing a track with kind ${this.#mediaKindName(mediaStreamKind)}: camera is turned off by user`, LOG_LEVEL.INFO);
+			// The camera is off, so an enable this window suppressed is no longer what the user wants: the marker
+			// ends with the window it was made in, or the next onPublishFailed would take it for a fresh press.
+			this.#takeSuppressedPublicationIntent(mediaStreamKind);
+			this.#updateRepublicationState(mediaStreamKind);
+			this.#releaseStream(mediaStreamKind);
+			return true;
+		}
+
+		// unpublishTrack takes the track out of localTracks before the replacement is confirmed, so every
+		// is*Published() reads false in that window. Callers that publish on that answer would race the
+		// republication over the same source.
+		#isRepublishing(mediaStreamKind) {
+			return this.#privateProperties.republication[mediaStreamKind]?.isActive === true;
+		}
+
+		// The window a republication opened can be closed under it - by the deadline, by a reconnect, by an
+		// abort - and by then another republication of the same kind may already own the source. Publishing
+		// after that puts a second capture on the wire next to the one that replaced it, so a republication
+		// that lost its window stops where it stands and leaves the state to whoever owns it now.
+		#ownsRepublicationWindow(mediaStreamKind, generation) {
+			const entry = this.#privateProperties.republication[mediaStreamKind];
+			if (entry?.isActive === true && entry.generation === generation) {
+				return true;
+			}
+			this.setLog(`Republishing a track with kind ${mediaStreamKind} lost its window and stops without publishing`, LOG_LEVEL.WARNING);
+			return false;
 		}
 		#updateRepublicationState(mediaStreamKind, addTry) {
 			if (addTry) {
 				this.#privateProperties.republication[mediaStreamKind].tries++;
 				this.#privateProperties.republication[mediaStreamKind].isActive = true;
+				this.#privateProperties.republication[mediaStreamKind].generation++;
+				this.#armRepublicationDeadline(mediaStreamKind);
 				return;
 			}
 			this.#privateProperties.republication[mediaStreamKind].tries = 0;
+			this.#closeRepublicationWindow(mediaStreamKind);
+		}
+
+		// The budget of forced republications pays for windows that opened, not for messages that asked for
+		// one: republishTrack returns without opening a window while a republication of the kind is in
+		// flight, while its attempt budget is spent and while the camera is off. Charged on the verdict
+		// instead, a burst arriving in any of those states would spend the whole budget on nothing and
+		// leave the source without recovery for the rest of the media session.
+		#chargeForcedRepublication(mediaStreamKind, reason) {
+			if (reason !== REPUBLISH_REASON$1.subscriptionFailed) {
+				return;
+			}
+			this.#privateProperties.forcedRepublications[mediaStreamKind]++;
+		}
+
+		// The third statement of the three: this one says only that no republication of this kind is in
+		// flight any more, leaving the attempt budget where it is. Taken by the endings that report no
+		// result of their own - a confirmed publication and a publication that never reached the transport.
+		#closeRepublicationWindow(mediaStreamKind) {
 			this.#privateProperties.republication[mediaStreamKind].isActive = false;
+			this.#disarmRepublicationDeadline(mediaStreamKind);
+		}
+
+		// Inside the window republishTrack awaits a renegotiation and a capture, and either can hang for
+		// good. Nothing else would close the window then: every enable* of this kind reads isActive, so a
+		// window left open costs a dead source until the call ends. The attempt stays spent - an expired
+		// window is not a reason to buy another one.
+		#armRepublicationDeadline(mediaStreamKind) {
+			this.#disarmRepublicationDeadline(mediaStreamKind);
+			this.#privateProperties.republication[mediaStreamKind].deadline = setTimeout(() => {
+				this.#privateProperties.republication[mediaStreamKind].deadline = null;
+				if (!this.#isRepublishing(mediaStreamKind)) {
+					return;
+				}
+				this.setLog(`Republishing a track with kind ${mediaStreamKind} reported no result in time, closing its window`, LOG_LEVEL.WARNING);
+				// The ending of a window that brings no confirmation with it, and the only one that has to
+				// restore the publication without being asked: the republication took the track off the wire
+				// before it hung, and nothing else is coming - neither its own confirmation nor an
+				// onPublishFailed, and an enable the user pressed meanwhile is not repeated by the engine. So
+				// the restore goes by the state of this moment, which is what a suppressed enable was applied
+				// against anyway; whether one was suppressed only tells the journal why it happened.
+				const suppressedIntent = this.#takeSuppressedPublicationIntent(mediaStreamKind);
+				this.#closeRepublicationWindow(mediaStreamKind);
+				this.#restorePublicationByCurrentIntent(mediaStreamKind, suppressedIntent ? RESTORE_REASON$1.suppressedEnable : RESTORE_REASON$1.windowEnded);
+			}, this.#privateProperties.publicationTimeout);
+		}
+		#disarmRepublicationDeadline(mediaStreamKind) {
+			clearTimeout(this.#privateProperties.republication[mediaStreamKind].deadline);
+			this.#privateProperties.republication[mediaStreamKind].deadline = null;
+		}
+
+		// An enable that met the guard changed nothing, and nobody repeats it: the engine drops a second
+		// press of the same button as an unchanged state. Remembered here so the ending of the window can
+		// bring the source to it.
+		#markSuppressedPublicationIntent(mediaStreamKind) {
+			this.#privateProperties.republication[mediaStreamKind].enableSuppressed = true;
+		}
+		#takeSuppressedPublicationIntent(mediaStreamKind) {
+			const entry = this.#privateProperties.republication[mediaStreamKind];
+			const suppressed = entry?.enableSuppressed === true;
+			if (entry) {
+				entry.enableSuppressed = false;
+			}
+			return suppressed;
+		}
+
+		// Goes by the intent of this moment, not by the one that was suppressed: the user may have reversed it
+		// while the window was open, and a source they switched off is not brought back here. A source that is
+		// still published is not published twice either - publishTrack replaces the track of an existing
+		// sender.
+		#restorePublicationByCurrentIntent(mediaStreamKind, reason) {
+			if (!this.#isSourceOnByUser(mediaStreamKind)) {
+				return;
+			}
+			this.setLog(RESTORE_REASON_LOG$1[reason][mediaStreamKind], LOG_LEVEL.INFO);
+			if (mediaStreamKind === MediaStreamsKinds.Microphone) {
+				void this.enableAudio({
+					calledFrom: 'republicationWindowClosed'
+				});
+			} else {
+				void this.enableVideo({
+					calledFrom: 'republicationWindowClosed'
+				});
+			}
+		}
+
+		// Screen sharing is deliberately absent: it is never brought back on its own, because a repeat would
+		// reopen the system picker.
+		#isSourceOnByUser(mediaStreamKind) {
+			if (this.#privateProperties.mediaMutedBySystem) {
+				return false;
+			}
+			if (mediaStreamKind === MediaStreamsKinds.Microphone) {
+				return !Hardware.isMicrophoneMuted;
+			}
+			return mediaStreamKind === MediaStreamsKinds.Camera && Hardware.isCameraOn;
+		}
+
+		// Giving the attempt budget back and declaring the republication over are two different statements,
+		// and making both by one operation is the mistake this whole branch is about. A device change makes
+		// only the first: the republication it overlaps publishes this very source and keeps its window
+		// until it reports a result of its own.
+		#restoreRepublicationBudget(mediaStreamKind) {
+			this.#privateProperties.republication[mediaStreamKind].tries = 0;
 		}
 		async unpublishTrack(mediaStreamKind) {
+			this.removeTrack(mediaStreamKind);
 			this.setLog(`Start unpublishing a track with kind ${mediaStreamKind}`, LOG_LEVEL.INFO);
 			const mediaServer = this.#getPublishingMediaServer();
 			if (mediaServer) {
-				mediaServer.removeTrack(mediaStreamKind);
+				// Wait for the unpublish renegotiation so republishTrack does not race publish against it.
+				await mediaServer.removeTrack(mediaStreamKind);
 			} else {
 				this.setLog(`Media server for publishing not found`, LOG_LEVEL.ERROR);
 			}
@@ -7551,6 +11283,17 @@ this.BX = this.BX || {};
 			this.#changeRoomStreamsQuality(users, kind);
 		}
 		setVideoQualityForStreams(params) {
+			if (!params.auto) {
+				call_lib_mediaLog.MediaLog.write({
+					event: call_lib_mediaLog.MediaLogEvent.CameraQualityChanged,
+					kind: call_lib_mediaLog.MediaKind.Camera,
+					source: call_lib_mediaLog.MediaSource.Button,
+					level: call_lib_mediaLog.MediaLogLevel.Info,
+					reason: call_lib_mediaLog.MediaReason.Manual,
+					current: this.#qualityName(params.videoQuality),
+					maxHeight: this.#qualityHeight(params.videoQuality)
+				});
+			}
 			switch (params.videoQuality) {
 				case STREAM_QUALITY.HIGH:
 					Hardware.maxLocalStreamQualityHeight = LOCAL_STREAM_QUALITY_HEIGHT.HIGH;
@@ -7579,7 +11322,6 @@ this.BX = this.BX || {};
 				for (const mediaServer of this.#privateProperties.mediaServers.values()) {
 					if (mediaServer.nqe) {
 						mediaServer.nqe.setManualTarget(params.videoQuality);
-						this.setLog(`NQE: manual target set to ${params.videoQuality}`, LOG_LEVEL.INFO);
 					}
 				}
 			}
@@ -7651,11 +11393,20 @@ this.BX = this.BX || {};
 			const bySystem = options?.bySystem || false;
 			const calledFrom = options?.calledFrom || '';
 			const hasQueue = this.#privateProperties.audioQueue !== AUDIO_QUEUE.INITIAL;
-			this.#updateRepublicationState(MediaStreamsKinds.Microphone);
 			if (this.#privateProperties.mediaMutedBySystem) {
 				return;
 			}
-			this.setLog(`Start disabling audio - calledFrom: ${calledFrom}, isReconnecting: ${this.#privateProperties.isReconnecting}, bySystem: ${bySystem}, hasQueue: ${hasQueue}, audioQueue: ${this.#privateProperties.audioQueue}`);
+			call_lib_mediaLog.MediaLog.write({
+				event: bySystem ? call_lib_mediaLog.MediaLogEvent.MicSystemMute : call_lib_mediaLog.MediaLogEvent.MicApiCommand,
+				kind: call_lib_mediaLog.MediaKind.Microphone,
+				level: call_lib_mediaLog.MediaLogLevel.Info,
+				requested: false,
+				calledFrom,
+				isReconnecting: this.#privateProperties.isReconnecting,
+				bySystem,
+				hasQueue,
+				audioQueue: this.#privateProperties.audioQueue
+			});
 			if (bySystem && this.#privateProperties.audioQueue === AUDIO_QUEUE.ENABLE) {
 				// A system mute is interrupting a pending unmute. Record the restore intent so the
 				// system-unmute handler re-enables audio; overwriting the queue to DISABLE would lose it.
@@ -7716,10 +11467,36 @@ this.BX = this.BX || {};
 			const disabled = options?.disabled || false;
 			const calledFrom = options?.calledFrom || '';
 			if (!Util.havePermissionToBroadcast('mic')) {
+				call_lib_mediaLog.MediaLog.write({
+					event: call_lib_mediaLog.MediaLogEvent.MicCommandDropped,
+					kind: call_lib_mediaLog.MediaKind.Microphone,
+					source: call_lib_mediaLog.MediaSource.System,
+					level: call_lib_mediaLog.MediaLogLevel.Warning,
+					reason: call_lib_mediaLog.MediaReason.NoPermission,
+					calledFrom
+				});
+				return;
+			}
+			if (this.#isRepublishing(MediaStreamsKinds.Microphone)) {
+				// The republication publishes this very source; the mute intent is applied to its result when
+				// the track is confirmed (needToDisableAudioAfterPublish and the reconciliation after it).
+				// Nothing repeats this call, so a window that ends without a confirmation has to apply it.
+				this.#markSuppressedPublicationIntent(MediaStreamsKinds.Microphone);
+				this.setLog(`Enabling audio skipped: the microphone is being republished - calledFrom: ${calledFrom}`, LOG_LEVEL.INFO);
 				return;
 			}
 			const hasQueue = this.#privateProperties.audioQueue !== AUDIO_QUEUE.INITIAL;
-			this.setLog(`Start enabling audio - calledFrom: ${calledFrom}, isReconnecting: ${this.#privateProperties.isReconnecting}, disabled: ${disabled}, hasQueue: ${hasQueue}, audioQueue: ${this.#privateProperties.audioQueue}`);
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.MicApiCommand,
+				kind: call_lib_mediaLog.MediaKind.Microphone,
+				level: call_lib_mediaLog.MediaLogLevel.Info,
+				requested: true,
+				calledFrom,
+				isReconnecting: this.#privateProperties.isReconnecting,
+				disabled,
+				hasQueue,
+				audioQueue: this.#privateProperties.audioQueue
+			});
 			this.#privateProperties.needToEnableAudioAfterSystemMuted = false;
 			this.#privateProperties.audioQueue = disabled ? AUDIO_QUEUE.DISABLE : AUDIO_QUEUE.ENABLE;
 			if (hasQueue) {
@@ -7759,7 +11536,7 @@ this.BX = this.BX || {};
 				}
 			}
 			if (!track) {
-				this.setLog('Enabling audio failed: has no track', LOG_LEVEL.ERROR);
+				this.#logPublishFailed(MediaStreamsKinds.Microphone, 'no_track');
 				this.#privateProperties.needToDisableAudioAfterPublish = false;
 				this.#privateProperties.audioQueue = AUDIO_QUEUE.INITIAL;
 				this.#releaseStream(MediaStreamsKinds.Microphone);
@@ -7821,8 +11598,18 @@ this.BX = this.BX || {};
 			const bySystem = options?.bySystem || false;
 			const calledFrom = options?.calledFrom || '';
 			const hasQueue = this.#privateProperties.videoQueue !== VIDEO_QUEUE.INITIAL;
-			this.#updateRepublicationState(MediaStreamsKinds.Camera);
-			this.setLog(`Start disabling video - calledFrom: ${calledFrom}, isReconnecting: ${this.#privateProperties.isReconnecting}, bySystem: ${bySystem}, mediaMutedBySystem: ${this.#privateProperties.mediaMutedBySystem}, hasQueue: ${hasQueue}, videoQueue: ${this.#privateProperties.videoQueue} `, LOG_LEVEL.INFO);
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.CameraApiCommand,
+				kind: call_lib_mediaLog.MediaKind.Camera,
+				level: call_lib_mediaLog.MediaLogLevel.Info,
+				requested: false,
+				calledFrom,
+				isReconnecting: this.#privateProperties.isReconnecting,
+				bySystem,
+				mediaMutedBySystem: this.#privateProperties.mediaMutedBySystem,
+				hasQueue,
+				videoQueue: this.#privateProperties.videoQueue
+			});
 			if (this.#privateProperties.isReconnecting) {
 				// No session to signal on - a pause would target a sid of the session being torn down - but the
 				// capture still has to go: a reconnect deliberately keeps it alive in order to republish it, so
@@ -7869,7 +11656,6 @@ this.BX = this.BX || {};
 			if (track || trackInfo) {
 				const stopTrack = () => {
 					this.#privateProperties.videoQueue = VIDEO_QUEUE.INITIAL;
-					this.setLog(`Video disabling stops track - bySystem: ${bySystem}, mediaMutedBySystem: ${this.#privateProperties.mediaMutedBySystem}`);
 					track?.stop();
 					if (this.#privateProperties.needToStopStreams) {
 						CallStreamManager.stopStream(MediaStreamsKinds.Camera);
@@ -7886,9 +11672,9 @@ this.BX = this.BX || {};
 					this.#privateProperties.mediaMutedBySystem = false;
 					stopTrack();
 					this.#triggerEvents('MediaMutedBySystem', [false]);
+					this.#restoreAudioAfterSystemMute();
 					return;
 				}
-				this.setLog(`Video disabling pauses track - bySystem: ${bySystem}, mediaMutedBySystem: ${this.#privateProperties.mediaMutedBySystem}`);
 				if (trackInfo) {
 					trackInfo.muted = true;
 					this.pauseTrack(MediaStreamsKinds.Camera, true);
@@ -7899,6 +11685,33 @@ this.BX = this.BX || {};
 			} else {
 				this.setLog(`Disabling video failed - track: ${Boolean(track)}, localTracks: ${Boolean(trackInfo)}`, LOG_LEVEL.ERROR);
 				this.#privateProperties.videoQueue = VIDEO_QUEUE.INITIAL;
+			}
+		}
+
+		// The camera track's onunmute is what brings back a microphone silenced by a system mute. Once that
+		// capture is stopped the event never comes, so the restore has to happen here - for a microphone the
+		// user left on only.
+		#restoreAudioAfterSystemMute() {
+			if (!this.#privateProperties.needToEnableAudioAfterSystemMuted) {
+				return;
+			}
+			this.#privateProperties.needToEnableAudioAfterSystemMuted = false;
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.MicSystemMute,
+				kind: call_lib_mediaLog.MediaKind.Microphone,
+				source: call_lib_mediaLog.MediaSource.System,
+				level: call_lib_mediaLog.MediaLogLevel.Info,
+				restored: !Hardware.isMicrophoneMuted,
+				...(Hardware.isMicrophoneMuted ? {
+					skipped: true,
+					skipReason: 'microphone_muted'
+				} : {}),
+				calledFrom: 'disableVideo.systemMuteReleased'
+			});
+			if (!Hardware.isMicrophoneMuted) {
+				this.enableAudio({
+					calledFrom: 'disableVideo.systemMuteReleased'
+				});
 			}
 		}
 
@@ -7929,13 +11742,63 @@ this.BX = this.BX || {};
 			const skipUnpause = options?.skipUnpause || false;
 			const calledFrom = options?.calledFrom || '';
 			const hasQueue = this.#privateProperties.videoQueue !== VIDEO_QUEUE.INITIAL;
-			this.setLog(`Start enabling video - calledFrom: ${calledFrom}, isReconnecting: ${this.#privateProperties.isReconnecting}, skipUnpause: ${skipUnpause}, mediaMutedBySystem: ${this.#privateProperties.mediaMutedBySystem}, hasQueue: ${hasQueue}, videoQueue: ${this.#privateProperties.videoQueue} `, LOG_LEVEL.INFO);
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.CameraApiCommand,
+				kind: call_lib_mediaLog.MediaKind.Camera,
+				level: call_lib_mediaLog.MediaLogLevel.Info,
+				requested: true,
+				calledFrom,
+				isReconnecting: this.#privateProperties.isReconnecting,
+				skipUnpause,
+				mediaMutedBySystem: this.#privateProperties.mediaMutedBySystem,
+				hasQueue,
+				videoQueue: this.#privateProperties.videoQueue
+			});
 			//console.warn(`Start enabling video - calledFrom: ${calledFrom}, isReconnecting: ${this.#privateProperties.isReconnecting}, skipUnpause: ${skipUnpause}, mediaMutedBySystem: ${this.#privateProperties.mediaMutedBySystem}, hasQueue: ${hasQueue}, videoQueue: ${this.#privateProperties.videoQueue} `, LOG_LEVEL.INFO);
 
 			if (this.#privateProperties.isReconnecting) {
 				return;
 			}
 			if (!Util.havePermissionToBroadcast('cam')) {
+				call_lib_mediaLog.MediaLog.write({
+					event: call_lib_mediaLog.MediaLogEvent.CameraToggleRejected,
+					kind: call_lib_mediaLog.MediaKind.Camera,
+					source: call_lib_mediaLog.MediaSource.System,
+					level: call_lib_mediaLog.MediaLogLevel.Warning,
+					reason: call_lib_mediaLog.MediaReason.NoPermission,
+					calledFrom
+				});
+				return;
+			}
+
+			// Reached with the button off from onunmute or the queue: writing ENABLE would overwrite the pending
+			// camera-off, and the capture would outlive it.
+			if (!Hardware.isCameraOn) {
+				this.setLog('Enabling video skipped: the camera is switched off', LOG_LEVEL.INFO);
+				const releasesCapture = !hasQueue && this.#privateProperties.cameraStream?.getVideoTracks()[0]?.readyState === 'live';
+				call_lib_mediaLog.MediaLog.write({
+					event: call_lib_mediaLog.MediaLogEvent.CameraToggleRejected,
+					kind: call_lib_mediaLog.MediaKind.Camera,
+					source: call_lib_mediaLog.MediaSource.System,
+					level: call_lib_mediaLog.MediaLogLevel.Info,
+					requested: true,
+					skipped: true,
+					skipReason: 'camera_switched_off',
+					releasesCapture,
+					calledFrom
+				});
+				if (releasesCapture) {
+					this.disableVideo({
+						calledFrom: 'enableVideo.cameraSwitchedOff'
+					});
+				}
+				return;
+			}
+			if (this.#isRepublishing(MediaStreamsKinds.Camera)) {
+				// The republication publishes this very source; the camera intent is applied to its result when
+				// the track is confirmed. Nothing repeats this call, so the ending of the window has to apply it.
+				this.#markSuppressedPublicationIntent(MediaStreamsKinds.Camera);
+				this.setLog(`Enabling video skipped: the camera is being republished - calledFrom: ${calledFrom}`, LOG_LEVEL.INFO);
 				return;
 			}
 			this.#privateProperties.videoQueue = VIDEO_QUEUE.ENABLE;
@@ -7981,9 +11844,11 @@ this.BX = this.BX || {};
 				this.setLog('Enabling video via publish', LOG_LEVEL.INFO);
 				await this.publishTrack(MediaStreamsKinds.Camera, track, this.#getStreamQualityOptions(MediaStreamsKinds.Camera));
 			} else {
-				this.setLog('Enabling video failed: has no track', LOG_LEVEL.ERROR);
+				this.#logPublishFailed(MediaStreamsKinds.Camera, 'no_track');
 				this.#privateProperties.videoQueue = VIDEO_QUEUE.INITIAL;
 				this.#releaseStream(MediaStreamsKinds.Camera);
+				// A definitive publish failure: the camera will not come up for an in-flight switch.
+				this.#dropExpectedMediaSwitchSource(MediaStreamsKinds.Camera);
 				this.#triggerEvents('PublishFailed', [MediaStreamsKinds.Camera]);
 			}
 		}
@@ -7994,7 +11859,9 @@ this.BX = this.BX || {};
 				this.enableVideo({
 					calledFrom: 'processVideoQueue'
 				});
-			} else if (videoQueue === VIDEO_QUEUE.DISABLE && this.#privateProperties.cameraStream?.getVideoTracks()[0]?.readyState === 'live' && !this.#privateProperties.mediaMutedBySystem) {
+			} else if (videoQueue === VIDEO_QUEUE.DISABLE && this.#privateProperties.cameraStream?.getVideoTracks()[0]?.readyState === 'live'
+			// a system mute keeps the capture for onunmute, but only while the user still wants the camera
+			&& !(this.#privateProperties.mediaMutedBySystem && Hardware.isCameraOn)) {
 				this.disableVideo({
 					calledFrom: 'processVideoQueue'
 				});
@@ -8022,6 +11889,19 @@ this.BX = this.BX || {};
 		}
 		async startScreenShare() {
 			if (!Util.havePermissionToBroadcast('screenshare')) {
+				call_lib_mediaLog.MediaLog.write({
+					event: call_lib_mediaLog.MediaLogEvent.ScreenshareStartBlocked,
+					kind: call_lib_mediaLog.MediaKind.Screen,
+					source: call_lib_mediaLog.MediaSource.System,
+					level: call_lib_mediaLog.MediaLogLevel.Warning,
+					reason: call_lib_mediaLog.MediaReason.NoPermission
+				});
+				return;
+			}
+			if (this.#isRepublishing(MediaStreamsKinds.Screen)) {
+				// A second getDisplayMedia would both race the republication and ask the user to pick a screen
+				// again; the republication brings the shared screen back on its own.
+				this.setLog('Enabling screen sharing skipped: the screen is being republished', LOG_LEVEL.INFO);
 				return;
 			}
 			this.setLog('Start enabling screen sharing', LOG_LEVEL.INFO);
@@ -8032,7 +11912,16 @@ this.BX = this.BX || {};
 			if (!stream) {
 				return;
 			}
+			if (this.#isRepublishing(MediaStreamsKinds.Screen)) {
+				// The stream is already captured here, so there is no second picker - but the publication
+				// this leads to would still race the republication over the same source.
+				this.setLog('Enabling screen sharing with an existing stream skipped: the screen is being republished', LOG_LEVEL.INFO);
+				return;
+			}
 			this.setLog('Start enabling screen sharing with existing stream', LOG_LEVEL.INFO);
+			this.#screenCaptureCancelled = false;
+			this.#screenCaptureDeniedBySystem = false;
+			this.#watchScreenStream(stream);
 			this.#privateProperties.screenStream = stream;
 			const videoTrack = stream.getVideoTracks()[0];
 			const audioTrack = stream.getAudioTracks()[0];
@@ -8046,7 +11935,10 @@ this.BX = this.BX || {};
 		}
 		async #applyScreenShare(videoTrack, audioTrack, failReason = 'track is not live') {
 			if (!videoTrack || videoTrack.readyState !== 'live') {
-				this.setLog(`Enabling screen sharing failed: ${failReason}`, LOG_LEVEL.ERROR);
+				// a capture without a track has already been logged by the capture itself
+				if (videoTrack || failReason !== 'has no track') {
+					this.#logPublishFailed(MediaStreamsKinds.Screen, videoTrack ? 'track_not_live' : 'no_track');
+				}
 				this.#releaseStream(MediaStreamsKinds.Screen);
 				this.onPublishFailed(MediaStreamsKinds.Screen);
 				this.onPublishFailed(MediaStreamsKinds.ScreenAudio);
@@ -8061,13 +11953,10 @@ this.BX = this.BX || {};
 			this.#privateProperties.screenStream = null;
 		}
 		async stopScreenShare() {
-			this.setLog('Start disabling screen sharing', LOG_LEVEL.INFO);
 			this.#updateRepublicationState(MediaStreamsKinds.Screen);
 			this.#updateRepublicationState(MediaStreamsKinds.ScreenAudio);
 			this.#releaseStream(MediaStreamsKinds.Screen);
 			this.#releaseStream(MediaStreamsKinds.ScreenAudio);
-			this.removeTrack(MediaStreamsKinds.Screen);
-			this.removeTrack(MediaStreamsKinds.ScreenAudio);
 			await this.unpublishTrack(MediaStreamsKinds.Screen);
 			await this.unpublishTrack(MediaStreamsKinds.ScreenAudio);
 		}
@@ -8081,11 +11970,13 @@ this.BX = this.BX || {};
 		switchConnectionType(type) {
 			// Returns whether the switch was actually delivered to the server, so callers can avoid
 			// a one-sided local switch when the signaling socket has already gone down.
-			return this.#sendSignal({
+			const delivered = this.#sendSignal({
 				switchConnectionType: {
 					type
 				}
 			});
+			this.setLog(`Switching connection type to ${type}: signal ${delivered ? 'sent' : 'not delivered (signaling socket is down)'}`, delivered ? LOG_LEVEL.INFO : LOG_LEVEL.WARNING);
+			return delivered;
 		}
 		raiseHand(raised) {
 			this.#sendSignal({
@@ -8121,6 +12012,7 @@ this.BX = this.BX || {};
 					};
 					break;
 				case 'screenshare':
+					this.#logScreenshareAdminAction('change_settings', !options.settingEnabled);
 					settingsObj = {
 						'screenShareMutedEvent': {
 							'muted': !options.settingEnabled
@@ -8168,6 +12060,7 @@ this.BX = this.BX || {};
 							});
 							break;
 						case 'screenshare':
+							this.#logScreenshareAdminAction('mute_all', true);
 							this.#sendSignal({
 								sendAction: {
 									act: 'mute_others',
@@ -8221,6 +12114,7 @@ this.BX = this.BX || {};
 					});
 					break;
 				case 'screenshare':
+					this.#logScreenshareAdminAction('mute_participant', true, options.userId);
 					this.#sendSignal({
 						sendAction: {
 							act: 'mute_others',
@@ -8236,8 +12130,28 @@ this.BX = this.BX || {};
 					break;
 			}
 		}
+		#logScreenshareAdminAction(action, muted, toUserId = null) {
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.ScreenshareAdminActionSent,
+				kind: call_lib_mediaLog.MediaKind.Screen,
+				level: call_lib_mediaLog.MediaLogLevel.Info,
+				action,
+				muted,
+				toUserId
+			});
+		}
 		allowSpeakPermission(options) {
-			if (Util.canControlGiveSpeakPermission()) {
+			const canGivePermission = Util.canControlGiveSpeakPermission();
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.MicPermissionChanged,
+				kind: call_lib_mediaLog.MediaKind.Microphone,
+				source: call_lib_mediaLog.MediaSource.Permission,
+				level: call_lib_mediaLog.MediaLogLevel.Info,
+				forUserId: options?.userId,
+				allowed: options?.allow,
+				skipped: !canGivePermission
+			});
+			if (canGivePermission) {
 				this.#sendSignal({
 					sendAction: {
 						'act': 'give_permissions',
@@ -8297,8 +12211,15 @@ this.BX = this.BX || {};
 				defaultVideoResolution: this.#privateProperties.defaultVideoResolution
 			});
 			try {
+				const captureStartedAt = performance.now();
+				const micCaptureSeqBefore = Hardware.lastMicCaptureTimings.seq;
 				const mediaStream = await CallStreamManager.getUserMedia(constraints);
+				const captureMs = Math.round(performance.now() - captureStartedAt);
 				const stream = mediaStream.clone();
+				// clone() answers with track objects of its own, and the size of the capture behind the
+				// effect is reachable only from the track the pipeline knows: hand the copy over, or the
+				// publication ends up sizing a composed track by a generator that reports no size at all
+				call_lib_backgroundBlur.backgroundBlurService.adoptTrackClone(mediaStream.getVideoTracks()[0], stream.getVideoTracks()[0]);
 				if (options.video && stream.getVideoTracks()[0]) {
 					this.#addTrackMuteHandlers(stream.getVideoTracks()[0]);
 					this.#triggerEvents('GetUserMediaSuccess', [{
@@ -8306,15 +12227,34 @@ this.BX = this.BX || {};
 					}]);
 				}
 				if (options.audio && stream.getAudioTracks()[0]) {
+					this.#watchTrackMute(stream.getAudioTracks()[0], call_lib_mediaLog.MediaKind.Microphone);
 					this.#triggerEvents('GetUserMediaSuccess', [{
 						audio: true
 					}]);
 				}
 				const trackMuteHandlersAreAddedInfo = options.video ? ' - trackMuteHandlersAreAdded: true' : '';
-				this.setLog(`Getting user media with constraints: ${JSON.stringify(constraints)} succeeded${trackMuteHandlersAreAddedInfo}`);
-				this.#triggerEvents('GetUserMediaEnded', [options]);
+				this.setLog(`Getting user media with constraints: ${call_lib_mediaLog.MediaLog.describeConstraints(constraints)} succeeded${trackMuteHandlersAreAddedInfo}`);
+				const micCaptureTimings = Hardware.lastMicCaptureTimings;
+				this.#triggerEvents('GetUserMediaEnded', [{
+					...options,
+					captureMs,
+					// Only the microphone chain is measured by stage, see Hardware.lastMicCaptureTimings. A live
+					// microphone the stream manager serves from its cache never reaches that layer, and the stages
+					// still standing there belong to the capture that created the track - not to this request.
+					stages: options.audio && micCaptureTimings.seq !== micCaptureSeqBefore ? micCaptureTimings : null
+				}]);
 				return stream;
 			} catch (error) {
+				if (error?.name === STREAM_MANAGER_WITHHELD) {
+					// The capture layer had the device and did not hand it over: the background effect that
+					// could not start leaves the camera off rather than publishing the room untouched. There
+					// is nothing to fall back to and nothing to retry - the next attempt opens the camera for
+					// an effect that fails the same way - and no media failure to report either: the device
+					// answered, the effect did not, and the person has already been told so.
+					this.setLog('Getting user media ended: the capture layer withheld the media', LOG_LEVEL.INFO);
+					this.#triggerEvents('GetUserMediaEnded', [options]);
+					return null;
+				}
 				if (error?.name === STREAM_MANAGER_SUPERSEDED) {
 					// The request was superseded by a newer device selection - not a media failure. Don't fall
 					// back: a fallback capture would register after the newest request and unseat the selected
@@ -8324,7 +12264,15 @@ this.BX = this.BX || {};
 					this.#triggerEvents('GetUserMediaEnded', [options]);
 					return options.audio ? GET_LOCAL_AUDIO_SUPERSEDED$1 : null;
 				}
-				this.setLog(`Getting user media with constraints: ${JSON.stringify(constraints)} failed (fallbackMode: ${fallbackMode}): ${error}`, LOG_LEVEL.ERROR);
+				call_lib_mediaLog.MediaLog.write({
+					event: options.video ? call_lib_mediaLog.MediaLogEvent.CameraGumFailed : call_lib_mediaLog.MediaLogEvent.MicGumFailed,
+					kind: options.video ? call_lib_mediaLog.MediaKind.Camera : call_lib_mediaLog.MediaKind.Microphone,
+					source: call_lib_mediaLog.MediaSource.System,
+					level: fallbackMode ? call_lib_mediaLog.MediaLogLevel.Error : call_lib_mediaLog.MediaLogLevel.Warning,
+					fallbackMode,
+					constraints: call_lib_mediaLog.MediaLog.describeConstraints(constraints),
+					error: call_lib_mediaLog.MediaLog.describeError(error)
+				});
 				if (!fallbackMode) {
 					let monitoringEvent = '';
 					if (options.video) {
@@ -8350,7 +12298,6 @@ this.BX = this.BX || {};
 					}
 					return stream;
 				}
-				this.setLog(`Getting user media with constraints: ${JSON.stringify(constraints)} failed: ${error}`, LOG_LEVEL.ERROR);
 				this.#triggerEvents('GetUserMediaFailed', [{
 					error,
 					options,
@@ -8362,13 +12309,32 @@ this.BX = this.BX || {};
 		}
 		async #getDisplayMedia() {
 			this.setLog('Start getting display media');
+			const startedAt = Date.now();
+			this.#screenCaptureCancelled = false;
+			this.#screenCaptureDeniedBySystem = false;
 			try {
 				const mediaStream = await CallStreamManager.getUserScreen();
 				const stream = mediaStream.clone();
-				this.setLog('Getting display media succeeded');
+				this.#logScreenCaptured(stream, startedAt);
+				this.#watchScreenStream(stream);
 				return stream;
 			} catch (error) {
-				this.setLog(`Getting display media failed: ${error}`, LOG_LEVEL.ERROR);
+				const isDeniedBySystem = call_lib_mediaLog.isSystemDeniedCaptureError(error);
+				const isCancelled = !isDeniedBySystem && (error?.name === 'NotAllowedError' || error?.name === 'AbortError');
+				this.#screenCaptureCancelled = isCancelled;
+				this.#screenCaptureDeniedBySystem = isDeniedBySystem;
+				call_lib_mediaLog.MediaLog.write({
+					event: isCancelled ? call_lib_mediaLog.MediaLogEvent.ScreenshareCaptureCancelled : call_lib_mediaLog.MediaLogEvent.ScreenshareCaptureFailed,
+					kind: call_lib_mediaLog.MediaKind.Screen,
+					source: call_lib_mediaLog.MediaSource.System,
+					...(isDeniedBySystem ? {
+						reason: call_lib_mediaLog.MediaReason.SystemDenied
+					} : {}),
+					level: this.#screenCaptureFailureLevel(isCancelled, isDeniedBySystem),
+					captureApi: this.#screenCaptureApi(),
+					durationMs: Date.now() - startedAt,
+					error: call_lib_mediaLog.MediaLog.describeError(error)
+				});
 				if (this.#privateProperties.monitoringServerUrl) {
 					this.addMonitoringEvents({
 						name: MONITORING_EVENTS_NAME_LIST.LOCAL_SCREEN_STREAM_RECEIVING_FAILED,
@@ -8378,6 +12344,58 @@ this.BX = this.BX || {};
 				return null;
 			}
 		}
+		#screenCaptureApi() {
+			try {
+				return window?.BXDesktopSystem?.GetProperty('versionParts')?.[3] < 78 ? 'chromeMediaSource' : 'getDisplayMedia';
+			} catch {
+				return null;
+			}
+		}
+		#logScreenCaptured(stream, startedAt) {
+			const videoTrack = stream.getVideoTracks()[0];
+			let settings = {};
+			try {
+				settings = videoTrack?.getSettings?.() ?? {};
+			} catch {
+				// the description goes without the settings
+			}
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.ScreenshareCaptureSucceeded,
+				kind: call_lib_mediaLog.MediaKind.Screen,
+				source: call_lib_mediaLog.MediaSource.System,
+				level: call_lib_mediaLog.MediaLogLevel.Info,
+				displaySurface: settings.displaySurface ?? null,
+				label: call_lib_mediaLog.MediaLog.describeDeviceId(videoTrack?.label),
+				width: settings.width ?? null,
+				height: settings.height ?? null,
+				frameRate: settings.frameRate ?? null,
+				withAudio: stream.getAudioTracks().length > 0,
+				captureApi: this.#screenCaptureApi(),
+				durationMs: Date.now() - startedAt
+			});
+		}
+		#watchScreenStream(stream) {
+			const videoTrack = stream.getVideoTracks()[0];
+			if (videoTrack) {
+				this.#watchTrackMute(videoTrack, call_lib_mediaLog.MediaKind.Screen);
+			}
+			const audioTrack = stream.getAudioTracks()[0];
+			if (audioTrack) {
+				main_core.Event.bind(audioTrack, 'ended', () => {
+					call_lib_mediaLog.MediaLog.write({
+						event: call_lib_mediaLog.MediaLogEvent.ScreenshareTrackEnded,
+						kind: call_lib_mediaLog.MediaKind.ScreenAudio,
+						source: call_lib_mediaLog.MediaSource.System,
+						level: call_lib_mediaLog.MediaLogLevel.Info,
+						label: call_lib_mediaLog.MediaLog.describeDeviceId(audioTrack.label),
+						readyState: audioTrack.readyState
+					});
+				});
+			}
+		}
+
+		// The kinds this method has a branch of its own for are the ones REPUBLISHABLE_MEDIA_STREAM_KINDS
+		// names: a kind it answers nothing for must never be asked for a republication.
 		async getTrack(MediaStreamKind) {
 			if (MediaStreamKind === MediaStreamsKinds.Camera) {
 				const readyState = this.#privateProperties.cameraStream?.getVideoTracks()[0]?.readyState;
@@ -8403,7 +12421,21 @@ this.BX = this.BX || {};
 				this.#privateProperties.screenStream = await this.#getDisplayMedia();
 			}
 			if (this.#privateProperties.abortController.signal.aborted) {
+				if (MediaStreamKind === MediaStreamsKinds.Screen) {
+					call_lib_mediaLog.MediaLog.write({
+						event: call_lib_mediaLog.MediaLogEvent.ScreenshareCaptureAbandoned,
+						kind: call_lib_mediaLog.MediaKind.Screen,
+						source: call_lib_mediaLog.MediaSource.System,
+						level: call_lib_mediaLog.MediaLogLevel.Info,
+						reason: 'call_ended',
+						captured: Boolean(this.#privateProperties.screenStream)
+					});
+				}
 				this.#releaseStream(MediaStreamKind);
+				if (MediaStreamKind === MediaStreamsKinds.Screen) {
+					// the sound of a shared tab belongs to the same capture and keeps it running on its own
+					this.#releaseStream(MediaStreamsKinds.ScreenAudio);
+				}
 				return;
 			}
 			let track;
@@ -8442,6 +12474,7 @@ this.BX = this.BX || {};
 			if (track && !track.onended) {
 				track.onended = () => {
 					let interrupted = false;
+					let permissionState = null;
 					let permissionDescriptor = null;
 					if (mediaStreamKind === MediaStreamsKinds.Microphone) {
 						permissionDescriptor = 'microphone';
@@ -8450,22 +12483,42 @@ this.BX = this.BX || {};
 					}
 					if (this.#privateProperties.localTracks[mediaStreamKind]) {
 						this.#privateProperties.localTracks[mediaStreamKind].muted = true;
-						if (mediaStreamKind === MediaStreamsKinds.Camera) {
-							this.setLog('Video track is ended - muted: true', LOG_LEVEL.INFO);
-						}
 					}
+					const hadPublication = Boolean(this.#privateProperties.localTracks[mediaStreamKind]);
 					const permissionPromise = navigator?.permissions?.query ? navigator.permissions.query({
 						name: permissionDescriptor
 					}) : Promise.resolve();
 					permissionPromise.then(result => {
 						interrupted = result?.state === 'granted';
+						permissionState = result?.state ?? null;
 					}).catch(() => {
 						// no need to do anything
 					}).finally(() => {
+						this.#logTrackEnded(track, mediaStreamKind, {
+							interrupted,
+							permissionState,
+							hadPublication
+						});
 						this.#triggerEvents('PublishEnded', [mediaStreamKind, interrupted]);
 					});
 				};
 			}
+		}
+		#logTrackEnded(track, mediaStreamKind, details) {
+			const events = {
+				[MediaStreamsKinds.Microphone]: call_lib_mediaLog.MediaLogEvent.MicTrackEnded,
+				[MediaStreamsKinds.Camera]: call_lib_mediaLog.MediaLogEvent.CameraTrackEnded
+			};
+			const kind = this.#mediaKindName(mediaStreamKind);
+			call_lib_mediaLog.MediaLog.write({
+				...details,
+				event: events[mediaStreamKind] ?? call_lib_mediaLog.MediaLogEvent.ScreenshareTrackEnded,
+				kind,
+				source: call_lib_mediaLog.MediaSource.System,
+				level: events[mediaStreamKind] ? call_lib_mediaLog.MediaLogLevel.Warning : call_lib_mediaLog.MediaLogLevel.Info,
+				label: this.#trackLabel(track, kind),
+				readyState: track.readyState
+			});
 		}
 
 		// Is the microphone published at all - the question a switch asks before deciding whether a re-capture
@@ -8523,6 +12576,11 @@ this.BX = this.BX || {};
 				localTrack.enabled = false;
 			}
 			const publishedTrack = this.#privateProperties.localTracks[MediaStreamsKinds.Microphone];
+			this.#logMuteIntentEnforced('device_switch', true, {
+				hasLocalTrack: Boolean(localTrack),
+				hasPublication: Boolean(publishedTrack?.sid),
+				alreadyPaused: this.#privateProperties.microphonePausedOnServer
+			});
 			if (publishedTrack?.sid && !this.#privateProperties.microphonePausedOnServer) {
 				publishedTrack.muted = true;
 				this.pauseTrack(MediaStreamsKinds.Microphone, true);
@@ -8558,7 +12616,7 @@ this.BX = this.BX || {};
 		#armAudioDeviceSwitchWatchdog(switchId, deviceId, prevStream, settle) {
 			const watchdog = setTimeout(() => {
 				this.#privateProperties.switchActiveAudioDeviceTimeout = null;
-				const message = `Switching an audio device to ${deviceId} did not finish in time, releasing the lock`;
+				const message = `Switching an audio device to ${call_lib_mediaLog.MediaLog.describeDeviceId(deviceId)} did not finish in time, releasing the lock`;
 				this.setLog(message, LOG_LEVEL.WARNING);
 				this.#privateProperties.switchActiveAudioDeviceInProgress = null;
 				const pendingDeviceId = this.#privateProperties.switchActiveAudioDevicePending;
@@ -8620,14 +12678,25 @@ this.BX = this.BX || {};
 		}
 		async switchActiveAudioDevice(deviceId, force) {
 			if (this.#privateProperties.switchActiveAudioDeviceInProgress && !force) {
-				this.setLog(`Got another request to switch an audio device to ${deviceId}, saving it`, LOG_LEVEL.INFO);
+				this.setLog(`Got another request to switch an audio device to ${call_lib_mediaLog.MediaLog.describeDeviceId(deviceId)}, saving it`, LOG_LEVEL.INFO);
 				this.#privateProperties.switchActiveAudioDevicePending = deviceId;
 				return;
+			}
+
+			// A device change is the only thing that gives the republication budget back: it is rare, it is
+			// always the user, and the new device is a reason for automatic recovery to try again. The budget
+			// is all it gives back - a republication in flight keeps its window.
+			// "Rare" holds only for a device that really changes, and the check belongs here rather than in the
+			// callers: every engine has one before setMicrophoneId/setCameraId, but not every caller is an
+			// engine - applying a background effect calls the video switch with the very same deviceId, at the
+			// tempo of the interface.
+			if (deviceId !== this.#privateProperties.audioDeviceId) {
+				this.#restoreRepublicationBudget(MediaStreamsKinds.Microphone);
 			}
 			let error = null;
 			let fulfilled = false;
 			const switchId = ++this.#privateProperties.switchActiveAudioDeviceGeneration;
-			this.setLog(`Start switching an audio device to ${deviceId}`, LOG_LEVEL.INFO);
+			this.setLog(`Start switching an audio device to ${call_lib_mediaLog.MediaLog.describeDeviceId(deviceId)}`, LOG_LEVEL.INFO);
 			const promise = new Promise(async (resolve, reject) => {
 				this.#privateProperties.audioDeviceId = deviceId;
 				// The slot stands empty while a capture is in flight, and the watchdog leaves it empty for a
@@ -8754,32 +12823,69 @@ this.BX = this.BX || {};
 			}
 			return promise;
 		}
+
+		/**
+		 * Clears what a capture that came back without a camera would otherwise leave publishing.
+		 *
+		 * The capture layer switches the camera off on its way out, and the camera-off that follows
+		 * from it pauses this publication - through the hardware state and the engine, several steps
+		 * away from here. What that leaves behind when it does not run is a publication whose track
+		 * is the one the switch stopped just above: the far side then keeps the last frame it got
+		 * instead of seeing the video go off. The check is already false once the ordinary path has
+		 * done its work, so this only ever fires when nothing else did.
+		 */
+		async #dropWithheldVideoPublication() {
+			if (!this.isVideoPublished()) {
+				return;
+			}
+			this.setLog('Switching a video device ended without a camera while the publication was still live: disabling video', LOG_LEVEL.WARNING);
+			await this.disableVideo({
+				calledFrom: 'switchActiveVideoDevice.cameraWithheld'
+			});
+		}
 		async switchActiveVideoDevice(deviceId, force) {
 			if (this.#privateProperties.switchActiveVideoDeviceInProgress && !force) {
-				this.setLog(`Got another request to switch a video device to ${deviceId}, saving it`, LOG_LEVEL.INFO);
+				this.setLog(`Got another request to switch a video device to ${call_lib_mediaLog.MediaLog.describeDeviceId(deviceId)}, saving it`, LOG_LEVEL.INFO);
 				this.#privateProperties.switchActiveVideoDevicePending = deviceId;
-				return;
+
+				// The switch running now takes this one on when it settles, so what is handed back is that
+				// whole chain - not an empty promise that resolves at once. A caller that goes on to take
+				// the camera itself, as the background republish does, would otherwise start a second
+				// capture next to a switch still in flight: two of them over one device, and whichever
+				// lands last is what the call publishes.
+				return this.#privateProperties.switchActiveVideoDeviceInProgress;
+			}
+
+			// Same as for the microphone: only a camera that really changes restores the republication budget.
+			if (deviceId !== this.#privateProperties.videoDeviceId) {
+				this.#restoreRepublicationBudget(MediaStreamsKinds.Camera);
 			}
 			let error = null;
 			let fulfilled = false;
-			this.setLog(`Start switching a video device to ${deviceId}`, LOG_LEVEL.INFO);
 			const promise = new Promise(async (resolve, reject) => {
 				this.#privateProperties.videoDeviceId = deviceId;
 				const prevStream = this.#privateProperties.cameraStream;
+				const switchedFrom = this.#describeTrack(prevStream?.getVideoTracks()[0]);
+				let outcome = VIDEO_SWITCH_OUTCOME$1.switched;
 				try {
-					if (this.isVideoPublished()) {
-						this.#privateProperties.cameraStream?.getVideoTracks()[0].stop();
-						this.#privateProperties.cameraStream = null;
-						const videoTrack = await this.getLocalVideo();
-						videoTrack.source = MediaStreamsKinds.Camera;
-						const mediaServer = this.#getPublishingMediaServer();
-						await mediaServer?.replaceTrack(MediaStreamsKinds.Camera, videoTrack);
+					const videoPublished = this.isVideoPublished();
+					// A camera switched off before the server confirmed its unpause still reads as published: there is
+					// nothing to capture for it, and whatever it still holds has to go.
+					if (videoPublished && !Hardware.isCameraOn) {
+						this.setLog('Switching a video device: the camera is switched off, releasing it without a new capture', LOG_LEVEL.INFO);
+						this.#releaseStream(MediaStreamsKinds.Camera);
+						outcome = VIDEO_SWITCH_OUTCOME$1.released;
+					} else if (videoPublished) {
+						outcome = await this.#recapturePublishedCamera();
 					}
-					this.setLog('Switching a video device succeeded', LOG_LEVEL.INFO);
+					this.setLog(VIDEO_SWITCH_RESULT_LOG$1[outcome], LOG_LEVEL.INFO);
+					this.#logVideoDeviceSwitch(switchedFrom, deviceId, VIDEO_SWITCH_RESULT$1[outcome]);
 				} catch (e) {
 					error = e;
-					this.setLog(`Switching a video device failed: ${e}`, LOG_LEVEL.ERROR);
-					if (!this.#privateProperties.cameraStream) {
+					this.#logVideoDeviceSwitch(switchedFrom, deviceId, 'failed', e);
+					// and only if there is still something to go back to: the previous track was stopped
+					// before the new capture, so a stream kept for it would point at a track that is over
+					if (!this.#privateProperties.cameraStream && prevStream?.getVideoTracks()[0]?.readyState === 'live') {
 						this.#privateProperties.cameraStream = prevStream;
 					}
 				} finally {
@@ -8798,6 +12904,61 @@ this.BX = this.BX || {};
 				this.#privateProperties.switchActiveVideoDeviceInProgress = promise;
 			}
 			return promise;
+		}
+		#logVideoDeviceSwitch(switchedFrom, deviceId, result, error = null) {
+			const levels = {
+				succeeded: call_lib_mediaLog.MediaLogLevel.Info,
+				released: call_lib_mediaLog.MediaLogLevel.Info,
+				withheld: call_lib_mediaLog.MediaLogLevel.Warning,
+				failed: call_lib_mediaLog.MediaLogLevel.Error
+			};
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.CameraDeviceSwitchResult,
+				kind: call_lib_mediaLog.MediaKind.Camera,
+				level: levels[result],
+				from: switchedFrom,
+				to: call_lib_mediaLog.MediaLog.describeDevice({
+					deviceId
+				}),
+				result,
+				error: error ? call_lib_mediaLog.MediaLog.describeError(error) : null
+			});
+		}
+		isScreenCaptureCancelled() {
+			return this.#screenCaptureCancelled;
+		}
+		isScreenCaptureDeniedBySystem() {
+			return this.#screenCaptureDeniedBySystem;
+		}
+		#screenCaptureFailureLevel(isCancelled, isDeniedBySystem) {
+			if (isCancelled) {
+				return call_lib_mediaLog.MediaLogLevel.Info;
+			}
+			return isDeniedBySystem ? call_lib_mediaLog.MediaLogLevel.Warning : call_lib_mediaLog.MediaLogLevel.Error;
+		}
+		async #recapturePublishedCamera() {
+			this.#privateProperties.cameraStream?.getVideoTracks()[0]?.stop();
+			this.#privateProperties.cameraStream = null;
+			const videoTrack = await this.getLocalVideo();
+			// The capture can come back without a camera: an effect that could not start releases it,
+			// and the layer hands the stream back without a video track - the camera state already says
+			// off and the user has already been told why. There is nothing to give the sender, and
+			// nothing to put back either: the track this switch stopped above is over.
+			if (videoTrack && !Hardware.isCameraOn) {
+				// A camera-off during the capture found nothing to release, so this capture is the only
+				// place left to honour it. The call holds a clone: the capture layer has to let go too.
+				this.setLog('Switching a video device: the camera was switched off during the capture, releasing it', LOG_LEVEL.INFO);
+				this.#releaseStream(MediaStreamsKinds.Camera);
+				return VIDEO_SWITCH_OUTCOME$1.released;
+			}
+			if (videoTrack) {
+				videoTrack.source = MediaStreamsKinds.Camera;
+				const mediaServer = this.#getPublishingMediaServer();
+				await mediaServer?.replaceTrack(MediaStreamsKinds.Camera, videoTrack);
+				return VIDEO_SWITCH_OUTCOME$1.switched;
+			}
+			await this.#dropWithheldVideoPublication();
+			return VIDEO_SWITCH_OUTCOME$1.withheld;
 		}
 		isAudioPublished() {
 			return this.#isTrackPublished(MediaStreamsKinds.Microphone);
@@ -8818,9 +12979,35 @@ this.BX = this.BX || {};
 		#hasTrackPublication(kind) {
 			return Boolean(this.#privateProperties.localTracks[kind]);
 		}
+		#watchTrackMute(track, mediaKind) {
+			const events = {
+				[call_lib_mediaLog.MediaKind.Microphone]: [call_lib_mediaLog.MediaLogEvent.MicTrackMutedByOs, call_lib_mediaLog.MediaLogEvent.MicTrackUnmutedByOs],
+				[call_lib_mediaLog.MediaKind.Screen]: [call_lib_mediaLog.MediaLogEvent.ScreenshareTrackMuted, call_lib_mediaLog.MediaLogEvent.ScreenshareTrackUnmuted]
+			}[mediaKind];
+			main_core.Event.bind(track, 'mute', () => this.#logTrackMute(track, mediaKind, events[0], true));
+			main_core.Event.bind(track, 'unmute', () => this.#logTrackMute(track, mediaKind, events[1], false));
+		}
+		#logTrackMute(track, mediaKind, event, muted) {
+			const mutedAt = trackMutedAt.get(track);
+			if (muted) {
+				trackMutedAt.set(track, Date.now());
+			} else {
+				trackMutedAt.delete(track);
+			}
+			call_lib_mediaLog.MediaLog.write({
+				event,
+				kind: mediaKind,
+				source: call_lib_mediaLog.MediaSource.System,
+				level: call_lib_mediaLog.MediaLogLevel.Warning,
+				label: this.#trackLabel(track, mediaKind),
+				readyState: track.readyState,
+				visibilityState: document.visibilityState,
+				durationMs: !muted && mutedAt ? Date.now() - mutedAt : null
+			});
+		}
 		#addTrackMuteHandlers(track) {
 			track.onmute = event => {
-				this.setLog('Video track event "mute" was triggered', LOG_LEVEL.INFO);
+				this.#logTrackMute(track, call_lib_mediaLog.MediaKind.Camera, call_lib_mediaLog.MediaLogEvent.CameraTrackMuted, true);
 				this.#privateProperties.mediaMutedBySystem = false;
 				this.disableVideo({
 					calledFrom: 'track.onmute',
@@ -8834,7 +13021,7 @@ this.BX = this.BX || {};
 				this.#triggerEvents('MediaMutedBySystem', [true]);
 			};
 			track.onunmute = event => {
-				this.setLog('Video track event "unmute" was triggered', LOG_LEVEL.INFO);
+				this.#logTrackMute(track, call_lib_mediaLog.MediaKind.Camera, call_lib_mediaLog.MediaLogEvent.CameraTrackUnmuted, false);
 				if (this.#privateProperties.mediaMutedBySystem) {
 					this.#privateProperties.mediaMutedBySystem = false;
 					this.#triggerEvents('MediaMutedBySystem', [false]);
@@ -8843,6 +13030,14 @@ this.BX = this.BX || {};
 					calledFrom: 'track.onunmute'
 				});
 				if (this.#privateProperties.needToEnableAudioAfterSystemMuted) {
+					call_lib_mediaLog.MediaLog.write({
+						event: call_lib_mediaLog.MediaLogEvent.MicSystemMute,
+						kind: call_lib_mediaLog.MediaKind.Microphone,
+						source: call_lib_mediaLog.MediaSource.System,
+						level: call_lib_mediaLog.MediaLogLevel.Info,
+						restored: true,
+						calledFrom: 'track.onunmute'
+					});
 					this.enableAudio();
 				}
 			};
@@ -8888,18 +13083,19 @@ this.BX = this.BX || {};
 		}
 		setLog(log, level) {
 			level = LOG_LEVEL[level] || LOG_LEVEL.INFO;
-			log = Util.logToString(log);
 			const desktopVersion = window['BXDesktopSystem']?.ApiVersion?.();
 			const version = ClientVersion + (desktopVersion ? ` (desktopApi: ${desktopVersion})` : '');
-			const currentTime = Date.now();
+			const currentTime = main_core.Type.isPlainObject(log) && main_core.Type.isNumber(log.ts) ? log.ts : Date.now();
 			const data = {
 				timestamp: Math.floor(currentTime / 1000),
 				timestampMS: currentTime,
-				event: log,
+				event: this.#getLogEvent(log),
 				client: ClientPlatform,
 				appVersion: version
 			};
-			if (Util.isConsoleLogsEnabled() && console) {
+
+			// the media log has already mirrored its own records to the console
+			if (Util.isConsoleLogsEnabled() && console && !this.#privateProperties.isDeliveringMediaLogRecord) {
 				let a = ['Call API log [' + Util.getTimeForLog() + ']: '];
 				console.warn.apply(this, a.concat(Array.prototype.slice.call(arguments)));
 			}
@@ -8907,25 +13103,144 @@ this.BX = this.BX || {};
 				return this.#sendLog(data, level);
 			}
 			if (this.#privateProperties.isloggingEnable) {
-				const logLength = Object.values(this.#privateProperties.logs).length;
-				this.#privateProperties.logs[logLength] = {
+				const queue = Object.values(this.#privateProperties.logs);
+				queue.push({
 					level,
-					data
-				};
-				let lastSentLog = 0;
-				for (let index in this.#privateProperties.logs) {
-					if (!this.#sendLog(this.#privateProperties.logs[index].data, this.#privateProperties.logs[index].level)) {
-						break;
-					}
-					lastSentLog = index;
-				}
-				if (lastSentLog) {
-					this.#privateProperties.logs = Object.values(this.#privateProperties.logs).slice(lastSentLog + 1);
-				}
+					data,
+					record: this.#toLogRecord(log, level, currentTime)
+				});
+				this.#privateProperties.logs = queue.slice(-call_lib_mediaLog.BUFFER_LIMIT);
+				this.#flushLogQueue();
 				if (this.#privateProperties.loggerCallback) {
 					this.#privateProperties.loggerCallback();
 				}
 			}
+		}
+		#deliverMediaLogRecord(record) {
+			this.#privateProperties.isDeliveringMediaLogRecord = true;
+			try {
+				this.setLog(record, record.level);
+			} finally {
+				this.#privateProperties.isDeliveringMediaLogRecord = false;
+			}
+		}
+		#mediaKindName(mediaStreamKind) {
+			switch (mediaStreamKind) {
+				case MediaStreamsKinds.Camera:
+					return call_lib_mediaLog.MediaKind.Camera;
+				case MediaStreamsKinds.Microphone:
+					return call_lib_mediaLog.MediaKind.Microphone;
+				case MediaStreamsKinds.Screen:
+					return call_lib_mediaLog.MediaKind.Screen;
+				case MediaStreamsKinds.ScreenAudio:
+					return call_lib_mediaLog.MediaKind.ScreenAudio;
+				default:
+					return String(mediaStreamKind);
+			}
+		}
+		#publishFailedEvent(mediaStreamKind) {
+			switch (mediaStreamKind) {
+				case MediaStreamsKinds.Camera:
+					return call_lib_mediaLog.MediaLogEvent.CameraPublishFailed;
+				case MediaStreamsKinds.Microphone:
+					return call_lib_mediaLog.MediaLogEvent.MicPublishFailed;
+				default:
+					return call_lib_mediaLog.MediaLogEvent.ScreensharePublishFailed;
+			}
+		}
+		#logPublishFailed(mediaStreamKind, phase, error = null, deferred = false) {
+			call_lib_mediaLog.MediaLog.write({
+				event: this.#publishFailedEvent(mediaStreamKind),
+				kind: this.#mediaKindName(mediaStreamKind),
+				source: call_lib_mediaLog.MediaSource.System,
+				level: deferred ? call_lib_mediaLog.MediaLogLevel.Info : call_lib_mediaLog.MediaLogLevel.Error,
+				phase,
+				...(deferred ? {
+					deferred: true
+				} : {}),
+				error: error ? call_lib_mediaLog.MediaLog.describeError(error) : null
+			});
+		}
+		#autoQualityReason(currentQuality, previousQuality) {
+			if (previousQuality === null || previousQuality === undefined || currentQuality === previousQuality) {
+				return 'unchanged';
+			}
+			return currentQuality < previousQuality ? 'degraded' : 'improved';
+		}
+		#qualityName(quality) {
+			const entry = Object.entries(STREAM_QUALITY).find(([, value]) => value === quality);
+			return entry ? entry[0] : null;
+		}
+		#qualityHeight(quality) {
+			const name = this.#qualityName(quality);
+			return name ? LOCAL_STREAM_QUALITY_HEIGHT[name] ?? null : null;
+		}
+		#describeTrack(track) {
+			return track ? call_lib_mediaLog.MediaLog.describeDevice(track) : null;
+		}
+
+		// the label of a captured screen is a tab, window or document title: only its hash goes to the log
+		#trackLabel(track, mediaKind) {
+			const isScreen = mediaKind === call_lib_mediaLog.MediaKind.Screen || mediaKind === call_lib_mediaLog.MediaKind.ScreenAudio;
+			return isScreen ? call_lib_mediaLog.MediaLog.describeDeviceId(track.label) : track.label;
+		}
+
+		// Kibana indexes the fields of a record object, a text record stays a string
+		#getLogEvent(log) {
+			if (!main_core.Type.isPlainObject(log)) {
+				return Util.logToString(log);
+			}
+			if (log.event === call_lib_mediaLog.MediaLogEvent.LegacyText && !main_core.Type.isUndefined(log.message)) {
+				return Util.logToString(log.message);
+			}
+			return log;
+		}
+		#toLogRecord(log, level, ts) {
+			if (main_core.Type.isPlainObject(log)) {
+				return {
+					...log,
+					level: log.level ?? level,
+					ts: main_core.Type.isNumber(log.ts) ? log.ts : ts
+				};
+			}
+			return {
+				event: call_lib_mediaLog.MediaLogEvent.LegacyText,
+				message: Util.logToString(log),
+				level,
+				ts
+			};
+		}
+		#flushLogQueue() {
+			const queue = Object.values(this.#privateProperties.logs);
+			let sentCount = 0;
+			while (sentCount < queue.length && this.#sendLog(queue[sentCount].data, queue[sentCount].level)) {
+				sentCount++;
+			}
+			if (sentCount > 0) {
+				this.#privateProperties.logs = queue.slice(sentCount);
+			}
+		}
+		#applyLogRoute() {
+			this.#privateProperties.isLogRouteKnown = true;
+			if (!this.#privateProperties.monitoringLogsServerUrl) {
+				this.#flushLogQueue();
+				return;
+			}
+			Object.values(this.#privateProperties.logs).forEach(({
+				data,
+				level
+			}) => this.#sendLog(data, level));
+			this.#privateProperties.logs = [];
+		}
+		takeUnsentLogRecords() {
+			const records = Object.values(this.#privateProperties.logs).map(({
+				record
+			}) => record);
+			this.#privateProperties.logs = [];
+			this.#privateProperties.isloggingEnable = false;
+			this.#privateProperties.detachLogSink?.();
+			this.#privateProperties.detachLogSink = null;
+			return records;
 		}
 		prepareMetricsLogs({
 			logData,
@@ -8955,17 +13270,20 @@ this.BX = this.BX || {};
 		#sendLog(logData, level) {
 			if (this.#privateProperties.monitoringLogsServerUrl) {
 				return this.prepareMetricsLogs({
-					logData,
+					logData: {
+						...logData,
+						event: Util.logToString(logData.event)
+					},
 					level
 				});
 			}
 			if (!Util.isKibanaLogsEnabled()) {
-				return true;
+				return this.#privateProperties.isLogRouteKnown;
 			}
 			const signal = {
 				sendLog: {
 					userName: `${this.#privateProperties.userId}`,
-					data: JSON.stringify(logData),
+					data: Util.logToString(logData),
 					msgLevel: level
 				}
 			};
@@ -9005,23 +13323,72 @@ this.BX = this.BX || {};
 				return;
 			}
 			if (message.content?.eventName === 'SubscriptionFailed') {
-				const {
-					userId,
-					trackSource,
-					trackId
-				} = message.content;
-				if (userId == this.#privateProperties.userId) {
-					this.republishTrack(trackSource);
-				} else {
-					const participant = this.#privateProperties.remoteParticipants[userId];
-					const pendingSubscription = this.#privateProperties.pendingSubscriptions[userId]?.[trackId];
-					if (pendingSubscription || !participant?.getTrack(trackSource)) {
-						participant.addFailedSubscription(trackSource);
-					}
-				}
+				this.#processSubscriptionFailed(message);
 				return;
 			}
 			this.#triggerEvents('MessageReceived', [message]);
+		}
+
+		// A SubscriptionFailed acts by the right of its sender: the server confirms who sent the message,
+		// and the policy decides what that sender may ask for.
+		#processSubscriptionFailed(message) {
+			const {
+				userId,
+				trackSource,
+				trackId
+			} = message.content;
+			if (!isKnownMediaStreamKind$1(trackSource)) {
+				this.setLog(`Ignoring a SubscriptionFailed with an unknown track kind ${trackSource}`, LOG_LEVEL.WARNING);
+				return;
+			}
+			const {
+				userId: ownUserId,
+				remoteParticipants,
+				pendingSubscriptions,
+				forcedRepublications,
+				forcedRepublicationLimit
+			} = this.#privateProperties;
+			const targetParticipant = Object.hasOwn(remoteParticipants, userId) ? remoteParticipants[userId] : null;
+			const sender = resolveRoomSender(message.senderUserId, {
+				ownUserId,
+				participants: remoteParticipants
+			});
+			const {
+				action,
+				reason
+			} = resolveSubscriptionFailedAction({
+				sender,
+				content: message.content,
+				ownUserId,
+				targetParticipant,
+				hasPendingSubscription: Boolean(pendingSubscriptions[userId]?.[trackId]),
+				isSourceRepublishable: isRepublishableMediaStreamKind$1(trackSource),
+				isSourcePublished: this.#isSourcePublished(trackSource),
+				forcedRepublications: forcedRepublications[trackSource],
+				forcedRepublicationLimit
+			});
+			if (action === SubscriptionFailedAction.Republish) {
+				this.republishTrack(trackSource, REPUBLISH_REASON$1.subscriptionFailed);
+				return;
+			}
+			if (action === SubscriptionFailedAction.MarkFailed) {
+				targetParticipant.addFailedSubscription(trackSource);
+				return;
+			}
+			this.setLog(`Ignoring a SubscriptionFailed about a track with kind ${trackSource} of a participant with id ${userId} (sender: ${message.senderUserId}, reason: ${reason})`, LOG_LEVEL.WARNING);
+		}
+
+		// Do we publish this source at all - the question every caller of republishTrack has to answer
+		// before asking for one, because a republication of a source we are silent on starts with a
+		// capture of it. Two independent answers, because neither alone is enough: the publication record
+		// survives the window where republishTrack has emptied the sender, and the sender is there from
+		// the moment the track is handed to the peer connection, before the server confirms it.
+		#isSourcePublished(mediaStreamKind) {
+			if (this.#hasTrackPublication(mediaStreamKind)) {
+				return true;
+			}
+			const senders = this.#getPublishingMediaServer()?.publisherPeerConnection?.getSenders?.() ?? [];
+			return senders.some(sender => sender.track?.source === mediaStreamKind);
 		}
 		#setUserPermissions(_permissionsJSON) {
 			try {
@@ -9103,17 +13470,7 @@ this.BX = this.BX || {};
 			const trackId = track.sid;
 			track.userId = participantId;
 			this.setLog(`Got a track info with kind ${track.source} (sid: ${trackId}) for a participant with id ${participantId} (sid: ${participant.sid}), waiting for it`, LOG_LEVEL.INFO);
-			switch (track.source) {
-				case MediaStreamsKinds.Camera:
-					participant.videoEnabled = true;
-					break;
-				case MediaStreamsKinds.Microphone:
-					participant.audioEnabled = true;
-					break;
-				case MediaStreamsKinds.Screen:
-					participant.screenSharingEnabled = true;
-					break;
-			}
+			setParticipantMediaState(participant, track.source, true);
 			participant.mediaServerId = data.mediaServerId;
 			const ontrackData = this.#privateProperties.ontrackData[trackId];
 			delete this.#privateProperties.ontrackData[trackId];
@@ -9137,12 +13494,37 @@ this.BX = this.BX || {};
 			this.#privateProperties.realTracksIds[track.id] = trackId;
 			track.source = trackData.source;
 			track.layers = trackData.layers || null;
-			let remoteTrack = Object.values(participant.tracks)?.find(track => track?.id === trackId);
-			if (remoteTrack) {
-				remoteTrack.setTrack(track);
-			} else {
-				remoteTrack = new Track(trackId, track.source, track);
-			}
+
+			// The kind of the arrived media comes from the signaling only: the Track that carries it lives
+			// on while its media object is replaced, so its own source may already be stale.
+			const {
+				track: remoteTrack,
+				detached
+			} = attachRemoteMedia({
+				tracks: participant.tracks,
+				sid: trackId,
+				source: trackData.source,
+				mediaTrack: track
+			});
+			detached.forEach(({
+				source: detachedSource,
+				track: detachedTrack,
+				reason
+			}) => {
+				// The stream of the detached media keeps its onremovetrack: without dropping the removing id
+				// of the freed kind, a later removal of that stream would free the kind a second time.
+				delete participant.streamRemovingId[detachedSource];
+				setParticipantMediaState(participant, detachedSource, false);
+				this.#logRemoteMediaCrossing({
+					userId,
+					sid: trackId,
+					source: trackData.source,
+					detachedSource,
+					mediaTrackId: track.id,
+					reason
+				});
+				this.#triggerEvents('RemoteMediaRemoved', [participant, detachedTrack]);
+			});
 			if (remoteTrack.source === MediaStreamsKinds.Camera) {
 				participant.isMutedVideo = trackMuted;
 			} else if (remoteTrack.source === MediaStreamsKinds.Microphone) {
@@ -9156,7 +13538,18 @@ this.BX = this.BX || {};
 				clearTimeout(this.#privateProperties.pendingSubscriptions[userId][trackId].timeout);
 				delete this.#privateProperties.pendingSubscriptions[userId][trackId];
 			}
-			this.setLog(`Got an expected track with kind ${remoteTrack.source} (sid: ${trackId}) for a participant with id ${participant.userId} (sid: ${participant.sid})`, LOG_LEVEL.INFO);
+			if (remoteTrack.source === MediaStreamsKinds.Screen || remoteTrack.source === MediaStreamsKinds.ScreenAudio) {
+				call_lib_mediaLog.MediaLog.write({
+					event: call_lib_mediaLog.MediaLogEvent.ScreenshareRemoteTrack,
+					kind: this.#mediaKindName(remoteTrack.source),
+					level: call_lib_mediaLog.MediaLogLevel.Info,
+					participantUserId: participant.userId,
+					trackSid: trackId,
+					muted: trackMuted
+				});
+			} else {
+				this.setLog(`Got an expected track with kind ${this.#mediaKindName(remoteTrack.source)} (sid: ${trackId}) for a participant with id ${participant.userId} (sid: ${participant.sid})`, LOG_LEVEL.INFO);
+			}
 			participant.addTrack(remoteTrack.source, remoteTrack);
 			participant.deleteFailedSubscription(remoteTrack.source);
 			if (remoteTrack.source !== MediaStreamsKinds.Camera || !participant.isMutedVideo) {
@@ -9175,7 +13568,11 @@ this.BX = this.BX || {};
 				if (participant) {
 					if (participant.streamRemovingId[remoteTrack.source] === streamRemovingId) {
 						this.setLog(`Track with kind ${track.source} (sid: ${track.id}) for a participant with id ${userId} (sid: ${participant.sid || 'unknown'}) was removed from peer connection`, LOG_LEVEL.WARNING);
-						participant.removeTrack(remoteTrack.source);
+						delete participant.streamRemovingId[remoteTrack.source];
+						releaseRemoteMedia({
+							tracks: participant.tracks,
+							source: remoteTrack.source
+						});
 						this.#triggerEvents('RemoteMediaRemoved', [participant, remoteTrack]);
 					}
 				} else {
@@ -9183,14 +13580,32 @@ this.BX = this.BX || {};
 				}
 			};
 		}
+
+		// mediaTrackId joins this record with the renderer roles of the participant card, so a crossing
+		// can be followed from the signaling down to what the card was given.
+		#logRemoteMediaCrossing({
+			userId,
+			sid,
+			source,
+			detachedSource,
+			mediaTrackId,
+			reason
+		}) {
+			// One channel: Util.sendLog hands the record to the media log, which delivers it to the
+			// CallApi sink; the level is taken from the payload.
+			Util.sendLog({
+				description: 'remote media source crossed',
+				level: LOG_LEVEL.WARNING,
+				userId,
+				sid,
+				source,
+				detachedSource,
+				mediaTrackId,
+				reason
+			});
+		}
 		#releaseStream(mediaStreamKind) {
-			const streamTypes = {
-				[MediaStreamsKinds.Camera]: 'cameraStream',
-				[MediaStreamsKinds.Microphone]: 'microphoneStream',
-				[MediaStreamsKinds.Screen]: 'screenStream',
-				[MediaStreamsKinds.ScreenAudio]: 'screenStream'
-			};
-			const streamType = streamTypes[mediaStreamKind];
+			const streamType = STREAM_SLOT_BY_KIND$1[mediaStreamKind];
 			if (streamType) {
 				this.#privateProperties[streamType]?.getTracks?.()?.forEach(track => {
 					track.onended = null;
@@ -9237,7 +13652,7 @@ this.BX = this.BX || {};
 						}
 					}
 				} else {
-					this.setLog(`Mute self signal (${isMuted}) getting failed - trackId: ${trackId}`, LOG_LEVEL.INFO);
+					this.setLog(`Mute self signal (${isMuted}) getting failed - trackId: ${trackId}`, LOG_LEVEL.WARNING);
 				}
 				return;
 			}
@@ -9362,8 +13777,25 @@ this.BX = this.BX || {};
 							}
 						}
 					}
+			} else {
+				this.#logRemoteMediaCommand(data, call_lib_mediaLog.MediaSource.RemoteAdmin, call_lib_mediaLog.MediaReason.AdminPersonal);
 			}
 			this.#triggerEvents('ParticipantMuted', [data]);
+		}
+		#logRemoteMediaCommand(data, source, reason) {
+			const events = [[call_lib_mediaLog.MediaLogEvent.MicRemoteMuteReceived, call_lib_mediaLog.MediaKind.Microphone], [call_lib_mediaLog.MediaLogEvent.CameraRemoteCommand, call_lib_mediaLog.MediaKind.Camera], [call_lib_mediaLog.MediaLogEvent.ScreenshareRemoteMutedByAdmin, call_lib_mediaLog.MediaKind.Screen]][data?.track?.type];
+			if (!events) {
+				return;
+			}
+			call_lib_mediaLog.MediaLog.write({
+				event: events[0],
+				kind: events[1],
+				source,
+				level: call_lib_mediaLog.MediaLogLevel.Info,
+				reason,
+				fromUserId: data.fromUserId,
+				muted: data.track.muted
+			});
 		}
 		#allParticipantsMutedHandler(data) {
 			if (!Util.isUserControlFeatureEnabled()) {
@@ -9374,10 +13806,11 @@ this.BX = this.BX || {};
 					this.#triggerEvents('YouMuteAllParticipants', [data]);
 				}
 			} else {
+				const isRoomSettings = data.reason === 'settings';
+				this.#logRemoteMediaCommand(data, isRoomSettings ? call_lib_mediaLog.MediaSource.RoomSettings : call_lib_mediaLog.MediaSource.RemoteAll, isRoomSettings ? call_lib_mediaLog.MediaReason.RoomSettings : call_lib_mediaLog.MediaReason.AdminAll);
 				if (data?.track.type === 0) {
 					this.#triggerEvents('AllParticipantsAudioMuted', [data]);
 				} else if (data.track.type === 1) {
-					this.setLog(`Try to mute all participant videos - from: ${data?.fromUserId}`, LOG_LEVEL.INFO);
 					this.#triggerEvents('AllParticipantsVideoMuted', [data]);
 				} else if (data.track.type === 2) {
 					this.#triggerEvents('AllParticipantsScreenshareMuted', [data]);
@@ -9475,6 +13908,15 @@ this.BX = this.BX || {};
 				return;
 			}
 			if (Number(data.toUserId) == this.#privateProperties.userId && Util.getCurrentUserRole() != data.role.toUpperCase()) {
+				call_lib_mediaLog.MediaLog.write({
+					event: call_lib_mediaLog.MediaLogEvent.MicPermissionChanged,
+					kind: call_lib_mediaLog.MediaKind.Microphone,
+					source: call_lib_mediaLog.MediaSource.Permission,
+					level: call_lib_mediaLog.MediaLogLevel.Info,
+					role: data.role,
+					fromUserId: data.fromUserId,
+					allowed: data.permissions?.audio ?? null
+				});
 				Util.setCurrentUserRole(data.role);
 				this.#setUserPermissions(data.permissions);
 				this.#triggerEvents('UserRoleChanged', [data]);
@@ -9484,6 +13926,15 @@ this.BX = this.BX || {};
 			if (!Util.isUserControlFeatureEnabled()) {
 				return;
 			}
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.MicPermissionChanged,
+				kind: call_lib_mediaLog.MediaKind.Microphone,
+				source: call_lib_mediaLog.MediaSource.Permission,
+				level: call_lib_mediaLog.MediaLogLevel.Info,
+				allowed: data.allow,
+				fromUserId: data.fromUserId,
+				toUserId: data.toUserId
+			});
 			if (data.allow === true && Util.isRegularUser(Util.getCurrentUserRole())) {
 				let permissions = Util.getUserPermissions();
 				permissions.audio = data.allow;
@@ -9640,7 +14091,12 @@ this.BX = this.BX || {};
 				this.videoWidth = videoWidth;
 			}
 		}
+
+		// A signal that carries no sid says nothing about the participant, so it leaves the known one alone.
 		updateSid(sid) {
+			if (!sid) {
+				return;
+			}
 			this.sid = sid;
 		}
 	};
@@ -9782,6 +14238,309 @@ this.BX = this.BX || {};
 		return _legacy;
 	}
 
+	const SYSTEM_MUTE_DELAY_MS = 1000;
+	const SILENCE_DELAY_MS = 5000;
+	const SIGNAL_POLL_INTERVAL_MS = 250;
+	// A context the autoplay policy keeps suspended for this long is given up on: its samples say nothing,
+	// while the probe holds a clone of the device.
+	const PROBE_START_TIMEOUT_MS = 30000;
+	// The probe only looks for a sample that is not zero: a short window is enough.
+	const PROBE_FFT_SIZE = 128;
+
+	/**
+	 * Reads the samples of a device track through a context of its own, so the published graph
+	 * (noise suppression) is neither touched nor able to hide the input with its own silence.
+	 */
+	class SignalProbe {
+		#context;
+		#clone;
+		#source;
+		#analyser;
+		#samples;
+		#stopped = false;
+		static create(track) {
+			const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+			if (!AudioContextClass || !track || typeof track.clone !== 'function') {
+				return null;
+			}
+			let context = null;
+			let clone = null;
+			try {
+				context = new AudioContextClass();
+				clone = track.clone();
+				// A clone takes over the enabled flag and never follows the original afterwards: a track the user
+				// muted would feed the probe zeros for good. The clone is only read here and is never published.
+				clone.enabled = true;
+				const source = context.createMediaStreamSource(new MediaStream([clone]));
+				const analyser = context.createAnalyser();
+				analyser.fftSize = PROBE_FFT_SIZE;
+				source.connect(analyser);
+				context.resume?.().catch(() => {});
+				return new SignalProbe({
+					context,
+					clone,
+					source,
+					analyser
+				});
+			} catch {
+				clone?.stop();
+				context?.close().catch(() => {});
+				return null;
+			}
+		}
+		constructor({
+			context,
+			clone,
+			source,
+			analyser
+		}) {
+			this.#context = context;
+			this.#clone = clone;
+			this.#source = source;
+			this.#analyser = analyser;
+			this.#samples = new Float32Array(analyser.fftSize);
+		}
+
+		/**
+		 * A context that is not running yet hands out zeros whatever the input carries,
+		 * so its samples say nothing about the microphone.
+		 */
+		get isRunning() {
+			return !this.#stopped && this.#context.state === 'running';
+		}
+		hasSignal() {
+			if (this.#stopped) {
+				return false;
+			}
+			this.#analyser.getFloatTimeDomainData(this.#samples);
+			return this.#samples.some(sample => sample !== 0);
+		}
+		stop() {
+			if (this.#stopped) {
+				return;
+			}
+			this.#stopped = true;
+			this.#source.disconnect();
+			this.#clone.stop();
+			this.#context.close().catch(() => {});
+		}
+	}
+
+	/**
+	 * Watches a device microphone track for two faults the user choice in Hardware does not show:
+	 * the track muted by the system (reported after SYSTEM_MUTE_DELAY_MS) and an input that never
+	 * delivers a single non-zero sample while it is expected to (reported once after SILENCE_DELAY_MS).
+	 * Never changes Hardware.isMicrophoneMuted.
+	 */
+	class MicrophoneSignalWatch {
+		#track;
+		#onSystemMuteChanged;
+		#onSilence;
+		#systemMuteDelay;
+		#silenceDelay;
+		#pollInterval;
+		#probeStartTimeout;
+		#trackMutedLongEnough = false;
+		#isMutedBySystem = false;
+		#systemMuteTimer = null;
+		#probe = null;
+		#pollTimer = null;
+		#silentFor = 0;
+		#probeIdleFor = 0;
+		#silenceCheckClosed = false;
+		#disposed = false;
+		constructor({
+			track,
+			onSystemMuteChanged,
+			onSilence,
+			systemMuteDelay = SYSTEM_MUTE_DELAY_MS,
+			silenceDelay = SILENCE_DELAY_MS,
+			pollInterval = SIGNAL_POLL_INTERVAL_MS,
+			probeStartTimeout = PROBE_START_TIMEOUT_MS
+		}) {
+			this.#track = track;
+			this.#onSystemMuteChanged = onSystemMuteChanged;
+			this.#onSilence = onSilence;
+			this.#systemMuteDelay = systemMuteDelay;
+			this.#silenceDelay = silenceDelay;
+			this.#pollInterval = pollInterval;
+			this.#probeStartTimeout = probeStartTimeout;
+			this.#track.addEventListener('mute', this.#onTrackMute);
+			this.#track.addEventListener('unmute', this.#onTrackUnmute);
+			this.#track.addEventListener('ended', this.#onTrackEnded);
+			Hardware.subscribe(Hardware.Events.onChangeMicrophoneMuted, this.#onUserMutedChanged);
+			if (this.#track.readyState === 'ended') {
+				this.#release();
+				return;
+			}
+			if (this.#track.muted) {
+				this.#startSystemMuteTimer();
+			}
+			this.#startProbe();
+		}
+		get track() {
+			return this.#track;
+		}
+		get isMutedBySystem() {
+			return this.#isMutedBySystem;
+		}
+
+		/**
+		 * The system mute whether or not it is shown: it is held back while the user has the microphone
+		 * off and comes out the moment the user turns it on.
+		 */
+		get isTrackMutedBySystem() {
+			return !this.#disposed && this.#trackMutedLongEnough;
+		}
+		dispose() {
+			this.#release();
+		}
+		#release() {
+			if (this.#disposed) {
+				return;
+			}
+			this.#disposed = true;
+			this.#track.removeEventListener?.('mute', this.#onTrackMute);
+			this.#track.removeEventListener?.('unmute', this.#onTrackUnmute);
+			this.#track.removeEventListener?.('ended', this.#onTrackEnded);
+			Hardware.unsubscribe(Hardware.Events.onChangeMicrophoneMuted, this.#onUserMutedChanged);
+			this.#clearSystemMuteTimer();
+			this.#stopProbe();
+		}
+		#onTrackMute = () => {
+			if (this.#systemMuteTimer === null && !this.#trackMutedLongEnough) {
+				this.#startSystemMuteTimer();
+			}
+		};
+		#onTrackUnmute = () => {
+			this.#clearSystemMuteTimer();
+			this.#trackMutedLongEnough = false;
+			this.#updateVisibleState();
+			// A mute that stayed hidden leaves the silence check open: it goes on with a probe of its own.
+			this.#startProbe();
+		};
+		#onTrackEnded = () => {
+			const wasMutedBySystem = this.#isMutedBySystem;
+			this.#release();
+
+			// A system mute belongs to the track: once it has ended there is nothing muted any more.
+			if (wasMutedBySystem) {
+				this.#isMutedBySystem = false;
+				this.#onSystemMuteChanged(false);
+			}
+		};
+
+		/**
+		 * A track stopped by the page itself ends without the ended event.
+		 */
+		#releaseIfTrackEnded() {
+			if (this.#track.readyState !== 'ended') {
+				return false;
+			}
+			this.#onTrackEnded();
+			return true;
+		}
+		#onUserMutedChanged = () => {
+			this.#updateVisibleState();
+		};
+		#startSystemMuteTimer() {
+			this.#systemMuteTimer = setTimeout(() => {
+				this.#systemMuteTimer = null;
+				if (this.#releaseIfTrackEnded()) {
+					return;
+				}
+				this.#trackMutedLongEnough = true;
+				// A muted track hands out zeros only: the probe has nothing to read until unmute.
+				this.#stopProbe();
+				this.#updateVisibleState();
+			}, this.#systemMuteDelay);
+		}
+		#clearSystemMuteTimer() {
+			if (this.#systemMuteTimer !== null) {
+				clearTimeout(this.#systemMuteTimer);
+				this.#systemMuteTimer = null;
+			}
+		}
+		#updateVisibleState() {
+			if (this.#disposed) {
+				return;
+			}
+			const isMutedBySystem = this.#trackMutedLongEnough && !Hardware.isMicrophoneMuted;
+			if (isMutedBySystem === this.#isMutedBySystem) {
+				return;
+			}
+			this.#isMutedBySystem = isMutedBySystem;
+			if (isMutedBySystem) {
+				// One fault, one notification: the silence of a muted track is the same fault.
+				this.#closeSilenceCheck();
+			}
+			this.#onSystemMuteChanged(isMutedBySystem);
+		}
+		#startProbe() {
+			if (this.#disposed || this.#silenceCheckClosed || this.#probe || this.#trackMutedLongEnough) {
+				return;
+			}
+			this.#probe = SignalProbe.create(this.#track);
+			if (!this.#probe) {
+				this.#silenceCheckClosed = true;
+				return;
+			}
+			this.#probeIdleFor = 0;
+			// Past the first one, a probe is created only after a held system mute: a device coming back
+			// may warm up with zeros, so the silence counted by the previous probe starts over.
+			this.#silentFor = 0;
+			this.#pollTimer = setInterval(() => this.#pollSignal(), this.#pollInterval);
+		}
+		#stopProbe() {
+			if (this.#pollTimer !== null) {
+				clearInterval(this.#pollTimer);
+				this.#pollTimer = null;
+			}
+			this.#probe?.stop();
+			this.#probe = null;
+		}
+		#closeSilenceCheck() {
+			this.#silenceCheckClosed = true;
+			this.#stopProbe();
+		}
+		#pollSignal() {
+			if (this.#releaseIfTrackEnded()) {
+				return;
+			}
+			const probe = this.#probe;
+			if (!probe) {
+				return;
+			}
+			if (probe.isRunning === false) {
+				this.#probeIdleFor += this.#pollInterval;
+				if (this.#probeIdleFor >= this.#probeStartTimeout) {
+					this.#closeSilenceCheck();
+				}
+				return;
+			}
+			if (probe.hasSignal()) {
+				// The input has proved it delivers sound; nothing is left to check on this track.
+				this.#closeSilenceCheck();
+				return;
+			}
+			if (this.#track.muted || Hardware.isMicrophoneMuted) {
+				return;
+			}
+			this.#silentFor += this.#pollInterval;
+			if (this.#silentFor >= this.#silenceDelay) {
+				this.#closeSilenceCheck();
+				this.#onSilence();
+			}
+		}
+	}
+
+	// Both compared values are intervals measured from the same client-clock `now`, so a constant
+	// clock offset cancels out on its own: what is left to cover is the error of the offset
+	// measurement pull makes, of the order of a request round trip. The margin is also the width of
+	// the window in which an eviction of a past episode still executes after a rejoin, so it stays
+	// as small as that error allows.
+	const CLOCK_SKEW_MARGIN_SECONDS = 2.5;
+
 	/**
 	 * Abstract call class
 	 * Public methods:
@@ -9805,6 +14564,8 @@ this.BX = this.BX || {};
 			this.id = params.id;
 			this.uuid = params.uuid;
 			this.instanceId = params.instanceId;
+			this.inviteGenerationId = '';
+			this.ringingDeviceId = params.ringingDeviceId || '';
 			this.parentId = params.parentId || null;
 			this.parentUuid = params.parentUuid || null;
 			this.direction = params.direction;
@@ -9815,6 +14576,7 @@ this.BX = this.BX || {};
 			this.isReconnecting = false;
 			this.reconnectHistory = new call_lib_reconnectHistory.ReconnectHistory();
 			this.ready = false;
+			this.participationStartedAt = null;
 			this.userId = getPrimary().getCurrentUserId();
 			this.userData = main_core.Type.isPlainObject(params.userData) ? params.userData : {};
 			this.initiatorId = params.initiatorId || '';
@@ -9827,6 +14589,8 @@ this.BX = this.BX || {};
 			this.cameraId = params.cameraId || '';
 			this.microphoneId = params.microphoneId || '';
 			this.muted = Hardware.isMicrophoneMuted;
+			this.microphoneMutedBySystem = false;
+			this.microphoneWatch = null;
 			this.wasConnected = false;
 			this.logToken = params.logToken || '';
 			this.addLogToken(this.logToken);
@@ -9866,6 +14630,57 @@ this.BX = this.BX || {};
 		}
 		addDialogInfo(dialogInfo) {
 			this.associatedEntity = main_core.Type.isPlainObject(dialogInfo) ? dialogInfo : {};
+		}
+
+		/**
+		 * Opens an episode of participation. The moment is what tells an eviction of this episode
+		 * from a replayed eviction of a previous one, so it is stamped once per episode: `inviteUsers`
+		 * runs mid-call as well, and inviting someone does not start participation anew.
+		 */
+		beginParticipation() {
+			if (!this.ready) {
+				this.participationStartedAt = Date.now();
+			}
+			this.ready = true;
+		}
+
+		/**
+		 * Closes the episode of participation, the counterpart of `beginParticipation()`. `BitrixCall`
+		 * and `BitrixCallLegacy` override it to release what belongs to the episode, and every exit
+		 * path of theirs goes through it, so the release does not depend on which one ended it.
+		 * `ServerPlainCall` opens an episode for the stamp alone, has nothing to release and closes it
+		 * on its own.
+		 *
+		 * `participationStartedAt` deliberately survives: `isOlderThanCurrentParticipation()` reads it
+		 * after the episode ended, and without a stamp it stops telling a replayed eviction of a past
+		 * episode from an eviction of the current one.
+		 */
+		endParticipation() {
+			this.ready = false;
+		}
+
+		/**
+		 * Pull keeps an event for up to an hour and delivers it to a client that fell behind, while
+		 * `instanceId` identifies the call object rather than the episode of participation and
+		 * survives a leave with a rejoin. So a matching session id alone cannot tell an eviction of
+		 * the current episode from a replayed eviction of a past one - the age of the event can.
+		 *
+		 * That hour is also the upper bound of the age: `Signaling::sendHangup` publishes with an
+		 * expiry of 3600 seconds, and the channel drops what outlives it. Once a participation has run
+		 * longer than that, every event still delivered was raised during it, so the comparison needs
+		 * no cap of its own.
+		 *
+		 * @param {object|undefined} extra pull envelope, carries the age of the event
+		 * @returns {boolean}
+		 */
+		isOlderThanCurrentParticipation(extra) {
+			const ageSeconds = extra?.server_time_ago;
+			if (!main_core.Type.isNumber(ageSeconds) || !this.participationStartedAt) {
+				// Without an age there is nothing to compare: act on the server decision as before.
+				return false;
+			}
+			const participationSeconds = (Date.now() - this.participationStartedAt) / 1000;
+			return ageSeconds > participationSeconds + CLOCK_SKEW_MARGIN_SECONDS;
 		}
 		addLogToken(logToken) {
 			if (this.logger || !logToken) {
@@ -9907,9 +14722,16 @@ this.BX = this.BX || {};
 					eventFields = {};
 				}
 				eventFields.call = this;
-				for (let i = 0; i < this.eventListeners[eventName].length; i++) {
+				// A listener may unsubscribe while the event is dispatched; iterating the live list would
+				// then skip the listener that follows it.
+				const listeners = [...this.eventListeners[eventName]];
+				for (const listener of listeners) {
+					const liveListeners = this.eventListeners[eventName];
+					if (!main_core.Type.isArray(liveListeners) || !liveListeners.includes(listener)) {
+						continue;
+					}
 					try {
-						this.eventListeners[eventName][i].call(this, eventFields);
+						listener.call(this, eventFields);
 					} catch (err) {
 						console.error(eventName + " callback error: ", err);
 						this.log(eventName + " callback error: ", err);
@@ -9935,6 +14757,13 @@ this.BX = this.BX || {};
 		}
 		inviteUsers() {
 			throw new Error("inviteUsers is not implemented");
+		}
+		startInviteGeneration() {
+			this.inviteGenerationId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+			return this.inviteGenerationId;
+		}
+		getInviteGenerationId() {
+			return this.inviteGenerationId || this.startInviteGeneration();
 		}
 		cancel() {
 			throw new Error("cancel is not implemented");
@@ -9964,7 +14793,80 @@ this.BX = this.BX || {};
 				BX.MessengerDebug.addLog(this.id, text);
 			}
 		}
+		/**
+		 * Starts watching the device microphone behind a new capture. The input of the noise
+		 * suppression graph is watched instead of the published track when it is alive: the graph
+		 * output gets no mute events and may deliver exact zeros in its own pauses.
+		 */
+		watchLocalMicrophone(capturedTrack) {
+			if (!capturedTrack) {
+				return;
+			}
+			const inputTrack = Hardware.noiseSuppressionInputStream?.getAudioTracks?.()[0];
+			const sourceTrack = inputTrack?.readyState === 'live' ? inputTrack : capturedTrack;
+			if (this.microphoneWatch?.track === sourceTrack) {
+				return;
+			}
+			this.stopMicrophoneWatch();
+			this.microphoneWatch = new MicrophoneSignalWatch({
+				track: sourceTrack,
+				onSystemMuteChanged: muted => this.#setMicrophoneMutedBySystem(muted),
+				onSilence: () => this.runCallback(CallEvent.onMicrophoneSilent)
+			});
+		}
+
+		/**
+		 * The system mute belongs to the watched track, so it goes away together with the watch.
+		 */
+		stopMicrophoneWatch() {
+			this.#releaseMicrophoneWatch({
+				deliver: true
+			});
+		}
+		#releaseMicrophoneWatch({
+			deliver
+		}) {
+			this.microphoneWatch?.dispose();
+			this.microphoneWatch = null;
+			if (!this.microphoneMutedBySystem) {
+				return;
+			}
+			if (deliver) {
+				this.#setMicrophoneMutedBySystem(false);
+				return;
+			}
+			this.microphoneMutedBySystem = false;
+			this.runCallback(CallEvent.onMicrophoneMutedBySystem, {
+				muted: false
+			});
+		}
+
+		/**
+		 * What the interlocutor has to see: the user choice, overridden by an input the system muted.
+		 * The held mute of the watch counts too: the engine may hear the user turning the microphone on
+		 * before the watch does, and must not announce a microphone that sends no sound.
+		 */
+		getOutgoingMicrophoneState() {
+			return !Hardware.isMicrophoneMuted && !this.microphoneMutedBySystem && !this.microphoneWatch?.isTrackMutedBySystem;
+		}
+
+		/**
+		 * Engine hook: delivers the system mute of the microphone to the interlocutor.
+		 */
+		applyMicrophoneMutedBySystem(muted) {}
+		#setMicrophoneMutedBySystem(muted) {
+			this.microphoneMutedBySystem = muted;
+			this.applyMicrophoneMutedBySystem(muted);
+			this.runCallback(CallEvent.onMicrophoneMutedBySystem, {
+				muted
+			});
+		}
 		destroy() {
+			// Engines reach this after their media and signaling are torn down: nothing is delivered
+			// to the interlocutor any more, while the listeners still get the reset before onDestroy.
+			this.#releaseMicrophoneWatch({
+				deliver: false
+			});
 			if (this.logger) {
 				this.logger.destroy();
 				this.logger = null;
@@ -10055,21 +14957,149 @@ this.BX = this.BX || {};
 	// How long a single microphone capture may hold the device switch before the switch stops waiting for it.
 	const SWITCH_AUDIO_DEVICE_LOCK_TIMEOUT = 15000;
 
+	// How a switch of the video device ended for a published camera: production logs are searched by these lines.
+	const VIDEO_SWITCH_OUTCOME = Object.freeze({
+		switched: 'switched',
+		released: 'released',
+		withheld: 'withheld'
+	});
+	const VIDEO_SWITCH_RESULT_LOG = Object.freeze({
+		[VIDEO_SWITCH_OUTCOME.switched]: 'Switching a video device succeeded',
+		[VIDEO_SWITCH_OUTCOME.released]: 'Switching a video device ended with the camera released: it is switched off',
+		[VIDEO_SWITCH_OUTCOME.withheld]: 'Switching a video device ended without a camera: the effect could not start'
+	});
+	// The result the media log records for each outcome.
+	const VIDEO_SWITCH_RESULT = Object.freeze({
+		[VIDEO_SWITCH_OUTCOME.switched]: 'succeeded',
+		[VIDEO_SWITCH_OUTCOME.released]: 'released',
+		[VIDEO_SWITCH_OUTCOME.withheld]: 'withheld'
+	});
+
+	// Why a track is being republished: production logs are read by this value to tell a recovery from a loop.
+	const REPUBLISH_REASON = Object.freeze({
+		subscriptionFailed: 'subscriptionFailed',
+		streamQuality: 'streamQuality',
+		mediaServerSwitch: 'mediaServerSwitch',
+		unknown: 'unknown'
+	});
+
+	// Track kinds accepted from outside: a SubscriptionFailed message carries the kind, and an unknown
+	// one must never reach the republication state - `__proto__` there would resolve to Object.prototype.
+	const KNOWN_MEDIA_STREAM_KINDS = Object.freeze(Object.values(MediaStreamsKinds));
+	function isKnownMediaStreamKind(mediaStreamKind) {
+		return KNOWN_MEDIA_STREAM_KINDS.includes(mediaStreamKind);
+	}
+
+	// Kinds a republication can hand a track back for: exactly the ones getTrack has a branch of its own
+	// for. ScreenAudio has none - the sound of a shared screen comes with the capture of the screen - so a
+	// republication of it unpublishes the sound, gets no track and ends in #releaseStream, which releases
+	// the screen capture both kinds share and stops the video of the share with it. Keep this list and the
+	// branches of getTrack in step.
+	const REPUBLISHABLE_MEDIA_STREAM_KINDS = new Set([MediaStreamsKinds.Camera, MediaStreamsKinds.Microphone, MediaStreamsKinds.Screen]);
+	function isRepublishableMediaStreamKind(mediaStreamKind) {
+		return REPUBLISHABLE_MEDIA_STREAM_KINDS.has(mediaStreamKind);
+	}
+
+	// Where the capture of a kind is kept. The sound of a shared screen belongs to the capture of the
+	// screen itself, so both screen kinds read the same slot.
+	const STREAM_SLOT_BY_KIND = Object.freeze({
+		[MediaStreamsKinds.Camera]: 'cameraStream',
+		[MediaStreamsKinds.Microphone]: 'microphoneStream',
+		[MediaStreamsKinds.Screen]: 'screenStream',
+		[MediaStreamsKinds.ScreenAudio]: 'screenStream'
+	});
+
+	// Why a source goes back on the wire after a republication window ended. Only the journal line depends on
+	// the reason: whether to publish at all is decided by the state of the source at that moment.
+	const RESTORE_REASON = Object.freeze({
+		suppressedEnable: 'suppressedEnable',
+		windowEnded: 'windowEnded',
+		captureLeftUnpublished: 'captureLeftUnpublished'
+	});
+	const RESTORE_REASON_LOG = Object.freeze({
+		[RESTORE_REASON.suppressedEnable]: Object.freeze({
+			[MediaStreamsKinds.Microphone]: 'Applying the microphone enable a republication window suppressed',
+			[MediaStreamsKinds.Camera]: 'Applying the camera enable a republication window suppressed'
+		}),
+		[RESTORE_REASON.windowEnded]: Object.freeze({
+			[MediaStreamsKinds.Microphone]: 'Restoring the microphone publication a republication window left behind',
+			[MediaStreamsKinds.Camera]: 'Restoring the camera publication a republication window left behind'
+		}),
+		[RESTORE_REASON.captureLeftUnpublished]: Object.freeze({
+			[MediaStreamsKinds.Microphone]: 'Publishing the microphone capture a republication left unpublished in its slot',
+			[MediaStreamsKinds.Camera]: 'Publishing the camera capture a republication left unpublished in its slot'
+		})
+	});
+	function createRepublicationState() {
+		const state = Object.create(null);
+		KNOWN_MEDIA_STREAM_KINDS.forEach(mediaStreamKind => {
+			state[mediaStreamKind] = {
+				tries: 0,
+				isActive: false,
+				// Deadline of the window: both awaits inside it can hang for good.
+				deadline: null,
+				// An enable the window suppressed and nobody repeats.
+				enableSuppressed: false,
+				// Tells one window of this kind from the next: a republication whose window was closed under
+				// it must not publish on top of the republication that replaced it.
+				generation: 0
+			};
+		});
+		return state;
+	}
+
+	// Republications the room has forced on us with SubscriptionFailed, counted per kind for the whole
+	// media session: unlike the attempt budget above, regular actions never refund this one. The media
+	// session, and not the call, is the real boundary - the counter lives with this api instance, and a
+	// fresh attachToConference builds a new one, so a re-entry into the conference starts from zero.
+	function createForcedRepublicationState() {
+		const state = Object.create(null);
+		KNOWN_MEDIA_STREAM_KINDS.forEach(mediaStreamKind => {
+			state[mediaStreamKind] = 0;
+		});
+		return state;
+	}
+
 	// How many stats ticks in a row a remote microphone may bring no data before the episode is opened.
 	// A default, not a measured value: no distribution of real traffic to pick it from.
 	const FREEZE_TICKS = 2;
 	class CallLegacy {
+		// the journal tells a cancelled screen picker from a failed publication by it
+		#screenCaptureCancelled = false;
+		#screenCaptureDeniedBySystem = false;
 		sender = null;
 		recipient = null;
 		#peerConnectionAbortController = null;
+
+		// QoS collector instance; null when feature flag is off.
+		#qosCollector = null;
+
+		// Local diagnostic and composite resolver instances; null when flag is off.
+		#qosLocalDiagnostic = null;
+		#qosResolver = null;
+
+		// Timestamp (ms) of the last received server QoSState for the local participant.
+		// Used to determine downlink staleness (same pattern as new Call API).
+		#qosLastServerStateTs = 0;
+
+		// Whether a reconnect is currently in progress — uplink is stale during reconnection.
+		#qosUplinkStale = false;
+
+		// Counter of consecutive stats ticks on which #sendSignal failed (uplink send-fail path).
+		#qosUplinkSendFailCount = 0;
 		#privateProperties = {
 			codec: 'vp8',
 			canReconnect: true,
 			logs: {},
 			isloggingEnable: true,
+			isLogRouteKnown: false,
+			detachLogSink: null,
 			loggerCallback: null,
 			abortController: new AbortController(),
 			isWaitAnswer: false,
+			answerTimer: null,
+			duringMediaSwitch: false,
+			expectedMediaSwitchSources: [],
 			reportsForIncomingTracks: {},
 			outgoingTracksReports: {},
 			prevParticipantsWithLargeDataLoss: new Set(),
@@ -10104,24 +15134,9 @@ this.BX = this.BX || {};
 			pendingSubscriptions: {},
 			publicationTimeout: 10000,
 			republicationTries: 3,
-			republication: {
-				[MediaStreamsKinds.Camera]: {
-					tries: 0,
-					isActive: false
-				},
-				[MediaStreamsKinds.Microphone]: {
-					tries: 0,
-					isActive: false
-				},
-				[MediaStreamsKinds.Screen]: {
-					tries: 0,
-					isActive: false
-				},
-				[MediaStreamsKinds.ScreenAudio]: {
-					tries: 0,
-					isActive: false
-				}
-			},
+			republication: createRepublicationState(),
+			forcedRepublications: createForcedRepublicationState(),
+			forcedRepublicationLimit: FORCED_REPUBLICATION_LIMIT,
 			subscriptionTimeout: 1500,
 			subscriptionTries: 5,
 			cameraStream: null,
@@ -10132,6 +15147,8 @@ this.BX = this.BX || {};
 			needToEnableAudioAfterSystemMuted: false,
 			needToDisableAudioAfterPublish: false,
 			microphonePausedOnServer: false,
+			microphoneMutedBySystem: false,
+			microphonePausedBySystem: false,
 			cameraPausedOnServer: false,
 			microphoneDiscrepancyLogged: false,
 			localTracks: {},
@@ -10178,6 +15195,7 @@ this.BX = this.BX || {};
 			videoDeviceId: '',
 			switchActiveVideoDeviceInProgress: null,
 			switchActiveVideoDevicePending: null,
+			recapturingPublishedCamera: false,
 			isReconnecting: false,
 			reconnectionAttempt: 0,
 			reconnectionTimeout: null,
@@ -10192,6 +15210,9 @@ this.BX = this.BX || {};
 			videoQueue: VIDEO_QUEUE.INITIAL,
 			audioQueue: AUDIO_QUEUE.INITIAL,
 			videoStreamSetupErrorList: {},
+			// QoS server state for the local participant (populated from server QoSState events).
+			localQosState: 'neutral',
+			localQosReason: 'none',
 			nqe: null // Network Quality Evaluator instance.
 		};
 		constructor() {
@@ -10220,12 +15241,22 @@ this.BX = this.BX || {};
 				framesDropped: 0,
 				framesReceived: 0
 			};
-			this.globalLogHandler = event => {
-				this.setLog(event.data);
-			};
-			main_core.Event.EventEmitter.subscribe('BX.Call.Logger:sendLog', this.globalLogHandler);
+			this.#privateProperties.detachLogSink = call_lib_mediaLog.MediaLog.attachSink({
+				deliver: record => this.setLog(record, record.level)
+			});
 			this.initConnectionEvent();
 			Hardware.maxLocalStreamQualityHeight = LOCAL_STREAM_QUALITY_HEIGHT.HIGH;
+			if (isQoSDebugEnabled()) {
+				// eslint-disable-next-line no-console
+				console.info('[QoS] init (legacy): enabled=' + isQoSEnabled());
+			}
+
+			// Initialise QoS collector — no-op when feature flag is off.
+			if (isQoSEnabled()) {
+				this.#qosCollector = new QoSCollector();
+				this.#qosLocalDiagnostic = new QoSLocalDiagnostic();
+				this.#qosResolver = new QoSResolver();
+			}
 		}
 		get iceServers() {
 			return this.#privateProperties.iceServers;
@@ -10235,6 +15266,13 @@ this.BX = this.BX || {};
 		}
 		get isMediaMutedBySystem() {
 			return this.#privateProperties.mediaMutedBySystem;
+		}
+
+		// Audio-loss resilience (Opus FEC + capped audio params) targets group rooms only.
+		// Group SFU rooms are Small (ROOM_TYPE_SMALL) and Large (ROOM_TYPE_BIG); only Personal
+		// (ROOM_TYPE_1TO1) is a 1-on-1 call and is excluded from the feature.
+		#isGroupRoom() {
+			return this.#privateProperties.roomType !== RoomType.Personal;
 		}
 		set needToStopStreams(needToStopStreams) {
 			this.#privateProperties.needToStopStreams = Boolean(needToStopStreams);
@@ -10261,6 +15299,13 @@ this.BX = this.BX || {};
 			};
 			connection.addEventListener('change', this.connectionChangeHandler);
 		}
+		#releaseConnectionEvent() {
+			if (this.observedConnection && this.connectionChangeHandler) {
+				this.observedConnection.removeEventListener('change', this.connectionChangeHandler);
+			}
+			this.observedConnection = null;
+			this.connectionChangeHandler = null;
+		}
 
 		// Detaches the handlers the constructor put on global emitters and stops
 		// the self-restarting monitoring timers so a short-lived instance (e.g.
@@ -10268,15 +15313,8 @@ this.BX = this.BX || {};
 		// living and reporting as long as the page.
 		releaseGlobalSubscriptions() {
 			this.#forgetRemoteAudioTracks('global-release');
-			if (this.globalLogHandler) {
-				main_core.Event.EventEmitter.unsubscribe('BX.Call.Logger:sendLog', this.globalLogHandler);
-				this.globalLogHandler = null;
-			}
-			if (this.observedConnection && this.connectionChangeHandler) {
-				this.observedConnection.removeEventListener('change', this.connectionChangeHandler);
-			}
-			this.observedConnection = null;
-			this.connectionChangeHandler = null;
+			call_lib_mediaLog.MediaLog.requeue(this.takeUnsentLogRecords());
+			this.#releaseConnectionEvent();
 			clearInterval(this.monitoringInterval);
 			this.monitoringInterval = null;
 			clearTimeout(this.monitoringTimeout);
@@ -10412,6 +15450,11 @@ this.BX = this.BX || {};
 			};
 		}
 		startAggregateMonitoringEvents() {
+			// connect() restarts the loop on every reconnection, while the previous one may still be running.
+			clearInterval(this.monitoringInterval);
+			this.monitoringInterval = null;
+			clearTimeout(this.monitoringTimeout);
+			this.monitoringTimeout = null;
 			this.setClearValuesForCurrentMonitoringEventsObject();
 			if (this.#privateProperties.monitoringServerUrl) {
 				this.monitoringInterval = setInterval(() => {
@@ -10488,8 +15531,21 @@ this.BX = this.BX || {};
 				this.startAggregateMonitoringEvents();
 			}
 		}
-		onPublishFailed(kind) {
+		onPublishFailed(kind, {
+			finalCaptureFailure = true
+		} = {}) {
+			// Read before the state is reset. This is the ending of a republication window that brings no
+			// confirmation with it, so an enable suppressed inside the window has nothing else left to apply it.
+			const suppressedIntent = this.#takeSuppressedPublicationIntent(kind);
 			this.#updateRepublicationState(kind);
+			// A source whose capture/track is genuinely gone (getUserMedia rejected, no track, addTrack rejected)
+			// will not come up for this switch, so it must stop blocking the media-path readiness check. A mere
+			// signaling timeout (trackCreated ack lost) is NOT final: the track was sent and may still arrive, and
+			// this is exactly the lost-answer hang the watchdog exists to recover — dropping it there would emit a
+			// false MediaConnected and cancel the protection, so keep the source expected and let the deadline recover.
+			if (finalCaptureFailure) {
+				this.#dropExpectedMediaSwitchSource(kind);
+			}
 			this.triggerEvents('PublishFailed', [kind]);
 			let eventName;
 			if (kind === MediaStreamsKinds.Camera) {
@@ -10505,8 +15561,14 @@ this.BX = this.BX || {};
 					withCounter: true
 				});
 			}
+			if (suppressedIntent) {
+				// Only what the window suppressed: repeating an enable on every refused publication would be a
+				// cycle of its own, enable -> publication refused -> enable.
+				this.#restorePublicationByCurrentIntent(kind, RESTORE_REASON.suppressedEnable);
+			}
 		}
 		async connect(options) {
+			call_lib_mediaLog.MediaLog.resumeCollecting();
 			this.setLog(`Connecting to the call (desktop: ${Util.isDesktop()})`, LOG_LEVEL.INFO);
 			this.#privateProperties.callState = CALL_STATE.PROGRESSING;
 			for (let key in options) {
@@ -10543,6 +15605,7 @@ this.BX = this.BX || {};
 					this.#privateProperties.monitoringJwtToken = mediaServerInfo.monitoringJwtToken;
 					this.#privateProperties.monitoringEnvironment = mediaServerInfo.monitoringEnvironment;
 					this.#privateProperties.monitoringRegion = mediaServerInfo.monitoringRegion;
+					call_lib_mediaLog.MediaLog.setRouteAvailable(Boolean(this.#privateProperties.monitoringLogsServerUrl) || Boolean(Util.isKibanaLogsEnabled()));
 				} catch (error) {
 					if (error.name !== 'AbortError' && !this.#privateProperties.abortController.signal.aborted) {
 						this.#reconnect({
@@ -10556,6 +15619,7 @@ this.BX = this.BX || {};
 				}
 			}
 			if (this.#privateProperties.abortController.signal.aborted) {
+				this.#applyLogRoute();
 				this.#beforeDisconnect({
 					destroySocket: true
 				});
@@ -10564,6 +15628,9 @@ this.BX = this.BX || {};
 			if (this.#privateProperties.monitoringServerUrl || this.#privateProperties.monitoringLogsServerUrl) {
 				this.startAggregateMonitoringEvents();
 			}
+
+			// after the aggregation reset, otherwise records moved to the OTLP batch are wiped
+			this.#applyLogRoute();
 			this.#privateProperties.abortController.signal.addEventListener('abort', this.beforeDisconnectBound);
 			this.#privateProperties.socketConnect?.close(CloseCode.Reconnect);
 			this.#privateProperties.socketConnect = new WebSocket(`${this.#privateProperties.mediaServerUrl}?auto_subscribe=1&sdk=js&version=1.6.7&protocol=8` + `&roomData=${this.#privateProperties.roomData}` + `&clientVersion=${ClientVersion}` + `&clientPlatform=${ClientPlatform}`);
@@ -10587,6 +15654,11 @@ this.BX = this.BX || {};
 			this.#privateProperties.ownInflightPublicationCids.clear();
 			this.#privateProperties.latestPublicationCidBySource = {};
 			this.#privateProperties.needToDisableAudioAfterPublish = false;
+
+			// Transport is broken — mark uplink as stale so the resolver raises antenna immediately.
+			if (isQoSEnabled()) {
+				this.#qosUplinkStale = true;
+			}
 			const reasonText = reason ? `, reason: ${reason}` : '';
 			const detailsText = data.reconnectionReasonInfo ? `, details: ${data.reconnectionReasonInfo}` : '';
 			const reconnectLog = `Starting reconnection attempt #${++this.#privateProperties.reconnectionAttempt}${reasonText}${detailsText}`;
@@ -10609,7 +15681,16 @@ this.BX = this.BX || {};
 			window.removeEventListener('unload', this.sendLeaveBound);
 			this.#clearPingInterval();
 			this.#clearPingTimeout();
+			this.#clearAnswerTimer();
 			clearInterval(this.#privateProperties.callStatsInterval);
+
+			// Reset QoS delta snapshots so the next session starts fresh.
+			this.#qosCollector?.reset();
+			this.#qosResolver?.reset();
+			// Reset server-state staleness tracking (mirrors new Call API).
+			this.#qosLastServerStateTs = 0;
+			this.#qosUplinkStale = false;
+			this.#qosUplinkSendFailCount = 0;
 			this.#updateRepublicationState(MediaStreamsKinds.Camera);
 			this.#updateRepublicationState(MediaStreamsKinds.Microphone);
 			this.#updateRepublicationState(MediaStreamsKinds.Screen);
@@ -10642,6 +15723,16 @@ this.BX = this.BX || {};
 			});
 			this.#reconnect({
 				reconnectionReason: 'TEST_RECONNECTION'
+			});
+		}
+		reconnectAfterMediaSwitchTimeout() {
+			if (this.#privateProperties.isReconnecting) {
+				return;
+			}
+			this.setLog('Media switch deadline exceeded, reconnecting', LOG_LEVEL.WARNING);
+			this.#beforeDisconnect();
+			this.#reconnect({
+				reconnectionReason: 'MEDIA_SWITCH_DEADLINE'
 			});
 		}
 		getMediaServerInfo() {
@@ -10729,19 +15820,40 @@ this.BX = this.BX || {};
 				this.setLog('Start sending an offer', LOG_LEVEL.INFO);
 				this.#privateProperties.isWaitAnswer = true;
 				this.#privateProperties.offersStack--;
+				const sender = this.sender;
 				try {
-					let offer = await this.sender.createOffer();
+					let offer = await sender.createOffer();
 					if (Util.useTcpSdp()) {
 						offer = {
 							type: offer.type,
 							sdp: removeUdpFromSdp(offer.sdp)
 						};
 					}
-					await this.sender.setLocalDescription(offer);
+
+					// Recovery may have replaced or torn down the connection while createOffer() was pending.
+					// Drop this stale negotiation instead of applying it to the current connection.
+					if (this.#privateProperties.isReconnecting || this.#privateProperties.peerConnectionFailed || this.sender !== sender) {
+						this.setLog('Dropping a stale offer: the connection was recovered while it was prepared', LOG_LEVEL.INFO);
+						return;
+					}
+					if (Util.isAudioLossResilienceEnabled() && this.#isGroupRoom()) {
+						offer = {
+							type: offer.type,
+							sdp: addOpusInbandFec(offer.sdp)
+						};
+					}
+					await sender.setLocalDescription(offer);
 					this.#sendSignal({
 						offer
 					});
 					this.setLog('Sending an offer succeeded', LOG_LEVEL.INFO);
+
+					// Arm the answer-wait timeout only after the offer is actually on the wire: a slow local
+					// createOffer/setLocalDescription must not consume the answer budget and trip a reconnect
+					// before the server could even reply.
+					if (this.#privateProperties.duringMediaSwitch) {
+						this.#startAnswerTimer();
+					}
 				} catch (e) {
 					this.setLog(`Sending an offer failed: ${e}`, LOG_LEVEL.ERROR);
 					this.#beforeDisconnect();
@@ -10750,6 +15862,62 @@ this.BX = this.BX || {};
 						reconnectionReasonInfo: `Sending an offer failed: ${e}`
 					});
 				}
+			}
+		}
+		setMediaSwitchInProgress(inProgress, expectedSources = []) {
+			this.#privateProperties.duringMediaSwitch = inProgress;
+			if (inProgress) {
+				this.#privateProperties.expectedMediaSwitchSources = Array.isArray(expectedSources) ? expectedSources : [];
+				// The ICE transport may already be connected when the switch opens (CallApi connected during
+				// the P2P phase, microphone published there), and a republication need not emit a fresh
+				// connectionstatechange. Confirm the current state now so an already-complete media path
+				// releases the watchdog without waiting out the deadline, and close the window right away for a
+				// subscribe-only path so a later ordinary publication is not caught by the switch timeout.
+				this.#checkMediaSwitchConnected();
+				this.#maybeCloseMediaSwitchWindow();
+			} else {
+				// The switch window closed; drop any answer-latch timer still pending so a later
+				// post-switch renegotiation is not caught by it.
+				this.#clearAnswerTimer();
+			}
+		}
+		#startAnswerTimer() {
+			this.#clearAnswerTimer();
+			const {
+				answerTimeoutMs
+			} = Util.getMediaSwitchParams();
+			this.#privateProperties.answerTimer = setTimeout(() => this.#onAnswerTimeout(), answerTimeoutMs ?? 10000);
+		}
+		#clearAnswerTimer() {
+			if (this.#privateProperties.answerTimer) {
+				clearTimeout(this.#privateProperties.answerTimer);
+				this.#privateProperties.answerTimer = null;
+			}
+		}
+		#onAnswerTimeout() {
+			this.#clearAnswerTimer();
+			this.#privateProperties.isWaitAnswer = false;
+			const logMessage = 'Answer timeout on media switch, reconnecting';
+			this.setLog(logMessage, LOG_LEVEL.WARNING);
+			if (this.#privateProperties.isReconnecting || this.#privateProperties.peerConnectionFailed) {
+				return;
+			}
+			this.#privateProperties.peerConnectionFailed = true;
+			if (this.#privateProperties.monitoringServerUrl) {
+				this.addMonitoringEvents({
+					name: MONITORING_EVENTS_NAME_LIST.PEER_CONNECTION_REFUSED,
+					withCounter: true
+				});
+			}
+			this.#beforeDisconnect({
+				destroySocket: true
+			});
+			if (this.#privateProperties.canReconnect) {
+				this.#privateProperties.lastReconnectionReason = ReconnectionReason.PeerConnectionFailed;
+				this.#reconnect({
+					reconnectionReason: 'ANSWER_TIMEOUT',
+					reconnectionReasonInfo: logMessage
+				});
 			}
 		}
 		async startStream() {
@@ -10809,6 +15977,11 @@ this.BX = this.BX || {};
 				// The join succeeded, so the reason of the previous failure must not outlive it: kept here, it
 				// would hand the join delay to the next reconnection of a lost transport, which asks for the fast one.
 				this.#privateProperties.lastReconnectionReason = null;
+
+				// Transport restored — clear uplink staleness flag.
+				if (isQoSEnabled()) {
+					this.#qosUplinkStale = false;
+				}
 				if (data.joinResponse.oneToOneType) {
 					this.triggerEvents('ConnectionTypeChanged', [{
 						type: data.joinResponse.oneToOneType
@@ -10857,6 +16030,16 @@ this.BX = this.BX || {};
 				}
 				this.#privateProperties.pingIntervalDuration = data.joinResponse.pingInterval * 1000;
 				this.#privateProperties.pingTimeoutDuration = this.#privateProperties.pingIntervalDuration * 2.5;
+
+				// Logged on join, not when the timeout is armed: the log leaves through a channel of
+				// its own and dies together with the connection the watchdog exists for, while the
+				// join happens while the link is known to be alive. It also keeps the log readable -
+				// the timeout is re-armed on every pong.
+				if (this.#privateProperties.pingIntervalDuration) {
+					this.setLog(`Ping watchdog armed: interval ${this.#privateProperties.pingIntervalDuration}ms, ` + `deadline ${this.#privateProperties.pingTimeoutDuration}ms`, LOG_LEVEL.INFO);
+				} else {
+					this.setLog('Ping watchdog is not armed: the server sent no ping interval', LOG_LEVEL.WARNING);
+				}
 				this.#startPingInterval();
 				this.triggerEvents(connectedEvent);
 			} else if (data?.participantJoined) {
@@ -10865,6 +16048,12 @@ this.BX = this.BX || {};
 			} else if (data?.participantLeft) {
 				const participantId = data.participantLeft.userId;
 				const participant = this.#privateProperties.remoteParticipants[participantId];
+
+				// A late signal of a session the participant has already come back from
+				if (participant?.sid && data.participantLeft.sid && participant.sid !== data.participantLeft.sid) {
+					this.setLog(`Ignoring participantLeft of a previous session of a participant with id ${participantId} (sid: ${data.participantLeft.sid}, current sid: ${participant.sid})`, LOG_LEVEL.WARNING);
+					return;
+				}
 				const pendingSubscriptions = this.#privateProperties.pendingSubscriptions[participantId];
 				this.#forgetRemoteAudioTracksOfUser(participantId, 'participant-left');
 				if (pendingSubscriptions) {
@@ -10886,19 +16075,21 @@ this.BX = this.BX || {};
 				const participantId = data.participantReconnecting.userId;
 				const participant = this.#privateProperties.remoteParticipants[participantId];
 				if (participant) {
-					this.setLog(`Participant with id ${participantId} (sid: ${data.participantReconnecting.sid}) is reconnecting`, LOG_LEVEL.INFO);
+					this.setLog(`Participant with id ${participantId} is reconnecting`, LOG_LEVEL.INFO);
 					this.triggerEvents('ParticipantReconnecting', [participant]);
 				} else {
-					this.setLog(`Got participantReconnecting signal for a non-existent participant with id ${participantId} (sid: ${data.participantReconnecting.sid})`, LOG_LEVEL.WARNING);
+					this.setLog(`Got participantReconnecting signal for a non-existent participant with id ${participantId}`, LOG_LEVEL.WARNING);
 				}
 			} else if (data?.participantReconnected) {
 				const participantId = data.participantReconnected.userId;
 				const participant = this.#privateProperties.remoteParticipants[participantId];
 				if (participant) {
-					this.setLog(`Participant with id ${participantId} (sid: ${data.participantReconnected.sid}) is reconnected`, LOG_LEVEL.INFO);
+					// Neither signal of a reconnection carries a sid: once the composition has arrived,
+					// sidChanged is the only thing that writes the sid of a participant.
+					this.setLog(`Participant with id ${participantId} is reconnected`, LOG_LEVEL.INFO);
 					this.triggerEvents('ParticipantReconnected', [participant]);
 				} else {
-					this.setLog(`Got participantReconnected signal for a non-existent participant with id ${participantId} (sid: ${data.participantReconnected.sid})`, LOG_LEVEL.WARNING);
+					this.setLog(`Got participantReconnected signal for a non-existent participant with id ${participantId}`, LOG_LEVEL.WARNING);
 				}
 			} else if (data?.trackCreated) {
 				const participantId = data.trackCreated.userId;
@@ -10909,6 +16100,15 @@ this.BX = this.BX || {};
 				if (participantId == this.#privateProperties.userId) {
 					const timeout = this.#privateProperties.pendingPublications[cid];
 					const isOwnPublication = isOwnInflightPublication(cid, this.#privateProperties.pendingPublications, this.#privateProperties.ownInflightPublicationCids);
+
+					// Read before the deadline is disarmed. The kind comes from the media server, and everything
+					// below is keyed by it, so a confirmation of our own publication carrying an unknown one has
+					// to leave - and leaves without closing the republication window. The deadline is the only
+					// ending left able to close it, and it carries the known kind we published ourselves.
+					if (isOwnPublication && !isKnownMediaStreamKind(track.source)) {
+						this.setLog(`Ignoring a trackCreated with an unknown track kind ${track.source} (sid: ${trackId})`, LOG_LEVEL.WARNING);
+						return;
+					}
 					if (timeout) {
 						clearTimeout(timeout);
 						delete this.#privateProperties.pendingPublications[cid];
@@ -10925,10 +16125,10 @@ this.BX = this.BX || {};
 						this.setLog(`Publishing a local track with kind ${track.source} (sid: ${trackId}) succeeded`, LOG_LEVEL.INFO);
 						this.#privateProperties.localTracks[track.source] = track;
 						this.triggerEvents('PublishSucceed', [track.source]);
-						// Re-arm the watchdog on confirmed success by clearing only isActive (so a later
+						// Re-arm the watchdog on confirmed success by closing only the window (so a later
 						// SubscriptionFailed can republish again). Keep the attempt budget (tries) so a persistent
 						// SubscriptionFailed->republish loop stays capped by republicationTries.
-						this.#privateProperties.republication[track.source].isActive = false;
+						this.#closeRepublicationWindow(track.source);
 						if (track.source === MediaStreamsKinds.Microphone) {
 							this.#processTrackPublishedAudio();
 							this.#reconcilePublishedMicrophoneState();
@@ -11034,7 +16234,10 @@ this.BX = this.BX || {};
 				data.connectionQuality.updates.forEach(participant => {
 					Object.values(participantsToUpdate).forEach(remoteParticipant => {
 						participant.score > this.#privateProperties.minimalConnectionQuality;
-						if (participant.participantSid === remoteParticipant.sid && (!remoteParticipant.isMutedVideo || !remoteParticipant.connectionQuality) && !remoteParticipant.screenSharingEnabled) {
+
+						// QoS: show connection quality regardless of camera mute state when QoS is enabled.
+						const remoteNeedToSetScore = isQoSEnabled() ? participant.participantSid === remoteParticipant.sid && !remoteParticipant.screenSharingEnabled : participant.participantSid === remoteParticipant.sid && (!remoteParticipant.isMutedVideo || !remoteParticipant.connectionQuality) && !remoteParticipant.screenSharingEnabled;
+						if (remoteNeedToSetScore) {
 							participants[remoteParticipant.userId] = participant.score;
 							// commented out for now, since a lot of log generated by this
 							//this.setLog(`Quality of connection with a participant with id ${remoteParticipant.userId} (sid: ${remoteParticipant.sid}) changed to ${participant.score}`, hasGoodQuality ? LOG_LEVEL.INFO : LOG_LEVEL.WARNING);
@@ -11049,7 +16252,10 @@ this.BX = this.BX || {};
 								});
 							}
 						}
-						if (participant.participantSid === this.#privateProperties.localParticipantSid && (!isLocalVideoMuted || !this.#privateProperties.localConnectionQuality) && !this.#privateProperties.localTracks[MediaStreamsKinds.Screen]) {
+
+						// QoS: show local quality regardless of camera mute state when QoS is enabled.
+						const localNeedToSetScore = isQoSEnabled() ? participant.participantSid === this.#privateProperties.localParticipantSid && !this.#privateProperties.localTracks[MediaStreamsKinds.Screen] : participant.participantSid === this.#privateProperties.localParticipantSid && (!isLocalVideoMuted || !this.#privateProperties.localConnectionQuality) && !this.#privateProperties.localTracks[MediaStreamsKinds.Screen];
+						if (localNeedToSetScore) {
 							participants[this.#privateProperties.userId] = participant.score;
 							this.#privateProperties.localConnectionQuality = participant.score;
 							// commented out for now, since a lot of log generated by this
@@ -11059,9 +16265,85 @@ this.BX = this.BX || {};
 					});
 				});
 				this.triggerEvents('ConnectionQualityChanged', [participants]);
+			}
+			// QoSState: server-evaluated quality state per participant (QoS feature, DTO-01 NORMATIVE).
+			// state: 'neutral'|'medium'|'bad'; reason: 'none'|'network'|'loss'|'cpu'|'bandwidth'.
+			// participantId is the sessionID and used directly as userId for tile addressing.
+			else if (isQoSEnabled() && data?.[CONTRACT_QOS_STATE_KEY]) {
+				const qosStateData = data[CONTRACT_QOS_STATE_KEY];
+				// participantId from the server is the sessionID; used as-is for participant lookup.
+				const participantId = qosStateData[CONTRACT_QOS_STATE_FIELD_PARTICIPANT_ID];
+				const remoteParticipant = this.#privateProperties.remoteParticipants[participantId];
+				if (remoteParticipant) {
+					// Store QoS state on the participant — same pattern as connectionQuality.
+					remoteParticipant.qosState = qosStateData[CONTRACT_QOS_STATE_FIELD_STATE] || 'neutral';
+					remoteParticipant.qosReason = qosStateData[CONTRACT_QOS_STATE_FIELD_REASON] || 'none';
+
+					// Log received server state for remote participant.
+					logServerState(qosStateData, false);
+
+					// Emit QoSStateChanged for remote participant directly from server data (no resolver needed).
+					this.triggerEvents('QoSStateChanged', [{
+						participantId,
+						qosState: remoteParticipant.qosState,
+						qosReason: remoteParticipant.qosReason
+					}]);
+				} else if (String(participantId) === String(this.#privateProperties.userId)) {
+					// Local participant: parse state/reason/notify per DTO-01.
+					const serverState = qosStateData[CONTRACT_QOS_STATE_FIELD_STATE] || 'neutral';
+					const serverReason = qosStateData[CONTRACT_QOS_STATE_FIELD_REASON] || 'none';
+					const serverNotify = Boolean(qosStateData[CONTRACT_QOS_STATE_FIELD_NOTIFY]);
+					this.#privateProperties.localQosState = serverState;
+					this.#privateProperties.localQosReason = serverReason;
+
+					// Log received server state for self.
+					logServerState(qosStateData, true);
+
+					// Record timestamp for downlink-staleness detection.
+					this.#qosLastServerStateTs = Date.now();
+
+					// server notify=true: trigger notification immediately (server-throttled, no local anti-spam).
+					if (serverNotify) {
+						this.triggerEvents('QoSNotifyRequested', [{
+							participantId
+						}]);
+					}
+
+					// The resolver will emit QoSStateChanged on the next stats tick.
+					// If stats loop is not yet running, run the resolver once immediately so state is not lost.
+					if (this.#qosResolver && !this.#privateProperties.callStatsInterval) {
+						const resolved = this.#qosResolver.resolveSelfQos(serverState, serverReason, true,
+						// freshly received — server state is definitely fresh
+						'neutral', 'none');
+						this.triggerEvents('QoSStateChanged', [{
+							participantId,
+							qosState: resolved.state,
+							qosReason: resolved.reason,
+							source: resolved.source
+						}]);
+					}
+				}
 			} else if (data.pongResp) {
 				this.#privateProperties.rtt = Date.now() - data.pongResp.lastPingTimestamp;
 				this.#resetPingTimeout();
+			} else if (data?.sidChanged) {
+				// The server may move a session to another sid outside a reconnection. The own sid tells the
+				// local speaker from a remote one, and the sid of a participant addresses his subscriptions
+				// and is matched in participantLeft - so both sides of the signal are written here.
+				const participantId = data.sidChanged.participantId;
+				const newSid = data.sidChanged.newSid;
+				this.setLog(`Got sidChanged for a participant with id ${participantId} (new sid: ${newSid})`, LOG_LEVEL.INFO);
+
+				// The id arrives as the server printed it, and the own one is kept as a string, so the
+				// comparison stays loose - as it is everywhere else this file matches an id against our own.
+				// eslint-disable-next-line eqeqeq
+				if (participantId == this.#privateProperties.userId) {
+					if (newSid) {
+						this.#privateProperties.localParticipantSid = newSid;
+					}
+					return;
+				}
+				this.#refreshParticipantSid(participantId, newSid);
 			} else if (data.leave) {
 				this.setLog(`Got leave signal with ${data.leave.reason} reason`, LOG_LEVEL.WARNING);
 				this.#beforeDisconnect({
@@ -11172,7 +16454,71 @@ this.BX = this.BX || {};
 			} else if (state === 'failed' || state === 'disconnected') {
 				const logMessage = `State of ${subscriber ? 'recipient' : 'sender'} PEER CONNECTION changed to ${state}`;
 				this.setLog(logMessage, LOG_LEVEL.WARNING);
+			} else if (state === 'connected') {
+				this.#checkMediaSwitchConnected();
+				this.#maybeCloseMediaSwitchWindow();
 			}
+		}
+		#isMediaPathConnected() {
+			// The switch is complete only when the receiving (recipient) path is up AND every source the engine
+			// said this participant would publish is actually published and its sending (sender) path is up.
+			// Keying on the full expected set — not just "any outgoing track" — keeps the deadline and the
+			// window in place while a slower source (camera/screen still capturing) has not published yet, so
+			// its later offer is still bounded. With no expected sources the path is subscribe-only: the
+			// recipient being up is enough.
+			const recipientIsUp = this.recipient?.connectionState === 'connected';
+			if (!recipientIsUp) {
+				return false;
+			}
+			const expectedSources = this.#privateProperties.expectedMediaSwitchSources;
+			if (!expectedSources || expectedSources.length === 0) {
+				return true;
+			}
+			const senderIsUp = this.sender?.connectionState === 'connected';
+			if (!senderIsUp) {
+				return false;
+			}
+			const publishedSources = new Set((this.sender?.getSenders?.() || []).map(sender => sender.track?.source).filter(source => source !== undefined && source !== null));
+			return expectedSources.every(source => publishedSources.has(source));
+		}
+		#checkMediaSwitchConnected() {
+			// The switch watchdog is released on real media connectivity, not on a publish acknowledgement.
+			if (this.#privateProperties.duringMediaSwitch && this.#isMediaPathConnected()) {
+				this.triggerEvents('MediaConnected', []);
+			}
+		}
+		isMediaSwitchInProgress() {
+			return this.#privateProperties.duringMediaSwitch === true;
+		}
+		#dropExpectedMediaSwitchSource(source) {
+			if (!this.#privateProperties.duringMediaSwitch) {
+				return;
+			}
+			const expected = this.#privateProperties.expectedMediaSwitchSources;
+			if (!expected || !expected.includes(source)) {
+				return;
+			}
+
+			// The source will not publish for this switch (capture failed or the user turned it off), so it no
+			// longer blocks readiness: the remaining healthy path, subscribe-only included, must not be held to
+			// the deadline waiting for a sender that will never appear.
+			this.#privateProperties.expectedMediaSwitchSources = expected.filter(entry => entry !== source);
+			this.#checkMediaSwitchConnected();
+			this.#maybeCloseMediaSwitchWindow();
+		}
+		#maybeCloseMediaSwitchWindow() {
+			// The switch window (and its per-offer answer timeout) must cover the whole initial renegotiation
+			// series, but no longer: once the media path is connected and the offer queue has drained, close
+			// it so ordinary later renegotiation (camera/screen toggles on an established SFU call) is not
+			// subjected to the switch answer-timeout and a false reconnect.
+			if (!this.#privateProperties.duringMediaSwitch || this.#privateProperties.offersStack > 0 || this.#privateProperties.isWaitAnswer) {
+				return;
+			}
+			if (!this.#isMediaPathConnected()) {
+				return;
+			}
+			this.#privateProperties.duringMediaSwitch = false;
+			this.#clearAnswerTimer();
 		}
 		onIceConnectionStateChange(subscriber) {
 			const state = subscriber ? this.recipient.iceConnectionState : this.sender.iceConnectionState;
@@ -11272,22 +16618,39 @@ this.BX = this.BX || {};
 					break;
 			}
 			const senders = this.sender.getSenders();
+
+			// Keep the microphone soft ceiling durable: a video quality switch iterates all senders and
+			// must not lift it. Clamp the passed bitrate only when this call targets the mic; otherwise
+			// clamp the mic sender's existing ceiling so an incidental pass leaves it unchanged.
+			const protectAudio = Util.isAudioLossResilienceEnabled() && this.#isGroupRoom();
+			const micSender = protectAudio ? this.#getSender(MediaStreamsKinds.Microphone) : null;
 			senders.forEach(sender => {
 				const params = sender.getParameters();
 				if (!params || !params.encodings || params.encodings.length === 0) {
 					this.setLog('Setting bitrate failed: has no encodings in the sender parameters', LOG_LEVEL.WARNING);
 				} else {
 					params.encodings.forEach(encoding => {
-						if (isSimulcast) {
+						if (protectAudio && sender === micSender) {
+							encoding.maxBitrate = clampAudioBitrate(MediaStreamKind === MediaStreamsKinds.Microphone ? bitrate : encoding.maxBitrate);
+							// Reassert audio priority alongside every mic setBitrate: legacy has no #updateSender
+							// queue, so a concurrent setBitrate would otherwise drop the priority until re-publish.
+							encoding.networkPriority = 'high';
+							encoding.priority = 'high';
+						} else if (isSimulcast) {
 							encoding.maxBitrate = bitrate < this.#privateProperties.defaultSimulcastBitrate[encoding.rid] ? bitrate : this.#privateProperties.defaultSimulcastBitrate[encoding.rid];
 						} else {
 							encoding.maxBitrate = bitrate;
 						}
 					});
-					sender.setParameters(params);
-					this.setLog('Setting bitrate succeeded', LOG_LEVEL.INFO);
+					// Handle the rejection and log success only once it resolves: the mic branch now sets
+					// priority/networkPriority, which a browser may reject even when maxBitrate is fine, and an
+					// unhandled rejection plus a premature success log would otherwise hide that silent back-off.
+					sender.setParameters(params).then(() => this.setLog('Setting bitrate succeeded', LOG_LEVEL.INFO)).catch(e => this.setLog(`Setting bitrate failed: ${e}`, LOG_LEVEL.WARNING));
 				}
 			});
+		}
+		async #setAudioSenderParams() {
+			await setAudioSenderParams(this.#getSender(MediaStreamsKinds.Microphone), AUDIO_MAX_BITRATE, (message, level) => this.setLog(message, level));
 		}
 		#addPendingPublication(trackId, source) {
 			addBoundedInflightCid(this.#privateProperties.ownInflightPublicationCids, trackId);
@@ -11312,7 +16675,12 @@ this.BX = this.BX || {};
 					this.#privateProperties.audioQueue = AUDIO_QUEUE.INITIAL;
 					this.#privateProperties.needToDisableAudioAfterPublish = false;
 				}
-				this.onPublishFailed(source);
+
+				// Signaling timeout (no trackCreated), not a final capture failure: keep the source expected so the
+				// switch watchdog recovers instead of falsely completing on a publication that was never confirmed.
+				this.onPublishFailed(source, {
+					finalCaptureFailure: false
+				});
 			}, this.#privateProperties.publicationTimeout);
 		}
 		#addPendingSubscription(participant, track, tries) {
@@ -11407,7 +16775,16 @@ this.BX = this.BX || {};
 					// will drain the audio queue for this publish - free it to keep mute/unmute working.
 					this.#privateProperties.audioQueue = AUDIO_QUEUE.INITIAL;
 					this.#privateProperties.needToDisableAudioAfterPublish = false;
+				} else if (MediaStreamKind === MediaStreamsKinds.Camera) {
+					// Same for the camera queue; the capture is kept, the engine publishes it on connecting.
+					this.setLog('Publishing the camera deferred until the peer connection exists: releasing the video queue', LOG_LEVEL.INFO);
+					this.#privateProperties.videoQueue = VIDEO_QUEUE.INITIAL;
 				}
+				// Same reason as the queues above: no publication started, so neither a confirmation nor a
+				// deadline will ever report a result - a republication that ends here would leave its window
+				// open and every enable* of this kind suppressed until the call ends. Only the window is
+				// closed: the attempt it spent is not bought back by an ending that published nothing.
+				this.#closeRepublicationWindow(MediaStreamKind);
 				return;
 			}
 			this.setLog(`Start publishing a track with kind ${MediaStreamKind}`, LOG_LEVEL.INFO);
@@ -11419,8 +16796,10 @@ this.BX = this.BX || {};
 				MediaStreamTrack.source = source;
 				if (source === MediaStreamsKinds.Camera) {
 					if (this.#privateProperties.videoSimulcast) {
-						const width = MediaStreamTrack.getSettings().width;
-						const height = MediaStreamTrack.getSettings().height;
+						const {
+							width,
+							height
+						} = this.#getPublishedVideoSize(MediaStreamTrack);
 						const sender = this.#getSender(MediaStreamsKinds.Camera);
 						if (sender) {
 							await sender.replaceTrack(MediaStreamTrack);
@@ -11563,6 +16942,9 @@ this.BX = this.BX || {};
 				}
 				this.#privateProperties.offersStack++;
 				await this.sendOffer();
+				if (source === MediaStreamsKinds.Microphone && Util.isAudioLossResilienceEnabled() && this.#isGroupRoom()) {
+					await this.#setAudioSenderParams();
+				}
 			} catch (e) {
 				if (MediaStreamKind === MediaStreamsKinds.Microphone) {
 					// Immediate publish failure: cancel any armed publication timeout and free the audio
@@ -11586,6 +16968,20 @@ this.BX = this.BX || {};
 				return 2;
 			}
 			return 1;
+		}
+
+		/**
+		 * The frame size of a track about to be published. Normally the track's own settings, except
+		 * that a track carrying the background effect is a MediaStreamTrackGenerator, and a generator
+		 * reports no width or height at all - it is a sink the worker writes into, not a capture.
+		 * Published on its own settings it looked like a sub-480p source, which buys a single 120 kbps
+		 * simulcast layer where the same camera unprocessed gets three and a megabit.
+		 *
+		 * So the capture behind the effect is asked instead. Anything that is not a composed track is
+		 * unaffected, and a size that cannot be established is left to the caller to default.
+		 */
+		#getPublishedVideoSize(track) {
+			return call_lib_backgroundBlur.backgroundBlurService.getTrackFrameSize(track);
 		}
 		#getEncodingsFromVideoWidth(width) {
 			const maxEncodings = this.#getMaxEncodingsByVideoWidth(width);
@@ -11617,7 +17013,7 @@ this.BX = this.BX || {};
 		}
 		#updateVideoEncodings(sender, track) {
 			const params = sender.getParameters();
-			const width = track?.getSettings().width || Hardware.maxLocalStreamQualityHeight;
+			const width = this.#getPublishedVideoSize(track).width || Hardware.maxLocalStreamQualityHeight;
 			const encodings = this.#getEncodingsFromVideoWidth(width);
 			if (params && params.encodings && params.encodings.length) {
 				params.encodings.forEach(encoding => {
@@ -11638,7 +17034,7 @@ this.BX = this.BX || {};
 					if (key === 'videoSimulcast' || key === 'screenSimulcast' && this.#privateProperties.screenStream) {
 						const kind = key === 'videoSimulcast' ? MediaStreamsKinds.Camera : MediaStreamsKinds.Screen;
 						if (this.#getSender(kind)) {
-							await this.republishTrack(kind);
+							await this.republishTrack(kind, REPUBLISH_REASON.streamQuality);
 						}
 					} else if (['videoBitrate', 'audioBitrate', 'screenBitrate'].includes(key)) {
 						const kind = key === 'videoBitrate' ? MediaStreamsKinds.Camera : key === 'screenBitrate' ? MediaStreamsKinds.Screen : MediaStreamsKinds.Microphone;
@@ -11647,7 +17043,11 @@ this.BX = this.BX || {};
 				}
 			}
 		}
-		async republishTrack(MediaStreamKind) {
+		async republishTrack(MediaStreamKind, reason = REPUBLISH_REASON.unknown) {
+			if (!isKnownMediaStreamKind(MediaStreamKind)) {
+				this.setLog(`Skip republishing a track with an unknown kind ${MediaStreamKind}`, LOG_LEVEL.WARNING);
+				return;
+			}
 			const {
 				tries,
 				isActive
@@ -11660,13 +17060,25 @@ this.BX = this.BX || {};
 				return;
 			}
 			this.#updateRepublicationState(MediaStreamKind, true);
-			this.setLog(`Start republishing a track with kind ${MediaStreamKind}`, LOG_LEVEL.INFO);
+			this.#chargeForcedRepublication(MediaStreamKind, reason);
+			const generation = this.#privateProperties.republication[MediaStreamKind].generation;
+			this.setLog(`Start republishing a track with kind ${MediaStreamKind} (reason: ${reason})`, LOG_LEVEL.INFO);
+			// Kept outside the try so every ending that lost the window can hand back what this attempt took.
+			let capturedTrack = null;
 			try {
 				await this.unpublishTrack(MediaStreamKind);
+				if (!this.#ownsRepublicationWindow(MediaStreamKind, generation)) {
+					return;
+				}
 				if (this.#abortRepublishing(MediaStreamKind)) {
 					return;
 				}
 				const track = await this.getTrack(MediaStreamKind);
+				capturedTrack = track === GET_LOCAL_AUDIO_SUPERSEDED ? null : track;
+				if (!this.#ownsRepublicationWindow(MediaStreamKind, generation)) {
+					this.#settleLostWindowCapture(MediaStreamKind, capturedTrack);
+					return;
+				}
 				if (track === GET_LOCAL_AUDIO_SUPERSEDED) {
 					// A newer microphone capture superseded this republish; it owns the device now. Cancel
 					// neutrally - no release, no onPublishFailed - and free the republication slot.
@@ -11678,6 +17090,11 @@ this.BX = this.BX || {};
 					if (this.#abortRepublishing(MediaStreamKind)) {
 						return;
 					}
+
+					// From here the publication has a deadline of its own: publishTrack arms one and reports
+					// through onPublishFailed, which ends the window and applies what it suppressed. Two deadlines
+					// over one window would both report the same ending.
+					this.#disarmRepublicationDeadline(MediaStreamKind);
 					await this.publishTrack(MediaStreamKind, track);
 					return;
 				}
@@ -11685,29 +17102,215 @@ this.BX = this.BX || {};
 			} catch (error) {
 				this.setLog(`Republishing a track with kind ${MediaStreamKind} failed: ${error}`, LOG_LEVEL.ERROR);
 			}
+			if (!this.#ownsRepublicationWindow(MediaStreamKind, generation)) {
+				this.#settleLostWindowCapture(MediaStreamKind, capturedTrack);
+				return;
+			}
 			this.#updateRepublicationState(MediaStreamKind);
 			this.#releaseStream(MediaStreamKind);
 			this.onPublishFailed(MediaStreamKind);
+		}
+
+		// A republication that lost its window publishes nothing itself, so what becomes of the capture it came
+		// back with depends on where that capture ended up. The two places another owner can reach a track
+		// through are the capture slot of the kind and the sender transmitting it, and the three answers they
+		// give are different: transmitted - somebody published it and owns it; in the slot and transmitted by
+		// nobody - the kind has a capture and no publication, which is a lit device indicator with nothing on
+		// the wire; in neither - nothing points at the track any more and it is this attempt's alone.
+		#settleLostWindowCapture(mediaStreamKind, track) {
+			if (typeof track?.stop !== 'function') {
+				return;
+			}
+			const sender = this.#getSender(mediaStreamKind);
+			if (sender?.track === track) {
+				return;
+			}
+			const capture = this.#privateProperties[STREAM_SLOT_BY_KIND[mediaStreamKind]];
+			if (!capture?.getTracks?.()?.includes(track)) {
+				// #releaseStream is not the way to let this one go: it works on the capture slot of the kind, and
+				// by now that slot holds the capture of somebody who is still using it.
+				this.setLog(`Releasing the capture a republication with kind ${mediaStreamKind} took before it lost its window`, LOG_LEVEL.INFO);
+				track.onended = null;
+				track.stop();
+				return;
+			}
+			if (sender?.track?.readyState === 'live' || this.#isSourceFlowInProgress(mediaStreamKind)) {
+				// The source is on the wire with another capture, or an enable, a mute or a device switch of this
+				// kind is still running - and such a flow ends by either publishing what is in the slot or
+				// releasing it. Either way the slot has an owner who will settle it.
+				return;
+			}
+
+			// Nobody else is coming for this one: the deadline of the window has already made its restore, and
+			// that restore may well have found no track exactly because this capture had not returned yet. So the
+			// source is brought to the state the user holds it in - published if it is on, let go if it is not.
+			if (!this.#isSourceOnByUser(mediaStreamKind)) {
+				this.setLog(`Releasing the capture with kind ${mediaStreamKind} a republication left unpublished: the source is off`, LOG_LEVEL.INFO);
+				this.#releaseStream(mediaStreamKind);
+				return;
+			}
+			this.#restorePublicationByCurrentIntent(mediaStreamKind, RESTORE_REASON.captureLeftUnpublished);
+		}
+
+		// A flow of this kind that is still running holds the capture slot for as long as it runs, so a
+		// republication that lost its window has nothing to decide about what is in the slot.
+		#isSourceFlowInProgress(mediaStreamKind) {
+			if (mediaStreamKind === MediaStreamsKinds.Microphone) {
+				return this.#privateProperties.audioQueue !== AUDIO_QUEUE.INITIAL || Boolean(this.#privateProperties.switchActiveAudioDeviceInProgress);
+			}
+			if (mediaStreamKind === MediaStreamsKinds.Camera) {
+				return this.#privateProperties.videoQueue !== VIDEO_QUEUE.INITIAL || Boolean(this.#privateProperties.switchActiveVideoDeviceInProgress);
+			}
+			return false;
 		}
 		#abortRepublishing(mediaStreamKind) {
 			if (isRepublishAllowed(mediaStreamKind, Hardware.isCameraOn)) {
 				return false;
 			}
 			this.setLog(`Abort republishing a track with kind ${mediaStreamKind}: camera is turned off by user`, LOG_LEVEL.INFO);
+			// The camera is off, so an enable this window suppressed is no longer what the user wants: the marker
+			// ends with the window it was made in, or the next onPublishFailed would take it for a fresh press.
+			this.#takeSuppressedPublicationIntent(mediaStreamKind);
 			this.#updateRepublicationState(mediaStreamKind);
 			this.#releaseStream(mediaStreamKind);
 			return true;
+		}
+
+		// unpublishTrack takes the track out of localTracks before the replacement is confirmed, so every
+		// is*Published() reads false in that window. Callers that publish on that answer would race the
+		// republication over the same source.
+		#isRepublishing(mediaStreamKind) {
+			return this.#privateProperties.republication[mediaStreamKind]?.isActive === true;
+		}
+
+		// The window a republication opened can be closed under it - by the deadline, by a reconnect, by an
+		// abort - and by then another republication of the same kind may already own the source. Publishing
+		// after that puts a second capture on the wire next to the one that replaced it, so a republication
+		// that lost its window stops where it stands and leaves the state to whoever owns it now.
+		#ownsRepublicationWindow(mediaStreamKind, generation) {
+			const entry = this.#privateProperties.republication[mediaStreamKind];
+			if (entry?.isActive === true && entry.generation === generation) {
+				return true;
+			}
+			this.setLog(`Republishing a track with kind ${mediaStreamKind} lost its window and stops without publishing`, LOG_LEVEL.WARNING);
+			return false;
 		}
 		#updateRepublicationState(mediaStreamKind, addTry) {
 			if (addTry) {
 				this.#privateProperties.republication[mediaStreamKind].tries++;
 				this.#privateProperties.republication[mediaStreamKind].isActive = true;
+				this.#privateProperties.republication[mediaStreamKind].generation++;
+				this.#armRepublicationDeadline(mediaStreamKind);
 				return;
 			}
 			this.#privateProperties.republication[mediaStreamKind].tries = 0;
+			this.#closeRepublicationWindow(mediaStreamKind);
+		}
+
+		// The budget of forced republications pays for windows that opened, not for messages that asked for
+		// one: republishTrack returns without opening a window while a republication of the kind is in
+		// flight, while its attempt budget is spent and while the camera is off. Charged on the verdict
+		// instead, a burst arriving in any of those states would spend the whole budget on nothing and
+		// leave the source without recovery for the rest of the media session.
+		#chargeForcedRepublication(mediaStreamKind, reason) {
+			if (reason !== REPUBLISH_REASON.subscriptionFailed) {
+				return;
+			}
+			this.#privateProperties.forcedRepublications[mediaStreamKind]++;
+		}
+
+		// The third statement of the three: this one says only that no republication of this kind is in
+		// flight any more, leaving the attempt budget where it is. Taken by the endings that report no
+		// result of their own - a confirmed publication and a publication that never reached the transport.
+		#closeRepublicationWindow(mediaStreamKind) {
 			this.#privateProperties.republication[mediaStreamKind].isActive = false;
+			this.#disarmRepublicationDeadline(mediaStreamKind);
+		}
+
+		// Inside the window republishTrack awaits a renegotiation and a capture, and either can hang for
+		// good. Nothing else would close the window then: every enable* of this kind reads isActive, so a
+		// window left open costs a dead source until the call ends. The attempt stays spent - an expired
+		// window is not a reason to buy another one.
+		#armRepublicationDeadline(mediaStreamKind) {
+			this.#disarmRepublicationDeadline(mediaStreamKind);
+			this.#privateProperties.republication[mediaStreamKind].deadline = setTimeout(() => {
+				this.#privateProperties.republication[mediaStreamKind].deadline = null;
+				if (!this.#isRepublishing(mediaStreamKind)) {
+					return;
+				}
+				this.setLog(`Republishing a track with kind ${mediaStreamKind} reported no result in time, closing its window`, LOG_LEVEL.WARNING);
+				// The ending of a window that brings no confirmation with it, and the only one that has to
+				// restore the publication without being asked: the republication took the track off the wire
+				// before it hung, and nothing else is coming - neither its own confirmation nor an
+				// onPublishFailed, and an enable the user pressed meanwhile is not repeated by the engine. So
+				// the restore goes by the state of this moment, which is what a suppressed enable was applied
+				// against anyway; whether one was suppressed only tells the journal why it happened.
+				const suppressedIntent = this.#takeSuppressedPublicationIntent(mediaStreamKind);
+				this.#closeRepublicationWindow(mediaStreamKind);
+				this.#restorePublicationByCurrentIntent(mediaStreamKind, suppressedIntent ? RESTORE_REASON.suppressedEnable : RESTORE_REASON.windowEnded);
+			}, this.#privateProperties.publicationTimeout);
+		}
+		#disarmRepublicationDeadline(mediaStreamKind) {
+			clearTimeout(this.#privateProperties.republication[mediaStreamKind].deadline);
+			this.#privateProperties.republication[mediaStreamKind].deadline = null;
+		}
+
+		// An enable that met the guard changed nothing, and nobody repeats it: the engine drops a second
+		// press of the same button as an unchanged state. Remembered here so the ending of the window can
+		// bring the source to it.
+		#markSuppressedPublicationIntent(mediaStreamKind) {
+			this.#privateProperties.republication[mediaStreamKind].enableSuppressed = true;
+		}
+		#takeSuppressedPublicationIntent(mediaStreamKind) {
+			const entry = this.#privateProperties.republication[mediaStreamKind];
+			const suppressed = entry?.enableSuppressed === true;
+			if (entry) {
+				entry.enableSuppressed = false;
+			}
+			return suppressed;
+		}
+
+		// Goes by the intent of this moment, not by the one that was suppressed: the user may have reversed it
+		// while the window was open, and a source they switched off is not brought back here. A source that is
+		// still published is not published twice either - publishTrack replaces the track of an existing
+		// sender.
+		#restorePublicationByCurrentIntent(mediaStreamKind, reason) {
+			if (!this.#isSourceOnByUser(mediaStreamKind)) {
+				return;
+			}
+			this.setLog(RESTORE_REASON_LOG[reason][mediaStreamKind], LOG_LEVEL.INFO);
+			if (mediaStreamKind === MediaStreamsKinds.Microphone) {
+				void this.enableAudio({
+					calledFrom: 'republicationWindowClosed'
+				});
+			} else {
+				void this.enableVideo({
+					calledFrom: 'republicationWindowClosed'
+				});
+			}
+		}
+
+		// Screen sharing is deliberately absent: it is never brought back on its own, because a repeat would
+		// reopen the system picker.
+		#isSourceOnByUser(mediaStreamKind) {
+			if (this.#privateProperties.mediaMutedBySystem) {
+				return false;
+			}
+			if (mediaStreamKind === MediaStreamsKinds.Microphone) {
+				return !Hardware.isMicrophoneMuted;
+			}
+			return mediaStreamKind === MediaStreamsKinds.Camera && Hardware.isCameraOn;
+		}
+
+		// Giving the attempt budget back and declaring the republication over are two different statements,
+		// and making both by one operation is the mistake this whole branch is about. A device change makes
+		// only the first: the republication it overlaps publishes this very source and keeps its window
+		// until it reports a result of its own.
+		#restoreRepublicationBudget(mediaStreamKind) {
+			this.#privateProperties.republication[mediaStreamKind].tries = 0;
 		}
 		async unpublishTrack(MediaStreamKind) {
+			this.removeTrack(MediaStreamKind);
 			this.setLog(`Start unpublishing a track with kind ${MediaStreamKind}`, LOG_LEVEL.INFO);
 			const sender = this.#getSender(MediaStreamKind);
 			if (sender) {
@@ -11792,22 +17395,15 @@ this.BX = this.BX || {};
 			if (!participant.setStreamQuality(quality)) {
 				return;
 			}
-			this.#sendSignal({
-				requestLayers: {
-					targetUserId: participant.userId,
-					layers: {
-						q: quality === STREAM_QUALITY.LOW,
-						h: quality === STREAM_QUALITY.MEDIUM,
-						f: quality === STREAM_QUALITY.HIGH
-					}
-				}
-			});
-			this.#sendSignal({
+			const signalSent = this.#sendSignal({
 				trackSetting: {
 					quality,
 					trackSids: [participant.getTrack(MediaStreamsKinds.Camera).id]
 				}
 			}, participant.mediaServerId);
+			if (signalSent) {
+				participant.confirmStreamQuality(quality);
+			}
 		}
 		#toggleRemoteParticipantVideo(participants, showVideo, isPaginateToggle = false) {
 			participants.forEach(participant => {
@@ -11879,6 +17475,8 @@ this.BX = this.BX || {};
 			// of the registries no longer leave through the socket
 			this.#forgetRemoteAudioTracks('hangup');
 			this.#privateProperties.callState = CALL_STATE.TERMINATED;
+			// the instance is never reused after hangup, and a network change must not reconnect it
+			this.#releaseConnectionEvent();
 			this.setLog(`Disconnecting from the call`, LOG_LEVEL.INFO);
 			if (closeRoom) {
 				this.#sendSignal({
@@ -11912,12 +17510,23 @@ this.BX = this.BX || {};
 			this.#releaseStream(MediaStreamsKinds.Camera);
 			this.#releaseStream(MediaStreamsKinds.Microphone);
 			this.#releaseStream(MediaStreamsKinds.Screen);
+			this.#releaseStream(MediaStreamsKinds.ScreenAudio);
 			this.#privateProperties.rtt = 0;
 			this.#privateProperties.remoteTracks = {};
 			this.#privateProperties.isReconnecting = false;
 			this.#privateProperties.reconnectionAttempt = 0;
 			this.#privateProperties.mainStream = {};
+			this.#stopMonitoring();
 			this.triggerEvents('Disconnected');
+		}
+
+		// #sendLeave() stops the monitoring loop only when metrics are collected and only
+		// on a plain leave, so a closed room or a logs-only route would keep the loop
+		// (and the instance) alive and reporting after the call is over.
+		#stopMonitoring() {
+			if (this.monitoringTimeout || this.monitoringInterval) {
+				this.sendMonitoringEvents(false);
+			}
 		}
 		isConnected() {
 			return this.#privateProperties.callState === CALL_STATE.CONNECTED;
@@ -11985,12 +17594,17 @@ this.BX = this.BX || {};
 				this.#privateProperties.nqe.setManualTarget(params.videoQuality);
 				this.setLog(`NQE: manual target set to ${params.videoQuality}`, LOG_LEVEL.INFO);
 			}
-			this.getLocalVideo().then(videoTrack => {
-				const sender = this.#getSender(MediaStreamsKinds.Camera);
-				if (sender && videoTrack) {
-					this.#updateVideoEncodings(sender, videoTrack);
-				}
-			});
+
+			// Only re-tune a camera that is already captured: getLocalVideo() would capture one the user switched off.
+			const videoTrack = this.#privateProperties.cameraStream?.getVideoTracks()[0];
+			if (videoTrack?.readyState !== 'live') {
+				this.setLog('Updating video encodings skipped: no live camera capture', LOG_LEVEL.INFO);
+				return;
+			}
+			const sender = this.#getSender(MediaStreamsKinds.Camera);
+			if (sender) {
+				this.#updateVideoEncodings(sender, videoTrack);
+			}
 		}
 		resetMainStream(users) {
 			this.setLog(`Resetting main stream`, LOG_LEVEL.INFO);
@@ -12009,6 +17623,65 @@ this.BX = this.BX || {};
 			} else {
 				this.setLog(`Sending removeTrack signal for a non-existent track with kind ${mediaStreamKind}`, LOG_LEVEL.WARNING);
 			}
+		}
+
+		/**
+		 * The device input of the microphone is muted by the system (OS mute, hardware switch, revoked
+		 * access). The publication is paused on the server so the others see the microphone off, while the
+		 * track itself is kept running and enabled: only its unmute brings the sound back. Separate from
+		 * mediaMutedBySystem, which comes from the camera track and switches off both kinds of media.
+		 */
+		setMicrophoneMutedBySystem(muted) {
+			const isMuted = Boolean(muted);
+			if (this.#privateProperties.microphoneMutedBySystem === isMuted) {
+				return;
+			}
+			this.#privateProperties.microphoneMutedBySystem = isMuted;
+			const publishedTrack = this.#privateProperties.localTracks[MediaStreamsKinds.Microphone];
+			if (isMuted) {
+				const shouldPause = Boolean(publishedTrack?.sid) && !this.#privateProperties.microphonePausedOnServer;
+				this.#logMicrophoneMutedBySystem({
+					muted: true,
+					paused: shouldPause
+				});
+				if (shouldPause) {
+					this.#privateProperties.microphonePausedBySystem = true;
+					this.pauseTrack(MediaStreamsKinds.Microphone, true);
+				}
+				return;
+			}
+			const shouldUnpause = this.#privateProperties.microphonePausedBySystem && !Hardware.isMicrophoneMuted && !this.#privateProperties.mediaMutedBySystem && Boolean(publishedTrack?.sid) && this.#privateProperties.microphonePausedOnServer;
+			this.#privateProperties.microphonePausedBySystem = false;
+			this.#logMicrophoneMutedBySystem({
+				muted: false,
+				unpaused: shouldUnpause
+			});
+			if (shouldUnpause) {
+				this.unpauseTrack(MediaStreamsKinds.Microphone);
+			}
+		}
+
+		// The user wants the microphone on, but its input is muted by the system: the publication stays
+		// paused, and the pause is now the one the system unmute takes back.
+		#keepMicrophonePausedBySystem() {
+			if (!this.#privateProperties.localTracks[MediaStreamsKinds.Microphone]?.sid) {
+				return;
+			}
+			this.#privateProperties.microphonePausedBySystem = true;
+			if (!this.#privateProperties.microphonePausedOnServer) {
+				this.pauseTrack(MediaStreamsKinds.Microphone, true);
+			}
+		}
+		#logMicrophoneMutedBySystem(details) {
+			call_lib_mediaLog.MediaLog.write({
+				...details,
+				event: call_lib_mediaLog.MediaLogEvent.MicSystemMute,
+				kind: call_lib_mediaLog.MediaKind.Microphone,
+				source: call_lib_mediaLog.MediaSource.System,
+				level: call_lib_mediaLog.MediaLogLevel.Info,
+				mutedByUser: Hardware.isMicrophoneMuted,
+				calledFrom: 'setMicrophoneMutedBySystem'
+			});
 		}
 		pauseTrack(mediaStreamKind, keepTrack) {
 			const trackSid = this.#privateProperties.localTracks[mediaStreamKind]?.sid;
@@ -12057,7 +17730,6 @@ this.BX = this.BX || {};
 			const bySystem = options?.bySystem || false;
 			const calledFrom = options?.calledFrom || '';
 			const hasQueue = this.#privateProperties.audioQueue !== AUDIO_QUEUE.INITIAL;
-			this.#updateRepublicationState(MediaStreamsKinds.Microphone);
 			if (this.#privateProperties.mediaMutedBySystem) {
 				return;
 			}
@@ -12122,6 +17794,14 @@ this.BX = this.BX || {};
 			const disabled = options?.disabled || false;
 			const calledFrom = options?.calledFrom || '';
 			if (!Util.havePermissionToBroadcast('mic')) {
+				return;
+			}
+			if (this.#isRepublishing(MediaStreamsKinds.Microphone)) {
+				// The republication publishes this very source; the mute intent is applied to its result when
+				// the track is confirmed (needToDisableAudioAfterPublish and the reconciliation after it).
+				// Nothing repeats this call, so a window that ends without a confirmation has to apply it.
+				this.#markSuppressedPublicationIntent(MediaStreamsKinds.Microphone);
+				this.setLog(`Enabling audio skipped: the microphone is being republished - calledFrom: ${calledFrom}`, LOG_LEVEL.INFO);
 				return;
 			}
 			const hasQueue = this.#privateProperties.audioQueue !== AUDIO_QUEUE.INITIAL;
@@ -12199,6 +17879,12 @@ this.BX = this.BX || {};
 						this.#privateProperties.audioQueue = AUDIO_QUEUE.INITIAL;
 						this.#privateProperties.needToDisableAudioAfterPublish = false;
 					}
+				} else if (this.#privateProperties.microphoneMutedBySystem) {
+					// The input is muted by the system: the user choice is kept, the publication stays paused.
+					// No unpause signal goes out, so no trackMuted drains the queue - free the slot here.
+					this.#keepMicrophonePausedBySystem();
+					this.#privateProperties.audioQueue = AUDIO_QUEUE.INITIAL;
+					this.#privateProperties.needToDisableAudioAfterPublish = false;
 				} else {
 					this.unpauseTrack(MediaStreamsKinds.Microphone);
 				}
@@ -12227,7 +17913,6 @@ this.BX = this.BX || {};
 			const bySystem = options?.bySystem || false;
 			const calledFrom = options?.calledFrom || '';
 			const hasQueue = this.#privateProperties.videoQueue !== VIDEO_QUEUE.INITIAL;
-			this.#updateRepublicationState(MediaStreamsKinds.Camera);
 			this.setLog(`Start disabling video - calledFrom: ${calledFrom}, isReconnecting: ${this.#privateProperties.isReconnecting}, bySystem: ${bySystem}, mediaMutedBySystem: ${this.#privateProperties.mediaMutedBySystem}, hasQueue: ${hasQueue}, videoQueue: ${this.#privateProperties.videoQueue} `, LOG_LEVEL.INFO);
 			if (this.#privateProperties.isReconnecting) {
 				// No session to signal on - a pause would target a sid of the session being torn down - but the
@@ -12288,6 +17973,7 @@ this.BX = this.BX || {};
 					this.#privateProperties.mediaMutedBySystem = false;
 					stopTrack();
 					this.triggerEvents('MediaMutedBySystem', [false]);
+					this.#restoreAudioAfterSystemMute();
 					return;
 				}
 				this.setLog(`Video disabling pauses track - bySystem: ${bySystem}, mediaMutedBySystem: ${this.#privateProperties.mediaMutedBySystem}`);
@@ -12338,6 +18024,25 @@ this.BX = this.BX || {};
 				return;
 			}
 			if (!Util.havePermissionToBroadcast('cam')) {
+				return;
+			}
+
+			// Reached with the button off from onunmute or the queue: writing ENABLE would overwrite the pending
+			// camera-off, and the capture would outlive it.
+			if (!Hardware.isCameraOn) {
+				this.setLog('Enabling video skipped: the camera is switched off', LOG_LEVEL.INFO);
+				if (!hasQueue && this.#privateProperties.cameraStream?.getVideoTracks()[0]?.readyState === 'live') {
+					this.disableVideo({
+						calledFrom: 'enableVideo.cameraSwitchedOff'
+					});
+				}
+				return;
+			}
+			if (this.#isRepublishing(MediaStreamsKinds.Camera)) {
+				// The republication publishes this very source; the camera intent is applied to its result when
+				// the track is confirmed. Nothing repeats this call, so the ending of the window has to apply it.
+				this.#markSuppressedPublicationIntent(MediaStreamsKinds.Camera);
+				this.setLog(`Enabling video skipped: the camera is being republished - calledFrom: ${calledFrom}`, LOG_LEVEL.INFO);
 				return;
 			}
 			this.#privateProperties.videoQueue = VIDEO_QUEUE.ENABLE;
@@ -12393,6 +18098,21 @@ this.BX = this.BX || {};
 				this.onPublishFailed(MediaStreamsKinds.Camera);
 			}
 		}
+
+		// The camera track's onunmute is what brings back a microphone silenced by a system mute. Once that
+		// capture is stopped the event never comes, so the restore has to happen here - for a microphone the
+		// user left on only.
+		#restoreAudioAfterSystemMute() {
+			if (!this.#privateProperties.needToEnableAudioAfterSystemMuted) {
+				return;
+			}
+			this.#privateProperties.needToEnableAudioAfterSystemMuted = false;
+			if (!Hardware.isMicrophoneMuted) {
+				this.enableAudio({
+					calledFrom: 'disableVideo.systemMuteReleased'
+				});
+			}
+		}
 		#processVideoQueue() {
 			const videoQueue = this.#privateProperties.videoQueue;
 			this.#privateProperties.videoQueue = VIDEO_QUEUE.INITIAL;
@@ -12400,7 +18120,9 @@ this.BX = this.BX || {};
 				this.enableVideo({
 					calledFrom: 'processVideoQueue'
 				});
-			} else if (videoQueue === VIDEO_QUEUE.DISABLE && this.#privateProperties.cameraStream?.getVideoTracks()[0]?.readyState === 'live' && !this.#privateProperties.mediaMutedBySystem) {
+			} else if (videoQueue === VIDEO_QUEUE.DISABLE && this.#privateProperties.cameraStream?.getVideoTracks()[0]?.readyState === 'live'
+			// a system mute keeps the capture for onunmute, but only while the user still wants the camera
+			&& !(this.#privateProperties.mediaMutedBySystem && Hardware.isCameraOn)) {
 				this.disableVideo({
 					calledFrom: 'processVideoQueue'
 				});
@@ -12436,6 +18158,8 @@ this.BX = this.BX || {};
 				return;
 			}
 			const audioTrack = this.#privateProperties.microphoneStream?.getAudioTracks()[0];
+			// The intent an open window suppressed is what the sync below applies, so it is answered here.
+			this.#takeSuppressedPublicationIntent(MediaStreamsKinds.Microphone);
 
 			// Honour system mute too, not only user mute. Under system mute disableAudio() runs before
 			// mediaMutedBySystem is set and the publication may still lack a sid, so a late trackCreated would
@@ -12453,7 +18177,9 @@ this.BX = this.BX || {};
 					audioTrack.enabled = true;
 				}
 				localTrack.muted = false;
-				if (this.#privateProperties.microphonePausedOnServer) {
+				if (this.#privateProperties.microphoneMutedBySystem) {
+					this.#keepMicrophonePausedBySystem();
+				} else if (this.#privateProperties.microphonePausedOnServer) {
 					this.unpauseTrack(MediaStreamsKinds.Microphone);
 				}
 			}
@@ -12473,6 +18199,12 @@ this.BX = this.BX || {};
 			// Honour a system mute too: under it the capture stays alive for onunmute, but it must not
 			// transmit, and a late publication result would otherwise re-enable it.
 			const shouldTransmit = Hardware.isCameraOn && !this.#privateProperties.mediaMutedBySystem;
+			// Answering the marker and applying it are two statements, and a confirmed publication answers it
+			// whatever the outcome: with a live capture the enable is already satisfied, and a camera the user
+			// switched off or a system mute has made it stale. Taking it inside the condition below would leave
+			// it set in exactly those cases, and the next onPublishFailed reads a leftover marker as a fresh
+			// press - one publication attempt nobody asked for, and a new camera request when the capture is gone.
+			const suppressedIntent = this.#takeSuppressedPublicationIntent(MediaStreamsKinds.Camera);
 			if (hasLiveCapture) {
 				videoTrack.enabled = shouldTransmit;
 			}
@@ -12480,6 +18212,15 @@ this.BX = this.BX || {};
 			// isVideoPublished() reads this flag: claiming otherwise would tell callers that a track is going
 			// out when there is nothing left to send, and a re-capture never gets started.
 			localTrack.muted = !(shouldTransmit && hasLiveCapture);
+			if (suppressedIntent && shouldTransmit && !hasLiveCapture) {
+				// An enable arrived while the window was open and was suppressed; the capture it would have
+				// taken is gone by now, so there is nothing here to bring to the intent. Left alone this is a
+				// dark camera under a camera button that is on.
+				this.setLog('Applying the camera enable a republication window suppressed', LOG_LEVEL.INFO);
+				void this.enableVideo({
+					calledFrom: 'reconcilePublishedCameraState'
+				});
+			}
 			if (!shouldTransmit && !this.#privateProperties.cameraPausedOnServer) {
 				this.pauseTrack(MediaStreamsKinds.Camera, true);
 			} else if (shouldTransmit && hasLiveCapture && this.#privateProperties.cameraPausedOnServer) {
@@ -12501,15 +18242,23 @@ this.BX = this.BX || {};
 				this.disableAudio({
 					calledFrom: 'data.trackCreated'
 				});
-			} else if (!Hardware.isMicrophoneMuted && !this.#privateProperties.mediaMutedBySystem && this.#privateProperties.localTracks[MediaStreamsKinds.Microphone]?.sid && this.#privateProperties.microphonePausedOnServer) {
+			} else if (!Hardware.isMicrophoneMuted && !this.#privateProperties.mediaMutedBySystem && !this.#privateProperties.microphoneMutedBySystem && this.#privateProperties.localTracks[MediaStreamsKinds.Microphone]?.sid && this.#privateProperties.microphonePausedOnServer) {
 				// Keep the server in sync when a freshly published track is meant to be live, but only when it
 				// is actually paused on the server (avoid a redundant unpause per publish). Also honour system
 				// mute - never unpause/transmit while mediaMutedBySystem.
 				this.unpauseTrack(MediaStreamsKinds.Microphone);
+			} else if (this.#privateProperties.microphoneMutedBySystem && !Hardware.isMicrophoneMuted) {
+				this.#keepMicrophonePausedBySystem();
 			}
 		}
 		async startScreenShare() {
 			if (!Util.havePermissionToBroadcast('screenshare')) {
+				return;
+			}
+			if (this.#isRepublishing(MediaStreamsKinds.Screen)) {
+				// A second getDisplayMedia would both race the republication and ask the user to pick a screen
+				// again; the republication brings the shared screen back on its own.
+				this.setLog('Enabling screen sharing skipped: the screen is being republished', LOG_LEVEL.INFO);
 				return;
 			}
 			this.setLog('Start enabling screen sharing', LOG_LEVEL.INFO);
@@ -12520,7 +18269,15 @@ this.BX = this.BX || {};
 			if (!stream) {
 				return;
 			}
+			if (this.#isRepublishing(MediaStreamsKinds.Screen)) {
+				// The stream is already captured here, so there is no second picker - but the publication
+				// this leads to would still race the republication over the same source.
+				this.setLog('Enabling screen sharing with an existing stream skipped: the screen is being republished', LOG_LEVEL.INFO);
+				return;
+			}
 			this.setLog('Start enabling screen sharing with existing stream', LOG_LEVEL.INFO);
+			this.#screenCaptureCancelled = false;
+			this.#screenCaptureDeniedBySystem = false;
 			this.#privateProperties.screenStream = stream;
 			const videoTrack = stream.getVideoTracks()[0];
 			const audioTrack = stream.getAudioTracks()[0];
@@ -12534,7 +18291,12 @@ this.BX = this.BX || {};
 		}
 		async #applyScreenShare(videoTrack, audioTrack, failReason = 'track is not live') {
 			if (!videoTrack || videoTrack.readyState !== 'live') {
-				this.setLog(`Enabling screen sharing failed: ${failReason}`, LOG_LEVEL.ERROR);
+				const isCancelled = !videoTrack && this.#screenCaptureCancelled;
+				if (!videoTrack && this.#screenCaptureDeniedBySystem) {
+					this.setLog('Enabling screen sharing skipped: screen capture is denied by the system', LOG_LEVEL.WARNING);
+				} else {
+					this.setLog(isCancelled ? 'Enabling screen sharing skipped: the screen picker was cancelled' : `Enabling screen sharing failed: ${failReason}`, isCancelled ? LOG_LEVEL.INFO : LOG_LEVEL.ERROR);
+				}
 				this.#releaseStream(MediaStreamsKinds.Screen);
 				this.onPublishFailed(MediaStreamsKinds.Screen);
 				this.onPublishFailed(MediaStreamsKinds.ScreenAudio);
@@ -12546,6 +18308,7 @@ this.BX = this.BX || {};
 			}
 		}
 		clearScreenStream() {
+			this.#privateProperties.screenStream?.getTracks().forEach(track => track.stop());
 			this.#privateProperties.screenStream = null;
 		}
 		async stopScreenShare() {
@@ -12554,8 +18317,6 @@ this.BX = this.BX || {};
 			this.#updateRepublicationState(MediaStreamsKinds.ScreenAudio);
 			this.#releaseStream(MediaStreamsKinds.Screen);
 			this.#releaseStream(MediaStreamsKinds.ScreenAudio);
-			this.removeTrack(MediaStreamsKinds.Screen);
-			this.removeTrack(MediaStreamsKinds.ScreenAudio);
 			await this.unpublishTrack(MediaStreamsKinds.Screen);
 			await this.unpublishTrack(MediaStreamsKinds.ScreenAudio);
 		}
@@ -12569,11 +18330,13 @@ this.BX = this.BX || {};
 		switchConnectionType(type) {
 			// Returns whether the switch was actually delivered to the server, so callers can avoid
 			// a one-sided local switch when the signaling socket has already gone down.
-			return this.#sendSignal({
+			const delivered = this.#sendSignal({
 				switchConnectionType: {
 					type
 				}
 			});
+			this.setLog(`Switching connection type to ${type}: signal ${delivered ? 'sent' : 'not delivered (signaling socket is down)'}`, delivered ? LOG_LEVEL.INFO : LOG_LEVEL.WARNING);
+			return delivered;
 		}
 		raiseHand(raised) {
 			this.#sendSignal({
@@ -12766,6 +18529,14 @@ this.BX = this.BX || {};
 			};
 		}
 		async #getUserMedia(options, fallbackMode = false) {
+			// The camera stays on for the others through a re-capture: the engines would otherwise report it
+			// off for as long as the capture takes, and a background effect starting up takes seconds.
+			if (options.video && this.#privateProperties.recapturingPublishedCamera) {
+				options = {
+					...options,
+					recapture: true
+				};
+			}
 			this.setLog(`Start getting user media with options: ${JSON.stringify(options)}`);
 			this.triggerEvents('GetUserMediaStarted', [options]);
 			const constraints = buildMediaConstraints(options, fallbackMode, {
@@ -12776,6 +18547,10 @@ this.BX = this.BX || {};
 			try {
 				const mediaStream = await CallStreamManager.getUserMedia(constraints);
 				const stream = mediaStream.clone();
+				// clone() answers with track objects of its own, and the size of the capture behind the
+				// effect is reachable only from the track the pipeline knows: hand the copy over, or the
+				// publication ends up sizing a composed track by a generator that reports no size at all
+				call_lib_backgroundBlur.backgroundBlurService.adoptTrackClone(mediaStream.getVideoTracks()[0], stream.getVideoTracks()[0]);
 				if (options.video && stream.getVideoTracks()[0]) {
 					this.#addTrackMuteHandlers(stream.getVideoTracks()[0]);
 					this.triggerEvents('GetUserMediaSuccess', [{
@@ -12788,10 +18563,20 @@ this.BX = this.BX || {};
 					}]);
 				}
 				const trackMuteHandlersAreAddedInfo = options.video ? ' - trackMuteHandlersAreAdded: true' : '';
-				this.setLog(`Getting user media with constraints: ${JSON.stringify(constraints)} succeeded${trackMuteHandlersAreAddedInfo}`);
+				this.setLog(`Getting user media with constraints: ${call_lib_mediaLog.MediaLog.describeConstraints(constraints)} succeeded${trackMuteHandlersAreAddedInfo}`);
 				this.triggerEvents('GetUserMediaEnded', [options]);
 				return stream;
 			} catch (error) {
+				if (error?.name === STREAM_MANAGER_WITHHELD) {
+					// The capture layer had the device and did not hand it over: the background effect that
+					// could not start leaves the camera off rather than publishing the room untouched. There
+					// is nothing to fall back to and nothing to retry - the next attempt opens the camera for
+					// an effect that fails the same way - and no media failure to report either: the device
+					// answered, the effect did not, and the person has already been told so.
+					this.setLog('Getting user media ended: the capture layer withheld the media', LOG_LEVEL.INFO);
+					this.triggerEvents('GetUserMediaEnded', [options]);
+					return null;
+				}
 				if (error?.name === STREAM_MANAGER_SUPERSEDED) {
 					// The request was superseded by a newer device selection - not a media failure. Don't fall
 					// back: a fallback capture would register after the newest request and unseat the selected
@@ -12801,7 +18586,7 @@ this.BX = this.BX || {};
 					this.triggerEvents('GetUserMediaEnded', [options]);
 					return options.audio ? GET_LOCAL_AUDIO_SUPERSEDED : null;
 				}
-				this.setLog(`Getting user media with constraints: ${JSON.stringify(constraints)} failed (fallbackMode: ${fallbackMode}): ${error}`, LOG_LEVEL.ERROR);
+				this.setLog(`Getting user media with constraints: ${call_lib_mediaLog.MediaLog.describeConstraints(constraints)} failed (fallbackMode: ${fallbackMode}): ${error}`, LOG_LEVEL.ERROR);
 				if (!fallbackMode) {
 					let monitoringEvent = '';
 					if (options.video) {
@@ -12827,7 +18612,7 @@ this.BX = this.BX || {};
 					}
 					return stream;
 				}
-				this.setLog(`Getting user media with constraints: ${JSON.stringify(constraints)} failed: ${error}`, LOG_LEVEL.ERROR);
+				this.setLog(`Getting user media with constraints: ${call_lib_mediaLog.MediaLog.describeConstraints(constraints)} failed: ${error}`, LOG_LEVEL.ERROR);
 				this.triggerEvents('GetUserMediaFailed', [{
 					error,
 					options,
@@ -12839,13 +18624,23 @@ this.BX = this.BX || {};
 		}
 		async #getDisplayMedia() {
 			this.setLog('Start getting display media');
+			const startedAt = Date.now();
+			this.#screenCaptureCancelled = false;
+			this.#screenCaptureDeniedBySystem = false;
 			try {
 				const mediaStream = await CallStreamManager.getUserScreen();
 				const stream = mediaStream.clone();
 				this.setLog('Getting display media succeeded');
 				return stream;
 			} catch (error) {
-				this.setLog(`Getting display media failed: ${error}`, LOG_LEVEL.ERROR);
+				this.#screenCaptureDeniedBySystem = call_lib_mediaLog.isSystemDeniedCaptureError(error);
+				this.#screenCaptureCancelled = !this.#screenCaptureDeniedBySystem && (error?.name === 'NotAllowedError' || error?.name === 'AbortError');
+				if (this.#screenCaptureDeniedBySystem) {
+					this.setLog(`Getting display media denied by the system: ${error}`, LOG_LEVEL.WARNING);
+				} else {
+					this.setLog(this.#screenCaptureCancelled ? `Getting display media cancelled by the user: ${error}` : `Getting display media failed: ${error}`, this.#screenCaptureCancelled ? LOG_LEVEL.INFO : LOG_LEVEL.ERROR);
+				}
+				this.#logScreenCaptureFailure(error, startedAt);
 				if (this.#privateProperties.monitoringServerUrl) {
 					this.addMonitoringEvents({
 						name: MONITORING_EVENTS_NAME_LIST.LOCAL_SCREEN_STREAM_RECEIVING_FAILED,
@@ -12855,6 +18650,36 @@ this.BX = this.BX || {};
 				return null;
 			}
 		}
+		#logScreenCaptureFailure(error, startedAt) {
+			call_lib_mediaLog.MediaLog.write({
+				event: this.#screenCaptureCancelled ? call_lib_mediaLog.MediaLogEvent.ScreenshareCaptureCancelled : call_lib_mediaLog.MediaLogEvent.ScreenshareCaptureFailed,
+				kind: call_lib_mediaLog.MediaKind.Screen,
+				source: call_lib_mediaLog.MediaSource.System,
+				...(this.#screenCaptureDeniedBySystem ? {
+					reason: call_lib_mediaLog.MediaReason.SystemDenied
+				} : {}),
+				level: this.#screenCaptureFailureLevel(),
+				captureApi: this.#screenCaptureApi(),
+				durationMs: Date.now() - startedAt,
+				error: call_lib_mediaLog.MediaLog.describeError(error)
+			});
+		}
+		#screenCaptureFailureLevel() {
+			if (this.#screenCaptureCancelled) {
+				return call_lib_mediaLog.MediaLogLevel.Info;
+			}
+			return this.#screenCaptureDeniedBySystem ? call_lib_mediaLog.MediaLogLevel.Warning : call_lib_mediaLog.MediaLogLevel.Error;
+		}
+		#screenCaptureApi() {
+			try {
+				return window?.BXDesktopSystem?.GetProperty('versionParts')?.[3] < 78 ? 'chromeMediaSource' : 'getDisplayMedia';
+			} catch {
+				return null;
+			}
+		}
+
+		// The kinds this method has a branch of its own for are the ones REPUBLISHABLE_MEDIA_STREAM_KINDS
+		// names: a kind it answers nothing for must never be asked for a republication.
 		async getTrack(MediaStreamKind) {
 			if (MediaStreamKind === MediaStreamsKinds.Camera) {
 				const readyState = this.#privateProperties.cameraStream?.getVideoTracks()[0]?.readyState;
@@ -12881,6 +18706,10 @@ this.BX = this.BX || {};
 			}
 			if (this.#privateProperties.abortController.signal.aborted) {
 				this.#releaseStream(MediaStreamKind);
+				if (MediaStreamKind === MediaStreamsKinds.Screen) {
+					// the sound of a shared tab belongs to the same capture and keeps it running on its own
+					this.#releaseStream(MediaStreamsKinds.ScreenAudio);
+				}
 				return;
 			}
 			let track;
@@ -12974,7 +18803,7 @@ this.BX = this.BX || {};
 		#armAudioDeviceSwitchWatchdog(switchId, deviceId, prevStream, settle) {
 			const watchdog = setTimeout(() => {
 				this.#privateProperties.switchActiveAudioDeviceTimeout = null;
-				const message = `Switching an audio device to ${deviceId} did not finish in time, releasing the lock`;
+				const message = `Switching an audio device to ${call_lib_mediaLog.MediaLog.describeDeviceId(deviceId)} did not finish in time, releasing the lock`;
 				this.setLog(message, LOG_LEVEL.WARNING);
 				this.#privateProperties.switchActiveAudioDeviceInProgress = null;
 				const pendingDeviceId = this.#privateProperties.switchActiveAudioDevicePending;
@@ -13078,14 +18907,25 @@ this.BX = this.BX || {};
 		}
 		async switchActiveAudioDevice(deviceId, force) {
 			if (this.#privateProperties.switchActiveAudioDeviceInProgress && !force) {
-				this.setLog(`Got another request to switch an audio device to ${deviceId}, saving it`, LOG_LEVEL.INFO);
+				this.setLog(`Got another request to switch an audio device to ${call_lib_mediaLog.MediaLog.describeDeviceId(deviceId)}, saving it`, LOG_LEVEL.INFO);
 				this.#privateProperties.switchActiveAudioDevicePending = deviceId;
 				return;
+			}
+
+			// A device change is the only thing that gives the republication budget back: it is rare, it is
+			// always the user, and the new device is a reason for automatic recovery to try again. The budget
+			// is all it gives back - a republication in flight keeps its window.
+			// "Rare" holds only for a device that really changes, and the check belongs here rather than in the
+			// callers: every engine has one before setMicrophoneId/setCameraId, but not every caller is an
+			// engine - applying a background effect calls the video switch with the very same deviceId, at the
+			// tempo of the interface.
+			if (deviceId !== this.#privateProperties.audioDeviceId) {
+				this.#restoreRepublicationBudget(MediaStreamsKinds.Microphone);
 			}
 			let error = null;
 			let fulfilled = false;
 			const switchId = ++this.#privateProperties.switchActiveAudioDeviceGeneration;
-			this.setLog(`Start switching an audio device to ${deviceId}`, LOG_LEVEL.INFO);
+			this.setLog(`Start switching an audio device to ${call_lib_mediaLog.MediaLog.describeDeviceId(deviceId)}`, LOG_LEVEL.INFO);
 			const promise = new Promise(async (resolve, reject) => {
 				this.#privateProperties.audioDeviceId = deviceId;
 				// The slot stands empty while a capture is in flight, and the watchdog leaves it empty for a
@@ -13205,18 +19045,55 @@ this.BX = this.BX || {};
 			}
 			return promise;
 		}
+
+		/**
+		 * Clears what a capture that came back without a camera would otherwise leave publishing.
+		 *
+		 * The capture layer switches the camera off on its way out, and the camera-off that follows
+		 * from it pauses the publication - through the hardware state and the engine, several steps
+		 * away from here. What that leaves behind when it does not run is a publication whose track
+		 * is the one the switch stopped: the far side then keeps the last frame it got instead of
+		 * seeing the video go off. The check below is already false once the ordinary path has done
+		 * its work, so it only ever fires when nothing else did.
+		 */
+		async #dropWithheldVideoPublication(sender) {
+			// Nothing more is going out of this sender, and it has to be told so: the track it still
+			// holds is the one the switch stopped, and an ended track is not an off camera - the far
+			// side simply keeps the last frame it received.
+			await sender.replaceTrack(null);
+			if (!this.isVideoPublished()) {
+				return;
+			}
+			this.setLog('Switching a video device ended without a camera while the publication was still live: disabling video', LOG_LEVEL.WARNING);
+			await this.disableVideo({
+				calledFrom: 'switchActiveVideoDevice.cameraWithheld'
+			});
+		}
 		async switchActiveVideoDevice(deviceId, force) {
 			if (this.#privateProperties.switchActiveVideoDeviceInProgress && !force) {
-				this.setLog(`Got another request to switch a video device to ${deviceId}, saving it`, LOG_LEVEL.INFO);
+				this.setLog(`Got another request to switch a video device to ${call_lib_mediaLog.MediaLog.describeDeviceId(deviceId)}, saving it`, LOG_LEVEL.INFO);
 				this.#privateProperties.switchActiveVideoDevicePending = deviceId;
-				return;
+
+				// The switch running now takes this one on when it settles, so what is handed back is that
+				// whole chain - not an empty promise that resolves at once. A caller that goes on to take
+				// the camera itself, as the background republish does, would otherwise start a second
+				// capture next to a switch still in flight: two of them over one device, and whichever
+				// lands last is what the call publishes.
+				return this.#privateProperties.switchActiveVideoDeviceInProgress;
+			}
+
+			// Same as for the microphone: only a camera that really changes restores the republication budget.
+			if (deviceId !== this.#privateProperties.videoDeviceId) {
+				this.#restoreRepublicationBudget(MediaStreamsKinds.Camera);
 			}
 			let error = null;
 			let fulfilled = false;
-			this.setLog(`Start switching a video device to ${deviceId}`, LOG_LEVEL.INFO);
+			this.setLog(`Start switching a video device to ${call_lib_mediaLog.MediaLog.describeDeviceId(deviceId)}`, LOG_LEVEL.INFO);
 			const promise = new Promise(async (resolve, reject) => {
 				this.#privateProperties.videoDeviceId = deviceId;
 				const prevStream = this.#privateProperties.cameraStream;
+				const switchedFrom = this.#describeTrack(prevStream?.getVideoTracks()[0]);
+				let outcome = VIDEO_SWITCH_OUTCOME.switched;
 				try {
 					const sender = this.#getSender(MediaStreamsKinds.Camera);
 					if (!sender) {
@@ -13224,20 +19101,25 @@ this.BX = this.BX || {};
 						error = 'No sender for video';
 						return;
 					}
-					if (this.isVideoPublished()) {
-						this.setLog('Have sender for video, start replacing track', LOG_LEVEL.INFO);
-						this.#privateProperties.cameraStream?.getVideoTracks()[0].stop();
-						this.#privateProperties.cameraStream = null;
-						const videoTrack = await this.getLocalVideo();
-						videoTrack.source = MediaStreamsKinds.Camera;
-						await sender.replaceTrack(videoTrack);
-						this.#updateVideoEncodings(sender, videoTrack);
+					const videoPublished = this.isVideoPublished();
+					// A camera switched off before the server confirmed its unpause still reads as published: there is
+					// nothing to capture for it, and whatever it still holds has to go.
+					if (videoPublished && !Hardware.isCameraOn) {
+						this.setLog('Switching a video device: the camera is switched off, releasing it without a new capture', LOG_LEVEL.INFO);
+						this.#releaseStream(MediaStreamsKinds.Camera);
+						outcome = VIDEO_SWITCH_OUTCOME.released;
+					} else if (videoPublished) {
+						outcome = await this.#recapturePublishedCamera(sender);
 					}
-					this.setLog('Switching a video device succeeded', LOG_LEVEL.INFO);
+					this.setLog(VIDEO_SWITCH_RESULT_LOG[outcome], LOG_LEVEL.INFO);
+					this.#logVideoDeviceSwitch(switchedFrom, deviceId, VIDEO_SWITCH_RESULT[outcome]);
 				} catch (e) {
 					error = e;
 					this.setLog(`Switching a video device failed: ${e}`, LOG_LEVEL.ERROR);
-					if (!this.#privateProperties.cameraStream) {
+					this.#logVideoDeviceSwitch(switchedFrom, deviceId, 'failed', e);
+					// and only if there is still something to go back to: the previous track was stopped
+					// before the new capture, so a stream kept for it would point at a track that is over
+					if (!this.#privateProperties.cameraStream && prevStream?.getVideoTracks()[0]?.readyState === 'live') {
 						this.#privateProperties.cameraStream = prevStream;
 					}
 				} finally {
@@ -13257,8 +19139,67 @@ this.BX = this.BX || {};
 			}
 			return promise;
 		}
+		#logVideoDeviceSwitch(switchedFrom, deviceId, result, error = null) {
+			const levels = {
+				succeeded: call_lib_mediaLog.MediaLogLevel.Info,
+				released: call_lib_mediaLog.MediaLogLevel.Info,
+				withheld: call_lib_mediaLog.MediaLogLevel.Warning,
+				failed: call_lib_mediaLog.MediaLogLevel.Error
+			};
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.CameraDeviceSwitchResult,
+				kind: call_lib_mediaLog.MediaKind.Camera,
+				level: levels[result],
+				from: switchedFrom,
+				to: call_lib_mediaLog.MediaLog.describeDevice({
+					deviceId
+				}),
+				result,
+				error: error ? call_lib_mediaLog.MediaLog.describeError(error) : null
+			});
+		}
+		#describeTrack(track) {
+			return track ? call_lib_mediaLog.MediaLog.describeDevice(track) : null;
+		}
+		async #recapturePublishedCamera(sender) {
+			this.setLog('Have sender for video, start replacing track', LOG_LEVEL.INFO);
+			this.#privateProperties.cameraStream?.getVideoTracks()[0]?.stop();
+			this.#privateProperties.cameraStream = null;
+			let videoTrack;
+			this.#privateProperties.recapturingPublishedCamera = true;
+			try {
+				videoTrack = await this.getLocalVideo();
+			} finally {
+				this.#privateProperties.recapturingPublishedCamera = false;
+			}
+			// The capture can come back without a camera: an effect that could not start releases it,
+			// and the layer hands the stream back without a video track - the camera state already says
+			// off and the user has already been told why. There is nothing to give the sender, and
+			// nothing to put back either: the track this switch stopped above is over.
+			if (videoTrack && !Hardware.isCameraOn) {
+				// A camera-off during the capture found nothing to release, so this capture is the only
+				// place left to honour it. The call holds a clone: the capture layer has to let go too.
+				this.setLog('Switching a video device: the camera was switched off during the capture, releasing it', LOG_LEVEL.INFO);
+				this.#releaseStream(MediaStreamsKinds.Camera);
+				return VIDEO_SWITCH_OUTCOME.released;
+			}
+			if (videoTrack) {
+				videoTrack.source = MediaStreamsKinds.Camera;
+				await sender.replaceTrack(videoTrack);
+				this.#updateVideoEncodings(sender, videoTrack);
+				return VIDEO_SWITCH_OUTCOME.switched;
+			}
+			await this.#dropWithheldVideoPublication(sender);
+			return VIDEO_SWITCH_OUTCOME.withheld;
+		}
 		isAudioPublished() {
 			return this.#isTrackPublished(MediaStreamsKinds.Microphone);
+		}
+		isScreenCaptureCancelled() {
+			return this.#screenCaptureCancelled;
+		}
+		isScreenCaptureDeniedBySystem() {
+			return this.#screenCaptureDeniedBySystem;
 		}
 		isVideoPublished() {
 			return this.#isTrackPublished(MediaStreamsKinds.Camera);
@@ -13339,14 +19280,13 @@ this.BX = this.BX || {};
 		}
 		setLog(log, level) {
 			level = LOG_LEVEL[level] || LOG_LEVEL.INFO;
-			log = Util.logToString(log);
 			const desktopVersion = window['BXDesktopSystem']?.ApiVersion?.();
 			const version = ClientVersion + (desktopVersion ? ` (desktopApi: ${desktopVersion})` : '');
-			const currentTime = Date.now();
+			const currentTime = main_core.Type.isPlainObject(log) && main_core.Type.isNumber(log.ts) ? log.ts : Date.now();
 			const data = {
 				timestamp: Math.floor(currentTime / 1000),
 				timestampMS: currentTime,
-				event: log,
+				event: this.#getLogEvent(log),
 				client: ClientPlatform,
 				appVersion: version
 			};
@@ -13358,25 +19298,76 @@ this.BX = this.BX || {};
 				return this.#sendLog(data, level);
 			}
 			if (this.#privateProperties.isloggingEnable) {
-				const logLength = Object.values(this.#privateProperties.logs).length;
-				this.#privateProperties.logs[logLength] = {
+				const queue = Object.values(this.#privateProperties.logs);
+				queue.push({
 					level,
-					data
-				};
-				let lastSentLog = 0;
-				for (let index in this.#privateProperties.logs) {
-					if (!this.#sendLog(this.#privateProperties.logs[index].data, this.#privateProperties.logs[index].level)) {
-						break;
-					}
-					lastSentLog = index;
-				}
-				if (lastSentLog) {
-					this.#privateProperties.logs = Object.values(this.#privateProperties.logs).slice(lastSentLog + 1);
-				}
+					data,
+					record: this.#toLogRecord(log, level, currentTime)
+				});
+				this.#privateProperties.logs = queue.slice(-call_lib_mediaLog.BUFFER_LIMIT);
+				this.#flushLogQueue();
 				if (this.#privateProperties.loggerCallback) {
 					this.#privateProperties.loggerCallback();
 				}
 			}
+		}
+
+		// Kibana indexes the fields of a record object, a text record stays a string
+		#getLogEvent(log) {
+			if (!main_core.Type.isPlainObject(log)) {
+				return Util.logToString(log);
+			}
+			if (log.event === call_lib_mediaLog.MediaLogEvent.LegacyText && !main_core.Type.isUndefined(log.message)) {
+				return Util.logToString(log.message);
+			}
+			return log;
+		}
+		#toLogRecord(log, level, ts) {
+			if (main_core.Type.isPlainObject(log)) {
+				return {
+					...log,
+					level: log.level ?? level,
+					ts: main_core.Type.isNumber(log.ts) ? log.ts : ts
+				};
+			}
+			return {
+				event: call_lib_mediaLog.MediaLogEvent.LegacyText,
+				message: Util.logToString(log),
+				level,
+				ts
+			};
+		}
+		#flushLogQueue() {
+			const queue = Object.values(this.#privateProperties.logs);
+			let sentCount = 0;
+			while (sentCount < queue.length && this.#sendLog(queue[sentCount].data, queue[sentCount].level)) {
+				sentCount++;
+			}
+			if (sentCount > 0) {
+				this.#privateProperties.logs = queue.slice(sentCount);
+			}
+		}
+		#applyLogRoute() {
+			this.#privateProperties.isLogRouteKnown = true;
+			if (!this.#privateProperties.monitoringLogsServerUrl) {
+				this.#flushLogQueue();
+				return;
+			}
+			Object.values(this.#privateProperties.logs).forEach(({
+				data,
+				level
+			}) => this.#sendLog(data, level));
+			this.#privateProperties.logs = [];
+		}
+		takeUnsentLogRecords() {
+			const records = Object.values(this.#privateProperties.logs).map(({
+				record
+			}) => record);
+			this.#privateProperties.logs = [];
+			this.#privateProperties.isloggingEnable = false;
+			this.#privateProperties.detachLogSink?.();
+			this.#privateProperties.detachLogSink = null;
+			return records;
 		}
 		prepareMetricsLogs({
 			logData,
@@ -13406,17 +19397,20 @@ this.BX = this.BX || {};
 		#sendLog(logData, level) {
 			if (this.#privateProperties.monitoringLogsServerUrl) {
 				return this.prepareMetricsLogs({
-					logData,
+					logData: {
+						...logData,
+						event: Util.logToString(logData.event)
+					},
 					level
 				});
 			}
 			if (!Util.isKibanaLogsEnabled()) {
-				return true;
+				return this.#privateProperties.isLogRouteKnown;
 			}
 			const signal = {
 				sendLog: {
 					userName: `${this.#privateProperties.userId}`,
-					data: JSON.stringify(logData),
+					data: Util.logToString(logData),
 					msgLevel: level
 				}
 			};
@@ -13429,6 +19423,7 @@ this.BX = this.BX || {};
 			this.#privateProperties.isloggingEnable = enable;
 		}
 		async #answerHandler(data) {
+			this.#clearAnswerTimer();
 			this.setLog('pcType: SENDER; Start handling a remote answer', LOG_LEVEL.INFO);
 			this.setLog(JSON.stringify(data.answer), LOG_LEVEL.INFO);
 			let hasError = false;
@@ -13461,6 +19456,12 @@ this.BX = this.BX || {};
 					this.setLog('Handling a remote answer succeeded', LOG_LEVEL.INFO);
 					this.#privateProperties.isWaitAnswer = false;
 					await this.sendOffer();
+					// The last expected source can finish publishing here while both peers were already 'connected',
+					// so no connectionstatechange fires. Re-check readiness before closing: the engine deadline is
+					// released only on MediaConnected, otherwise the switch closes yet the deadline fires a false
+					// reconnect ~15s later.
+					this.#checkMediaSwitchConnected();
+					this.#maybeCloseMediaSwitchWindow();
 				}
 			}
 		}
@@ -13488,6 +19489,12 @@ this.BX = this.BX || {};
 					answer = {
 						type: answer.type,
 						sdp: removeUdpFromSdp(answer.sdp)
+					};
+				}
+				if (Util.isAudioLossResilienceEnabled() && this.#isGroupRoom()) {
+					answer = {
+						type: answer.type,
+						sdp: addOpusInbandFec(answer.sdp)
 					};
 				}
 				await this.recipient.setLocalDescription(answer);
@@ -13553,23 +19560,60 @@ this.BX = this.BX || {};
 				return;
 			}
 			if (message.content?.eventName === 'SubscriptionFailed') {
-				const {
-					userId,
-					trackSource,
-					trackId
-				} = message.content;
-				if (userId == this.#privateProperties.userId) {
-					this.republishTrack(trackSource);
-				} else {
-					const participant = this.#privateProperties.remoteParticipants[userId];
-					const pendingSubscription = this.#privateProperties.pendingSubscriptions[userId]?.[trackId];
-					if (pendingSubscription || !participant?.getTrack(trackSource)) {
-						participant.addFailedSubscription(trackSource);
-					}
-				}
+				this.#processSubscriptionFailed(message);
 				return;
 			}
 			this.triggerEvents('MessageReceived', [message]);
+		}
+
+		// The message is sent by the subscriber whose subscription broke, so one event name carries two
+		// different things: a request to republish our own track, and the echo of our own request. Each is
+		// honoured only for the sender entitled to it - the policy decides, this method executes.
+		#processSubscriptionFailed(message) {
+			const {
+				userId,
+				trackSource,
+				trackId
+			} = message.content;
+			if (!isKnownMediaStreamKind(trackSource)) {
+				this.setLog(`Ignoring a SubscriptionFailed with an unknown track kind ${trackSource}`, LOG_LEVEL.WARNING);
+				return;
+			}
+			const {
+				userId: ownUserId,
+				remoteParticipants,
+				pendingSubscriptions,
+				forcedRepublications,
+				forcedRepublicationLimit
+			} = this.#privateProperties;
+			const targetParticipant = Object.hasOwn(remoteParticipants, userId) ? remoteParticipants[userId] : null;
+			const sender = resolveRoomSender(message.senderUserId, {
+				ownUserId,
+				participants: remoteParticipants
+			});
+			const {
+				action,
+				reason
+			} = resolveSubscriptionFailedAction({
+				sender,
+				content: message.content,
+				ownUserId,
+				targetParticipant,
+				hasPendingSubscription: Boolean(pendingSubscriptions[userId]?.[trackId]),
+				isSourceRepublishable: isRepublishableMediaStreamKind(trackSource),
+				isSourcePublished: this.#isSourcePublished(trackSource),
+				forcedRepublications: forcedRepublications[trackSource],
+				forcedRepublicationLimit
+			});
+			if (action === SubscriptionFailedAction.Republish) {
+				this.republishTrack(trackSource, REPUBLISH_REASON.subscriptionFailed);
+				return;
+			}
+			if (action === SubscriptionFailedAction.MarkFailed) {
+				targetParticipant.addFailedSubscription(trackSource);
+				return;
+			}
+			this.setLog(`Ignoring a SubscriptionFailed about a track with kind ${trackSource} of a participant with id ${userId} (sender: ${message.senderUserId}, reason: ${reason})`, LOG_LEVEL.WARNING);
 		}
 		#setUserPermissions(_permissionsJSON) {
 			try {
@@ -13579,23 +19623,56 @@ this.BX = this.BX || {};
 				this.setLog(`Could not parse a permissions JSON: ${_permissionsJSON}  ${err.message}`, LOG_LEVEL.WARNING);
 			}
 		}
+
+		// Do we publish this source at all - the question every caller of republishTrack has to answer
+		// before asking for one, because a republication of a source we are silent on starts with a
+		// capture of it. Two independent answers, because neither alone is enough: the publication record
+		// survives the window where republishTrack has emptied the sender, and the sender is there from
+		// the moment the track is handed to the peer connection, before the server confirms it.
+		#isSourcePublished(mediaStreamKind) {
+			if (this.#privateProperties.localTracks[mediaStreamKind]) {
+				return true;
+			}
+			return Boolean(this.#getSender(mediaStreamKind));
+		}
+
+		// The server announces a new sid for a single leg of the participant and tells everybody in the
+		// room about it. The sid addresses subscriptions and names the speaker, so the composition has to
+		// carry the announced one.
+		#refreshParticipantSid(participantId, sid) {
+			const {
+				remoteParticipants
+			} = this.#privateProperties;
+			if (!sid || !Object.hasOwn(remoteParticipants, participantId)) {
+				return;
+			}
+			remoteParticipants[participantId].updateSid(sid);
+		}
 		#setRemoteParticipant(participant) {
 			const userId = participant.userId;
 			const previousParticipantState = this.#privateProperties.remoteParticipants[userId];
 			const previousTrackSources = previousParticipantState?.tracks ? Object.keys(previousParticipantState.tracks) : [];
-			const newTrackSources = [];
+			const newTrackSources = participant.participantTracks ? Object.values(participant.participantTracks).map(track => track.source) : [];
 			const participantEvent = previousParticipantState ? 'ParticipantStateUpdated' : 'ParticipantJoined';
 
 			// only what the new composition no longer names: such a track is never visited by the loop
 			// below, and nothing else in this method clears it. A track that stayed in the composition
 			// is alive on the participantJoined path and keeps its watcher
 			this.#forgetRemoteAudioTracksMissingFrom(userId, participant.participantTracks, 'participant-refreshed');
-			const remoteParticipant = new Participant(participant, this.#privateProperties.socketConnect);
+			this.#cancelPendingSubscriptionsMissingFrom(userId, participant.participantTracks);
+			const remoteParticipant = new Participant(participant);
 			this.#privateProperties.remoteParticipants[userId] = remoteParticipant;
 			this.triggerEvents(participantEvent, [remoteParticipant]);
+
+			// before the loop below: a track of the new composition may already be waiting in ontrackData,
+			// and a removal announced after its addition would turn the camera of the tile off
+			const removedSources = previousTrackSources.filter(source => !newTrackSources.includes(source));
+			removedSources.forEach(source => {
+				const prevTrack = previousParticipantState.getTrack(source);
+				this.triggerEvents('RemoteMediaRemoved', [participant, prevTrack]);
+			});
 			if (participant.participantTracks) {
 				Object.values(participant.participantTracks).forEach(track => {
-					newTrackSources.push(track.source);
 					track.userId = userId;
 					this.#privateProperties.tracksDataFromSocket[track.sid] = track;
 					if (track.muted && track.source === MediaStreamsKinds.Microphone) {
@@ -13625,11 +19702,6 @@ this.BX = this.BX || {};
 					}
 				});
 			}
-			const removedSources = previousTrackSources.filter(source => !newTrackSources.includes(source));
-			removedSources.forEach(source => {
-				const prevTrack = previousParticipantState.getTrack(source);
-				this.triggerEvents('RemoteMediaRemoved', [participant, prevTrack]);
-			});
 			if (this.#privateProperties.videoStreamSetupErrorList[userId]) {
 				const kindArray = [...this.#privateProperties.videoStreamSetupErrorList[userId]];
 				delete this.#privateProperties.videoStreamSetupErrorList[userId];
@@ -13677,7 +19749,7 @@ this.BX = this.BX || {};
 			if (remoteTrack.source === MediaStreamsKinds.Camera) {
 				const quality = this.#calculateVideoQualityForUser(userId, remoteTrack.source);
 				this.setLog(`Quality of video for a participant with id ${participant.userId} (sid: ${participant.sid}) was changed to ${quality} after receiving`, LOG_LEVEL.INFO);
-				participant.setStreamQuality(quality);
+				this.#setStreamQualityFoParticipant(participant, quality);
 			}
 			const streamRemovingId = Util.getUuidv4();
 			participant.streamRemovingId[remoteTrack.source] = streamRemovingId;
@@ -13776,6 +19848,18 @@ this.BX = this.BX || {};
 				return;
 			}
 			Object.keys(userWatchers).forEach(trackId => this.#forgetRemoteAudioTrack(trackId, reason));
+		}
+		#cancelPendingSubscriptionsMissingFrom(userId, participantTracks) {
+			const userSubscriptions = this.#privateProperties.pendingSubscriptions[userId];
+			if (!userSubscriptions) {
+				return;
+			}
+			const keptTrackIds = participantTracks ? Object.values(participantTracks).map(track => track.sid) : [];
+			Object.keys(userSubscriptions).filter(trackId => !keptTrackIds.includes(trackId)).forEach(trackId => {
+				clearTimeout(userSubscriptions[trackId].timeout);
+				delete userSubscriptions[trackId];
+				this.setLog(`Track with id ${trackId} is gone from a participant with id ${userId}, cancel the subscription attempt`, LOG_LEVEL.WARNING);
+			});
 		}
 		#forgetRemoteAudioTracksMissingFrom(userId, participantTracks, reason) {
 			const userWatchers = this.#privateProperties.remoteAudioWatchersByUser[userId];
@@ -13935,7 +20019,7 @@ this.BX = this.BX || {};
 						}
 					}
 				} else {
-					this.setLog(`Mute self signal (${data.muted}) getting failed - trackId: ${trackId}`, LOG_LEVEL.INFO);
+					this.setLog(`Mute self signal (${data.muted}) getting failed - trackId: ${trackId}`, LOG_LEVEL.WARNING);
 				}
 				return;
 			}
@@ -14644,6 +20728,82 @@ this.BX = this.BX || {};
 						}
 					}
 					this.triggerEvents('CallStatsReceived', [statsAll]);
+
+					// QoS pipeline: collect stats → send ReportStats to server → local diagnostic → worst-of resolver → antenna event.
+					// statsAll already contains enriched publisher/subscriber arrays built above,
+					// matching the { publisher: Array, subscriber: Array } shape collectStats expects.
+					if (this.#qosCollector) {
+						// Collector returns { payload, diagnostics }:
+						//   payload     — wire-ready ReportStats (API-01); sent to server.
+						//   diagnostics — client-only fields consumed by QoSLocalDiagnostic.
+						const {
+							payload,
+							diagnostics
+						} = this.#qosCollector.collectStats(statsAll);
+						if (payload) {
+							// Log the wire payload before sending.
+							logStats(payload);
+
+							// Send ReportStats to the server via the same socket transport as other signals.
+							// Only send when the socket is open (readyState === 1, i.e. isConnected()-equivalent).
+							const sent = this.#sendSignal({
+								[CONTRACT_REPORT_STATS_SIGNAL_KEY]: payload
+							});
+							if (sent === false) {
+								this.#qosUplinkSendFailCount += 1;
+							} else {
+								// Successful send — reset the consecutive-fail counter.
+								this.#qosUplinkSendFailCount = 0;
+							}
+
+							// Log send outcome.
+							logSendStats(payload, sent !== false);
+						}
+
+						// Run local diagnostic and composite resolver for own antenna.
+						if (this.#qosLocalDiagnostic && this.#qosResolver) {
+							// Diagnose own streams from this tick's diagnostics.
+							const {
+								state: localState,
+								reason: localReason
+							} = this.#qosLocalDiagnostic.diagnose(diagnostics);
+							logLocalDiagnostic({
+								state: localState,
+								reason: localReason
+							}, diagnostics);
+
+							// Determine downlink staleness: server state is fresh if received within the downlink window.
+							const downlinkWindowMs = this.#privateProperties.statsTimeout * DEFAULT_RESOLVER_CONFIG.downlinkStaleTicks;
+							const serverFresh = this.#qosLastServerStateTs > 0 && Date.now() - this.#qosLastServerStateTs <= downlinkWindowMs;
+
+							// Uplink staleness: reconnect in progress or consecutive send-fail threshold exceeded.
+							const sendFailDegraded = this.#qosUplinkSendFailCount >= DEFAULT_RESOLVER_CONFIG.uplinkSendFailThreshold;
+							const uplinkStale = sendFailDegraded || this.#qosUplinkStale;
+
+							// When uplink or downlink is stale, escalate local state to at least 'medium' / 'network'.
+							let effectiveLocalState = localState;
+							let effectiveLocalReason = localReason;
+							if (uplinkStale || !serverFresh && this.#qosLastServerStateTs > 0) {
+								if (localState === 'neutral') {
+									effectiveLocalState = 'medium';
+									effectiveLocalReason = 'network';
+								}
+							}
+
+							// Composite resolver — worst-of server + local, with smoothing.
+							// Falls back to neutral/none when no server state has been received yet (serverFresh=false).
+							const serverState = this.#privateProperties.localQosState || 'neutral';
+							const serverReason = this.#privateProperties.localQosReason || 'none';
+							const resolved = this.#qosResolver.resolveSelfQos(serverState, serverReason, serverFresh, effectiveLocalState, effectiveLocalReason);
+							logResolved(resolved);
+							this.triggerEvents('QoSStateChanged', [{
+								participantId: this.#privateProperties.userId,
+								qosState: resolved.state,
+								qosReason: resolved.reason,
+								source: resolved.source
+							}]);
+						}
+					}
 				} catch (e) {
 					this.#privateProperties.nqe?.resetPendingWindow();
 
@@ -14693,13 +20853,7 @@ this.BX = this.BX || {};
 			this.#privateProperties.peerConnectionFailed = false;
 		}
 		#releaseStream(mediaStreamKind) {
-			const streamTypes = {
-				[MediaStreamsKinds.Camera]: 'cameraStream',
-				[MediaStreamsKinds.Microphone]: 'microphoneStream',
-				[MediaStreamsKinds.Screen]: 'screenStream',
-				[MediaStreamsKinds.ScreenAudio]: 'screenStream'
-			};
-			const streamType = streamTypes[mediaStreamKind];
+			const streamType = STREAM_SLOT_BY_KIND[mediaStreamKind];
 			if (streamType) {
 				this.#privateProperties[streamType]?.getTracks?.()?.forEach(track => {
 					track.onended = null;
@@ -14745,7 +20899,6 @@ this.BX = this.BX || {};
 		}
 	}
 	class Participant {
-		#socketConnect;
 		#failedSubscriptions;
 		name = '';
 		image = '';
@@ -14762,7 +20915,9 @@ this.BX = this.BX || {};
 		videoPaused = false;
 		isLocalVideoMute = false;
 		streamRemovingId = {};
-		constructor(participant, socket) {
+		#confirmedCameraStreamQualityTrackId = null;
+		#confirmedCameraStreamQuality = null;
+		constructor(participant) {
 			this.name = participant?.name || '';
 			this.image = participant?.image || '';
 			this.userId = participant?.userId || '';
@@ -14772,7 +20927,6 @@ this.BX = this.BX || {};
 			this.screenSharingEnabled = participant?.screenSharingEnabled || false;
 			this.isSpeaking = participant?.isSpeaking || false;
 			this.isHandRaised = participant?.isHandRaised || false;
-			this.#socketConnect = socket;
 			this.#failedSubscriptions = {};
 		}
 		subscribeTrack(MediaStreamKind) {}
@@ -14804,6 +20958,14 @@ this.BX = this.BX || {};
 		getTrack(MediaStreamKind) {
 			return this.tracks?.[MediaStreamKind];
 		}
+
+		// A signal that carries no sid says nothing about the participant, so it leaves the known one alone.
+		updateSid(sid) {
+			if (!sid) {
+				return;
+			}
+			this.sid = sid;
+		}
 		addFailedSubscription(mediaStreamKind) {
 			this.#failedSubscriptions[mediaStreamKind] = true;
 		}
@@ -14814,22 +20976,19 @@ this.BX = this.BX || {};
 			return Boolean(this.#failedSubscriptions[mediaStreamKind]);
 		}
 		setStreamQuality(quality) {
-			if (this.cameraStreamQuality === quality || this.videoPaused) {
-				return;
+			const cameraTrack = this.getTrack(MediaStreamsKinds.Camera);
+			if (!cameraTrack?.subscribed || this.videoPaused) {
+				return false;
 			}
-			if (this.tracks?.[MediaStreamsKinds.Camera]) {
+			return this.#confirmedCameraStreamQualityTrackId !== cameraTrack.id || this.#confirmedCameraStreamQuality !== quality;
+		}
+		confirmStreamQuality(quality) {
+			const cameraTrack = this.getTrack(MediaStreamsKinds.Camera);
+			if (cameraTrack) {
 				this.cameraStreamQuality = quality;
-				const trackId = this.tracks[MediaStreamsKinds.Camera].id;
-				this.tracks[MediaStreamsKinds.Camera].track.currentVideoQuality = quality;
-				const signal = {
-					trackSetting: {
-						trackSids: [trackId],
-						quality: quality
-					}
-				};
-				if (this.#socketConnect?.readyState === 1) {
-					this.#socketConnect.send(JSON.stringify(signal));
-				}
+				this.#confirmedCameraStreamQualityTrackId = cameraTrack.id;
+				this.#confirmedCameraStreamQuality = quality;
+				cameraTrack.track.currentVideoQuality = quality;
 			}
 		}
 	}
@@ -15014,6 +21173,7 @@ this.BX = this.BX || {};
 		screenState: 'Call::screenState',
 		commonRecordState: 'Call::commonRecordState',
 		emotion: 'Call::emotion',
+		reaction: 'Call::reaction',
 		customMessage: 'Call::customMessage',
 		showUsers: 'Call::showUsers',
 		showAll: 'Call::showAll',
@@ -15023,12 +21183,33 @@ this.BX = this.BX || {};
 		viewerJoined: 'Call::viewerJoined',
 		viewerLeft: 'Call::viewerLeft'
 	};
+
+	// `SenderType.Client` of the pull client: the mark pull puts on a message another client sent
+	// through `PullClient.sendMessage`. A decision of the server never carries it. Declared here
+	// rather than imported, because call.core does not depend on the pull extension.
+	const PULL_SENDER_TYPE_CLIENT = 1;
 	const BitrixCallEvent$1 = {
 		onCallConference: 'BitrixCall::onCallConference'
 	};
 	const pingPeriod$2 = 5000;
 	const backendPingPeriod$2 = 25000;
 	const reinvitePeriod$3 = 5500;
+
+	// ALG-01: the finite recovery series. Long enough for the previous capture to be released, short
+	// enough for the user not to decide the camera is broken.
+	const CAMERA_RECOVERY_MAX_ATTEMPTS$1 = 3;
+	const CAMERA_RECOVERY_DELAYS$1 = [2000, 5000, 10000];
+
+	// Capture errors that are an answer rather than an accident: a refused permission, and no camera at all -
+	// the fallback capture drops the device id, so a camera it cannot find does not exist. Another attempt
+	// gets the same answer; only the person can change it. The legacy names are what older Chromium throws.
+	const CAMERA_CAPTURE_REFUSALS$1 = new Set(['NotAllowedError', 'PermissionDeniedError', 'SecurityError', 'NotFoundError', 'DevicesNotFoundError']);
+
+	/** What woke the recovery up. Both answers are the same; the name reaches the journal only. */
+	const CameraRecoverySource$1 = Object.freeze({
+		PublishFailed: 'PublishFailed',
+		PublishEnded: 'PublishEnded'
+	});
 
 	// const MAX_USERS_WITHOUT_SIMULCAST = 6;
 
@@ -15037,6 +21218,20 @@ this.BX = this.BX || {};
 		// The reconnect event is sent by the reconnectionEventCount setter, which sees no reason of its own.
 		#reconnectionReason = null;
 		#reconnectionReasonInfo = null;
+		#cameraOffHeldForRecapture = false;
+
+		// ALG-01 state. It belongs to this connection and dies with it: the counter and the timer are
+		// dropped in destroy(), and every connection point starts a new incident.
+		#cameraRecoveryAttempt = 0;
+		#cameraRecoveryNotified = false;
+		#cameraRecoveryTimeout = null;
+		// A recovery attempt reaches setVideoEnabled as a User change, exactly like the button does. This
+		// marks the synchronous window of the attempt so its own event does not reset the series it belongs to.
+		#cameraRecoveryInProgress = false;
+		// The name of the refusal the last camera capture ended with. The client API reports the error and
+		// the failed publication as two separate events; this carries the first over to the second.
+		#cameraCaptureRefusal = null;
+		#screenSharedAt = null;
 		constructor(config) {
 			super(config);
 			this.invitePeriod = config.invitePeriod > 0 ? config.invitePeriod : Util.getCallInvitePeriod();
@@ -15054,6 +21249,7 @@ this.BX = this.BX || {};
 			this._localUserState = UserState.Idle;
 			this.clientEventsBound = false;
 			this._screenShared = false;
+			this.waitingLocalScreenShare = false;
 			this.videoAllowedFrom = UserMnemonic.all;
 			this.direction = EndpointDirection.SendRecv;
 			this.floorRequestActive = false;
@@ -15242,6 +21438,7 @@ this.BX = this.BX || {};
 			}
 			this.muted = event.data.isMicrophoneMuted;
 			if (this.CallApi) {
+				this.#logMicrophoneStateChanged(event.data);
 				if (!event.data.calledProgrammatically) {
 					this.signaling.sendMicrophoneState(!this.muted);
 				}
@@ -15264,24 +21461,203 @@ this.BX = this.BX || {};
 				return;
 			}
 			this.videoEnabled = event.data.isCameraOn;
+			this.logCameraState('setVideoEnabled', event.data.reason);
+
+			// A decision closes the incident: the button - the notification action included - and a room
+			// policy both make whatever the series was chasing irrelevant. A failure must not, it is the
+			// very thing the series exists for.
+			if (event.data.reason !== CameraStateReason.Failure && !this.#cameraRecoveryInProgress) {
+				this.#resetRecovery();
+			}
 			if (this.CallApi) {
+				this.#logCameraStateChanged(event.data, !this.videoEnabled && !this.localVideoShown ? call_lib_mediaLog.MediaReason.LocalVideoNotShown : null);
 				if (!event.data.calledProgrammatically) {
 					this.signaling.sendCameraState(this.videoEnabled);
+					if (!this.videoEnabled) {
+						this.#cameraOffHeldForRecapture = false;
+					}
 				}
 				if (this.videoEnabled) {
 					if (!this.CallApi.isVideoPublished()) {
 						this.#setPublishingState(MediaStreamsKinds.Camera, true);
 					}
 					this.localVideoShown = true;
-					this.CallApi.enableVideo();
+					this.CallApi.enableVideo({
+						calledFrom: 'setVideoEnabled'
+					});
 				} else {
 					if (this.localVideoShown) {
 						this.localVideoShown = false;
-						this.CallApi.disableVideo();
+						this.CallApi.disableVideo({
+							calledFrom: 'setVideoEnabled'
+						});
 					}
 				}
 			}
 		};
+
+		/**
+		 * The journal of the call object is the only client journal that reaches the log dump, and the camera
+		 * state was not written to any of them. One flat greppable line per transition, no state dumps.
+		 */
+		logCameraState(source, reason) {
+			const fact = Hardware.isCameraOn ? 'on' : 'off';
+			const intent = Hardware.cameraIntent ? 'on' : 'off';
+			this.log(`[camera] engine=classic, source=${source}, reason=${reason ?? 'unknown'}, fact=${fact}, intent=${intent}, api=legacy`);
+		}
+		#logMicrophoneStateChanged(data, skipReason = null) {
+			this.#logMediaStateChanged(data, {
+				event: call_lib_mediaLog.MediaLogEvent.MicStateChanged,
+				kind: call_lib_mediaLog.MediaKind.Microphone,
+				requested: !data.isMicrophoneMuted
+			}, skipReason);
+		}
+		#logCameraStateChanged(data, skipReason = null) {
+			this.#logMediaStateChanged(data, {
+				event: call_lib_mediaLog.MediaLogEvent.CameraStateChanged,
+				kind: call_lib_mediaLog.MediaKind.Camera,
+				requested: data.isCameraOn,
+				cameraReason: data.reason
+			}, skipReason);
+		}
+		#logMediaStateChanged(data, record, skipReason) {
+			if (this.#isChangeRecordedByInitiator(data.trace)) {
+				return;
+			}
+			call_lib_mediaLog.MediaLog.write({
+				level: call_lib_mediaLog.MediaLogLevel.Info,
+				source: data.trace?.source ?? call_lib_mediaLog.MediaSource.System,
+				reason: data.trace?.reason ?? call_lib_mediaLog.MediaReason.Unspecified,
+				calledProgrammatically: Boolean(data.calledProgrammatically),
+				applied: !skipReason,
+				...(skipReason ? {
+					skipped: true,
+					skipReason
+				} : {}),
+				...record
+			});
+		}
+
+		/**
+		 * Forced changes whose initiator has already written the decision with its details: the state change
+		 * they cause is the same event, and a second record would describe it twice.
+		 */
+		#isChangeRecordedByInitiator(trace) {
+			const recordedByInitiator = [{
+				source: call_lib_mediaLog.MediaSource.Background,
+				reason: call_lib_mediaLog.MediaReason.BackgroundRepublishFailed
+			}, {
+				source: call_lib_mediaLog.MediaSource.Join,
+				reason: call_lib_mediaLog.MediaReason.MaxVideoUsers
+			}, {
+				source: call_lib_mediaLog.MediaSource.Join,
+				reason: call_lib_mediaLog.MediaReason.UserChoice
+			}, {
+				source: call_lib_mediaLog.MediaSource.Join,
+				reason: call_lib_mediaLog.MediaReason.AutoMuteManyParticipants
+			}, {
+				source: call_lib_mediaLog.MediaSource.System,
+				reason: call_lib_mediaLog.MediaReason.ResetMediaState
+			}];
+			return recordedByInitiator.some(({
+				source,
+				reason
+			}) => source === trace?.source && reason === trace?.reason);
+		}
+
+		/**
+		 * Brings the actual camera state back to what the user asked for at a connection point: a technical
+		 * failure clears the fact and keeps the intent, so the camera has to come back together with the sound.
+		 * Publication is left to the regular path - the hardware event this raises reaches setVideoEnabled - so
+		 * the caller must not enable video again after a true answer, or the camera is published twice.
+		 */
+		recoverCameraByIntent(source) {
+			if (!Hardware.cameraIntent || Hardware.isCameraOn) {
+				return false;
+			}
+
+			// The room can forbid video in the middle of the call, and the intent outlives that ban: bringing
+			// the camera back would light the button over a camera publishing nothing. The ban is a decision,
+			// so it takes the intent down here the same way the connection points do.
+			if (!Util.havePermissionToBroadcast('cam')) {
+				this.logCameraState(`${source}.recoveryForbidden`, CameraStateReason.Policy);
+				Hardware.setIsCameraOn({
+					isCameraOn: false,
+					reason: CameraStateReason.Policy
+				});
+				return false;
+			}
+			this.logCameraState(`${source}.recovery`, CameraStateReason.User);
+			Hardware.setIsCameraOn({
+				isCameraOn: true,
+				reason: CameraStateReason.User
+			});
+			return Hardware.isCameraOn;
+		}
+
+		/**
+		 * ALG-01 `resetRecovery()`: a successful publication, a decision of the user or of the room, and a
+		 * new connection all close the incident - the counter, the notification and any pending attempt.
+		 */
+		#resetRecovery() {
+			if (this.#cameraRecoveryTimeout) {
+				clearTimeout(this.#cameraRecoveryTimeout);
+				this.#cameraRecoveryTimeout = null;
+			}
+			this.#cameraRecoveryAttempt = 0;
+			this.#cameraRecoveryNotified = false;
+		}
+
+		/**
+		 * ALG-01 `onTrigger(source)`: resolves the discrepancy "the user wants video, nothing is published"
+		 * with a finite series of attempts. An attempt is nothing but the intent applied to the actual state
+		 * again - `recoverCameraByIntent` - so publication stays in the one queue the regular path uses and
+		 * no operation of this method ever touches a track or the client API.
+		 *
+		 * `isVideoPublished()` is the only gate here on purpose: the series keeps no state of its own, and a
+		 * camera published by anyone closes it. A republication in flight is not such a camera - its window
+		 * reads as an unpublished one and an attempt is spent on it - but a second publication cannot come
+		 * out of that attempt either: an attempt is nothing but `recoverCameraByIntent`, which returns at
+		 * once while the intent is already applied, and `enableVideo` is suppressed for the whole window.
+		 */
+		#onCameraRecoveryTrigger(source) {
+			if (!Hardware.cameraIntent) {
+				return;
+			}
+			if (this.CallApi?.isVideoPublished()) {
+				return;
+			}
+			if (this.#cameraRecoveryAttempt >= CAMERA_RECOVERY_MAX_ATTEMPTS$1) {
+				if (!this.#cameraRecoveryNotified) {
+					this.#cameraRecoveryNotified = true;
+					this.logCameraState('cameraRecovery.exhausted', CameraStateReason.Failure);
+					this.runCallback(CallEvent.onCameraRecoveryFailed, {
+						attempts: this.#cameraRecoveryAttempt
+					});
+				}
+				return;
+			}
+
+			// One attempt in flight at a time: several triggers describing the same discrepancy - a failure
+			// arriving right after a connection point - would otherwise spend the whole series at once.
+			if (this.#cameraRecoveryTimeout) {
+				return;
+			}
+			this.#cameraRecoveryAttempt += 1;
+			this.log(`[camera] engine=classic, source=${source}, recoveryAttempt=${this.#cameraRecoveryAttempt}`);
+			this.#cameraRecoveryTimeout = setTimeout(() => {
+				this.#cameraRecoveryTimeout = null;
+				if (!Hardware.cameraIntent || this.CallApi?.isVideoPublished()) {
+					return;
+				}
+				this.#cameraRecoveryInProgress = true;
+				try {
+					this.recoverCameraByIntent(`cameraRecovery.attempt${this.#cameraRecoveryAttempt}`);
+				} finally {
+					this.#cameraRecoveryInProgress = false;
+				}
+			}, CAMERA_RECOVERY_DELAYS$1[this.#cameraRecoveryAttempt - 1]);
+		}
 		setCameraId(cameraId) {
 			if (this.cameraId === cameraId) {
 				return;
@@ -15424,6 +21800,14 @@ this.BX = this.BX || {};
 		sendCustomMessage(message, repeatOnConnect) {
 			this.signaling.sendCustomMessage(message, repeatOnConnect);
 		}
+		sendReaction(reactionId) {
+			const author = Util.getUserCached(this.userId) ?? {};
+			this.signaling.sendReaction(createReactionEnvelope(reactionId, {
+				userId: this.userId,
+				firstName: author.first_name,
+				lastName: author.last_name
+			}));
+		}
 		/**
 		 * Updates list of users,
 		 */
@@ -15467,8 +21851,10 @@ this.BX = this.BX || {};
 			});
 			this.CallApi.startScreenShare();
 		}
-		stopScreenSharing() {
-			this.#onBeforeLocalMediaRendererRemoved(MediaStreamsKinds.Screen);
+		stopScreenSharing({
+			reason
+		} = {}) {
+			this.#onBeforeLocalMediaRendererRemoved(MediaStreamsKinds.Screen, reason ?? call_lib_mediaLog.MediaReason.Unspecified);
 		}
 		isScreenSharingStarted() {
 			return this.screenShared || this.waitingLocalScreenShare;
@@ -15481,54 +21867,90 @@ this.BX = this.BX || {};
 		 * Invites users to participate in the call.
 		 */
 		inviteUsers(config = {}) {
-			this.ready = true;
+			this.beginParticipation();
 			let users = main_core.Type.isArray(config.users) ? config.users : this.users;
-			this.attachToConference().then(() => {
-				this.signaling.sendPingToUsers({
-					userId: users
-				});
-				if (users.length > 0) {
-					return this.signaling.inviteUsers({
-						userIds: users,
-						video: Hardware.isCameraOn ? 'Y' : 'N',
-						show: config.show === true ? 'Y' : 'N'
-					});
-				}
-			}).then(() => {
-				this.state = call_mapping.CallState.Connected;
-				this.runCallback(CallEvent.onJoin, {
-					local: true
-				});
-				for (let i = 0; i < users.length; i++) {
-					const userId = parseInt(users[i]);
-					if (!this.users.includes(userId)) {
-						this.users.push(userId);
-					}
-					if (!this.peers[userId]) {
-						this.peers[userId] = this.createPeer(userId);
-						if (this.type === call_mapping.CallType.Instant) {
-							this.runCallback(CallEvent.onUserInvited, {
-								userId: userId
-							});
-						}
-					}
-					if (this.type === call_mapping.CallType.Instant) {
-						this.peers[userId].onInvited();
-						this.scheduleRepeatInvite();
-					}
-				}
-			}).catch(e => {
-				this.#onFatalError(e);
+
+			// The fatal handler is bound to the attach alone: a `.catch` closing the whole chain would
+			// take a refused invite request into the fatal path as well.
+			return this.attachToConference().then(() => this.#sendInvite(users, config), error => this.#onFatalError(error));
+		}
+		#sendInvite(users, config) {
+			this.signaling.sendPingToUsers({
+				userId: users
 			});
+			if (users.length === 0) {
+				return this.#finishInvite(users);
+			}
+
+			// The chain is entered through a native promise: the signaling of this engine answers with
+			// `BX.Promise`, which keeps neither the outcome nor the settling to a chain built on it.
+			return Promise.resolve(this.signaling.inviteUsers({
+				userIds: users,
+				video: Hardware.isCameraOn ? 'Y' : 'N',
+				show: config.show === true ? 'Y' : 'N',
+				manualInvite: config.manualInvite === true ? 'Y' : 'N',
+				inviteGenerationId: this.startInviteGeneration()
+			})).then(() => this.#finishInvite(users), error => this.#onInviteRejected(error));
+		}
+
+		/**
+		 * Everything past the answer of the server belongs to the fatal path of the call, not to the
+		 * refusal of the request: the caller must not read a call that half assembled itself as a server
+		 * that turned the invite down.
+		 */
+		#finishInvite(users) {
+			try {
+				this.#onUsersInvited(users);
+			} catch (error) {
+				this.#onFatalError(error);
+			}
+		}
+		#onUsersInvited(users) {
+			this.state = call_mapping.CallState.Connected;
+			this.runCallback(CallEvent.onJoin, {
+				local: true
+			});
+			for (let i = 0; i < users.length; i++) {
+				const userId = parseInt(users[i]);
+				if (!this.users.includes(userId)) {
+					this.users.push(userId);
+				}
+				if (!this.peers[userId]) {
+					this.peers[userId] = this.createPeer(userId);
+					if (this.type === call_mapping.CallType.Instant) {
+						this.runCallback(CallEvent.onUserInvited, {
+							userId: userId
+						});
+					}
+				}
+				if (this.type === call_mapping.CallType.Instant) {
+					this.peers[userId].onInvited();
+					this.scheduleRepeatInvite();
+				}
+			}
+		}
+
+		/**
+		 * The server refused the request: no repeat is planned and the refusal is passed on - the caller
+		 * decides what to show. The peers are left as they stand. On the first invite there is nothing
+		 * to roll back, as they are created only once the server has accepted it; on a repeated one
+		 * they are already being called, and a peer of this engine dropped back to Idle takes
+		 * `#onPeerStateChanged` into `hangup()` as soon as nobody else is participating - which would
+		 * end the very call the refusal must leave alone.
+		 */
+		#onInviteRejected(error) {
+			this.log('Invite request refused', error);
+			throw error;
 		}
 		scheduleRepeatInvite() {
 			clearTimeout(this.reinviteTimeout);
-			this.reinviteTimeout = setTimeout(() => this.repeatInviteUsers(), reinvitePeriod$3);
+			// Nothing awaits the repeat, and its refusal is already reported by the handler.
+			this.reinviteTimeout = setTimeout(() => this.repeatInviteUsers().catch(() => {}), reinvitePeriod$3);
 		}
 		repeatInviteUsers() {
 			clearTimeout(this.reinviteTimeout);
 			if (!this.ready) {
-				return;
+				return Promise.resolve();
 			}
 			let usersToRepeatInvite = [];
 			for (let userId in this.peers) {
@@ -15537,14 +21959,15 @@ this.BX = this.BX || {};
 				}
 			}
 			if (usersToRepeatInvite.length === 0) {
-				return;
+				return Promise.resolve();
 			}
 			const inviteParams = {
 				userIds: usersToRepeatInvite,
 				video: Hardware.isCameraOn ? 'Y' : 'N',
-				repeated: 'Y'
+				repeated: 'Y',
+				inviteGenerationId: this.getInviteGenerationId()
 			};
-			this.signaling.inviteUsers(inviteParams).then(() => this.scheduleRepeatInvite());
+			return Promise.resolve(this.signaling.inviteUsers(inviteParams)).then(() => this.scheduleRepeatInvite(), error => this.#onInviteRejected(error));
 		}
 		/**
 		 * @param {Object} config
@@ -15552,7 +21975,7 @@ this.BX = this.BX || {};
 		 * @param {bool?} [config.joinAsViewer]
 		 */
 		answer(config = {}) {
-			this.ready = true;
+			this.beginParticipation();
 			const joinAsViewer = config.joinAsViewer === true;
 			this.videoEnabled = Hardware.isCameraOn;
 			this.muted = Hardware.isMicrophoneMuted;
@@ -15572,8 +21995,40 @@ this.BX = this.BX || {};
 				this.#onFatalError(err);
 			});
 		}
+		endParticipation() {
+			super.endParticipation();
+			for (let userId in this.vads) {
+				if (this.vads[userId]) {
+					this.vads[userId].destroy();
+					delete this.vads[userId];
+				}
+			}
+			if (this.localVAD) {
+				this.localVAD.destroy();
+				this.localVAD = null;
+			}
+			clearInterval(this.microphoneLevelInterval);
+			this.microphoneLevelInterval = null;
+			this.#releaseScreenShare();
+		}
+
+		/**
+		 * Bypasses the setter, which would signal the share state to the other participants.
+		 * The event closes the "you are sharing your screen" popup.
+		 */
+		#releaseScreenShare() {
+			if (!this._screenShared && !this.waitingLocalScreenShare) {
+				return;
+			}
+			this._screenShared = false;
+			this.waitingLocalScreenShare = false;
+			this.runCallback(CallEvent.onUserScreenState, {
+				userId: this.userId,
+				screenState: false
+			});
+		}
 		decline(code) {
-			this.ready = false;
+			this.endParticipation();
 			const data = {
 				callId: this.id,
 				callInstanceId: this.instanceId
@@ -15592,13 +22047,8 @@ this.BX = this.BX || {};
 			const tempError = new Error();
 			tempError.name = "Call stack:";
 			this.log("Hangup received \n" + tempError.stack);
-			if (this.localVAD) {
-				this.localVAD.destroy();
-				this.localVAD = null;
-			}
-			clearInterval(this.microphoneLevelInterval);
 			let data = {};
-			this.ready = false;
+			this.endParticipation();
 			if (typeof code != 'undefined') {
 				data.code = code;
 			}
@@ -15623,15 +22073,17 @@ this.BX = this.BX || {};
 				// for future reconnections
 				this.reinitPeers();
 			}
+			this.#logScreenShareStopped(call_lib_mediaLog.MediaReason.Hangup);
 			if (this.CallApi) {
 				this.CallApi._replaceVideoSharing = false;
 				this.CallApi.hangup();
+				this.#releaseMediaLogSink();
+				call_lib_mediaLog.MediaLog.releaseContext(this.uuid);
 				this.CallApi = null;
 			} else {
 				this.log("Tried to hangup, but this.CallApi points nowhere");
 				console.error("Tried to hangup, but this.CallApi points nowhere");
 			}
-			this.screenShared = false;
 			this.localVideoShown = false;
 			this.floorRequestActive = false;
 		}
@@ -15649,6 +22101,8 @@ this.BX = this.BX || {};
 				this.sendTelemetryEvent("call");
 				try {
 					this.localUserState = UserState.Connecting;
+					this.#releaseMediaLogSink();
+					this.#setMediaLogContext();
 					this.CallApi = new CallLegacy(this.userId);
 
 					/*if (Hardware.isCameraOn) // transfered to #onCallConnected
@@ -15704,10 +22158,31 @@ this.BX = this.BX || {};
 			this.sendTelemetryEvent("connect");
 			this.localUserState = UserState.Connected;
 			const MAX_USERS_WITH_VIDEO = Util.countDisableCameraNewJoinedUsersFeature();
+
+			// A decision, and it runs before the intent is reconciled below: a camera the room put out must not
+			// be brought back by the recovery.
 			if (Util.isDisableCameraNewJoinedUsersFeatureEnabled() && this.CallApi.remoteParticipantsCount >= MAX_USERS_WITH_VIDEO)
 				// task-596223
 				{
-					Hardware.isCameraOn = false;
+					if (Hardware.isCameraOn) {
+						call_lib_mediaLog.MediaLog.write({
+							event: call_lib_mediaLog.MediaLogEvent.CameraForcedOff,
+							level: call_lib_mediaLog.MediaLogLevel.Warning,
+							kind: call_lib_mediaLog.MediaKind.Camera,
+							source: call_lib_mediaLog.MediaSource.Join,
+							reason: call_lib_mediaLog.MediaReason.MaxVideoUsers,
+							maxUsersWithVideo: MAX_USERS_WITH_VIDEO,
+							remoteParticipantsCount: this.CallApi.remoteParticipantsCount
+						});
+					}
+					Hardware.setIsCameraOn({
+						isCameraOn: false,
+						reason: CameraStateReason.Policy,
+						trace: {
+							source: call_lib_mediaLog.MediaSource.Join,
+							reason: call_lib_mediaLog.MediaReason.MaxVideoUsers
+						}
+					});
 				}
 			this.CallApi.on('Failed', this.#onCallDisconnected);
 			this.signaling.sendMicrophoneState(!Hardware.isMicrophoneMuted);
@@ -15719,7 +22194,13 @@ this.BX = this.BX || {};
 				calledFrom: 'onCallConnected',
 				disabled: Hardware.isMicrophoneMuted
 			});
-			if (Hardware.isCameraOn) {
+
+			// ALG-01, the Connected and Reconnected triggers: a new connection is a new incident. The attempt
+			// they carry is the reconciliation right below, which is the one initiator of publication this
+			// point may have - a second, delayed one would publish the camera twice.
+			this.#resetRecovery();
+			const cameraRecovered = this.recoverCameraByIntent('onCallConnected');
+			if (!cameraRecovered && Hardware.isCameraOn) {
 				this.localVideoShown = true;
 				if (!this.CallApi.isVideoPublished()) {
 					this.#setPublishingState(MediaStreamsKinds.Camera, true);
@@ -15738,8 +22219,24 @@ this.BX = this.BX || {};
 			this.log("Could not attach to conference", e);
 			this.sendTelemetryEvent("connect_failure");
 			this.localUserState = UserState.Failed;
-			this.CallApi.enableSilentLogging(false);
+			call_lib_mediaLog.MediaLog.requeue(this.CallApi.takeUnsentLogRecords());
 			this.CallApi.setLoggerCallback(null);
+		}
+		/**
+		 * The journal delivers to the last attached CallApi: one that is let go keeps receiving records
+		 * nobody sends, so its sink is detached and the unsent queue goes back to the journal.
+		 */
+		#releaseMediaLogSink() {
+			call_lib_mediaLog.MediaLog.requeue(this.CallApi?.takeUnsentLogRecords?.());
+		}
+		#setMediaLogContext() {
+			call_lib_mediaLog.MediaLog.setContext({
+				callUuid: this.uuid,
+				userId: this.userId,
+				engine: 'legacy',
+				isDesktop: Util.isDesktop(),
+				desktopApi: window.BXDesktopSystem?.ApiVersion?.() ?? null
+			});
 		}
 		bindCallEvents() {
 			this.CallApi.on('PublishSucceed', this.#onLocalMediaRendererAdded);
@@ -15782,6 +22279,8 @@ this.BX = this.BX || {};
 			// }
 			this.CallApi.on('UpdatePacketLoss', this.#onUpdatePacketLoss);
 			this.CallApi.on('ConnectionQualityChanged', this.#onConnectionQualityChanged);
+			this.CallApi.on('QoSStateChanged', this.#onQoSStateChanged);
+			this.CallApi.on('QoSNotifyRequested', this.#onQoSNotifyRequested);
 			this.CallApi.on('ToggleRemoteParticipantVideo', this.#onToggleRemoteParticipantVideo);
 			this.CallApi.on('TrackSubscriptionFailed', this.#onTrackSubscriptionFailed);
 		}
@@ -15820,6 +22319,8 @@ this.BX = this.BX || {};
 				// }
 				this.CallApi.on('UpdatePacketLoss', BX.DoNothing);
 				this.CallApi.on('ConnectionQualityChanged', BX.DoNothing);
+				this.CallApi.on('QoSStateChanged', BX.DoNothing);
+				this.CallApi.on('QoSNotifyRequested', BX.DoNothing);
 				this.CallApi.on('ToggleRemoteParticipantVideo', BX.DoNothing);
 				this.CallApi.on('TrackSubscriptionFailed', BX.DoNothing);
 			}
@@ -15922,7 +22423,7 @@ this.BX = this.BX || {};
 				if (command !== 'Call::ping') {
 					this.log("Signaling: " + command + "; Parameters: " + JSON.stringify(params));
 				}
-				this.pullEventHandlers[command].call(this, params);
+				this.pullEventHandlers[command].call(this, params, extra);
 			}
 		}
 		#onPullEventAnswer = params => {
@@ -15952,13 +22453,14 @@ this.BX = this.BX || {};
 				local: false
 			});
 		}
-		#onPullEventHangup = params => {
-			const senderId = params.senderId;
-			if (this.userId === senderId && params.callInstanceId && this.instanceId !== params.callInstanceId) {
-				// Call declined by the same user elsewhere
-				this.runCallback(CallEvent.onLeave, {
-					local: false
-				});
+		#onPullEventHangup = (params, extra) => {
+			const senderId = Number(params.senderId);
+
+			// Handled before the peer registry: it is built without the current user
+			// (abstract_call.js), so an event about ourselves would fall through it and never come
+			// back.
+			if (this.userId === senderId) {
+				this.#onPullEventHangupSelf(params.callInstanceId, extra);
 				return;
 			}
 			if (!this.peers[senderId]) {
@@ -15981,6 +22483,81 @@ this.BX = this.BX || {};
 				this.hangup();
 			}
 		};
+
+		/**
+		 * A hangup the server addressed to us. Eviction by the server and the echo of our own leave
+		 * are identical in shape, so the decision needs three traits: the session the event is about,
+		 * the participation episode it belongs to, and whose decision it was (`ready`).
+		 *
+		 * @param {string|undefined} callInstanceId
+		 * @param {object|undefined} extra pull envelope, carries the age of the event
+		 */
+		#onPullEventHangupSelf(callInstanceId, extra) {
+			// An event with no session id is about the user as a whole, and the path that leaves it
+			// empty is a forced disconnect (`CallController::disconnectUser`), where leaving is
+			// correct - the user keeps their place among the recipients, only their state changes.
+			// Removal from the chat is not such a path: there the hangup is addressed after the user
+			// is dropped from the call, so it never reaches them, and their client is taken out of
+			// the call by `im` instead (ChatUserLeave -> onChatAccessLost -> leaveCurrentCall).
+			const isOwnSession = !callInstanceId || callInstanceId === this.instanceId;
+			if (!this.ready) {
+				if (isOwnSession) {
+					// Echo of our own leave.
+					return;
+				}
+
+				// Call declined by the same user elsewhere
+				this.runCallback(CallEvent.onLeave, {
+					local: false
+				});
+				return;
+			}
+			if (!isOwnSession) {
+				// Another device of ours left, this session stays.
+				return;
+			}
+
+			// Only the decision to throw out an active session of ours is the server's alone. This
+			// engine is fed by client-sent pull events as well (`onPullClientEvent-im` in
+			// engine_legacy.js), and a leaving client does publish `Call::hangup` itself when pull
+			// publishing is on (@see sendHangup) - addressed to the other participants and to its own
+			// other sessions, which is what the branches above live on. Here, though, a client-sent
+			// copy could only be a forged one: any participant can address us an event carrying our own
+			// id and knock us out of a call we are in.
+			if (extra?.sender?.type === PULL_SENDER_TYPE_CLIENT) {
+				this.log('Ignored a client-sent Call::hangup addressed to this active session');
+				return;
+			}
+			if (this.isOlderThanCurrentParticipation(extra)) {
+				return;
+			}
+
+			// The server evicted this session: leave through the regular disconnect scenario, which
+			// resets `ready` - making repeated copies of the event idempotent - and reports the leave
+			// upwards. Its other callers are CallApi's own 'Disconnected' and 'Failed', where the link
+			// is already gone, so it takes the transport down only when the transport itself reported
+			// `leaveInformation`. Here the link is alive and has to be released explicitly.
+			this.#releaseMediaTransport();
+			this.#onCallDisconnected();
+		}
+
+		/**
+		 * Drops the transport on an eviction without the leave signaling: the server has already told
+		 * the others, and a live `CallApi` could reconnect into the call this client was thrown out of.
+		 */
+		#releaseMediaTransport() {
+			this.removeCallEvents();
+			if (this.CallApi) {
+				this.CallApi.hangup();
+				this.#releaseMediaLogSink();
+				call_lib_mediaLog.MediaLog.releaseContext(this.uuid);
+				this.CallApi = null;
+			}
+
+			// A local surface the object would carry into its next use: `localVideoShown` is reset by
+			// `#onCallDisconnected()` right after us, this one is not.
+			this.floorRequestActive = false;
+		}
 		#onPullEventUsersJoined = params => {
 			this.log('__onPullEventUsersJoined', params);
 			const users = params.users;
@@ -16061,6 +22638,8 @@ this.BX = this.BX || {};
 			let mediaRenderer = null;
 			switch (mediaStreamsKind) {
 				case MediaStreamsKinds.Camera:
+					// The discrepancy the series chases is gone: the camera is published again.
+					this.#resetRecovery();
 					if (!this.videoEnabled) {
 						return;
 					}
@@ -16077,6 +22656,7 @@ this.BX = this.BX || {};
 					break;
 				case MediaStreamsKinds.Screen:
 					this.log('Screen shared');
+					this.#screenSharedAt = Date.now();
 					this.screenShared = true;
 					this.waitingLocalScreenShare = false;
 					track = CallStreamManager.getLocalStream(mediaStreamsKind);
@@ -16129,17 +22709,89 @@ this.BX = this.BX || {};
 				case MediaStreamsKinds.Microphone:
 					if (!interrupted) {
 						this.#onBeforeLocalMediaRendererRemoved(e);
+						this.#confirmCameraRevocation(e, interrupted);
+						this.#onCameraPublicationLost(e, interrupted);
 					}
 					break;
 				case MediaStreamsKinds.Screen:
-					this.#onBeforeLocalMediaRendererRemoved(e);
+					this.#onBeforeLocalMediaRendererRemoved(e, this.#pendingScreenShareEndReason());
 					break;
 			}
 		};
+
+		/**
+		 * The camera half of the shared teardown handler: the microphone and the screen keep their behaviour
+		 * untouched. The two events differ only in the flag they carry - a failed publication has none at
+		 * all - and the difference reaches nothing but the journal, since the answer to both is the same.
+		 *
+		 * The one exception is a capture refused outright: the attempts of the series would light the button
+		 * over a camera the browser will not give, and report the same refusal again each time. It takes the
+		 * intent down like any other decision, and the person turns the camera on once the answer changes.
+		 */
+		#onCameraPublicationLost(kind, interrupted) {
+			if (kind !== MediaStreamsKinds.Camera) {
+				return;
+			}
+			const refusal = this.#cameraCaptureRefusal;
+			this.#cameraCaptureRefusal = null;
+			if (refusal && interrupted !== false) {
+				this.#resetRecovery();
+				this.logCameraState(`publishFailed.captureRefused.${refusal}`, CameraStateReason.Policy);
+				Hardware.setIsCameraOn({
+					isCameraOn: false,
+					reason: CameraStateReason.Policy
+				});
+				return;
+			}
+			this.#onCameraRecoveryTrigger(interrupted === false ? CameraRecoverySource$1.PublishEnded : CameraRecoverySource$1.PublishFailed);
+		}
+
+		/**
+		 * The teardown above is always a failure: `interrupted === false` proves nothing by itself, the flag
+		 * reads the same when the browser has no Permissions API and when the query is rejected - whole
+		 * browser families reject the camera descriptor. A revoked permission is a decision and has to take
+		 * the intent down with it, but only once it is positively confirmed, one query after the teardown.
+		 */
+		#confirmCameraRevocation(kind, interrupted) {
+			// The camera switched off by the user tears down the same way, and the decision has already
+			// cleared the intent by then: there is nothing left for the query to reclassify.
+			if (kind !== MediaStreamsKinds.Camera || interrupted !== false || !Hardware.cameraIntent) {
+				return;
+			}
+			this.#isCameraPermissionRevoked().then(revoked => {
+				// Only the state the teardown left behind is reclassified; anything that moved the camera
+				// meanwhile owns it now.
+				if (!revoked || Hardware.isCameraOn || !Hardware.cameraIntent) {
+					return;
+				}
+				this.logCameraState('publishEnded.permissionRevoked', CameraStateReason.Policy);
+				Hardware.setIsCameraOn({
+					isCameraOn: false,
+					reason: CameraStateReason.Policy
+				});
+			});
+		}
+		#isCameraPermissionRevoked() {
+			if (typeof navigator?.permissions?.query !== 'function') {
+				return Promise.resolve(false);
+			}
+			try {
+				return navigator.permissions.query({
+					name: 'camera'
+				}).then(result => typeof result?.state === 'string' && result.state !== 'granted').catch(() => false);
+			} catch (error) {
+				return Promise.resolve(false);
+			}
+		}
 		#onGetUserMediaStarted = options => {
 			if (options.video) {
+				this.#cameraCaptureRefusal = null;
 				this.getUserMediaFulfilled.video = false;
-				this.signaling.sendCameraState(false);
+				if (options.recapture) {
+					this.#cameraOffHeldForRecapture = true;
+				} else {
+					this.signaling.sendCameraState(false);
+				}
 			}
 			if (options.audio) {
 				this.getUserMediaFulfilled.audio = false;
@@ -16148,6 +22800,7 @@ this.BX = this.BX || {};
 		};
 		#onGetUserMediaSuccess = options => {
 			if (options.video && Hardware.isCameraOn) {
+				this.#cameraOffHeldForRecapture = false;
 				this.getUserMediaFulfilled.video = false;
 				this.signaling.sendCameraState(true);
 			}
@@ -16159,6 +22812,10 @@ this.BX = this.BX || {};
 			}
 		};
 		#onGetUserMediaEnded = options => {
+			if (options.video && this.#cameraOffHeldForRecapture) {
+				this.#cameraOffHeldForRecapture = false;
+				this.signaling.sendCameraState(false);
+			}
 			if (options.video) {
 				this.#setPublishingState(MediaStreamsKinds.Camera, false);
 				this.getUserMediaFulfilled.video = true;
@@ -16168,7 +22825,19 @@ this.BX = this.BX || {};
 			}
 		};
 		#onGetUserMediaFailed = data => {
-			this.runCallback(CallEvent.onGetUserMediaFailed, data);
+			// Only the final answer counts: an event outside the fallback mode reports a fallback that succeeded.
+			if (data.options.video && data.fallbackMode && CAMERA_CAPTURE_REFUSALS$1.has(data.error?.name)) {
+				this.#cameraCaptureRefusal = data.error.name;
+			}
+
+			// An attempt of the series repeats a capture whose failure the person has already been told about in
+			// this incident; the outcome of the whole series is reported once, when it runs out. A refusal is news
+			// all the same: it ends the series, and the person has to learn why.
+			if (data.options.video && this.#cameraRecoveryAttempt > 0 && !this.#cameraCaptureRefusal) {
+				this.log(`[camera] engine=classic, source=getUserMediaFailed, recoveryAttempt=${this.#cameraRecoveryAttempt}, error=${data.error?.name ?? 'unknown'}, notification=skipped`);
+			} else {
+				this.runCallback(CallEvent.onGetUserMediaFailed, data);
+			}
 			if (data.options.video) {
 				this.getUserMediaFulfilled.video = true;
 			}
@@ -16176,7 +22845,47 @@ this.BX = this.BX || {};
 				this.getUserMediaFulfilled.audio = true;
 			}
 		};
-		#onBeforeLocalMediaRendererRemoved = e => {
+
+		// a picker the user closed ends the pending share just like a failed publication, but it is no failure
+		#pendingScreenShareEndReason() {
+			if (this.screenShared) {
+				return call_lib_mediaLog.MediaReason.TrackEnded;
+			}
+			if (this.CallApi?.isScreenCaptureDeniedBySystem?.()) {
+				return call_lib_mediaLog.MediaReason.SystemDenied;
+			}
+			return this.CallApi?.isScreenCaptureCancelled?.() ? call_lib_mediaLog.MediaReason.CaptureCancelled : call_lib_mediaLog.MediaReason.PublishFailed;
+		}
+		#logScreenShareStopped(reason) {
+			if (!this.screenShared && !this.waitingLocalScreenShare) {
+				return;
+			}
+			const sources = {
+				[call_lib_mediaLog.MediaReason.UserButton]: call_lib_mediaLog.MediaSource.Button,
+				[call_lib_mediaLog.MediaReason.Hotkey]: call_lib_mediaLog.MediaSource.Hotkey,
+				[call_lib_mediaLog.MediaReason.Pip]: call_lib_mediaLog.MediaSource.Pip,
+				[call_lib_mediaLog.MediaReason.Popup]: call_lib_mediaLog.MediaSource.Popup,
+				[call_lib_mediaLog.MediaReason.Floating]: call_lib_mediaLog.MediaSource.DesktopFloating,
+				[call_lib_mediaLog.MediaReason.AdminPersonal]: call_lib_mediaLog.MediaSource.RemoteAdmin,
+				[call_lib_mediaLog.MediaReason.AdminAll]: call_lib_mediaLog.MediaSource.RemoteAll,
+				[call_lib_mediaLog.MediaReason.RoomSettings]: call_lib_mediaLog.MediaSource.RoomSettings,
+				[call_lib_mediaLog.MediaReason.Hangup]: call_lib_mediaLog.MediaSource.Leave,
+				[call_lib_mediaLog.MediaReason.CallTransfer]: call_lib_mediaLog.MediaSource.Transfer,
+				[call_lib_mediaLog.MediaReason.Unspecified]: null
+			};
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.ScreenshareStopped,
+				level: call_lib_mediaLog.MediaLogLevel.Info,
+				kind: call_lib_mediaLog.MediaKind.Screen,
+				source: reason in sources ? sources[reason] : call_lib_mediaLog.MediaSource.System,
+				reason,
+				sharedForMs: this.#screenSharedAt === null ? null : Date.now() - this.#screenSharedAt,
+				withAudio: Boolean(CallStreamManager.getLocalStream(MediaStreamsKinds.ScreenAudio)),
+				pending: !this.screenShared
+			});
+			this.#screenSharedAt = null;
+		}
+		#onBeforeLocalMediaRendererRemoved = (e, screenStopReason = call_lib_mediaLog.MediaReason.Unspecified) => {
 			const kind = Util.MediaKind[e];
 			if (!kind) {
 				this.log(`Wrong kind for mediaRenderer: ${e}`);
@@ -16203,6 +22912,7 @@ this.BX = this.BX || {};
 					this.signaling.sendMicrophoneState(false);
 					break;
 				case MediaStreamsKinds.Screen:
+					this.#logScreenShareStopped(screenStopReason);
 					this.CallApi.stopScreenShare();
 					this.log("Screen is no longer shared");
 					this.runCallback(CallEvent.onUserScreenState, {
@@ -16462,12 +23172,20 @@ this.BX = this.BX || {};
 				calledFrom: 'onCallReconnected',
 				disabled: Hardware.isMicrophoneMuted
 			});
-			this.signaling.sendCameraState(Hardware.isCameraOn);
-			if (Hardware.isCameraOn) {
-				if (!this.CallApi.isVideoPublished()) {
-					this.#setPublishingState(MediaStreamsKinds.Camera, true);
+
+			// A new connection is a new incident, and the attempt it carries is the reconciliation below.
+			this.#resetRecovery();
+			const cameraRecovered = this.recoverCameraByIntent('onCallReconnected');
+			if (!cameraRecovered) {
+				this.signaling.sendCameraState(Hardware.isCameraOn);
+				if (Hardware.isCameraOn) {
+					if (!this.CallApi.isVideoPublished()) {
+						this.#setPublishingState(MediaStreamsKinds.Camera, true);
+					}
+					this.CallApi.enableVideo({
+						calledFrom: 'onCallReconnected'
+					});
 				}
-				this.CallApi.enableVideo();
 			}
 			if (this.screenShared || this.waitingLocalScreenShare) {
 				this.CallApi.startScreenShare();
@@ -16477,7 +23195,7 @@ this.BX = this.BX || {};
 			} else if (main_core.Type.isArray(this.videoAllowedFrom)) {
 				this.signaling.sendShowUsers(this.videoAllowedFrom);
 			}
-			if (this.recordState.userId === this.userId) {
+			if (this.commonRecordState.userId === this.userId) {
 				this.sendLocalRecordState({
 					action: this.commonRecordState.state,
 					userId: this.userId
@@ -16515,10 +23233,13 @@ this.BX = this.BX || {};
 			}
 			this.sendTelemetryEvent("disconnect");
 			this.localUserState = UserState.Idle;
-			this.ready = false;
+			this.endParticipation();
 			this.joinedAsViewer = false;
 			this.reinitPeers();
 			this.localVideoShown = false;
+			// The series belongs to the connection that has just gone: an attempt armed before the break
+			// would publish into a dead API and be repeated by the reconnect right after.
+			this.#resetRecovery();
 			this.removeCallEvents();
 			this.unsubscribeHardwareChanges();
 			this.state = call_mapping.CallState.Proceeding;
@@ -16538,7 +23259,7 @@ this.BX = this.BX || {};
 				delete error.call;
 			}
 			this.log("onFatalError", error);
-			this.ready = false;
+			this.endParticipation();
 			this.localUserState = UserState.Failed;
 			this.reinitPeers();
 			this.localVideoShown = false;
@@ -16546,23 +23267,24 @@ this.BX = this.BX || {};
 				this.removeCallEvents();
 				this.unsubscribeHardwareChanges();
 				try {
-					this.CallApi.hangup({
-						'X-Reason': 'Fatal error',
-						'X-Error': typeof error === 'string' ? error : error.code || error.name
-					});
+					this.CallApi.hangup();
 				} catch (e) {
 					this.log("Bitrix hangup error: ", e);
 					console.error("Bitrix hangup error: ", e);
 				}
+				this.#releaseMediaLogSink();
+				call_lib_mediaLog.MediaLog.releaseContext(this.uuid);
 				this.CallApi = null;
 			}
-			if (typeof error === "string") {
-				this.runCallback(CallEvent.onCallFailure, {
-					name: error
-				});
-			} else if (error.name) {
-				this.runCallback(CallEvent.onCallFailure, error);
+			if (!error && typeof error !== 'string') {
+				return;
 			}
+
+			// runCallback swaps anything but an object for an empty one, so a primitive would lose its code.
+			const failure = typeof error === 'object' ? error : {
+				name: String(error)
+			};
+			this.runCallback(CallEvent.onCallFailure, failure);
 		};
 		#onTrackSubscriptionFailed = params => {
 			this.runCallback(CallEvent.onTrackSubscriptionFailed, params);
@@ -16637,6 +23359,23 @@ this.BX = this.BX || {};
 				});
 			});
 		};
+
+		// Forward server-evaluated QoS state to the view layer (QoS feature, Phase 1).
+		#onQoSStateChanged = event => {
+			this.runCallback(CallEvent.onQoSStateChanged, {
+				userId: event.participantId,
+				qosState: event.qosState,
+				qosReason: event.qosReason,
+				source: event.source
+			});
+		};
+
+		// Forward server-requested QoS notification trigger to the controller.
+		#onQoSNotifyRequested = event => {
+			this.runCallback(CallEvent.onQoSNotifyRequested, {
+				userId: event.participantId
+			});
+		};
 		#onToggleRemoteParticipantVideo = isVideoShown => {
 			this.runCallback(CallEvent.onToggleRemoteParticipantVideo, {
 				isVideoShown
@@ -16675,6 +23414,14 @@ this.BX = this.BX || {};
 					toUserId: message.toUserId,
 					emotion: message.emotion
 				});
+			} else if (eventName === clientEvents$3.reaction) {
+				const reaction = parseReactionEnvelope(message);
+				if (reaction) {
+					this.runCallback(CallEvent.onUserReaction, {
+						senderId: message.senderId,
+						...reaction
+					});
+				}
 			} else if (eventName === clientEvents$3.customMessage) {
 				this.runCallback(CallEvent.onCustomMessage, {
 					message: message.message
@@ -16780,25 +23527,19 @@ this.BX = this.BX || {};
 			this.CallApi.testReconnect();
 		}
 		destroy() {
-			this.ready = false;
+			this.endParticipation();
 			this.joinedAsViewer = false;
 			this.localVideoShown = false;
 			this.floorRequestActive = false;
-			if (this.localVAD) {
-				this.localVAD.destroy();
-				this.localVAD = null;
-			}
-			for (let userId in this.vads) {
-				if (this.vads[userId]) {
-					this.vads[userId].destroy();
-					delete this.vads[userId];
-				}
-			}
-			clearInterval(this.microphoneLevelInterval);
+
+			// The series belongs to this connection: nothing may fire after it is torn down.
+			this.#resetRecovery();
 			if (this.CallApi) {
 				this.removeCallEvents();
 				this.unsubscribeHardwareChanges();
 				this.CallApi.hangup();
+				this.#releaseMediaLogSink();
+				call_lib_mediaLog.MediaLog.releaseContext(this.uuid);
 				this.CallApi = null;
 			}
 			for (let userId in this.peers) {
@@ -16879,6 +23620,9 @@ this.BX = this.BX || {};
 				message: message,
 				repeatOnConnect: !!repeatOnConnect
 			});
+		}
+		sendReaction(reaction) {
+			return this.#sendMessage(clientEvents$3.reaction, reaction);
 		}
 		sendShowUsers(users) {
 			return this.#sendMessage(clientEvents$3.showUsers, {
@@ -17208,6 +23952,7 @@ this.BX = this.BX || {};
 		cameraState: 'Call::cameraState',
 		videoPaused: 'Call::videoPaused',
 		customMessage: 'Call::customMessage',
+		reaction: 'Call::reaction',
 		usersInvited: 'Call::usersInvited'};
 	const defaultConnectionOptions$1 = {
 		offerToReceiveVideo: true,
@@ -17252,6 +23997,17 @@ this.BX = this.BX || {};
 		#connectionType;
 		#keepStreams;
 		#screenShared;
+		#screenSharedAt = null;
+
+		// Set once the call has let go of its media, so a screen capture chosen after that is not taken up.
+		#hasLeftCall = false;
+
+		// Intent flags for sources whose capture is asynchronous (mic (re)capture, screen getDisplayMedia). They
+		// hold the source in the media-switch expected set from the moment the user asks to broadcast it until the
+		// capture settles, so a switch window cannot close subscribe-only mid-capture and leave the later offer
+		// without the switch answer-timeout.
+		#micUnmutePending = false;
+		#screenSharePending = false;
 
 		// Set while this engine keeps the camera button held for its own publishing. The button block is a
 		// plain flag without a hold counter, so a release must be addressed: an unconditional one would also
@@ -17303,6 +24059,7 @@ this.BX = this.BX || {};
 			this._reconnectionEventCount = 0;
 			this.waitForAnswerTimeout = null;
 			this.iceConnectionStateTimer = null;
+			this.mediaSwitchWatchdogTimer = null;
 			this.#isCloudRecordFeaturesEnabled = call_lib_settingsManager.CallSettingsManager.plainCallCloudRecordingEnabled;
 			this.#cloudRecordState = CloudRecordStatus.NONE;
 			this.#recorderState = RecorderStatus.UNAVAILABLE;
@@ -17432,7 +24189,14 @@ this.BX = this.BX || {};
 			}
 			const tag = 'main';
 			this.videoEnabled = event.data.isCameraOn;
+			this.#refreshMediaSwitchExpectedSources();
 			const hasVideoTracks = this.localStreams[tag] && this.localStreams[tag].getVideoTracks().length > 0;
+			this.#logMediaStateChanged(event.data, {
+				event: call_lib_mediaLog.MediaLogEvent.CameraStateChanged,
+				kind: call_lib_mediaLog.MediaKind.Camera,
+				requested: event.data.isCameraOn,
+				cameraReason: event.data.reason
+			}, this.ready ? null : call_lib_mediaLog.MediaReason.NotReady);
 			if (this.ready && hasVideoTracks !== this.videoEnabled) {
 				if (!this.videoEnabled) {
 					CallStreamManager.stopStream(MediaStreamsKinds.Camera);
@@ -17455,22 +24219,77 @@ this.BX = this.BX || {};
 		canChangeMediaDevices() {
 			return !this.mediaMutedBySystem && !this.CallApi?.isMediaMutedBySystem;
 		}
+		#logMediaStateChanged(data, record, skipReason = null) {
+			// the initiator has already written the forced change or the join decision with its details
+			const recordedByInitiator = [{
+				source: call_lib_mediaLog.MediaSource.Background,
+				reason: call_lib_mediaLog.MediaReason.BackgroundRepublishFailed
+			}, {
+				source: call_lib_mediaLog.MediaSource.Join,
+				reason: call_lib_mediaLog.MediaReason.UserChoice
+			}, {
+				source: call_lib_mediaLog.MediaSource.Join,
+				reason: call_lib_mediaLog.MediaReason.AutoMuteManyParticipants
+			}, {
+				source: call_lib_mediaLog.MediaSource.System,
+				reason: call_lib_mediaLog.MediaReason.ResetMediaState
+			}];
+			const isRecordedByInitiator = recordedByInitiator.some(({
+				source,
+				reason
+			}) => source === data.trace?.source && reason === data.trace?.reason);
+			if (isRecordedByInitiator) {
+				return;
+			}
+			call_lib_mediaLog.MediaLog.write({
+				level: call_lib_mediaLog.MediaLogLevel.Info,
+				source: data.trace?.source ?? call_lib_mediaLog.MediaSource.System,
+				reason: data.trace?.reason ?? call_lib_mediaLog.MediaReason.Unspecified,
+				calledProgrammatically: Boolean(data.calledProgrammatically),
+				applied: !skipReason,
+				...(skipReason ? {
+					skipped: true,
+					skipReason
+				} : {}),
+				...record
+			});
+		}
 		setMuted = async event => {
 			if (this.muted === event.data.isMicrophoneMuted) {
 				return;
 			}
 			const tag = 'main';
 			const audioTrack = this.localStreams[tag]?.getAudioTracks()?.[0];
+			this.#logMediaStateChanged(event.data, {
+				event: call_lib_mediaLog.MediaLogEvent.MicStateChanged,
+				kind: call_lib_mediaLog.MediaKind.Microphone,
+				requested: !event.data.isMicrophoneMuted
+			});
 			if (!event.data.isMicrophoneMuted) {
-				const permission = await navigator.permissions.query({
-					name: 'microphone'
-				});
+				// Record the broadcast intent before the async (re)capture so an in-progress switch keeps its
+				// window open for the microphone; a subscribe-only close during capture would send the later mic
+				// offer without the switch answer-timeout and a lost answer would hang the latch again.
+				this.#micUnmutePending = true;
+				this.#refreshMediaSwitchExpectedSources();
+				let permission;
+				try {
+					permission = await navigator.permissions.query({
+						name: 'microphone'
+					});
+				} catch (error) {
+					// The Permissions API can be unavailable or reject; fall back to the capture path, which
+					// settles the pending intent (clears the flag on success or failure). Leaving it set would keep
+					// the microphone forever expected and hold the switch window open until the deadline recovers.
+					await this.#tryUnmute(tag);
+					return;
+				}
 				if (permission.state !== 'granted' || !audioTrack || audioTrack?.readyState === 'ended') {
 					await this.#tryUnmute(tag);
 					return;
 				}
 			}
 			this.muted = event.data.isMicrophoneMuted;
+			this.#micUnmutePending = false;
 			if (this.muted && this.CallApi && this.CallApi.isAudioPublished()) {
 				this.CallApi.disableAudio({
 					calledFrom: 'setMuted'
@@ -17483,9 +24302,28 @@ this.BX = this.BX || {};
 			if (audioTrack) {
 				audioTrack.enabled = !this.muted;
 			}
-			this.signaling.sendMicrophoneState(this.users, !this.muted);
+			this.signaling.sendMicrophoneState(this.users, this.getOutgoingMicrophoneState());
 			this.sendTalkingState();
+			this.#refreshMediaSwitchExpectedSources();
 		};
+		applyMicrophoneMutedBySystem(muted) {
+			// a media system mute keeps the microphone off for the peer whatever the device input does
+			const mediaMutedBySystem = this.mediaMutedBySystem || Boolean(this.CallApi?.isMediaMutedBySystem);
+			this.signaling.sendMicrophoneState(this.users, !mediaMutedBySystem && this.getOutgoingMicrophoneState());
+			if (this.useMediaServer) {
+				// Call from call_api.js (large rooms) is frozen and has no such method
+				this.CallApi?.setMicrophoneMutedBySystem?.(muted);
+			}
+		}
+
+		// While the call runs peer-to-peer the media server publication is not told about system mutes, so
+		// it may hold a stale one either way: sync the current state once the call goes through the media
+		// server again.
+		#reapplyMicrophoneMutedBySystem() {
+			if (this.useMediaServer) {
+				this.CallApi?.setMicrophoneMutedBySystem?.(this.microphoneMutedBySystem);
+			}
+		}
 		async #tryUnmute(tag) {
 			try {
 				await this.replaceLocalAudioStream(tag);
@@ -17499,10 +24337,14 @@ this.BX = this.BX || {};
 						calledFrom: 'setMuted'
 					});
 				}
-				this.signaling.sendMicrophoneState(this.users, true);
+				this.signaling.sendMicrophoneState(this.users, this.getOutgoingMicrophoneState());
 				this.sendTalkingState();
+				this.#micUnmutePending = false;
+				this.#refreshMediaSwitchExpectedSources();
 			} catch (error) {
 				Hardware.isMicrophoneMuted = true;
+				this.#micUnmutePending = false;
+				this.#refreshMediaSwitchExpectedSources();
 			}
 		}
 		setCameraId(cameraId) {
@@ -17542,15 +24384,19 @@ this.BX = this.BX || {};
 			} else {
 				return true;
 			}
+			this.CallApi?.setLog?.(`Starting connection type switch to ${targetConnectionType} (peers: ${Object.keys(this.peers).length})`, LOG_LEVEL.INFO);
 
 			// Announce the switch first. switchConnectionType is fire-and-forget over the signaling socket,
 			// so if the socket is already down the peer would never learn about the switch. Abort before
 			// destroying P2P to avoid a one-sided local latch; the caller retries instead.
 			if (this.CallApi && this.CallApi.switchConnectionType(targetConnectionType) === false) {
+				this.CallApi.setLog?.(`Connection type switch to ${targetConnectionType} aborted: signaling socket is down, P2P kept`, LOG_LEVEL.WARNING);
 				return false;
 			}
 			this.#connectionType = targetConnectionType;
+			this.#reapplyMicrophoneMutedBySystem();
 			if (useMediaServer) {
+				this.CallApi?.setLog?.(`Tearing down ${Object.keys(this.peers).length} P2P connection(s) for the media server switch`, LOG_LEVEL.INFO);
 				this.#raisePeerSeriesEscalated();
 				for (const peer of Object.values(this.peers)) {
 					peer._destroyPeerConnection();
@@ -17562,17 +24408,108 @@ this.BX = this.BX || {};
 			}
 			this.#updateOutgoingTracks();
 			if (useMediaServer && this.CallApi && !Hardware.isMicrophoneMuted && this.CallApi.isAudioPublished()) {
+				this.CallApi.setLog?.('Republishing the microphone after the media server switch', LOG_LEVEL.INFO);
 				// On P2P->MediaServer switch the microphone was already published to CallApi during the P2P phase,
 				// so isAudioPublished() stays true and #updateMediaServerTracks skips it. Republish it proactively;
 				// otherwise it recovers only reactively after the peer's ~7.5s subscription timeout, delaying audio.
 				// Gate on isAudioPublished(): if audio is not yet published, #updateMediaServerTracks->enableAudio()
 				// establishes it, and a parallel republish would race that publication over the same source/cid.
-				this.CallApi.republishTrack(MediaStreamsKinds.Microphone);
+				this.CallApi.republishTrack(MediaStreamsKinds.Microphone, REPUBLISH_REASON.mediaServerSwitch);
 			}
-			if (!useMediaServer) {
+			if (useMediaServer) {
+				// Bound the whole switch: even if SDP answers arrive, the SFU media path may never come up
+				// (e.g. UDP to TURN blocked, ICE stuck at 'new' rather than 'failed'), which the answer-latch
+				// timeout does not catch. Escalate to the existing reconnect if it does not complete in time.
+				// Arm after the outgoing tracks were queued above: the readiness check run when the window
+				// opens must see the pending publications, otherwise it would read the still-empty publisher as
+				// subscribe-only and release the deadline before the publication even negotiates. The window
+				// flag is set synchronously here, before the queued offers reach their (async) answer-timer
+				// arming, so those offers stay protected.
+				this.#armMediaSwitchWatchdog();
+			} else {
+				this.#clearMediaSwitchWatchdog();
 				this.setRecorderState(RecorderStatus.PAUSED);
 			}
 			return true;
+		}
+		#armMediaSwitchWatchdog() {
+			this.#clearMediaSwitchWatchdog();
+			// A fresh switch starts clean; a re-arm from #onCallReconnected has already consumed the flag.
+			this.mediaSwitchInterrupted = false;
+
+			// Bound the whole switch on real media connectivity, not on a publish acknowledgement. After the
+			// P2P teardown the participant depends on the SFU path (publisher for what it broadcasts,
+			// subscriber for incoming media), so arm unconditionally — a subscribe-only participant whose
+			// subscriber path never comes up must be recovered too. Released on the MediaConnected signal
+			// (publisher/subscriber ICE 'connected'); the deadline escalates to the existing reconnect otherwise.
+			//
+			// Arm the deadline before opening the window: setMediaSwitchInProgress(true) can synchronously emit
+			// MediaConnected when the transport is already connected, and its handler clears the deadline. If
+			// the timer were created afterwards it would outlive that release and fire a false reconnect.
+			const deadlineMs = Util.getMediaSwitchParams().deadlineMs ?? 15000;
+			this.mediaSwitchWatchdogTimer = setTimeout(() => this.#onMediaSwitchWatchdogTimeout(), deadlineMs);
+
+			// Which sources this participant is about to publish. #updateOutgoingTracks() enables the live,
+			// permitted sources asynchronously (camera/screen capture awaits getUserMedia/getDisplayMedia), so
+			// their sender tracks are not visible yet when the window opens. Tell the CallApi the full set so
+			// the switch counts as complete only once every expected source is actually published and
+			// connected: a partial media path (mic up while camera still capturing) must not release the
+			// deadline or close the window and leave the pending camera/screen offer without a lost-answer bound.
+			this.CallApi?.setMediaSwitchInProgress?.(true, this.#computeMediaSwitchExpectedSources());
+		}
+		#computeMediaSwitchExpectedSources() {
+			const expectedSources = [];
+			if (!Hardware.isMicrophoneMuted && Util.havePermissionToBroadcast('mic') || this.#micUnmutePending) {
+				expectedSources.push(MediaStreamsKinds.Microphone);
+			}
+			if (Hardware.isCameraOn && Util.havePermissionToBroadcast('cam')) {
+				expectedSources.push(MediaStreamsKinds.Camera);
+			}
+			if (this.isScreenSharingStarted() && Util.havePermissionToBroadcast('screenshare') || this.#screenSharePending) {
+				expectedSources.push(MediaStreamsKinds.Screen);
+			}
+			return expectedSources;
+		}
+		#refreshMediaSwitchExpectedSources() {
+			// The user changed what they broadcast (muted the mic, turned the camera off/on, started or stopped
+			// sharing) while the P2P->SFU switch window is still open. Recompute the expected set from the current
+			// hardware intent: a source the user deliberately dropped must leave the set so the switch can complete
+			// instead of waiting out the deadline on a publication that will never come, while an internal
+			// republication (hardware still on) keeps its source expected. A no-op unless a switch is in progress.
+			if (!this.CallApi?.isMediaSwitchInProgress?.()) {
+				return;
+			}
+			this.CallApi?.setMediaSwitchInProgress?.(true, this.#computeMediaSwitchExpectedSources());
+		}
+		#onMediaSwitchConnected = () => {
+			// The SFU media path is confirmed up (ICE 'connected'; the receiving path alone when nothing is
+			// broadcast). Release the overall deadline, but keep the switch window — and with it the per-offer
+			// answer timeout — open until the switch is fully over: a later offer in the same burst (e.g.
+			// screen audio after screen video) still needs its lost-answer protection.
+			this.#clearMediaSwitchDeadline();
+			// The switch reached its media path, so a later reconnect is no longer "interrupting a switch".
+			this.mediaSwitchInterrupted = false;
+		};
+		#clearMediaSwitchDeadline() {
+			if (this.mediaSwitchWatchdogTimer) {
+				clearTimeout(this.mediaSwitchWatchdogTimer);
+				this.mediaSwitchWatchdogTimer = null;
+			}
+		}
+		#clearMediaSwitchWatchdog() {
+			this.CallApi?.setMediaSwitchInProgress?.(false);
+			this.#clearMediaSwitchDeadline();
+		}
+		#onMediaSwitchWatchdogTimeout() {
+			this.mediaSwitchWatchdogTimer = null;
+			this.CallApi?.setLog?.('Media switch watchdog: the switch to the media server did not complete within the deadline, recovering', LOG_LEVEL.WARNING);
+			this.CallApi?.reconnectAfterMediaSwitchTimeout?.();
+
+			// reconnectAfterMediaSwitchTimeout emits Reconnecting synchronously, but the timer was already
+			// nulled above, so #onCallReconnecting reads no armed switch and records mediaSwitchInterrupted =
+			// false. The switch is in fact still unconfirmed, so mark it interrupted here (after that handler
+			// ran) to have the watchdog re-armed once this recovery reconnects.
+			this.mediaSwitchInterrupted = true;
 		}
 		getCurrentMicrophoneId() {
 			if (!this.localStreams['main']) {
@@ -17609,16 +24546,40 @@ this.BX = this.BX || {};
 			//todo: implement
 		}
 		/**
+		 * The journal delivers to the last attached CallApi: one that is let go keeps receiving records
+		 * nobody sends, so its sink is detached and the unsent queue goes back to the journal.
+		 */
+		#releaseMediaLogSink() {
+			call_lib_mediaLog.MediaLog.requeue(this.CallApi?.takeUnsentLogRecords?.());
+		}
+		#setMediaLogContext() {
+			call_lib_mediaLog.MediaLog.setContext({
+				callUuid: this.uuid,
+				userId: this.userId,
+				engine: 'serverPlain',
+				isDesktop: Util.isDesktop(),
+				desktopApi: window.BXDesktopSystem?.ApiVersion?.() ?? null
+			});
+		}
+
+		/**
 		 * Invites users to participate in the call.
+		 *
+		 * This engine sends no invite request of its own - only `sendUsersInvited` - so there is no
+		 * refusal to report and the promise always resolves. The chain is returned all the same, to
+		 * keep the declared type of the contract honest.
 		 **/
 		inviteUsers(config = {}) {
 			const users = main_core.Type.isArray(config.users) ? config.users : Object.keys(this.peers);
-			this.ready = true;
+			// read before the entry into the conference, which marks the call connected
+			const isFirstInvite = this.state !== call_mapping.CallState.Connected;
+			this.beginParticipation();
+			this.#setMediaLogContext();
 			if (config.localStream instanceof MediaStream && !this.localStreams["main"]) {
 				this.localStreams["main"] = config.localStream;
 			}
 			this.subscribeHardwareChanges();
-			this.getLocalMediaStream("main", true).then(() => {
+			return this.getLocalMediaStream("main", true).then(() => {
 				return this.attachToConference();
 			}).then(() => {
 				if (!this.ready) {
@@ -17633,6 +24594,19 @@ this.BX = this.BX || {};
 					const userId = Number(users[i]);
 					if (!this.peers[userId]) {
 						this.peers[userId] = this.createPeer(userId);
+					}
+
+					// The call shows up in the chat before the capture is over, so the user may have answered
+					// already: his answer found nothing to send, and inviting him again would drop it. A later
+					// invite of a user still marked ready is a way to bring back a lost connection - it goes on.
+					if (isFirstInvite && this.peers[userId].isReady()) {
+						// An answer given after the capture has sent media already: the connection is up or, when
+						// the other side leads it, the peer is waiting for its offer - asking again gets two offers.
+						const peer = this.peers[userId];
+						if (!peer.peerConnection && !peer.negotiationNeededReplyTimeout) {
+							this.sendAllStreams(userId);
+						}
+						continue;
 					}
 					this.peers[userId].onInvited();
 				}
@@ -17653,6 +24627,7 @@ this.BX = this.BX || {};
 			}
 			return new Promise((resolve, reject) => {
 				try {
+					this.#releaseMediaLogSink();
 					if (Util.canUseNewCallApi(this.connectionData.roomType)) {
 						this.CallApi = new Call(this.userId);
 					} else {
@@ -17666,6 +24641,7 @@ this.BX = this.BX || {};
 						});
 					}
 					this.bindCallEvents();
+					this.#reapplyMicrophoneMutedBySystem();
 					this.CallApi.on('Connected', () => {
 						if (this.isReconnecting && !this.#isAnyOneReconnecting()) {
 							this.isReconnecting = false;
@@ -17738,6 +24714,8 @@ this.BX = this.BX || {};
 				closeTimeout = setTimeout(() => finish(new Error('Zombie room close timeout')), 5000);
 				try {
 					this.CallApi = Util.canUseNewCallApi(this.connectionData.roomType) ? new Call(this.userId) : new CallLegacy(this.userId);
+					// a short session only to close the room: the journal records of the new call must not leave through it
+					this.#releaseMediaLogSink();
 					this.CallApi.needToStopStreams = false;
 					this.CallApi.on('Connected', () => finish(null));
 					this.CallApi.on('Failed', error => finish(error || new Error('Zombie room connect failed')));
@@ -17759,6 +24737,7 @@ this.BX = this.BX || {};
 			this.CallApi.on('ParticipantReconnected', this.#onParticipantReconnected);
 			this.CallApi.on('MessageReceived', this.#onCallMessageReceived);
 			this.CallApi.on('PublishSucceed', this.#onLocalMediaRendererAdded);
+			this.CallApi.on('MediaConnected', this.#onMediaSwitchConnected);
 			this.CallApi.on('PublishPaused', this.#onLocalMediaRendererMuteToggled);
 			this.CallApi.on('MediaMutedBySystem', this.#onMediaMutedBySystem);
 			this.CallApi.on('ToggleRemoteParticipantVideo', this.#onToggleRemoteParticipantVideo);
@@ -17777,6 +24756,8 @@ this.BX = this.BX || {};
 			this.CallApi.on('Disconnected', this.#onCallDisconnected);
 			this.CallApi.on('CallStatsReceived', this.#onCallStatsReceived);
 			this.CallApi.on('ConnectionQualityChanged', this.#onConnectionQualityChanged);
+			this.CallApi.on('QoSStateChanged', this.#onQoSStateChanged);
+			this.CallApi.on('QoSNotifyRequested', this.#onQoSNotifyRequested);
 			this.CallApi.on('ConnectionTypeChanged', this.#onConnectionTypeChanged);
 		}
 		removeCallEvents() {
@@ -17787,6 +24768,7 @@ this.BX = this.BX || {};
 				this.CallApi.on('ParticipantReconnected', BX.DoNothing);
 				this.CallApi.on('MessageReceived', BX.DoNothing);
 				this.CallApi.on('PublishSucceed', BX.DoNothing);
+				this.CallApi.on('MediaConnected', BX.DoNothing);
 				this.CallApi.on('PublishPaused', BX.DoNothing);
 				this.CallApi.on('MediaMutedBySystem', BX.DoNothing);
 				this.CallApi.on('ToggleRemoteParticipantVideo', BX.DoNothing);
@@ -17805,6 +24787,8 @@ this.BX = this.BX || {};
 				this.CallApi.on('Disconnected', BX.DoNothing);
 				this.CallApi.on('CallStatsReceived', this.#onCallStatsReceived);
 				this.CallApi.on('ConnectionQualityChanged', BX.DoNothing);
+				this.CallApi.on('QoSStateChanged', BX.DoNothing);
+				this.CallApi.on('QoSNotifyRequested', BX.DoNothing);
 				this.CallApi.on('Failed', BX.DoNothing);
 				this.CallApi.on('ConnectionTypeChanged', BX.DoNothing);
 			}
@@ -17877,10 +24861,12 @@ this.BX = this.BX || {};
 					error: lastError
 				};
 			} catch (error) {
-				if (error?.name === STREAM_MANAGER_SUPERSEDED) {
-					// Superseded by a newer device selection - not a media failure. Don't fall back through the
-					// remaining constraints; a fallback capture would register after the newest request and
-					// unseat the selected device. Rethrow: callers already handle a getUserMedia rejection.
+				if (error?.name === STREAM_MANAGER_SUPERSEDED || error?.name === STREAM_MANAGER_WITHHELD) {
+					// Superseded by a newer device selection, or withheld on purpose - neither is a media
+					// failure. Don't fall back through the remaining constraints: after a supersession a
+					// fallback capture would register behind the newest request and unseat the device it
+					// selected, and after a withholding it would open the camera for an attempt that ends the
+					// same way. Rethrow: callers already handle a getUserMedia rejection.
 					throw error;
 				}
 				this.log('getUserMedia error: ', error);
@@ -17897,6 +24883,10 @@ this.BX = this.BX || {};
 				tag = 'main';
 			}
 			if (this.localStreams[tag]) {
+				if (tag === 'main') {
+					// a stream handed over by config.localStream never passes the capture below
+					this.watchLocalMicrophone(this.localStreams[tag].getAudioTracks()[0]);
+				}
 				const track = CallStreamManager.getLocalStream(MediaStreamsKinds.Camera);
 				const kind = Util.MediaKind[MediaStreamsKinds.Camera];
 				const mediaRenderer = new MediaRenderer({
@@ -17938,6 +24928,7 @@ this.BX = this.BX || {};
 						this.setPublishingState(MediaStreamsKinds.Camera, true);
 						if (tag === 'main') {
 							this.attachVoiceDetection();
+							this.watchLocalMicrophone(this.localStreams[tag].getAudioTracks()[0]);
 							if (Hardware.isMicrophoneMuted) {
 								const audioTracks = stream.getAudioTracks();
 								if (audioTracks[0]) {
@@ -18066,9 +25057,13 @@ this.BX = this.BX || {};
 						mediaRenderer,
 						stream: mediaRenderer.stream
 					});
-					this.setPublishingState(MediaStreamsKinds.Camera, true);
+					// the camera can be the one kind the capture did not hand over - an effect that could not
+					// start releases it and leaves the microphone - and then there is no publication to
+					// announce: the interface would light a camera the call has no video for
+					this.setPublishingState(MediaStreamsKinds.Camera, stream.getVideoTracks().length > 0);
 					if (tag === 'main') {
 						this.attachVoiceDetection();
+						this.watchLocalMicrophone(this.localStreams[tag].getAudioTracks()[0]);
 						if (Hardware.isMicrophoneMuted) {
 							const audioTracks = stream.getAudioTracks();
 							if (audioTracks[0]) {
@@ -18150,6 +25145,7 @@ this.BX = this.BX || {};
 					const publishedTrack = this.#publishAudioTrack(tag, stream.getAudioTracks()[0]);
 					if (tag === 'main') {
 						this.attachVoiceDetection();
+						this.watchLocalMicrophone(publishedTrack);
 						if (this.muted) {
 							publishedTrack.enabled = false;
 						}
@@ -18224,6 +25220,7 @@ this.BX = this.BX || {};
 				this.#copilotInitiator = false;
 			}
 			if (state === RecorderStatus.ENABLED && !this.useMediaServer) {
+				this.CallApi.setLog?.(`Follow-Up enabled: requesting switch to the media server (peers: ${Object.keys(this.peers).length})`, LOG_LEVEL.INFO);
 				this.setUseMediaServer(true);
 			}
 			this.CallApi.setRecorderState(state);
@@ -18306,17 +25303,97 @@ this.BX = this.BX || {};
 			if (this.localStreams.screen && !changeSource) {
 				return;
 			}
+
+			// Record the broadcast intent before the async capture so an in-progress switch keeps its window open
+			// for the screen source until getDisplayMedia settles.
+			this.#screenSharePending = true;
+			this.#refreshMediaSwitchExpectedSources();
+			const captureStartedAt = Date.now();
+			const cachedScreenTrack = CallStreamManager.getLocalStream(MediaStreamsKinds.Screen);
 			this.getDisplayMedia().then(mediaStream => {
+				if (this.#hasLeftCall) {
+					// The call ended while the user was still choosing what to share. A hand-over to a group
+					// call adopts only a share that has started, so this capture has no other owner.
+					call_lib_mediaLog.MediaLog.write({
+						event: call_lib_mediaLog.MediaLogEvent.ScreenshareCaptureAbandoned,
+						kind: call_lib_mediaLog.MediaKind.Screen,
+						source: call_lib_mediaLog.MediaSource.System,
+						level: call_lib_mediaLog.MediaLogLevel.Info,
+						reason: 'call_ended',
+						captured: true
+					});
+					this.#screenSharePending = false;
+					Util.stopMediaStream(mediaStream);
+					return;
+				}
+				this.#logScreenCaptured(mediaStream, captureStartedAt, cachedScreenTrack);
 				this.#applyScreenStream(mediaStream.clone());
 			}).catch(error => {
+				this.#logScreenCaptureFailed(error, captureStartedAt);
+				this.#screenSharePending = false;
+				this.#refreshMediaSwitchExpectedSources();
 				this.log(error);
 			});
 		}
+		#logScreenCaptured(stream, startedAt, cachedScreenTrack) {
+			const videoTrack = stream?.getVideoTracks?.()[0];
+			// the stream manager hands out its live track without opening the picker
+			const reused = Boolean(videoTrack) && videoTrack === cachedScreenTrack;
+			let settings = {};
+			try {
+				settings = videoTrack?.getSettings?.() ?? {};
+			} catch {
+				// the record goes without the settings
+			}
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.ScreenshareCaptureSucceeded,
+				level: call_lib_mediaLog.MediaLogLevel.Info,
+				kind: call_lib_mediaLog.MediaKind.Screen,
+				source: call_lib_mediaLog.MediaSource.System,
+				displaySurface: settings.displaySurface ?? null,
+				label: call_lib_mediaLog.MediaLog.describeDeviceId(videoTrack?.label),
+				width: settings.width ?? null,
+				height: settings.height ?? null,
+				frameRate: settings.frameRate ?? null,
+				withAudio: (stream?.getAudioTracks?.().length ?? 0) > 0,
+				captureApi: 'getDisplayMedia',
+				...(reused ? {
+					reused: true
+				} : {
+					durationMs: Date.now() - startedAt
+				})
+			});
+		}
+		#logScreenCaptureFailed(error, startedAt) {
+			const isDeniedBySystem = call_lib_mediaLog.isSystemDeniedCaptureError(error);
+			const isCancelled = !isDeniedBySystem && (error?.name === 'NotAllowedError' || error?.name === 'AbortError');
+			let level = isCancelled ? call_lib_mediaLog.MediaLogLevel.Info : call_lib_mediaLog.MediaLogLevel.Error;
+			if (isDeniedBySystem) {
+				level = call_lib_mediaLog.MediaLogLevel.Warning;
+			}
+			call_lib_mediaLog.MediaLog.write({
+				event: isCancelled ? call_lib_mediaLog.MediaLogEvent.ScreenshareCaptureCancelled : call_lib_mediaLog.MediaLogEvent.ScreenshareCaptureFailed,
+				level,
+				kind: call_lib_mediaLog.MediaKind.Screen,
+				source: call_lib_mediaLog.MediaSource.System,
+				...(isDeniedBySystem ? {
+					reason: call_lib_mediaLog.MediaReason.SystemDenied
+				} : {}),
+				captureApi: 'getDisplayMedia',
+				durationMs: Date.now() - startedAt,
+				error: call_lib_mediaLog.MediaLog.describeError(error)
+			});
+		}
 		#applyScreenStream(stream) {
+			this.#screenSharedAt = Date.now();
 			this.#screenShared = true;
+			this.#screenSharePending = false;
+			this.#refreshMediaSwitchExpectedSources();
 			this.localStreams.screen = stream;
 			stream.getVideoTracks().forEach(track => {
-				main_core.Event.bind(track, 'ended', () => this.stopScreenSharing());
+				main_core.Event.bind(track, 'ended', () => this.stopScreenSharing({
+					reason: call_lib_mediaLog.MediaReason.TrackEnded
+				}));
 			});
 			this.runCallback(CallEvent.onUserScreenState, {
 				userId: this.userId,
@@ -18373,6 +25450,8 @@ this.BX = this.BX || {};
 			}
 		}
 		onLocalAudioTrackEnded() {
+			// the local audio is gone without a new capture: nothing is left to watch
+			this.stopMicrophoneWatch();
 			if (!this.localStreams.main) {
 				return;
 			}
@@ -18440,16 +25519,21 @@ this.BX = this.BX || {};
 			if (this.CallApi) {
 				this.CallApi.clearScreenStream();
 			}
-			CallStreamManager.clearStream(MediaStreamsKinds.Screen);
-			CallStreamManager.clearStream(MediaStreamsKinds.ScreenAudio);
+			// The group call receives the copy of the engine; the capture itself would keep the browser sharing.
+			CallStreamManager.stopStream(MediaStreamsKinds.Screen);
+			CallStreamManager.stopStream(MediaStreamsKinds.ScreenAudio);
 		}
-		stopScreenSharing() {
+		stopScreenSharing({
+			reason
+		} = {}) {
 			const tag = 'screen';
 			const stream = this.localStreams[tag];
 			if (!stream) {
 				return;
 			}
+			this.#logScreenShareStopped(reason ?? call_lib_mediaLog.MediaReason.Unspecified, stream);
 			this.#screenShared = false;
+			this.#refreshMediaSwitchExpectedSources();
 			Util.stopMediaStream(stream);
 			CallStreamManager.stopStream(MediaStreamsKinds.Screen);
 			CallStreamManager.stopStream(MediaStreamsKinds.ScreenAudio);
@@ -18467,6 +25551,32 @@ this.BX = this.BX || {};
 		}
 		isScreenSharingStarted() {
 			return this.#screenShared;
+		}
+		#logScreenShareStopped(reason, stream) {
+			const sources = {
+				[call_lib_mediaLog.MediaReason.UserButton]: call_lib_mediaLog.MediaSource.Button,
+				[call_lib_mediaLog.MediaReason.Hotkey]: call_lib_mediaLog.MediaSource.Hotkey,
+				[call_lib_mediaLog.MediaReason.Pip]: call_lib_mediaLog.MediaSource.Pip,
+				[call_lib_mediaLog.MediaReason.Popup]: call_lib_mediaLog.MediaSource.Popup,
+				[call_lib_mediaLog.MediaReason.Floating]: call_lib_mediaLog.MediaSource.DesktopFloating,
+				[call_lib_mediaLog.MediaReason.AdminPersonal]: call_lib_mediaLog.MediaSource.RemoteAdmin,
+				[call_lib_mediaLog.MediaReason.AdminAll]: call_lib_mediaLog.MediaSource.RemoteAll,
+				[call_lib_mediaLog.MediaReason.RoomSettings]: call_lib_mediaLog.MediaSource.RoomSettings,
+				[call_lib_mediaLog.MediaReason.Hangup]: call_lib_mediaLog.MediaSource.Leave,
+				[call_lib_mediaLog.MediaReason.CallTransfer]: call_lib_mediaLog.MediaSource.Transfer,
+				[call_lib_mediaLog.MediaReason.Unspecified]: null
+			};
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.ScreenshareStopped,
+				level: call_lib_mediaLog.MediaLogLevel.Info,
+				kind: call_lib_mediaLog.MediaKind.Screen,
+				source: reason in sources ? sources[reason] : call_lib_mediaLog.MediaSource.System,
+				reason,
+				sharedForMs: this.#screenSharedAt === null ? null : Date.now() - this.#screenSharedAt,
+				withAudio: (stream?.getAudioTracks?.().length ?? 0) > 0,
+				pending: !this.#screenShared
+			});
+			this.#screenSharedAt = null;
 		}
 		onLocalVoiceStarted() {
 			this.talking = true;
@@ -18519,6 +25629,14 @@ this.BX = this.BX || {};
 				message: message
 			});
 		}
+		sendReaction(reactionId) {
+			const author = Util.getUserCached(this.userId) ?? {};
+			this.signaling.sendReaction(createReactionEnvelope(reactionId, {
+				userId: this.userId,
+				firstName: author.first_name,
+				lastName: author.last_name
+			}));
+		}
 
 		/**
 		 * @param {Object} config
@@ -18535,7 +25653,8 @@ this.BX = this.BX || {};
 				throw new Error('Only incoming call could be answered');
 			}*/
 
-			this.ready = true;
+			this.beginParticipation();
+			this.#setMediaLogContext();
 			this.videoEnabled = Hardware.isCameraOn;
 			this.muted = Hardware.isMicrophoneMuted;
 			this.enableMicAutoParameters = config.enableMicAutoParameters !== false;
@@ -18563,7 +25682,8 @@ this.BX = this.BX || {};
 			this.ready = false;
 			let data = {
 				callUuid: this.uuid,
-				callInstanceId: this.instanceId
+				callInstanceId: this.instanceId,
+				ringingDeviceId: this.ringingDeviceId
 			};
 			if (typeof code != 'undefined') {
 				data.code = code;
@@ -18587,6 +25707,9 @@ this.BX = this.BX || {};
 			this.ready = false;
 			this.state = call_mapping.CallState.Proceeding;
 			this.connectionData = {};
+			if (this.#screenShared) {
+				this.#logScreenShareStopped(call_lib_mediaLog.MediaReason.Hangup, this.localStreams.screen);
+			}
 			this.#screenShared = false;
 
 			// Explicitly finish the call on the backend when "finish for all" was
@@ -18781,13 +25904,14 @@ this.BX = this.BX || {};
 				'Call::usersJoined': this.#onPullEventUsersJoined.bind(this),
 				'Call::associatedEntityReplaced': this.#onPullEventAssociatedEntityReplaced.bind(this),
 				'Call::finish': this.#onPullEventFinish.bind(this),
-				'Call::customMessage': this.#onPullEventCallCustomMessage.bind(this)
+				'Call::customMessage': this.#onPullEventCallCustomMessage.bind(this),
+				'Call::reaction': this.#onReaction.bind(this)
 			};
 			if (handlers[command]) {
 				if (command !== 'Call::ping') {
 					this.log("Signaling: " + command + "; Parameters: " + JSON.stringify(params));
 				}
-				handlers[command].call(this, params);
+				handlers[command].call(this, params, extra);
 			}
 		}
 		#onPullEventUsersJoined(params) {
@@ -18860,24 +25984,13 @@ this.BX = this.BX || {};
 				local: false
 			});
 		}
-		#onPullEventHangup(params) {
-			const senderId = params.senderId;
-			if (this.userId == senderId) {
-				if (this.instanceId != params.callInstanceId) {
-					if (this.associatedEntity?.isDeviceScoped === true) {
-						// Device-scoped (private 1-1 TYPE_INSTANT): self-decline from another device must not pull a
-						// still-ringing device out of the call — ending is driven solely
-						// by Call::finish (backend device-aware gate). Defense in depth.
-						return;
-					}
-					if (this.ready) {
-						return;
-					}
-					// self hangup elsewhere
-					this.runCallback(CallEvent.onLeave, {
-						local: false
-					});
-				}
+		#onPullEventHangup(params, extra) {
+			const senderId = Number(params.senderId);
+
+			// Handled before the peer registry: it is built without the current user (initPeers), so
+			// an event about ourselves would fall through it and be taken for a stranger leaving.
+			if (this.userId === senderId) {
+				this.#onPullEventHangupSelf(params.callInstanceId, extra);
 				return;
 			}
 			if (!this.peers[senderId]) {
@@ -18895,6 +26008,53 @@ this.BX = this.BX || {};
 			if (!this.isAnyoneParticipating() && this.ready) {
 				this.hangup().then(() => this.destroy()).catch(() => this.destroy());
 			}
+		}
+		/**
+		 * A hangup the server addressed to us. Eviction by the server and the echo of our own leave
+		 * are identical in shape, so the decision needs three traits: the session the event is about,
+		 * the participation episode it belongs to, and whose decision it was (`ready`).
+		 *
+		 * @param {string|undefined} callInstanceId
+		 * @param {object|undefined} extra pull envelope, carries the age of the event
+		 */
+		#onPullEventHangupSelf(callInstanceId, extra) {
+			// An event with no session id is about the user as a whole, and the path that leaves it
+			// empty is a forced disconnect (`CallController::disconnectUser`), where leaving is
+			// correct - the user keeps their place among the recipients, only their state changes.
+			// Removal from the chat is not such a path: there the hangup is addressed after the user
+			// is dropped from the call, so it never reaches them, and their client is taken out of
+			// the call by `im` instead (ChatUserLeave -> onChatAccessLost -> leaveCurrentCall).
+			const isOwnSession = !callInstanceId || callInstanceId === this.instanceId;
+			if (!this.ready) {
+				if (isOwnSession) {
+					// Echo of our own leave.
+					return;
+				}
+				if (this.associatedEntity?.isDeviceScoped === true) {
+					// Device-scoped (private 1-1 TYPE_INSTANT): a decline on another device must not pull
+					// this still-ringing device out of the call - ending is driven solely by Call::finish
+					// (backend device-aware gate). Defense in depth.
+					return;
+				}
+
+				// self hangup elsewhere
+				this.runCallback(CallEvent.onLeave, {
+					local: false
+				});
+				return;
+			}
+			if (!isOwnSession) {
+				// Another device of ours left, this session stays.
+				return;
+			}
+			if (this.isOlderThanCurrentParticipation(extra)) {
+				return;
+			}
+
+			// The server evicted this session: leave through the regular disconnect scenario, which
+			// takes the peers down, resets `ready` - making repeated copies of the event idempotent -
+			// and only then reports the leave upwards.
+			this.#onCallDisconnected();
 		}
 		#onPullEventNegotiationNeeded(params) {
 			if (!this.ready) {
@@ -19011,6 +26171,18 @@ this.BX = this.BX || {};
 				message: params.message
 			});
 		}
+
+		// Reactions arrive over the media server and over pull alike, exactly like custom messages do.
+		#onReaction(message) {
+			const reaction = parseReactionEnvelope(message);
+			if (!reaction) {
+				return;
+			}
+			this.runCallback(CallEvent.onUserReaction, {
+				senderId: message.senderId,
+				...reaction
+			});
+		}
 		#onPeerStateChanged(e) {
 			this.runCallback(CallEvent.onUserStateChanged, e);
 			if (e.state == UserState.Failed || e.state == UserState.Unavailable) {
@@ -19021,7 +26193,7 @@ this.BX = this.BX || {};
 					});
 				}
 			} else if (e.state == UserState.Connected) {
-				this.signaling.sendMicrophoneState([e.userId], !Hardware.isMicrophoneMuted);
+				this.signaling.sendMicrophoneState([e.userId], this.getOutgoingMicrophoneState());
 				this.signaling.sendCameraState(e.userId, Hardware.isCameraOn);
 				this.wasConnected = true;
 
@@ -19196,6 +26368,9 @@ this.BX = this.BX || {};
 						message: message.message
 					});
 					break;
+				case clientEvents$2.reaction:
+					this.#onReaction(message);
+					break;
 				default:
 					this.log(`Unknown scenario event ${eventName}`);
 			}
@@ -19225,7 +26400,7 @@ this.BX = this.BX || {};
 			} else if (source === MediaStreamsKinds.Camera) ;
 		};
 		#onMediaMutedBySystem = muted => {
-			const microphoneState = muted ? false : !Hardware.isMicrophoneMuted;
+			const microphoneState = muted ? false : this.getOutgoingMicrophoneState();
 			const cameraState = muted ? false : Hardware.isCameraOn;
 			this.signaling.sendMicrophoneState(this.users, microphoneState);
 			this.signaling.sendCameraState(this.users, cameraState);
@@ -19431,6 +26606,14 @@ this.BX = this.BX || {};
 			}
 		};
 		#onCallReconnecting = event => {
+			// A reconnect that interrupts an unconfirmed switch must re-arm protection after it completes: the
+			// post-reconnect republish happens outside this window, and a media path that still fails to come
+			// up would otherwise hang unrecovered. "Unconfirmed" means the deadline is still armed OR the switch
+			// window is still open on the CallApi — MediaConnected can release the deadline while publications
+			// (e.g. a pending camera/screen offer) are still in flight. Keep the flag sticky (OR): a reconnect
+			// chain (a second Reconnecting before Reconnected) must not clear an interruption already recorded.
+			this.mediaSwitchInterrupted = this.mediaSwitchInterrupted || this.mediaSwitchWatchdogTimer !== null || Boolean(this.CallApi?.isMediaSwitchInProgress?.());
+			this.#clearMediaSwitchWatchdog();
 			this.isReconnecting = true;
 			this._reconnectionEventCount++;
 			const data = main_core.Type.isObject(event) ? event : {};
@@ -19476,7 +26659,13 @@ this.BX = this.BX || {};
 			});
 			if (this.useMediaServer) {
 				this.#updateOutgoingTracks();
+				if (this.mediaSwitchInterrupted) {
+					// The reconnect interrupted an unconfirmed switch; the republish above is outside the
+					// original window. Re-arm so a media path that still fails to come up stays bounded.
+					this.#armMediaSwitchWatchdog();
+				}
 			}
+			this.mediaSwitchInterrupted = false;
 			if (this.commonRecordState.userId === this.userId) {
 				this.sendLocalRecordState({
 					action: this.commonRecordState.state,
@@ -19520,6 +26709,8 @@ this.BX = this.BX || {};
 		};
 		#onCallDisconnected = e => {
 			if (e?.leaveInformation?.reason === DisconnectReason.SecurityKeyChanged) {
+				this.#releaseScreenShare();
+				this.#beforeLeaveCall();
 				this.runCallback(CallEvent.onCallFailure, {
 					name: e.leaveInformation.reason
 				});
@@ -19527,6 +26718,21 @@ this.BX = this.BX || {};
 			}
 			this.destroy();
 		};
+
+		/**
+		 * The controller unsubscribes as soon as it hears about the failure, so the event that hides
+		 * the "you are sharing your screen" popup has to go out before onCallFailure.
+		 */
+		#releaseScreenShare() {
+			if (!this.#screenShared) {
+				return;
+			}
+			this.#screenShared = false;
+			this.runCallback(CallEvent.onUserScreenState, {
+				userId: this.userId,
+				screenState: false
+			});
+		}
 		#onCallStatsReceived = stats => {
 			if (!this.useMediaServer) {
 				return;
@@ -19581,6 +26787,23 @@ this.BX = this.BX || {};
 				});
 			});
 		};
+
+		// Forward server-evaluated QoS state to the view layer (QoS feature, Phase 1).
+		#onQoSStateChanged = event => {
+			this.runCallback(CallEvent.onQoSStateChanged, {
+				userId: event.participantId,
+				qosState: event.qosState,
+				qosReason: event.qosReason,
+				source: event.source
+			});
+		};
+
+		// Forward server-requested QoS notification trigger to the controller.
+		#onQoSNotifyRequested = event => {
+			this.runCallback(CallEvent.onQoSNotifyRequested, {
+				userId: event.participantId
+			});
+		};
 		#onConnectionTypeChanged = event => {
 			clearTimeout(this.iceConnectionStateTimer);
 			const userId = Number(event.fromUserId);
@@ -19588,7 +26811,9 @@ this.BX = this.BX || {};
 			if (userId === this.userId || connectionType === this.#connectionType) {
 				return;
 			}
+			this.CallApi?.setLog?.(`Received connection type switch to ${connectionType} from user ${userId}`, LOG_LEVEL.INFO);
 			this.#connectionType = connectionType;
+			this.#reapplyMicrophoneMutedBySystem();
 			if (connectionType === ConnectionType.MediaServer) {
 				this.#raisePeerSeriesEscalated();
 			}
@@ -19596,13 +26821,25 @@ this.BX = this.BX || {};
 			// A camera hold taken before the switch can no longer be released by the P2P negotiation it was
 			// waiting for, so drop it here as well.
 			this.#releaseCameraPublishingHold();
+			if (connectionType === ConnectionType.PeerToPeer) {
+				this.#clearMediaSwitchWatchdog();
+			}
 			this.#updateOutgoingTracks();
 			if (connectionType === ConnectionType.MediaServer && this.CallApi && !Hardware.isMicrophoneMuted && this.CallApi.isAudioPublished()) {
 				// The receiving side transitions to MediaServer here (not via setUseMediaServer), so its microphone
 				// is not proactively republished either; do it so the peer hears it without the ~7.5s reactive delay.
 				// Gate on isAudioPublished(): #updateOutgoingTracks() above runs enableAudio() when audio is not yet
 				// published, so republishing here too would race that fresh publication over the same source/cid.
-				this.CallApi.republishTrack(MediaStreamsKinds.Microphone);
+				this.CallApi.republishTrack(MediaStreamsKinds.Microphone, REPUBLISH_REASON.mediaServerSwitch);
+			}
+
+			// The receiving side takes the switch here rather than through setUseMediaServer(), so bound it with
+			// the same watchdog, released on the way back to P2P above. Arm after the outgoing tracks were
+			// queued so the readiness check sees the pending publications instead of reading the still-empty
+			// publisher as subscribe-only; the window flag is set synchronously before the queued offers reach
+			// their async answer-timer arming, so they stay protected.
+			if (connectionType === ConnectionType.MediaServer) {
+				this.#armMediaSwitchWatchdog();
 			}
 			if (this.#recorderState === RecorderStatus.ENABLED && !this.useMediaServer) {
 				this.setRecorderState(RecorderStatus.PAUSED);
@@ -19625,11 +26862,14 @@ this.BX = this.BX || {};
 			});
 		}
 		#beforeLeaveCall(finishCall = false) {
+			this.#hasLeftCall = true;
 			this.removeCallEvents();
 			if (this.CallApi) {
 				this.CallApi.hangup(finishCall);
+				this.#releaseMediaLogSink();
 				this.CallApi = null;
 			}
+			call_lib_mediaLog.MediaLog.releaseContext(this.uuid);
 
 			// stop media streams
 			this.unsubscribeHardwareChanges();
@@ -19674,6 +26914,7 @@ this.BX = this.BX || {};
 				return;
 			}
 			this.destroyed = true;
+			this.#clearMediaSwitchWatchdog();
 			this.ready = false;
 			const tempError = new Error();
 			tempError.name = "Call stack:";
@@ -19752,6 +26993,9 @@ this.BX = this.BX || {};
 		}
 		sendCustomMessage(data) {
 			return this.#sendMessage(clientEvents$2.customMessage, data);
+		}
+		sendReaction(reaction) {
+			return this.#sendMessage(clientEvents$2.reaction, reaction);
 		}
 		#sendMessage(eventName, data) {
 			if (!this.call.CallApi) {
@@ -21211,9 +28455,12 @@ this.BX = this.BX || {};
 			}
 			return Promise.allSettled(promises);
 		}
-		setSpeakerId(deviceId) {
+		setSpeakerId(deviceId, {
+			force = false
+		} = {}) {
 			const effectiveId = deviceId || '';
-			if (effectiveId === this.#currentDeviceId) {
+			const isReapply = effectiveId === this.#currentDeviceId;
+			if (isReapply && !force) {
 				return Promise.resolve();
 			}
 			this.#currentDeviceId = effectiveId;
@@ -21224,6 +28471,10 @@ this.BX = this.BX || {};
 					return;
 				}
 				const anyFailed = results?.some(r => r.status === 'rejected') ?? false;
+				if (anyFailed && isReapply) {
+					// A device that has just come back may refuse the sink for a moment; the choice itself still stands.
+					return;
+				}
 				if (anyFailed) {
 					this.#currentDeviceId = '';
 					Hardware.defaultSpeaker = this.#currentDeviceId;
@@ -21274,7 +28525,11 @@ this.BX = this.BX || {};
 				}
 				return Promise.resolve();
 			}
-			return this.setSpeakerId(deviceId);
+
+			// A reconnected device keeps its id, but the elements lost their sink while it was gone.
+			return this.setSpeakerId(deviceId, {
+				force: deviceId === this.#currentDeviceId
+			});
 		}
 		destroy() {
 			this.#audioElements.clear();
@@ -21311,6 +28566,7 @@ this.BX = this.BX || {};
 		screenState: 'Call::screenState',
 		commonRecordState: 'Call::commonRecordState',
 		emotion: 'Call::emotion',
+		reaction: 'Call::reaction',
 		customMessage: 'Call::customMessage',
 		usersInvited: 'Call::usersInvited',
 		userInviteTimeout: 'Call::userInviteTimeout',
@@ -21327,6 +28583,22 @@ this.BX = this.BX || {};
 	};
 	const reinvitePeriod$2 = 5500;
 
+	// ALG-01: the finite recovery series. Long enough for the previous capture to be released, short
+	// enough for the user not to decide the camera is broken.
+	const CAMERA_RECOVERY_MAX_ATTEMPTS = 3;
+	const CAMERA_RECOVERY_DELAYS = [2000, 5000, 10000];
+
+	// Capture errors that are an answer rather than an accident: a refused permission, and no camera at all -
+	// the fallback capture drops the device id, so a camera it cannot find does not exist. Another attempt
+	// gets the same answer; only the person can change it. The legacy names are what older Chromium throws.
+	const CAMERA_CAPTURE_REFUSALS = new Set(['NotAllowedError', 'PermissionDeniedError', 'SecurityError', 'NotFoundError', 'DevicesNotFoundError']);
+
+	/** What woke the recovery up. Both answers are the same; the name reaches the journal only. */
+	const CameraRecoverySource = Object.freeze({
+		PublishFailed: 'PublishFailed',
+		PublishEnded: 'PublishEnded'
+	});
+
 	// const MAX_USERS_WITHOUT_SIMULCAST = 6;
 
 	class BitrixCall extends AbstractCall {
@@ -21336,6 +28608,21 @@ this.BX = this.BX || {};
 		#recorderState;
 		#recorderStateHasChange;
 		#isFirefox;
+		#pendingUserData = null;
+		#cameraOffHeldForRecapture = false;
+
+		// ALG-01 state. It belongs to this connection and dies with it: the counter and the timer are
+		// dropped in destroy(), and every connection point starts a new incident.
+		#cameraRecoveryAttempt = 0;
+		#cameraRecoveryNotified = false;
+		#cameraRecoveryTimeout = null;
+		// A recovery attempt reaches setVideoEnabled as a User change, exactly like the button does. This
+		// marks the synchronous window of the attempt so its own event does not reset the series it belongs to.
+		#cameraRecoveryInProgress = false;
+		#screenSharedAt = null;
+		// The name of the refusal the last camera capture ended with. The client API reports the error and
+		// the failed publication as two separate events; this carries the first over to the second.
+		#cameraCaptureRefusal = null;
 		constructor(config) {
 			super(config);
 			this.invitePeriod = config.invitePeriod > 0 ? config.invitePeriod : Util.getCallInvitePeriod();
@@ -21352,6 +28639,7 @@ this.BX = this.BX || {};
 			this._localUserState = UserState.Idle;
 			this.clientEventsBound = false;
 			this._screenShared = false;
+			this.waitingLocalScreenShare = false;
 			this.videoAllowedFrom = UserMnemonic.all;
 			this.direction = EndpointDirection.SendRecv;
 			this.floorRequestActive = false;
@@ -21533,6 +28821,17 @@ this.BX = this.BX || {};
 		canChangeMediaDevices() {
 			return !this.CallApi?.isMediaMutedBySystem;
 		}
+		applyMicrophoneMutedBySystem(muted) {
+			// The media server pause is what the others see; the microphoneState signal is ignored by them.
+			// Call from call_api.js (large rooms) is frozen and has no such method.
+			this.CallApi?.setMicrophoneMutedBySystem?.(muted);
+		}
+
+		// A new CallApi, or one that lost its session, knows nothing of the system mute: sync the current
+		// state both ways, so neither a missed mute nor a stale pause survives.
+		#syncMicrophoneMutedBySystem() {
+			this.CallApi?.setMicrophoneMutedBySystem?.(this.microphoneMutedBySystem);
+		}
 		setMuted = event => {
 			if (this.muted === event.data.isMicrophoneMuted) {
 				return;
@@ -21542,8 +28841,10 @@ this.BX = this.BX || {};
 				// Safari: skip audio operations when call is inactive
 				// This prevents permission re-prompt after hangup
 				if (main_core.Browser.isSafari() && !this.ready) {
+					this.#logMicrophoneStateChanged(event.data, call_lib_mediaLog.MediaReason.SafariNotReady);
 					return;
 				}
+				this.#logMicrophoneStateChanged(event.data);
 				if (!event.data.calledProgrammatically && this.muted) {
 					this.signaling.sendMicrophoneState(!this.muted);
 				}
@@ -21566,14 +28867,27 @@ this.BX = this.BX || {};
 				return;
 			}
 			this.videoEnabled = event.data.isCameraOn;
+			this.logCameraState('setVideoEnabled', event.data.reason);
+
+			// A decision closes the incident: the button - the notification action included - and a room
+			// policy both make whatever the series was chasing irrelevant. A failure must not, it is the
+			// very thing the series exists for.
+			if (event.data.reason !== CameraStateReason.Failure && !this.#cameraRecoveryInProgress) {
+				this.#resetRecovery();
+			}
 			if (this.CallApi) {
 				// Safari: skip audio operations when call is inactive
 				// This prevents permission re-prompt after hangup
 				if (main_core.Browser.isSafari() && !this.ready) {
+					this.#logCameraStateChanged(event.data, call_lib_mediaLog.MediaReason.SafariNotReady);
 					return;
 				}
+				this.#logCameraStateChanged(event.data, !this.videoEnabled && !this.localVideoShown ? call_lib_mediaLog.MediaReason.LocalVideoNotShown : null);
 				if (!event.data.calledProgrammatically) {
 					this.signaling.sendCameraState(this.videoEnabled);
+					if (!this.videoEnabled) {
+						this.#cameraOffHeldForRecapture = false;
+					}
 				}
 				if (this.videoEnabled) {
 					if (!this.CallApi.isVideoPublished()) {
@@ -21593,6 +28907,178 @@ this.BX = this.BX || {};
 				}
 			}
 		};
+
+		/**
+		 * The journal of the call object is the only client journal that reaches the log dump, and the camera
+		 * state was not written to any of them. One flat greppable line per transition, no state dumps.
+		 */
+		logCameraState(source, reason) {
+			const fact = Hardware.isCameraOn ? 'on' : 'off';
+			const intent = Hardware.cameraIntent ? 'on' : 'off';
+			this.log(`[camera] engine=jwt, source=${source}, reason=${reason ?? 'unknown'}, fact=${fact}, intent=${intent}, api=${this.getCallApiName()}`);
+		}
+		#logMicrophoneStateChanged(data, skipReason = null) {
+			this.#logMediaStateChanged(data, {
+				event: call_lib_mediaLog.MediaLogEvent.MicStateChanged,
+				kind: call_lib_mediaLog.MediaKind.Microphone,
+				requested: !data.isMicrophoneMuted
+			}, skipReason);
+		}
+		#logCameraStateChanged(data, skipReason = null) {
+			this.#logMediaStateChanged(data, {
+				event: call_lib_mediaLog.MediaLogEvent.CameraStateChanged,
+				kind: call_lib_mediaLog.MediaKind.Camera,
+				requested: data.isCameraOn,
+				cameraReason: data.reason
+			}, skipReason);
+		}
+		#logMediaStateChanged(data, record, skipReason) {
+			if (this.#isChangeRecordedByInitiator(data.trace)) {
+				return;
+			}
+			call_lib_mediaLog.MediaLog.write({
+				level: call_lib_mediaLog.MediaLogLevel.Info,
+				source: data.trace?.source ?? call_lib_mediaLog.MediaSource.System,
+				reason: data.trace?.reason ?? call_lib_mediaLog.MediaReason.Unspecified,
+				calledProgrammatically: Boolean(data.calledProgrammatically),
+				applied: !skipReason,
+				...(skipReason ? {
+					skipped: true,
+					skipReason
+				} : {}),
+				...record
+			});
+		}
+
+		/**
+		 * Forced changes whose initiator has already written the decision with its details: the state change
+		 * they cause is the same event, and a second record would describe it twice.
+		 */
+		#isChangeRecordedByInitiator(trace) {
+			const recordedByInitiator = [{
+				source: call_lib_mediaLog.MediaSource.Background,
+				reason: call_lib_mediaLog.MediaReason.BackgroundRepublishFailed
+			}, {
+				source: call_lib_mediaLog.MediaSource.Join,
+				reason: call_lib_mediaLog.MediaReason.MaxVideoUsers
+			}, {
+				source: call_lib_mediaLog.MediaSource.Join,
+				reason: call_lib_mediaLog.MediaReason.UserChoice
+			}, {
+				source: call_lib_mediaLog.MediaSource.Join,
+				reason: call_lib_mediaLog.MediaReason.AutoMuteManyParticipants
+			}, {
+				source: call_lib_mediaLog.MediaSource.System,
+				reason: call_lib_mediaLog.MediaReason.ResetMediaState
+			}, {
+				source: call_lib_mediaLog.MediaSource.Join,
+				reason: call_lib_mediaLog.MediaReason.NoPermission
+			}];
+			return recordedByInitiator.some(({
+				source,
+				reason
+			}) => source === trace?.source && reason === trace?.reason);
+		}
+		getCallApiName() {
+			if (!this.CallApi) {
+				return 'none';
+			}
+			return this.CallApi instanceof CallLegacy ? 'legacy' : 'new';
+		}
+
+		/**
+		 * Brings the actual camera state back to what the user asked for at a connection point: a technical
+		 * failure clears the fact and keeps the intent, so the camera has to come back together with the sound.
+		 * Publication is left to the regular path - the hardware event this raises reaches setVideoEnabled - so
+		 * the caller must not enable video again after a true answer, or the camera is published twice.
+		 */
+		recoverCameraByIntent(source) {
+			if (!Hardware.cameraIntent || Hardware.isCameraOn) {
+				return false;
+			}
+
+			// The room can forbid video in the middle of the call, and the intent outlives that ban: bringing
+			// the camera back would light the button over a camera publishing nothing. The ban is a decision,
+			// so it takes the intent down here the same way the connection points do.
+			if (!Util.havePermissionToBroadcast('cam')) {
+				this.logCameraState(`${source}.recoveryForbidden`, CameraStateReason.Policy);
+				Hardware.setIsCameraOn({
+					isCameraOn: false,
+					reason: CameraStateReason.Policy
+				});
+				return false;
+			}
+			this.logCameraState(`${source}.recovery`, CameraStateReason.User);
+			Hardware.setIsCameraOn({
+				isCameraOn: true,
+				reason: CameraStateReason.User
+			});
+			return Hardware.isCameraOn;
+		}
+
+		/**
+		 * ALG-01 `resetRecovery()`: a successful publication, a decision of the user or of the room, and a
+		 * new connection all close the incident - the counter, the notification and any pending attempt.
+		 */
+		#resetRecovery() {
+			if (this.#cameraRecoveryTimeout) {
+				clearTimeout(this.#cameraRecoveryTimeout);
+				this.#cameraRecoveryTimeout = null;
+			}
+			this.#cameraRecoveryAttempt = 0;
+			this.#cameraRecoveryNotified = false;
+		}
+
+		/**
+		 * ALG-01 `onTrigger(source)`: resolves the discrepancy "the user wants video, nothing is published"
+		 * with a finite series of attempts. An attempt is nothing but the intent applied to the actual state
+		 * again - `recoverCameraByIntent` - so publication stays in the one queue the regular path uses and
+		 * no operation of this method ever touches a track or the client API.
+		 *
+		 * `isVideoPublished()` is the only gate here on purpose: the series keeps no state of its own, and a
+		 * camera published by anyone closes it. A republication in flight is not such a camera - its window
+		 * reads as an unpublished one and an attempt is spent on it - but a second publication cannot come
+		 * out of that attempt either: an attempt is nothing but `recoverCameraByIntent`, which returns at
+		 * once while the intent is already applied, and `enableVideo` is suppressed for the whole window.
+		 */
+		#onCameraRecoveryTrigger(source) {
+			if (!Hardware.cameraIntent) {
+				return;
+			}
+			if (this.CallApi?.isVideoPublished()) {
+				return;
+			}
+			if (this.#cameraRecoveryAttempt >= CAMERA_RECOVERY_MAX_ATTEMPTS) {
+				if (!this.#cameraRecoveryNotified) {
+					this.#cameraRecoveryNotified = true;
+					this.logCameraState('cameraRecovery.exhausted', CameraStateReason.Failure);
+					this.runCallback(CallEvent.onCameraRecoveryFailed, {
+						attempts: this.#cameraRecoveryAttempt
+					});
+				}
+				return;
+			}
+
+			// One attempt in flight at a time: several triggers describing the same discrepancy - a failure
+			// arriving right after a connection point - would otherwise spend the whole series at once.
+			if (this.#cameraRecoveryTimeout) {
+				return;
+			}
+			this.#cameraRecoveryAttempt += 1;
+			this.log(`[camera] engine=jwt, source=${source}, recoveryAttempt=${this.#cameraRecoveryAttempt}`);
+			this.#cameraRecoveryTimeout = setTimeout(() => {
+				this.#cameraRecoveryTimeout = null;
+				if (!Hardware.cameraIntent || this.CallApi?.isVideoPublished()) {
+					return;
+				}
+				this.#cameraRecoveryInProgress = true;
+				try {
+					this.recoverCameraByIntent(`cameraRecovery.attempt${this.#cameraRecoveryAttempt}`);
+				} finally {
+					this.#cameraRecoveryInProgress = false;
+				}
+			}, CAMERA_RECOVERY_DELAYS[this.#cameraRecoveryAttempt - 1]);
+		}
 		setCameraId(cameraId) {
 			if (this.cameraId === cameraId) {
 				return;
@@ -21643,7 +29129,6 @@ this.BX = this.BX || {};
 					}
 				}).catch(e => {
 					this.log(e);
-					console.error(e);
 					this.#onBeforeLocalMediaRendererRemoved(MediaStreamsKinds.Camera);
 				});
 			}
@@ -21688,7 +29173,17 @@ this.BX = this.BX || {};
 					});
 				}).catch(error => {
 					this.log(error);
-					console.error(error);
+					call_lib_mediaLog.MediaLog.write({
+						event: call_lib_mediaLog.MediaLogEvent.MicDeviceSwitchResult,
+						level: call_lib_mediaLog.MediaLogLevel.Error,
+						kind: call_lib_mediaLog.MediaKind.Microphone,
+						result: 'failed',
+						to: call_lib_mediaLog.MediaLog.describeDevice({
+							deviceId: this.microphoneId
+						}),
+						shownAsMuted: true,
+						error: call_lib_mediaLog.MediaLog.describeError(error)
+					});
 					this.runCallback(CallEvent.onUserMicrophoneState, {
 						userId: this.userId,
 						microphoneState: false
@@ -21756,7 +29251,39 @@ this.BX = this.BX || {};
 			this.CallApi.raiseHand(requestActive);
 		}
 		updateUserData(userData) {
+			if (!this.#canSendToRoom()) {
+				// Not attached to the room yet, or reconnecting: keep the data and send it
+				// once the room is reachable again.
+				this.#pendingUserData = {
+					...this.#pendingUserData,
+					...userData
+				};
+				return;
+			}
 			this.CallApi.updateUserData(userData);
+		}
+
+		// Data reaches the room only through an open socket: #sendSignal silently returns false
+		// while readyState !== 1, and the CallApi object outlives a closed socket on reconnect.
+		#canSendToRoom() {
+			return Boolean(this.CallApi && this.CallApi.getState() === CALL_STATE.CONNECTED);
+		}
+
+		// Declared without a hash on purpose: this is the only seam a unit test can reach,
+		// the callers are #onCallConnected and #onCallReconnected only.
+		publishUserData() {
+			const ownUserName = getPrimary()?.getOwnUserName?.();
+			const userData = {
+				...(ownUserName ? {
+					name: ownUserName
+				} : {}),
+				...this.#pendingUserData
+			};
+			if (Object.keys(userData).length === 0) {
+				return;
+			}
+			this.CallApi.updateUserData(userData);
+			this.#pendingUserData = null;
 		}
 		turnOffAllParticipansStream(options) {
 			this.CallApi.turnOffAllParticipansStream(options);
@@ -21789,6 +29316,14 @@ this.BX = this.BX || {};
 		}
 		sendCustomMessage(message, repeatOnConnect) {
 			this.signaling.sendCustomMessage(message, repeatOnConnect);
+		}
+		sendReaction(reactionId) {
+			const author = Util.getUserCached(this.userId) ?? {};
+			this.signaling.sendReaction(createReactionEnvelope(reactionId, {
+				userId: this.userId,
+				firstName: author.first_name,
+				lastName: author.last_name
+			}));
 		}
 		/**
 		 * Updates list of users,
@@ -21828,7 +29363,9 @@ this.BX = this.BX || {};
 		startScreenSharingWithStream(stream) {
 			stream.getVideoTracks().forEach(track => {
 				main_core.Event.bind(track, 'ended', () => {
-					this.stopScreenSharing();
+					this.stopScreenSharing({
+						reason: call_lib_mediaLog.MediaReason.TrackEnded
+					});
 				}, {
 					once: true
 				});
@@ -21850,8 +29387,10 @@ this.BX = this.BX || {};
 				this.CallApi.startScreenShare();
 			}
 		}
-		stopScreenSharing() {
-			this.#onBeforeLocalMediaRendererRemoved(MediaStreamsKinds.Screen);
+		stopScreenSharing({
+			reason
+		} = {}) {
+			this.#onBeforeLocalMediaRendererRemoved(MediaStreamsKinds.Screen, reason ?? call_lib_mediaLog.MediaReason.Unspecified);
 		}
 		isScreenSharingStarted() {
 			return this.screenShared || this.waitingLocalScreenShare;
@@ -21864,11 +29403,11 @@ this.BX = this.BX || {};
 		 * Invites users to participate in the call.
 		 */
 		inviteUsers(config = {}) {
-			this.ready = true;
+			this.beginParticipation();
 			const usersToInvite = main_core.Type.isArray(config.users) ? config.users : this.users;
 			this.videoEnabled = Hardware.isCameraOn;
 			this.muted = Hardware.isMicrophoneMuted;
-			this.attachToConference().then(() => {
+			return this.attachToConference().then(() => {
 				if (this.type === call_mapping.CallType.Instant) {
 					clearTimeout(this.waitForAnswerTimeout);
 					this.waitForAnswerTimeout = setTimeout(() => {
@@ -21907,25 +29446,58 @@ this.BX = this.BX || {};
 					};
 					this.signaling.sendUsersInvited(inviteParams);
 				}
-				if (config.show && this.type === call_mapping.CallType.Instant && usersToInvite.length > 0) {
-					const inviteParams = {
-						users: usersToInvite,
-						video: Hardware.isCameraOn ? 'Y' : 'N'
-					};
-					this.signaling.inviteUsers(inviteParams).then(() => this.scheduleRepeatInvite());
-				}
-			}).catch(e => {
+				return config.show && this.type === call_mapping.CallType.Instant && usersToInvite.length > 0;
+			})
+			// Covers the preparation only: a refused invite request is not a failure of the call,
+			// and the handler below keeps it out of the fatal path.
+			.catch(e => {
 				this.#onFatalError(e);
+				return false;
+			}).then(shouldSendInvite => {
+				if (!shouldSendInvite) {
+					return undefined;
+				}
+				const inviteParams = {
+					users: usersToInvite,
+					video: Hardware.isCameraOn ? 'Y' : 'N',
+					manualInvite: config.manualInvite === true ? 'Y' : 'N',
+					inviteGenerationId: this.startInviteGeneration()
+				};
+				return this.signaling.inviteUsers(inviteParams).then(() => this.scheduleRepeatInvite()).catch(error => this.#onInviteRejected(usersToInvite, error));
 			});
+		}
+
+		/**
+		 * The server refused the request, so nobody was called: the peers created for it go back to
+		 * Idle and no repeat is planned. The refusal is passed on - the caller decides what to show.
+		 */
+		#onInviteRejected(userIds, error) {
+			this.log('Invite request refused', error);
+			userIds.forEach(user => {
+				this.peers[parseInt(user, 10)]?.onInviteRejected();
+			});
+			throw error;
+		}
+
+		/**
+		 * A repeat only keeps an invite that already went through alive, so its refusal says nothing
+		 * about the peers: they are still being called and stay in Calling until they answer or time
+		 * out. Taking them back to Idle here would leave the call without a single participating peer
+		 * and `#onNoAnswer()` would then destroy it under the user.
+		 */
+		#onRepeatInviteRejected(error) {
+			this.log('Repeated invite request refused', error);
+			throw error;
 		}
 		scheduleRepeatInvite() {
 			clearTimeout(this.reinviteTimeout);
-			this.reinviteTimeout = setTimeout(() => this.repeatInviteUsers(), reinvitePeriod$2);
+			// Nothing awaits the repeat, and its refusal is already reported by the handler.
+			this.reinviteTimeout = setTimeout(() => this.repeatInviteUsers().catch(() => {}), reinvitePeriod$2);
 		}
 		repeatInviteUsers() {
 			clearTimeout(this.reinviteTimeout);
 			if (!this.ready) {
-				return;
+				return Promise.resolve();
 			}
 			let usersToRepeatInvite = [];
 			for (let userId in this.peers) {
@@ -21934,14 +29506,15 @@ this.BX = this.BX || {};
 				}
 			}
 			if (usersToRepeatInvite.length === 0) {
-				return;
+				return Promise.resolve();
 			}
 			const inviteParams = {
 				users: usersToRepeatInvite,
 				video: Hardware.isCameraOn ? 'Y' : 'N',
-				repeated: 'Y'
+				repeated: 'Y',
+				inviteGenerationId: this.getInviteGenerationId()
 			};
-			this.signaling.inviteUsers(inviteParams).then(() => this.scheduleRepeatInvite());
+			return this.signaling.inviteUsers(inviteParams).then(() => this.scheduleRepeatInvite()).catch(error => this.#onRepeatInviteRejected(error));
 		}
 		/**
 		 * @param {Object} config
@@ -21949,7 +29522,7 @@ this.BX = this.BX || {};
 		 * @param {bool?} [config.joinAsViewer]
 		 */
 		answer(config = {}) {
-			this.ready = true;
+			this.beginParticipation();
 			const joinAsViewer = config.joinAsViewer === true;
 			this.videoEnabled = Hardware.isCameraOn;
 			this.muted = Hardware.isMicrophoneMuted;
@@ -21965,8 +29538,40 @@ this.BX = this.BX || {};
 				this.#onFatalError(err);
 			});
 		}
+		endParticipation() {
+			super.endParticipation();
+			for (let userId in this.vads) {
+				if (this.vads[userId]) {
+					this.vads[userId].destroy();
+					delete this.vads[userId];
+				}
+			}
+			if (this.localVAD) {
+				this.localVAD.destroy();
+				this.localVAD = null;
+			}
+			clearInterval(this.microphoneLevelInterval);
+			this.microphoneLevelInterval = null;
+			this.#releaseScreenShare();
+		}
+
+		/**
+		 * Bypasses the setter, which would signal the share state to the other participants.
+		 * The event closes the "you are sharing your screen" popup.
+		 */
+		#releaseScreenShare() {
+			if (!this._screenShared && !this.waitingLocalScreenShare) {
+				return;
+			}
+			this._screenShared = false;
+			this.waitingLocalScreenShare = false;
+			this.runCallback(CallEvent.onUserScreenState, {
+				userId: this.userId,
+				screenState: false
+			});
+		}
 		decline(code) {
-			this.ready = false;
+			this.endParticipation();
 			const data = {
 				callUuid: this.uuid,
 				callInstanceId: this.instanceId
@@ -21987,12 +29592,7 @@ this.BX = this.BX || {};
 			const tempError = new Error();
 			tempError.name = "Call stack:";
 			this.log("Hangup received \n" + tempError.stack);
-			if (this.localVAD) {
-				this.localVAD.destroy();
-				this.localVAD = null;
-			}
-			clearInterval(this.microphoneLevelInterval);
-			this.ready = false;
+			this.endParticipation();
 			this.state = call_mapping.CallState.Proceeding;
 
 			//clone users and append current user id to send event to all participants of the call
@@ -22001,9 +29601,12 @@ this.BX = this.BX || {};
 				// for future reconnections
 				this.reinitPeers();
 			}
+			this.#logScreenShareStopped(call_lib_mediaLog.MediaReason.Hangup);
 			if (this.CallApi) {
 				this.CallApi._replaceVideoSharing = false;
 				this.CallApi.hangup(!!finishCall);
+				this.#releaseMediaLogSink();
+				call_lib_mediaLog.MediaLog.releaseContext(this.uuid);
 				this.CallApi = null;
 			} else {
 				this.log("Tried to hangup, but this.CallApi points nowhere");
@@ -22022,7 +29625,6 @@ this.BX = this.BX || {};
 				});
 			}
 			this.connectionData = {};
-			this.screenShared = false;
 			this.localVideoShown = false;
 			this.floorRequestActive = false;
 		}
@@ -22040,6 +29642,8 @@ this.BX = this.BX || {};
 				this.sendTelemetryEvent("call");
 				try {
 					this.localUserState = UserState.Connecting;
+					this.#releaseMediaLogSink();
+					this.#setMediaLogContext();
 					if (Util.canUseNewCallApi(this.connectionData.roomType)) {
 						this.CallApi = new Call(this.userId);
 					} else {
@@ -22062,6 +29666,7 @@ this.BX = this.BX || {};
 						call: this
 					});
 					this.bindCallEvents();
+					this.#syncMicrophoneMutedBySystem();
 					this.subscribeHardwareChanges();
 					this.CallApi.on('Connected', () => {
 						this.#onCallConnected();
@@ -22099,16 +29704,56 @@ this.BX = this.BX || {};
 			this.sendTelemetryEvent("connect");
 			this.localUserState = UserState.Connected;
 			const MAX_USERS_WITH_VIDEO = Util.countDisableCameraNewJoinedUsersFeature();
+
+			// Both are decisions, and both run before the intent is reconciled below: a camera the room put out
+			// must not be brought back by the recovery.
 			if (Util.isDisableCameraNewJoinedUsersFeatureEnabled() && this.CallApi.remoteParticipantsCount >= MAX_USERS_WITH_VIDEO)
 				// task-596223
 				{
-					Hardware.isCameraOn = false;
+					this.#logCameraForcedOff(call_lib_mediaLog.MediaReason.MaxVideoUsers, {
+						maxUsersWithVideo: MAX_USERS_WITH_VIDEO,
+						remoteParticipantsCount: this.CallApi.remoteParticipantsCount
+					});
+					Hardware.setIsCameraOn({
+						isCameraOn: false,
+						reason: CameraStateReason.Policy,
+						trace: {
+							source: call_lib_mediaLog.MediaSource.Join,
+							reason: call_lib_mediaLog.MediaReason.MaxVideoUsers
+						}
+					});
 				}
 			if (!Util.havePermissionToBroadcast('cam')) {
-				Hardware.isCameraOn = false;
+				this.#logCameraForcedOff(call_lib_mediaLog.MediaReason.NoPermission);
+				Hardware.setIsCameraOn({
+					isCameraOn: false,
+					reason: CameraStateReason.Policy,
+					trace: {
+						source: call_lib_mediaLog.MediaSource.Join,
+						reason: call_lib_mediaLog.MediaReason.NoPermission
+					}
+				});
 			}
 			if (!Util.havePermissionToBroadcast('mic')) {
-				Hardware.isMicrophoneMuted = true;
+				// an already muted microphone is not changed here: the entry record of the initiator stays the only one
+				if (!Hardware.isMicrophoneMuted) {
+					call_lib_mediaLog.MediaLog.write({
+						event: call_lib_mediaLog.MediaLogEvent.MicJoinState,
+						level: call_lib_mediaLog.MediaLogLevel.Info,
+						kind: call_lib_mediaLog.MediaKind.Microphone,
+						source: call_lib_mediaLog.MediaSource.Join,
+						reason: call_lib_mediaLog.MediaReason.NoPermission,
+						requested: false,
+						previous: true
+					});
+				}
+				Hardware.setIsMicrophoneMuted({
+					isMicrophoneMuted: true,
+					trace: {
+						source: call_lib_mediaLog.MediaSource.Join,
+						reason: call_lib_mediaLog.MediaReason.NoPermission
+					}
+				});
 			}
 			this.CallApi.on('Failed', this.#onCallDisconnected);
 
@@ -22121,7 +29766,13 @@ this.BX = this.BX || {};
 				calledFrom: 'onCallConnected',
 				disabled: Hardware.isMicrophoneMuted
 			});
-			if (Hardware.isCameraOn) {
+
+			// ALG-01, the Connected and Reconnected triggers: a new connection is a new incident. The attempt
+			// they carry is the reconciliation right below, which is the one initiator of publication this
+			// point may have - a second, delayed one would publish the camera twice.
+			this.#resetRecovery();
+			const cameraRecovered = this.recoverCameraByIntent('onCallConnected');
+			if (!cameraRecovered && Hardware.isCameraOn) {
 				this.localVideoShown = true;
 				if (!this.CallApi.isVideoPublished()) {
 					this.#setPublishingState(MediaStreamsKinds.Camera, true);
@@ -22135,13 +29786,43 @@ this.BX = this.BX || {};
 			} else if (main_core.Type.isArray(this.videoAllowedFrom)) {
 				this.signaling.sendShowUsers(this.videoAllowedFrom);
 			}
+			this.publishUserData();
+		}
+		#logCameraForcedOff(reason, details = {}) {
+			if (!Hardware.isCameraOn) {
+				return;
+			}
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.CameraForcedOff,
+				level: call_lib_mediaLog.MediaLogLevel.Warning,
+				kind: call_lib_mediaLog.MediaKind.Camera,
+				source: call_lib_mediaLog.MediaSource.Join,
+				reason,
+				...details
+			});
 		}
 		#onCallFailed(e) {
 			this.log("Could not attach to conference", e);
 			this.sendTelemetryEvent("connect_failure");
 			this.localUserState = UserState.Failed;
-			this.CallApi.enableSilentLogging(false);
+			call_lib_mediaLog.MediaLog.requeue(this.CallApi.takeUnsentLogRecords());
 			this.CallApi.setLoggerCallback(null);
+		}
+		/**
+		 * The journal delivers to the last attached CallApi: one that is let go keeps receiving records
+		 * nobody sends, so its sink is detached and the unsent queue goes back to the journal.
+		 */
+		#releaseMediaLogSink() {
+			call_lib_mediaLog.MediaLog.requeue(this.CallApi?.takeUnsentLogRecords?.());
+		}
+		#setMediaLogContext() {
+			call_lib_mediaLog.MediaLog.setContext({
+				callUuid: this.uuid,
+				userId: this.userId,
+				engine: 'bitrix',
+				isDesktop: Util.isDesktop(),
+				desktopApi: window.BXDesktopSystem?.ApiVersion?.() ?? null
+			});
 		}
 		bindCallEvents() {
 			this.CallApi.on('PublishSucceed', this.#onLocalMediaRendererAdded);
@@ -22161,6 +29842,7 @@ this.BX = this.BX || {};
 			this.CallApi.on('RemoteMediaUnmuted', this.#onRemoteMediaMuteToggled);
 			this.CallApi.on('AwaitedRemoteMediaMuted', this.#onAwaitedRemoteMediaMuted);
 			this.CallApi.on('ParticipantJoined', this.#onParticipantJoined);
+			this.CallApi.on('ParticipantStateUpdated', this.#onParticipantStateUpdated);
 			this.CallApi.on('ParticipantReconnecting', this.#onParticipantReconnecting);
 			this.CallApi.on('ParticipantReconnected', this.#onParticipantReconnected);
 			this.CallApi.on('ParticipantLeaved', this.#onParticipantLeaved);
@@ -22189,6 +29871,8 @@ this.BX = this.BX || {};
 			// }
 			this.CallApi.on('UpdatePacketLoss', this.#onUpdatePacketLoss);
 			this.CallApi.on('ConnectionQualityChanged', this.#onConnectionQualityChanged);
+			this.CallApi.on('QoSStateChanged', this.#onQoSStateChanged);
+			this.CallApi.on('QoSNotifyRequested', this.#onQoSNotifyRequested);
 			this.CallApi.on('ToggleRemoteParticipantVideo', this.#onToggleRemoteParticipantVideo);
 			this.CallApi.on('TrackSubscriptionFailed', this.#onTrackSubscriptionFailed);
 		}
@@ -22204,6 +29888,7 @@ this.BX = this.BX || {};
 				this.CallApi.on('RemoteMediaAdded', BX.DoNothing);
 				this.CallApi.on('RemoteMediaRemoved', BX.DoNothing);
 				this.CallApi.on('ParticipantJoined', BX.DoNothing);
+				this.CallApi.on('ParticipantStateUpdated', BX.DoNothing);
 				this.CallApi.on('ParticipantReconnecting', BX.DoNothing);
 				this.CallApi.on('ParticipantReconnected', BX.DoNothing);
 				this.CallApi.on('ParticipantLeaved', BX.DoNothing);
@@ -22227,6 +29912,8 @@ this.BX = this.BX || {};
 				// }
 				this.CallApi.on('UpdatePacketLoss', BX.DoNothing);
 				this.CallApi.on('ConnectionQualityChanged', BX.DoNothing);
+				this.CallApi.on('QoSStateChanged', BX.DoNothing);
+				this.CallApi.on('QoSNotifyRequested', BX.DoNothing);
 				this.CallApi.on('ToggleRemoteParticipantVideo', BX.DoNothing);
 				this.CallApi.on('TrackSubscriptionFailed', BX.DoNothing);
 			}
@@ -22365,7 +30052,7 @@ this.BX = this.BX || {};
 				if (command !== 'Call::ping') {
 					this.log("Signaling: " + command + "; Parameters: " + JSON.stringify(params));
 				}
-				this.pullEventHandlers[command].call(this, params);
+				this.pullEventHandlers[command].call(this, params, extra);
 			}
 		}
 		#onPullEventAnswer = params => {
@@ -22388,35 +30075,22 @@ this.BX = this.BX || {};
 				local: false
 			});
 		}
-		#onPullEventHangup = params => {
-			const senderId = params.senderId;
+		#onPullEventHangup = (params, extra) => {
+			const senderId = Number(params.senderId);
 			const callInstanceId = params.callInstanceId;
-			const peer = this.peers[senderId];
-			if (this.userId === senderId && callInstanceId && this.instanceId !== callInstanceId) {
-				if (this.associatedEntity?.isDeviceScoped === true) {
-					// Self-decline from another device in a device-scoped (private 1-1
-					// TYPE_INSTANT) call. While this device is still ringing (!this.ready)
-					// it must keep ringing:
-					// declining elsewhere no longer pulls a still-ringing device out of
-					// the call. Ending is driven solely by Call::finish (backend emits it
-					// once no ringing devices remain). Mirrors the mobile client.
-					return;
-				}
-				if (this.ready) {
-					return;
-				}
 
-				// Group call: the server device-aware gate does not apply, so honor the
-				// self-decline from the other device and leave, as before.
-				this.runCallback(CallEvent.onLeave, {
-					local: false
-				});
+			// Handled before the peer registry: it is built without the current user
+			// (abstract_call.js), so an event about ourselves would fall through into pendingHangups
+			// and never come back.
+			if (this.userId === senderId) {
+				this.#onPullEventHangupSelf(callInstanceId, extra);
 				return;
 			}
+			const peer = this.peers[senderId];
 			if (params.code === 603 && (peer?.calculatedState === UserState.Connected || peer?.calculatedState === UserState.Connecting)) {
 				return;
 			}
-			if (params.code === 603 && this.userId !== senderId) {
+			if (params.code === 603) {
 				this.runCallback(CallEvent.onUserStateChanged, {
 					userId: senderId,
 					callId: params.callId,
@@ -22462,6 +30136,61 @@ this.BX = this.BX || {};
 			}
 		};
 
+		/**
+		 * A hangup the server addressed to us. Eviction by the server and the echo of our own leave
+		 * are identical in shape, so the decision needs three traits: the session the event is about,
+		 * the participation episode it belongs to, and whose decision it was (`ready`).
+		 *
+		 * @param {string|undefined} callInstanceId
+		 * @param {object|undefined} extra pull envelope, carries the age of the event
+		 */
+		#onPullEventHangupSelf(callInstanceId, extra) {
+			// An event with no session id is about the user as a whole, and the path that leaves it
+			// empty is a forced disconnect (`CallController::disconnectUser`), where leaving is
+			// correct - the user keeps their place among the recipients, only their state changes.
+			// Removal from the chat is not such a path: there the hangup is addressed after the user
+			// is dropped from the call, so it never reaches them, and their client is taken out of
+			// the call by `im` instead (ChatUserLeave -> onChatAccessLost -> leaveCurrentCall).
+			const isOwnSession = !callInstanceId || callInstanceId === this.instanceId;
+			if (!this.ready) {
+				if (isOwnSession) {
+					// Echo of our own leave.
+					return;
+				}
+				if (this.associatedEntity?.isDeviceScoped === true) {
+					// Device-scoped (private 1-1 TYPE_INSTANT): a decline on another device must not pull
+					// this still-ringing device out of the call. Ending is driven solely by Call::finish,
+					// which the backend emits once no ringing devices remain. Mirrors the mobile client.
+					return;
+				}
+
+				// Call declined by the same user elsewhere
+				this.runCallback(CallEvent.onLeave, {
+					local: false
+				});
+				return;
+			}
+			if (!isOwnSession) {
+				// Another device of ours left, this session stays.
+				return;
+			}
+			if (this.isOlderThanCurrentParticipation(extra)) {
+				return;
+			}
+
+			// The server evicted this session: leave through the regular disconnect scenario, which
+			// stops the media, resets `ready` - making repeated copies of the event idempotent - and
+			// only then reports the leave upwards.
+			//
+			// Its other callers are CallApi's own 'Disconnected' and 'Failed', where the transport has
+			// already gone. Here it is alive, and the scenario takes it down itself through `hangup()`
+			// - but `CallApi.hangup()` fires 'Disconnected' synchronously, which would re-enter this
+			// very scenario and report the leave, the telemetry and the peer reset a second time. The
+			// handlers go first so that echo has nowhere to land.
+			this.removeCallEvents();
+			this.#onCallDisconnected();
+		}
+
 		// Aggregated counterpart of Call::answer — server emits one Pull event for
 		// a batch of senders (userStatusAction connectedUsers path) instead of N
 		// per-user events. Reuses the existing per-sender pipeline so no behavior
@@ -22483,20 +30212,26 @@ this.BX = this.BX || {};
 
 		// Aggregated counterpart of Call::hangup for userStatusAction
 		// disconnectedUsers — same fan-out reduction as #onPullEventUsersAnswered.
-		#onPullEventUsersHangup = params => {
+		#onPullEventUsersHangup = (params, extra) => {
 			const users = Array.isArray(params?.users) ? params.users : [];
 			const sharedCall = params?.call;
 			const callId = params?.callId;
 			const sharedCode = params?.code;
-			users.forEach(user => {
+			for (const user of users) {
+				const wasParticipating = this.ready;
 				this.#onPullEventHangup({
 					call: sharedCall,
 					callId,
 					senderId: user.senderId ?? user.userId,
 					callInstanceId: user.callInstanceId,
 					code: user.code ?? sharedCode
-				});
-			});
+				}, extra);
+				if (wasParticipating && !this.ready) {
+					// The entry took the call apart - our own eviction, or an auto-hangup once nobody
+					// else was left. The rest of the list would be parsed on a disposed call.
+					break;
+				}
+			}
 		};
 		#onPullEventFinish = () => {
 			this.destroy();
@@ -22519,6 +30254,8 @@ this.BX = this.BX || {};
 			let mediaRenderer = null;
 			switch (mediaStreamsKind) {
 				case MediaStreamsKinds.Camera:
+					// The discrepancy the series chases is gone: the camera is published again.
+					this.#resetRecovery();
 					if (!this.videoEnabled) {
 						return;
 					}
@@ -22538,6 +30275,7 @@ this.BX = this.BX || {};
 					break;
 				case MediaStreamsKinds.Screen:
 					this.log('Screen shared');
+					this.#screenSharedAt = Date.now();
 					this.screenShared = true;
 					this.waitingLocalScreenShare = false;
 					track = CallStreamManager.getLocalStream(mediaStreamsKind);
@@ -22600,17 +30338,89 @@ this.BX = this.BX || {};
 				case MediaStreamsKinds.Microphone:
 					if (!interrupted) {
 						this.#onBeforeLocalMediaRendererRemoved(e);
+						this.#confirmCameraRevocation(e, interrupted);
+						this.#onCameraPublicationLost(e, interrupted);
 					}
 					break;
 				case MediaStreamsKinds.Screen:
-					this.#onBeforeLocalMediaRendererRemoved(e);
+					this.#onBeforeLocalMediaRendererRemoved(e, this.#pendingScreenShareEndReason());
 					break;
 			}
 		};
+
+		/**
+		 * The camera half of the shared teardown handler: the microphone and the screen keep their behaviour
+		 * untouched. The two events differ only in the flag they carry - a failed publication has none at
+		 * all - and the difference reaches nothing but the journal, since the answer to both is the same.
+		 *
+		 * The one exception is a capture refused outright: the attempts of the series would light the button
+		 * over a camera the browser will not give, and report the same refusal again each time. It takes the
+		 * intent down like any other decision, and the person turns the camera on once the answer changes.
+		 */
+		#onCameraPublicationLost(kind, interrupted) {
+			if (kind !== MediaStreamsKinds.Camera) {
+				return;
+			}
+			const refusal = this.#cameraCaptureRefusal;
+			this.#cameraCaptureRefusal = null;
+			if (refusal && interrupted !== false) {
+				this.#resetRecovery();
+				this.logCameraState(`publishFailed.captureRefused.${refusal}`, CameraStateReason.Policy);
+				Hardware.setIsCameraOn({
+					isCameraOn: false,
+					reason: CameraStateReason.Policy
+				});
+				return;
+			}
+			this.#onCameraRecoveryTrigger(interrupted === false ? CameraRecoverySource.PublishEnded : CameraRecoverySource.PublishFailed);
+		}
+
+		/**
+		 * The teardown above is always a failure: `interrupted === false` proves nothing by itself, the flag
+		 * reads the same when the browser has no Permissions API and when the query is rejected - whole
+		 * browser families reject the camera descriptor. A revoked permission is a decision and has to take
+		 * the intent down with it, but only once it is positively confirmed, one query after the teardown.
+		 */
+		#confirmCameraRevocation(kind, interrupted) {
+			// The camera switched off by the user tears down the same way, and the decision has already
+			// cleared the intent by then: there is nothing left for the query to reclassify.
+			if (kind !== MediaStreamsKinds.Camera || interrupted !== false || !Hardware.cameraIntent) {
+				return;
+			}
+			this.#isCameraPermissionRevoked().then(revoked => {
+				// Only the state the teardown left behind is reclassified; anything that moved the camera
+				// meanwhile owns it now.
+				if (!revoked || Hardware.isCameraOn || !Hardware.cameraIntent) {
+					return;
+				}
+				this.logCameraState('publishEnded.permissionRevoked', CameraStateReason.Policy);
+				Hardware.setIsCameraOn({
+					isCameraOn: false,
+					reason: CameraStateReason.Policy
+				});
+			});
+		}
+		#isCameraPermissionRevoked() {
+			if (typeof navigator?.permissions?.query !== 'function') {
+				return Promise.resolve(false);
+			}
+			try {
+				return navigator.permissions.query({
+					name: 'camera'
+				}).then(result => typeof result?.state === 'string' && result.state !== 'granted').catch(() => false);
+			} catch (error) {
+				return Promise.resolve(false);
+			}
+		}
 		#onGetUserMediaStarted = options => {
 			if (options.video) {
+				this.#cameraCaptureRefusal = null;
 				this.getUserMediaFulfilled.video = false;
-				this.signaling.sendCameraState(false);
+				if (options.recapture) {
+					this.#cameraOffHeldForRecapture = true;
+				} else {
+					this.signaling.sendCameraState(false);
+				}
 			}
 			if (options.audio) {
 				this.getUserMediaFulfilled.audio = false;
@@ -22619,6 +30429,7 @@ this.BX = this.BX || {};
 		};
 		#onGetUserMediaSuccess = options => {
 			if (options.video && Hardware.isCameraOn) {
+				this.#cameraOffHeldForRecapture = false;
 				this.getUserMediaFulfilled.video = false;
 				this.signaling.sendCameraState(true);
 			}
@@ -22630,16 +30441,50 @@ this.BX = this.BX || {};
 			}
 		};
 		#onGetUserMediaEnded = options => {
+			if (options.video && this.#cameraOffHeldForRecapture) {
+				this.#cameraOffHeldForRecapture = false;
+				this.signaling.sendCameraState(false);
+			}
 			if (options.video) {
 				this.#setPublishingState(MediaStreamsKinds.Camera, false);
 				this.getUserMediaFulfilled.video = true;
 			}
 			if (options.audio) {
 				this.getUserMediaFulfilled.audio = true;
+				this.#logMicrophoneCapture(options);
 			}
 		};
+
+		// The log a bug report carries is the one this logger writes. CallApi.setLog does not reach it while
+		// the monitoring server is configured, so the stage breakdown is written here as well.
+		#logMicrophoneCapture(options) {
+			if (!main_core.Type.isNumber(options.captureMs)) {
+				return;
+			}
+			const stages = options.stages;
+			if (!stages) {
+				// A microphone already live was handed over without a capture. The wait itself is real - the
+				// request may have queued behind another one - but there are no stages of its own to name.
+				this.log(`Microphone capture took ${options.captureMs} ms (microphone reused)`);
+				return;
+			}
+			const effect = stages.applied ? '' : ', raw device';
+			this.log(`Microphone capture took ${options.captureMs} ms` + ` (getUserMedia ${stages.gumMs} ms, noise suppression ${stages.noiseSuppressionMs} ms` + `: context resume ${stages.resumeMs} ms, worklet ${stages.workletMs} ms${effect})`);
+		}
 		#onGetUserMediaFailed = data => {
-			this.runCallback(CallEvent.onGetUserMediaFailed, data);
+			// Only the final answer counts: an event outside the fallback mode reports a fallback that succeeded.
+			if (data.options.video && data.fallbackMode && CAMERA_CAPTURE_REFUSALS.has(data.error?.name)) {
+				this.#cameraCaptureRefusal = data.error.name;
+			}
+
+			// An attempt of the series repeats a capture whose failure the person has already been told about in
+			// this incident; the outcome of the whole series is reported once, when it runs out. A refusal is news
+			// all the same: it ends the series, and the person has to learn why.
+			if (data.options.video && this.#cameraRecoveryAttempt > 0 && !this.#cameraCaptureRefusal) {
+				this.log(`[camera] engine=jwt, source=getUserMediaFailed, recoveryAttempt=${this.#cameraRecoveryAttempt}, error=${data.error?.name ?? 'unknown'}, notification=skipped`);
+			} else {
+				this.runCallback(CallEvent.onGetUserMediaFailed, data);
+			}
 			if (data.options.video) {
 				this.getUserMediaFulfilled.video = true;
 			}
@@ -22647,7 +30492,47 @@ this.BX = this.BX || {};
 				this.getUserMediaFulfilled.audio = true;
 			}
 		};
-		#onBeforeLocalMediaRendererRemoved = e => {
+
+		// a picker the user closed ends the pending share just like a failed publication, but it is no failure
+		#pendingScreenShareEndReason() {
+			if (this.screenShared) {
+				return call_lib_mediaLog.MediaReason.TrackEnded;
+			}
+			if (this.CallApi?.isScreenCaptureDeniedBySystem?.()) {
+				return call_lib_mediaLog.MediaReason.SystemDenied;
+			}
+			return this.CallApi?.isScreenCaptureCancelled?.() ? call_lib_mediaLog.MediaReason.CaptureCancelled : call_lib_mediaLog.MediaReason.PublishFailed;
+		}
+		#logScreenShareStopped(reason) {
+			if (!this.screenShared && !this.waitingLocalScreenShare) {
+				return;
+			}
+			const sources = {
+				[call_lib_mediaLog.MediaReason.UserButton]: call_lib_mediaLog.MediaSource.Button,
+				[call_lib_mediaLog.MediaReason.Hotkey]: call_lib_mediaLog.MediaSource.Hotkey,
+				[call_lib_mediaLog.MediaReason.Pip]: call_lib_mediaLog.MediaSource.Pip,
+				[call_lib_mediaLog.MediaReason.Popup]: call_lib_mediaLog.MediaSource.Popup,
+				[call_lib_mediaLog.MediaReason.Floating]: call_lib_mediaLog.MediaSource.DesktopFloating,
+				[call_lib_mediaLog.MediaReason.AdminPersonal]: call_lib_mediaLog.MediaSource.RemoteAdmin,
+				[call_lib_mediaLog.MediaReason.AdminAll]: call_lib_mediaLog.MediaSource.RemoteAll,
+				[call_lib_mediaLog.MediaReason.RoomSettings]: call_lib_mediaLog.MediaSource.RoomSettings,
+				[call_lib_mediaLog.MediaReason.Hangup]: call_lib_mediaLog.MediaSource.Leave,
+				[call_lib_mediaLog.MediaReason.CallTransfer]: call_lib_mediaLog.MediaSource.Transfer,
+				[call_lib_mediaLog.MediaReason.Unspecified]: null
+			};
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.ScreenshareStopped,
+				level: call_lib_mediaLog.MediaLogLevel.Info,
+				kind: call_lib_mediaLog.MediaKind.Screen,
+				source: reason in sources ? sources[reason] : call_lib_mediaLog.MediaSource.System,
+				reason,
+				sharedForMs: this.#screenSharedAt === null ? null : Date.now() - this.#screenSharedAt,
+				withAudio: Boolean(CallStreamManager.getLocalStream(MediaStreamsKinds.ScreenAudio)),
+				pending: !this.screenShared
+			});
+			this.#screenSharedAt = null;
+		}
+		#onBeforeLocalMediaRendererRemoved = (e, screenStopReason = call_lib_mediaLog.MediaReason.Unspecified) => {
 			const kind = Util.MediaKind[e];
 			if (!kind) {
 				this.log(`Wrong kind for mediaRenderer: ${e}`);
@@ -22677,6 +30562,7 @@ this.BX = this.BX || {};
 					this.signaling.sendMicrophoneState(false);
 					break;
 				case MediaStreamsKinds.Screen:
+					this.#logScreenShareStopped(screenStopReason);
 					this.CallApi.stopScreenShare();
 					this.log("Screen is no longer shared");
 					this.runCallback(CallEvent.onUserScreenState, {
@@ -22781,11 +30667,33 @@ this.BX = this.BX || {};
 					// 	});
 					// 	break;
 				}
-				console.log(`[RemoteMediaAdded]: UserId: ${p.userId}, source: ${Util.MediaKind[t.source]}`);
+
+				// sid and mediaTrackId join this record with the renderer roles of the participant card
+				const mediaInfo = `, sid: ${t.id}, mediaTrackId: ${t.track?.id ?? null}`;
+				console.log(`[RemoteMediaAdded]: UserId: ${p.userId}, source: ${Util.MediaKind[t.source]}${mediaInfo}`);
 				const cameraStateInfo = t.source === MediaStreamsKinds.Camera ? `, cameraState: ${cameraState}` : '';
 				Util.sendLog({
-					description: `[RemoteMediaAdded]: UserId: ${p.userId}, source: ${Util.MediaKind[t.source]}${cameraStateInfo}`
+					event: call_lib_mediaLog.MediaLogEvent.RemoteMediaAdded,
+					level: call_lib_mediaLog.MediaLogLevel.Info,
+					kind: this.#mediaKindOf(t.source),
+					participantUserId: p.userId,
+					trackSid: t.id,
+					mediaTrackId: t.track?.id ?? null,
+					...(t.source === MediaStreamsKinds.Camera ? {
+						cameraState
+					} : {}),
+					description: `[RemoteMediaAdded]: UserId: ${p.userId}, source: ${Util.MediaKind[t.source]}${mediaInfo}${cameraStateInfo}`
 				});
+
+				// P2.T3: Flush any buffered QoS state now that camera subscription is active.
+				// The server may have sent QoSState before the subscription was established.
+				if (isQoSEnabled() && t.source === MediaStreamsKinds.Camera && p.qosState) {
+					this.runCallback(CallEvent.onQoSStateChanged, {
+						userId: p.userId,
+						qosState: p.qosState,
+						qosReason: p.qosReason || ''
+					});
+				}
 			}
 		};
 		#onRemoteMediaRemoved = (participant, media) => {
@@ -22796,6 +30704,7 @@ this.BX = this.BX || {};
 						userId
 					} = participant;
 					const {
+						id: sid,
 						source,
 						track
 					} = media;
@@ -22822,13 +30731,32 @@ this.BX = this.BX || {};
 							cameraState: false
 						});
 					}
-					console.log(`[RemoteMediaRemoved]: UserId: ${userId}, source: ${Util.MediaKind[source]}`);
+					const mediaInfo = `, sid: ${sid}, mediaTrackId: ${track?.id ?? null}`;
+					console.log(`[RemoteMediaRemoved]: UserId: ${userId}, source: ${Util.MediaKind[source]}${mediaInfo}`);
 					const cameraStateInfo = source === MediaStreamsKinds.Camera ? ', cameraState: false' : '';
 					Util.sendLog({
-						description: `[RemoteMediaRemoved]: UserId: ${userId}, source: ${Util.MediaKind[source]}${cameraStateInfo}`
+						event: call_lib_mediaLog.MediaLogEvent.RemoteMediaRemoved,
+						level: call_lib_mediaLog.MediaLogLevel.Info,
+						kind: this.#mediaKindOf(source),
+						participantUserId: userId,
+						trackSid: sid,
+						mediaTrackId: track?.id ?? null,
+						...(source === MediaStreamsKinds.Camera ? {
+							cameraState: false
+						} : {}),
+						description: `[RemoteMediaRemoved]: UserId: ${userId}, source: ${Util.MediaKind[source]}${mediaInfo}${cameraStateInfo}`
 					});
 				}
 		};
+		#mediaKindOf(mediaStreamKind) {
+			const kinds = {
+				[MediaStreamsKinds.Camera]: call_lib_mediaLog.MediaKind.Camera,
+				[MediaStreamsKinds.Microphone]: call_lib_mediaLog.MediaKind.Microphone,
+				[MediaStreamsKinds.Screen]: call_lib_mediaLog.MediaKind.Screen,
+				[MediaStreamsKinds.ScreenAudio]: call_lib_mediaLog.MediaKind.ScreenAudio
+			};
+			return kinds[mediaStreamKind] ?? String(mediaStreamKind);
+		}
 		#onAwaitedRemoteMediaMuted = (p, t) => {
 			if (t.source === MediaStreamsKinds.Camera) {
 				this.runCallback(CallEvent.onUserCameraState, {
@@ -22916,11 +30844,27 @@ this.BX = this.BX || {};
 					requestActive: p.isHandRaised
 				});
 			}
+			peer.reconnecting = false;
 			peer.participant = p;
 			peer.setReady(true);
+			peer.updateCalculatedState();
 			if (this.commonRecordState.state !== CallCommonRecordState.Stopped && this.commonRecordState.userId === this.userId) {
 				this.signaling.sendLocalRecordState(this.userId, this.commonRecordState);
 			}
+		};
+
+		// A participant already known to the media client and announced again: listed by the response of
+		// our own reconnect, or joined in a new session. The participantReconnected that would clear the
+		// reconnecting flag may never come in either case.
+		#onParticipantStateUpdated = participant => {
+			const peer = this.peers[participant.userId];
+			if (!peer) {
+				this.#onParticipantJoined(participant);
+				return;
+			}
+			peer.reconnecting = false;
+			peer.participant = participant;
+			peer.updateCalculatedState();
 		};
 		#onParticipantReconnecting = participant => {
 			const peer = this.peers[participant.userId];
@@ -22993,6 +30937,7 @@ this.BX = this.BX || {};
 					});
 					clearInterval(this.microphoneLevelInterval);
 					this.microphoneLevelInterval = setInterval(() => this.microphoneLevel = this.localVAD.currentVolume, 200);
+					this.watchLocalMicrophone(e.stream.getAudioTracks()[0]);
 				}
 			}
 		};
@@ -23031,13 +30976,19 @@ this.BX = this.BX || {};
 			if (!this.CallApi.isAudioPublished()) {
 				this.#setPublishingState(MediaStreamsKinds.Microphone, true);
 			}
+			// before enableAudio, so a system mute keeps the republished microphone paused
+			this.#syncMicrophoneMutedBySystem();
 			this.CallApi.enableAudio({
-				calledFrom: 'onCallConnected',
+				calledFrom: 'onCallReconnected',
 				disabled: Hardware.isMicrophoneMuted
 			});
 
+			// A new connection is a new incident, and the attempt it carries is the reconciliation below.
+			this.#resetRecovery();
+
 			//this.signaling.sendCameraState(Hardware.isCameraOn);
-			if (Hardware.isCameraOn) {
+			const cameraRecovered = this.recoverCameraByIntent('onCallReconnected');
+			if (!cameraRecovered && Hardware.isCameraOn) {
 				if (!this.CallApi.isVideoPublished()) {
 					this.#setPublishingState(MediaStreamsKinds.Camera, true);
 				}
@@ -23057,6 +31008,7 @@ this.BX = this.BX || {};
 				}, true);
 			}
 			this.CallApi.raiseHand(this.floorRequestActive);
+			this.publishUserData();
 		};
 		#onCallReconnectingFailed = (e, error) => {
 			this.runCallback(CallEvent.onReconnectingFailed, {
@@ -23088,10 +31040,13 @@ this.BX = this.BX || {};
 			}
 			this.sendTelemetryEvent("disconnect");
 			this.localUserState = UserState.Idle;
-			this.ready = false;
+			this.endParticipation();
 			this.joinedAsViewer = false;
 			this.reinitPeers();
 			this.localVideoShown = false;
+			// The series belongs to the connection that has just gone: an attempt armed before the break
+			// would publish into a dead API and be repeated by the reconnect right after.
+			this.#resetRecovery();
 			this.removeCallEvents();
 			this.unsubscribeHardwareChanges();
 			this.state = call_mapping.CallState.Proceeding;
@@ -23112,7 +31067,7 @@ this.BX = this.BX || {};
 				delete error.call;
 			}
 			this.log("onFatalError", error);
-			this.ready = false;
+			this.endParticipation();
 			this.localUserState = UserState.Failed;
 			this.reinitPeers();
 			this.localVideoShown = false;
@@ -23120,23 +31075,24 @@ this.BX = this.BX || {};
 				this.removeCallEvents();
 				this.unsubscribeHardwareChanges();
 				try {
-					this.CallApi.hangup({
-						'X-Reason': 'Fatal error',
-						'X-Error': typeof error === 'string' ? error : error.code || error.name
-					});
+					this.CallApi.hangup();
 				} catch (e) {
 					this.log("Bitrix hangup error: ", e);
 					console.error("Bitrix hangup error: ", e);
 				}
+				this.#releaseMediaLogSink();
+				call_lib_mediaLog.MediaLog.releaseContext(this.uuid);
 				this.CallApi = null;
 			}
-			if (typeof error === "string") {
-				this.runCallback(CallEvent.onCallFailure, {
-					name: error
-				});
-			} else if (error.name) {
-				this.runCallback(CallEvent.onCallFailure, error);
+			if (!error && typeof error !== 'string') {
+				return;
 			}
+
+			// runCallback swaps anything but an object for an empty one, so a primitive would lose its code.
+			const failure = typeof error === 'object' ? error : {
+				name: String(error)
+			};
+			this.runCallback(CallEvent.onCallFailure, failure);
 		};
 		#onTrackSubscriptionFailed = params => {
 			this.runCallback(CallEvent.onTrackSubscriptionFailed, params);
@@ -23211,6 +31167,25 @@ this.BX = this.BX || {};
 				});
 			});
 		};
+
+		// Forward server-evaluated QoS state to the view layer (QoS feature, Phase 1).
+		#onQoSStateChanged = event => {
+			this.runCallback(CallEvent.onQoSStateChanged, {
+				userId: event.participantId,
+				qosState: event.qosState,
+				qosReason: event.qosReason,
+				// Forward source so the controller can distinguish server vs local origin.
+				source: event.source
+			});
+		};
+
+		// Forward server-requested QoS notification trigger to the controller.
+		// Fired when the server sends qosState.notify=true for the local participant.
+		#onQoSNotifyRequested = event => {
+			this.runCallback(CallEvent.onQoSNotifyRequested, {
+				userId: event.participantId
+			});
+		};
 		#onToggleRemoteParticipantVideo = isVideoShown => {
 			this.runCallback(CallEvent.onToggleRemoteParticipantVideo, {
 				isVideoShown
@@ -23244,6 +31219,14 @@ this.BX = this.BX || {};
 					toUserId: message.toUserId,
 					emotion: message.emotion
 				});
+			} else if (eventName === clientEvents$1.reaction) {
+				const reaction = parseReactionEnvelope(message);
+				if (reaction) {
+					this.runCallback(CallEvent.onUserReaction, {
+						senderId: message.senderId,
+						...reaction
+					});
+				}
 			} else if (eventName === clientEvents$1.usersInvited) {
 				this.#onUsersInvited(message);
 			} else if (eventName === clientEvents$1.userInviteTimeout) {
@@ -23486,28 +31469,22 @@ this.BX = this.BX || {};
 				return;
 			}
 			this.destroyed = true;
-			this.ready = false;
+			this.endParticipation();
 			this.joinedAsViewer = false;
 			this.localVideoShown = false;
 			this.floorRequestActive = false;
 			if (this.speakerManager) {
 				this.speakerManager.destroy();
 			}
-			if (this.localVAD) {
-				this.localVAD.destroy();
-				this.localVAD = null;
-			}
-			for (let userId in this.vads) {
-				if (this.vads[userId]) {
-					this.vads[userId].destroy();
-					delete this.vads[userId];
-				}
-			}
-			clearInterval(this.microphoneLevelInterval);
+
+			// The series belongs to this connection: nothing may fire after it is torn down.
+			this.#resetRecovery();
 			if (this.CallApi) {
 				this.removeCallEvents();
 				this.unsubscribeHardwareChanges();
 				this.CallApi.hangup(finishCall);
+				this.#releaseMediaLogSink();
+				call_lib_mediaLog.MediaLog.releaseContext(this.uuid);
 				this.CallApi = null;
 			}
 			for (let userId in this.peers) {
@@ -23568,6 +31545,9 @@ this.BX = this.BX || {};
 				repeatOnConnect: !!repeatOnConnect
 			});
 		}
+		sendReaction(reaction) {
+			return this.#sendMessage(clientEvents$1.reaction, reaction);
+		}
 		sendShowUsers(users) {
 			return this.#sendMessage(clientEvents$1.showUsers, {
 				users: users
@@ -23608,6 +31588,10 @@ this.BX = this.BX || {};
 			});
 		}
 	};
+
+	// MediaRenderer wraps the medium it was given into a stream of its own and keeps no reference to the
+	// track, so the medium behind the stream is the only thing two renderers can be matched by.
+	const getRendererMedia = mediaRenderer => mediaRenderer?.stream?.getTracks()[0] ?? null;
 	let Peer$2 = class Peer {
 		constructor(params) {
 			this.userId = params.userId;
@@ -23686,7 +31670,12 @@ this.BX = this.BX || {};
 		}
 		addMediaRenderer(mediaRenderer) {
 			this.log('Adding media renderer for user' + this.userId, mediaRenderer);
-			this.mediaRenderers.push(mediaRenderer);
+			const sameKindIndex = this.mediaRenderers.findIndex(el => el.kind === mediaRenderer.kind);
+			if (sameKindIndex === -1) {
+				this.mediaRenderers.push(mediaRenderer);
+			} else {
+				this.mediaRenderers.splice(sameKindIndex, 1, mediaRenderer);
+			}
 			this.callbacks.onMediaReceived({
 				userId: this.userId,
 				kind: mediaRenderer.kind,
@@ -23696,14 +31685,17 @@ this.BX = this.BX || {};
 		}
 		removeMediaRenderer(mediaRenderer) {
 			this.log('Removing media renderer for user' + this.userId, mediaRenderer);
-			let i;
-			this.mediaRenderers.forEach((el, index) => {
-				if (el.kind === mediaRenderer.kind) {
-					i = index;
-				}
-			});
-			if (i >= 0) {
-				this.mediaRenderers.splice(i, 1);
+
+			// A removal is addressed by the medium it names, and only a removal without a medium addresses
+			// the kind itself -- which is how #resetPeer clears a leaving peer of every kind at once.
+			const index = this.mediaRenderers.findIndex(el => el.kind === mediaRenderer.kind);
+			const media = getRendererMedia(mediaRenderer);
+			if (media && index >= 0 && getRendererMedia(this.mediaRenderers[index]) !== media) {
+				this.log(`Media renderer of kind ${mediaRenderer.kind} holds another medium, keeping it`);
+				return;
+			}
+			if (index >= 0) {
+				this.mediaRenderers.splice(index, 1);
 			}
 			this.callbacks.onMediaRemoved({
 				userId: this.userId,
@@ -23760,6 +31752,18 @@ this.BX = this.BX || {};
 				clearTimeout(this.callingTimeout);
 			}
 			this.callingTimeout = setTimeout(() => this.onInviteTimeout(true), this.call.invitePeriod);
+			this.updateCalculatedState();
+		}
+
+		/**
+		 * The server refused the invite request itself, so the peer was never called: it goes back to
+		 * where it stood before the invite. `onInviteTimeout()` is the other half of this pair and does
+		 * not fit here - it reports the invited user as unavailable, which nobody asked about.
+		 */
+		onInviteRejected() {
+			clearTimeout(this.callingTimeout);
+			this.calling = false;
+			this.inviteTimeout = false;
 			this.updateCalculatedState();
 		}
 		onInviteTimeout(internal) {
@@ -23854,8 +31858,19 @@ this.BX = this.BX || {};
 			'Call::logTokenUpdate': this.#onLogTokenUpdate.bind(this),
 			'Call::callTokenUpdate': this.#onCallTokenUpdate.bind(this),
 			'Call::clearCallTokens': this.#onCallTokenClear.bind(this),
-			'Call::callV2AvailabilityChanged': this.#onCallV2AvailabilityChanged.bind(this)
+			'Call::callV2AvailabilityChanged': this.#onCallV2AvailabilityChanged.bind(this),
+			// Not a JWT-only command: this map is dispatched before the CallScheme.jwt early return,
+			// and callUserNameUpdate carries no call object to read the scheme from.
+			callUserNameUpdate: this.#onUserNameUpdate.bind(this)
 		};
+
+		// Last known own name; published into every room the user joins.
+		#ownUserName = null;
+
+		// Grows on every rename of the local user the server confirms, and on nothing else. A caller
+		// that snapped it before a round trip can tell whether the server has spoken about the name
+		// meanwhile, and so whether the name its own answer carries is already the previous one.
+		#ownNameGeneration = 0;
 		constructor() {
 			this.debugFlag = false;
 			this.calls = {};
@@ -23882,7 +31897,30 @@ this.BX = this.BX || {};
 			return this.userId;
 		}
 		setCurrentUserId(userId) {
-			this.userId = Number(userId);
+			const nextUserId = Number(userId);
+			if (nextUserId !== this.userId) {
+				// The name belongs to the identity that earned it. Carrying it over would publish it
+				// into every room the next identity joins.
+				this.#ownUserName = null;
+			}
+			this.userId = nextUserId;
+		}
+		getOwnUserName() {
+			return this.#ownUserName;
+		}
+		getOwnNameGeneration() {
+			return this.#ownNameGeneration;
+		}
+
+		// The name republished to the room on every connect and reconnect. It must follow EVERY
+		// confirmed rename of the local user, not only the ones that arrive by pull: a rename
+		// confirmed by the server is already announced in the JWT, and leaving this behind would let
+		// the next publish overwrite the room name back to the previous one.
+		setOwnUserName(name) {
+			if (!name) {
+				return;
+			}
+			this.#ownUserName = name;
 		}
 		setRestClient(restClient) {
 			this.restClient = restClient;
@@ -23904,6 +31942,29 @@ this.BX = this.BX || {};
 				call: call
 			}]);
 		}
+		#applyInitialCameraState(config, attachedToExisting) {
+			const isCameraOn = config.videoEnabled === true;
+			const trace = config.cameraTrace ?? {
+				source: call_lib_mediaLog.MediaSource.Join
+			};
+			const previous = Hardware.isCameraOn;
+			Hardware.setIsCameraOn({
+				isCameraOn,
+				reason: CameraStateReason.Policy,
+				trace
+			});
+			if (!config.cameraTrace) {
+				call_lib_mediaLog.MediaLog.write({
+					event: call_lib_mediaLog.MediaLogEvent.CameraInitialState,
+					kind: call_lib_mediaLog.MediaKind.Camera,
+					...trace,
+					requested: isCameraOn,
+					applied: Hardware.isCameraOn,
+					previous,
+					attachedToExisting
+				});
+			}
+		}
 		createCall(config) {
 			return new Promise(async (resolve, reject) => {
 				let instanceId = Util.getUuidv4();
@@ -23914,7 +31975,7 @@ this.BX = this.BX || {};
 							if (call.provider === config.provider && call.associatedEntity.type === config.entityType && call.associatedEntity.id === config.entityId) {
 								this.log(callId, "Found existing call, attaching to it");
 								this.onCallCreated(call);
-								Hardware.isCameraOn = config.videoEnabled === true;
+								this.#applyInitialCameraState(config, true);
 								if (call.hasConnectionData) {
 									return resolve({
 										call,
@@ -23978,7 +32039,8 @@ this.BX = this.BX || {};
 						});
 					}
 				}
-				Hardware.isCameraOn = config.videoEnabled === true;
+				call_lib_mediaLog.MediaLog.beginCall();
+				this.#applyInitialCameraState(config, false);
 				const callFactory = this.#getCallFactory(callProvider);
 				// Seed initiatorId only when the media-balancer actually created a
 				// brand-new room for this client (data.result.isNew === true).
@@ -24184,7 +32246,7 @@ this.BX = this.BX || {};
 				return;
 			}
 			const callScheme = params?.call?.SCHEME || params?.call?.scheme;
-			if (callScheme !== CallScheme$1.jwt) {
+			if (callScheme !== CallScheme$1.jwt && command !== 'Call::finish') {
 				return;
 			}
 			if (params.userData && main_core.Type.isPlainObject(params.userData)) {
@@ -24222,7 +32284,8 @@ this.BX = this.BX || {};
 			let call = null;
 			const isStale = extra.server_time_ago > 30;
 			const isCardOnly = extra.cardOnly === true;
-			const isManualInvite = extra.manualInvite === true;
+			const isManualInvite = extra.manualInvite === true || params.isManualInvite === true;
+			const incomingEventTimestamp = Date.now() - (main_core.Type.isNumber(extra.server_time_ago) ? extra.server_time_ago * 1000 : 0);
 			if (isStale && !isManualInvite) {
 				this.log(uuid, 'Call::incoming is stale (server_time_ago > 30); ringer suppressed');
 			}
@@ -24247,6 +32310,7 @@ this.BX = this.BX || {};
 				call = callFactory.createCall({
 					uuid,
 					instanceId,
+					ringingDeviceId: Util.getRingingDeviceId(),
 					logToken,
 					parentId: callFields.parentId || null,
 					parentUuid: callFields.parentUuid || null,
@@ -24279,11 +32343,20 @@ this.BX = this.BX || {};
 			}
 			if (call && shouldRaiseRinger(isStale, isCardOnly, isManualInvite, hasActiveCalls, canProcessEvent)) {
 				this.#registerRingingDevice(call);
+
+				// The invite sender goes into the event, not into the call object: the object is
+				// reused across invites and its `initiatorId` means the call creator.
 				BX.onCustomEvent(window, 'CallEvents::incomingCall', [{
 					call,
 					video: params.video === true,
 					isLegacyMobile: params.isLegacyMobile === true,
-					isRepeated: params.isRepeated === true
+					isManualInvite,
+					isRepeated: params.isRepeated === true,
+					incomingEventTimestamp,
+					inviteId: params.inviteId,
+					inviteGenerationId: params.inviteGenerationId,
+					inviteTimestamp: params.inviteTimestamp,
+					inviteSenderId: params.inviteSenderId
 				}]);
 			}
 			this.log(call.uuid, `Incoming call ${call.uuid}`);
@@ -24305,7 +32378,8 @@ this.BX = this.BX || {};
 			BX.ajax.runAction(ajaxActions$3.registerRingingDevice, {
 				data: {
 					callUuid: call.uuid,
-					callInstanceId: call.instanceId
+					callInstanceId: call.instanceId,
+					ringingDeviceId: call.ringingDeviceId
 				}
 			}).catch(() => {
 				call.ringingDeviceRegistered = false;
@@ -24322,6 +32396,38 @@ this.BX = this.BX || {};
 		}
 		#onCallTokenClear() {
 			call_lib_callTokenManager.CallTokenManager.clearTokenList();
+			// The name is announced by the tokens that are being dropped here, and setOwnUserName
+			// ignores an empty name, so nothing else would ever clear it. A room is never left with
+			// the previous name by this: an own name that is gone publishes nothing at all, and the
+			// name of the reloaded JWT is what the next join announces.
+			this.#ownUserName = null;
+		}
+		#onUserNameUpdate(params) {
+			const renamedUserId = Number(params?.userId);
+			const name = params?.name;
+			if (!renamedUserId || !name) {
+				return;
+			}
+			const currentUserId = Number(this.getCurrentUserId()) || Number(main_core.Loc.getMessage('USER_ID'));
+			if (!currentUserId || renamedUserId !== currentUserId) {
+				return;
+			}
+			call_lib_callTokenManager.CallTokenManager.invalidateUserToken();
+			// The only place the name generation moves: pull is the only word of the server about the
+			// name of the local user, and both side effects below are applied here with that very name.
+			this.#ownNameGeneration++;
+			this.setOwnUserName(name);
+			this.log('callUserNameUpdate: own name changed, user token invalidated');
+
+			// Calls running right now. Those connecting later pick the name up themselves.
+			for (const call of Object.values(this.calls)) {
+				if (!main_core.Type.isFunction(call?.updateUserData)) {
+					continue;
+				}
+				call.updateUserData({
+					name
+				});
+			}
 		}
 		#onCallV2AvailabilityChanged(params, extra) {
 			call_lib_settingsManager.CallSettingsManager.jwtCallsEnabled = params.isJwtEnabled;
@@ -24680,9 +32786,13 @@ this.BX = this.BX || {};
 					audioTracks[0].enabled = !this.muted;
 				}
 			}
-			this.signaling.sendMicrophoneState(this.users, !this.muted);
+			this.signaling.sendMicrophoneState(this.users, this.getOutgoingMicrophoneState());
 			this.sendTalkingState();
 		};
+		applyMicrophoneMutedBySystem(muted) {
+			// a media system mute keeps the microphone off for the peer whatever the device input does
+			this.signaling.sendMicrophoneState(this.users, !this.mediaMutedBySystem && this.getOutgoingMicrophoneState());
+		}
 		setCameraId(cameraId) {
 			if (this.cameraId == cameraId) {
 				return;
@@ -24751,46 +32861,96 @@ this.BX = this.BX || {};
 			if (config.localStream instanceof MediaStream && !this.localStreams["main"]) {
 				this.localStreams["main"] = config.localStream;
 			}
-			this.getLocalMediaStream("main", true).then(() => {
-				if (!this.ready) {
-					this.#beforeLeaveCall();
-					return;
-				}
-				this.subscribeHardwareChanges();
-				return this.signaling.inviteUsers({
-					userIds: users,
-					video: Hardware.isCameraOn ? 'Y' : 'N'
-				});
-			}).then(() => {
-				this.state = call_mapping.CallState.Connected;
-				this.runCallback(CallEvent.onJoin, {
-					local: true
-				});
-				for (let i = 0; i < users.length; i++) {
-					const userId = Number(users[i]);
-					if (!this.peers[userId]) {
-						this.peers[userId] = this.createPeer(userId);
-						this.runCallback(CallEvent.onUserInvited, {
-							userId: userId
-						});
-					}
-					this.peers[userId].onInvited();
-					this.scheduleRepeatInvite();
-				}
-			}).catch(e => {
-				console.error(e);
-				this.unsubscribeHardwareChanges();
-				this.runCallback(CallEvent.onCallFailure, e);
+			this.subscribeHardwareChanges();
+
+			// The failure handler is bound to the capture alone: a `.catch` closing the whole chain
+			// would take a refused invite request down the call failure path as well.
+			return this.getLocalMediaStream("main", true).then(() => this.#sendInvite(users, config), error => this.#onLocalMediaFailure(error));
+		}
+		#sendInvite(users, config) {
+			if (!this.ready) {
+				this.#beforeLeaveCall();
+				return this.#finishInvite(users);
+			}
+
+			// The chain is entered through a native promise: the signaling of this engine answers with
+			// `BX.Promise`, which keeps neither the outcome nor the settling to a chain built on it.
+			return Promise.resolve(this.signaling.inviteUsers({
+				userIds: users,
+				video: Hardware.isCameraOn ? 'Y' : 'N',
+				manualInvite: config.manualInvite === true ? 'Y' : 'N',
+				inviteGenerationId: this.startInviteGeneration()
+			})).then(() => this.#finishInvite(users), error => this.#onInviteRejected(error));
+		}
+
+		/**
+		 * Everything past the answer of the server belongs to the failure path of the call, not to the
+		 * refusal of the request: the caller must not read a call that half assembled itself as a server
+		 * that turned the invite down.
+		 */
+		#finishInvite(users) {
+			try {
+				this.#onUsersInvited(users);
+			} catch (error) {
+				this.#onLocalMediaFailure(error);
+			}
+		}
+		#onUsersInvited(users) {
+			const isFirstInvite = this.state !== call_mapping.CallState.Connected;
+			this.state = call_mapping.CallState.Connected;
+			this.runCallback(CallEvent.onJoin, {
+				local: true
 			});
+			for (let i = 0; i < users.length; i++) {
+				const userId = Number(users[i]);
+				if (!this.peers[userId]) {
+					this.peers[userId] = this.createPeer(userId);
+					this.runCallback(CallEvent.onUserInvited, {
+						userId: userId
+					});
+				}
+
+				// The call shows up in the chat before the capture is over, so the user may have answered
+				// already: his answer found nothing to send, and inviting him again would drop it. A later
+				// invite of a user still marked ready is a way to bring back a lost connection - it goes on.
+				if (isFirstInvite && this.peers[userId].isReady()) {
+					// An answer given after the capture has sent media already: the connection is up or, when
+					// the other side leads it, the peer is waiting for its offer - asking again gets two offers.
+					const peer = this.peers[userId];
+					if (!peer.peerConnection && !peer.negotiationNeededReplyTimeout) {
+						this.sendAllStreams(userId);
+					}
+					continue;
+				}
+				this.peers[userId].onInvited();
+				this.scheduleRepeatInvite();
+			}
+		}
+
+		/**
+		 * The server refused the request: no repeat is planned and the refusal is passed on - the caller
+		 * decides what to show. The peers are left as they stand: on the first invite there is nothing
+		 * to roll back, as they are created only once the server has accepted it, and on a repeated one
+		 * the user is being called for real - only the re-ping was refused.
+		 */
+		#onInviteRejected(error) {
+			this.log('Invite request refused', error);
+			throw error;
+		}
+		#onLocalMediaFailure(error) {
+			console.error(error);
+			this.unsubscribeHardwareChanges();
+			this.runCallback(CallEvent.onCallFailure, error);
 		}
 		scheduleRepeatInvite() {
 			clearTimeout(this.reinviteTimeout);
-			this.reinviteTimeout = setTimeout(this.repeatInviteUsers.bind(this), reinvitePeriod$1);
+			// Nothing awaits the repeat, and its refusal is already reported by the handler.
+			this.reinviteTimeout = setTimeout(() => this.repeatInviteUsers().catch(() => {}), reinvitePeriod$1);
 		}
 		repeatInviteUsers() {
 			clearTimeout(this.reinviteTimeout);
 			if (!this.ready) {
-				return;
+				return Promise.resolve();
 			}
 			let usersToRepeatInvite = [];
 			for (let userId in this.peers) {
@@ -24799,13 +32959,14 @@ this.BX = this.BX || {};
 				}
 			}
 			if (usersToRepeatInvite.length === 0) {
-				return;
+				return Promise.resolve();
 			}
-			this.signaling.inviteUsers({
+			return Promise.resolve(this.signaling.inviteUsers({
 				userIds: usersToRepeatInvite,
 				video: Hardware.isCameraOn ? 'Y' : 'N',
-				repeated: 'Y'
-			}).then(() => this.scheduleRepeatInvite());
+				repeated: 'Y',
+				inviteGenerationId: this.getInviteGenerationId()
+			})).then(() => this.scheduleRepeatInvite(), error => this.#onInviteRejected(error));
 		}
 		subscribeHardwareChanges() {
 			Hardware.subscribe(Hardware.Events.onChangeMicrophoneMuted, this.setMuted);
@@ -24868,10 +33029,12 @@ this.BX = this.BX || {};
 			try {
 				return await CallStreamManager.getUserMedia(currentConstraints);
 			} catch (error) {
-				if (error?.name === STREAM_MANAGER_SUPERSEDED) {
-					// Superseded by a newer device selection - not a media failure. Don't fall back through the
-					// remaining constraints; a fallback capture would register after the newest request and
-					// unseat the selected device. Rethrow: callers already handle a getUserMedia rejection.
+				if (error?.name === STREAM_MANAGER_SUPERSEDED || error?.name === STREAM_MANAGER_WITHHELD) {
+					// Superseded by a newer device selection, or withheld on purpose - neither is a media
+					// failure. Don't fall back through the remaining constraints: after a supersession a
+					// fallback capture would register behind the newest request and unseat the device it
+					// selected, and after a withholding it would open the camera for an attempt that ends the
+					// same way. Rethrow: callers already handle a getUserMedia rejection.
 					throw error;
 				}
 				this.log('getUserMedia error: ', error);
@@ -24888,6 +33051,10 @@ this.BX = this.BX || {};
 				tag = 'main';
 			}
 			if (this.localStreams[tag]) {
+				if (tag === 'main') {
+					// a stream handed over by config.localStream never passes the capture below
+					this.watchLocalMicrophone(this.localStreams[tag].getAudioTracks()[0]);
+				}
 				this.runCallback(CallEvent.onLocalMediaReceived, {
 					tag: tag,
 					stream: this.localStreams[tag]
@@ -24932,10 +33099,18 @@ this.BX = this.BX || {};
 						tag: tag,
 						stream: stream
 					});
-					this.setPublishingState(MediaStreamsKinds.Camera, true);
+					// The capture can come back without the video it was asked for while still carrying the
+					// microphone: an effect that could not start releases the camera and leaves the audio, so
+					// that a call is not left without sound over it. Announcing a camera publication then
+					// lights it in the interface and tells the other side to expect video, over a stream that
+					// has none - and the hardware state already says the camera is off.
+					this.setPublishingState(MediaStreamsKinds.Camera, stream.getVideoTracks().length > 0);
 					if (tag === 'main') {
 						this.attachVoiceDetection();
-						if (Hardware.isMicrophoneMuted) {
+						this.watchLocalMicrophone(stream.getAudioTracks()[0]);
+						// setMuted() drops a toggle repeating the state it holds, so it must match the track
+						this.muted = Hardware.isMicrophoneMuted;
+						if (this.muted) {
 							const audioTracks = stream.getAudioTracks();
 							if (audioTracks[0]) {
 								audioTracks[0].enabled = false;
@@ -24989,6 +33164,7 @@ this.BX = this.BX || {};
 					});
 					if (tag === 'main') {
 						this.attachVoiceDetection();
+						this.watchLocalMicrophone(stream.getAudioTracks()[0]);
 						if (this.muted) {
 							const audioTracks = stream.getAudioTracks();
 							if (audioTracks[0]) {
@@ -25066,6 +33242,11 @@ this.BX = this.BX || {};
 			}
 			this.waitingLocalScreenShare = true;
 			this.getDisplayMedia().then(stream => {
+				if (!this.waitingLocalScreenShare) {
+					// the call ended while the user was still choosing what to share
+					Util.stopMediaStream(stream);
+					return;
+				}
 				this.localStreams["screen"] = stream;
 				stream.getVideoTracks().forEach(track => {
 					track.addEventListener("ended", () => this.stopScreenSharing());
@@ -25109,6 +33290,8 @@ this.BX = this.BX || {};
 			}
 		}
 		onLocalAudioTrackEnded() {
+			// the local audio is gone without a new capture: nothing is left to watch
+			this.stopMicrophoneWatch();
 			if (!this.localStreams["main"]) {
 				return;
 			}
@@ -25153,7 +33336,7 @@ this.BX = this.BX || {};
 		}
 		changedMediaMutedBySystem(muted) {
 			this.mediaMutedBySystem = muted;
-			const microphoneState = muted ? false : !Hardware.isMicrophoneMuted;
+			const microphoneState = muted ? false : this.getOutgoingMicrophoneState();
 			const cameraState = muted ? false : Hardware.isCameraOn;
 			this.signaling.sendMicrophoneState(this.users, microphoneState);
 			this.signaling.sendCameraState(this.users, cameraState);
@@ -25241,12 +33424,17 @@ this.BX = this.BX || {};
 				this.localStreams["main"] = config.localStream;
 			}
 			return new Promise((resolve, reject) => {
-				this.getLocalMediaStream("main", true).then(() => {
+				this.subscribeHardwareChanges();
+				this.getLocalMediaStream("main", true).catch(e => {
+					// only a call left without media stops following the hardware: a later failure
+					// would take the microphone button away from a call already connected
+					this.unsubscribeHardwareChanges();
+					throw e;
+				}).then(() => {
 					if (!this.ready) {
 						this.#beforeLeaveCall();
 						return;
 					}
-					this.subscribeHardwareChanges();
 					this.state = call_mapping.CallState.Connected;
 					this.runCallback(CallEvent.onJoin, {
 						local: true
@@ -25265,7 +33453,8 @@ this.BX = this.BX || {};
 			this.ready = false;
 			let data = {
 				callId: this.id,
-				callInstanceId: this.instanceId
+				callInstanceId: this.instanceId,
+				ringingDeviceId: this.ringingDeviceId
 			};
 			if (typeof code != 'undefined') {
 				data.code = code;
@@ -25421,7 +33610,9 @@ this.BX = this.BX || {};
 						userId: userId
 					});
 				}
-				if (this.peers[userId].calculatedState !== UserState.Calling) {
+
+				// the server echoes the invite to the inviter too, and an answer may have come before it
+				if (this.peers[userId].calculatedState !== UserState.Calling && !this.peers[userId].isReady()) {
 					this.peers[userId].onInvited();
 				}
 				if (!this.users.includes(userId)) {
@@ -25696,7 +33887,7 @@ this.BX = this.BX || {};
 					});
 				}
 			} else if (e.state == UserState.Connected) {
-				this.signaling.sendMicrophoneState(e.userId, !Hardware.isMicrophoneMuted);
+				this.signaling.sendMicrophoneState(e.userId, this.getOutgoingMicrophoneState());
 				this.signaling.sendCameraState(e.userId, Hardware.isCameraOn);
 				this.wasConnected = true;
 			}
@@ -25760,6 +33951,7 @@ this.BX = this.BX || {};
 		#beforeLeaveCall() {
 			// stop media streams
 			this.unsubscribeHardwareChanges();
+			this.waitingLocalScreenShare = false;
 			for (let tag in this.localStreams) {
 				if (this.localStreams[tag]) {
 					Util.stopMediaStream(this.localStreams[tag]);
@@ -25817,7 +34009,9 @@ this.BX = this.BX || {};
 			return CallEngine.getPullClient().isPublishingSupported();
 		}
 		inviteUsers(data) {
-			return this.#runRestAction(ajaxActions$2.invite, data);
+			// The refusal of an invite is the one signaling outcome the engine has to see, so this
+			// request stays out of the shared error handling of #runRestAction.
+			return this.#runRestActionWithOutcome(ajaxActions$2.invite, data);
 		}
 		sendAnswer(data, repeated) {
 			if (repeated && CallEngine.getPullClient().isPublishingSupported()) {
@@ -25946,21 +34140,37 @@ this.BX = this.BX || {};
 			}
 			CallEngine.getPullClient().sendMessage(data.userId, 'im', eventName, data, expiry);
 		}
+		/**
+		 * Nobody awaits most of the signaling, so a failed request is logged and goes no further.
+		 * A request whose outcome the caller has to see must not travel this way.
+		 */
 		#runRestAction(signalName, data) {
-			if (!main_core.Type.isPlainObject(data)) {
-				data = {};
-			}
-			data.callId = this.call.id;
-			data.callInstanceId = this.call.instanceId;
-			data.requestId = Util.getUuidv4();
+			const request = this.#prepareRestAction(signalName, data);
+			return CallEngine.getRestClient().callMethod(signalName, request).catch(function (e) {
+				console.error(e);
+			});
+		}
+
+		/**
+		 * The same request with its outcome kept. The rest client answers with `BX.Promise`, whose next
+		 * link stays unsettled when a handler returns `undefined`, so the chain is carried over into a
+		 * native promise right here - before the engine builds anything on top of it.
+		 */
+		#runRestActionWithOutcome(signalName, data) {
+			const request = this.#prepareRestAction(signalName, data);
+			return Promise.resolve(CallEngine.getRestClient().callMethod(signalName, request));
+		}
+		#prepareRestAction(signalName, data) {
+			const request = main_core.Type.isPlainObject(data) ? data : {};
+			request.callId = this.call.id;
+			request.callInstanceId = this.call.instanceId;
+			request.requestId = Util.getUuidv4();
 			if (signalName == 'Call::ping') {
 				this.call.log('Sending ajax-based signaling event ' + signalName);
 			} else {
-				this.call.log('Sending ajax-based signaling event ' + signalName + '; ' + JSON.stringify(data));
+				this.call.log('Sending ajax-based signaling event ' + signalName + '; ' + JSON.stringify(request));
 			}
-			return CallEngine.getRestClient().callMethod(signalName, data).catch(function (e) {
-				console.error(e);
-			});
+			return request;
 		}
 	};
 	let Peer$1 = class Peer {
@@ -27378,6 +35588,16 @@ this.BX = this.BX || {};
 		getCallWithDialogId(dialogId) {
 			return Object.values(this.calls).find(call => call.associatedEntity?.id == dialogId);
 		}
+
+		/**
+		 * True while the registry holds a real call object for this id. A destroyed call leaves a
+		 * CallStub behind for two more minutes (see #onCallDestroy), and that placeholder must not
+		 * pass for a live call.
+		 */
+		hasLiveCall(callId) {
+			const call = this.calls[callId];
+			return Boolean(call) && !(call instanceof CallStub);
+		}
 		#onPullEvent(command, params, extra) {
 			if (params?.call?.SCHEME !== CallScheme.classic) {
 				return;
@@ -27412,11 +35632,13 @@ this.BX = this.BX || {};
 				this.handlers[command].call(this, params, extra);
 			} else if (command.startsWith('Call::') && (params['call'] || params['callId'])) {
 				const callId = params['call'] ? params['call']['ID'] : params['callId'];
+				if (command === 'Call::finish') {
+					this.finishedCalls.add(parseInt(callId, 10));
+				}
 				if (this.calls[callId]) {
 					this.calls[callId].__onPullEvent(command, params, extra);
 				} else if (command === 'Call::finish') {
 					this.log(callId, 'Got "Call::finish" before "Call::incoming"');
-					this.finishedCalls.add(callId);
 				} else if (command === 'Call::ping') {
 					this.#onUnknownCallPing(params, extra).then(result => {
 						if (result && this.calls[callId]) {
@@ -27442,7 +35664,9 @@ this.BX = this.BX || {};
 		}
 		#onPullIncomingCall(params, extra) {
 			console.log('#onPullIncomingCall', location.href);
-			if (extra.server_time_ago > 30) {
+			const isManualInvite = extra.manualInvite === true || params.isManualInvite === true;
+			const incomingEventTimestamp = Date.now() - (main_core.Type.isNumber(extra.server_time_ago) ? extra.server_time_ago * 1000 : 0);
+			if (extra.server_time_ago > 30 && !isManualInvite) {
 				console.error("Call was started too long time ago");
 				return;
 			}
@@ -27467,6 +35691,7 @@ this.BX = this.BX || {};
 					id: callId,
 					uuid: callFields.UUID,
 					instanceId: Util.getUuidv4(),
+					ringingDeviceId: Util.getRingingDeviceId(),
 					parentId: callFields.PARENT_ID || null,
 					callFromMobile: params.isLegacyMobile === true,
 					direction: Direction.Incoming,
@@ -27498,7 +35723,15 @@ this.BX = this.BX || {};
 					call: call,
 					video: params.video === true,
 					isLegacyMobile: params.isLegacyMobile === true,
-					isRepeated: params.isRepeated === true
+					isManualInvite: isManualInvite,
+					isRepeated: params.isRepeated === true,
+					incomingEventTimestamp,
+					inviteId: params.inviteId,
+					inviteGenerationId: params.inviteGenerationId,
+					inviteTimestamp: params.inviteTimestamp,
+					// The classic payload has carried the invite sender as `senderId` all along
+					// (Signaling::sendInviteToUser, Signaling::sendInvite).
+					inviteSenderId: params.senderId
 				}]);
 			}
 			this.log(call.id, "Incoming call " + call.id);
@@ -27516,7 +35749,8 @@ this.BX = this.BX || {};
 			BX.ajax.runAction(ajaxActions$1.registerRingingDevice, {
 				data: {
 					callUuid: call.uuid,
-					callInstanceId: call.instanceId
+					callInstanceId: call.instanceId,
+					ringingDeviceId: call.ringingDeviceId
 				}
 			}).catch(() => {
 				call.ringingDeviceRegistered = false;
@@ -28158,51 +36392,87 @@ this.BX = this.BX || {};
 		inviteUsers(config = {}) {
 			this.ready = true;
 			let users = main_core.Type.isArray(config.users) ? config.users : this.users;
-			this.attachToConference().then(() => {
-				this.signaling.sendPingToUsers({
-					userId: users
-				});
-				if (users.length > 0) {
-					return this.signaling.inviteUsers({
-						userIds: users,
-						video: Hardware.isCameraOn ? 'Y' : 'N'
-					});
-				}
-			}).then(() => {
-				this.state = call_mapping.CallState.Connected;
-				this.runCallback(CallEvent.onJoin, {
-					local: true
-				});
-				for (let i = 0; i < users.length; i++) {
-					const userId = parseInt(users[i]);
-					if (!this.users.includes(userId)) {
-						this.users.push(userId);
-					}
-					if (!this.peers[userId]) {
-						this.peers[userId] = this.createPeer(userId);
-						if (this.type === call_mapping.CallType.Instant) {
-							this.runCallback(CallEvent.onUserInvited, {
-								userId: userId
-							});
-						}
-					}
-					if (this.type === call_mapping.CallType.Instant) {
-						this.peers[userId].onInvited();
-						this.scheduleRepeatInvite();
-					}
-				}
-			}).catch(e => {
-				this.#onFatalError(e);
+
+			// The fatal handler is bound to the attach alone: a `.catch` closing the whole chain would
+			// take a refused invite request into the fatal path as well.
+			return this.attachToConference().then(() => this.#sendInvite(users, config), error => this.#onFatalError(error));
+		}
+		#sendInvite(users, config) {
+			this.signaling.sendPingToUsers({
+				userId: users
 			});
+			if (users.length === 0) {
+				return this.#finishInvite(users);
+			}
+
+			// The chain is entered through a native promise: the signaling of this engine answers with
+			// `BX.Promise`, which keeps neither the outcome nor the settling to a chain built on it.
+			return Promise.resolve(this.signaling.inviteUsers({
+				userIds: users,
+				video: Hardware.isCameraOn ? 'Y' : 'N',
+				manualInvite: config.manualInvite === true ? 'Y' : 'N',
+				inviteGenerationId: this.startInviteGeneration()
+			})).then(() => this.#finishInvite(users), error => this.#onInviteRejected(error));
+		}
+
+		/**
+		 * Everything past the answer of the server belongs to the fatal path of the call, not to the
+		 * refusal of the request: the caller must not read a call that half assembled itself as a server
+		 * that turned the invite down.
+		 */
+		#finishInvite(users) {
+			try {
+				this.#onUsersInvited(users);
+			} catch (error) {
+				this.#onFatalError(error);
+			}
+		}
+		#onUsersInvited(users) {
+			this.state = call_mapping.CallState.Connected;
+			this.runCallback(CallEvent.onJoin, {
+				local: true
+			});
+			for (let i = 0; i < users.length; i++) {
+				const userId = parseInt(users[i]);
+				if (!this.users.includes(userId)) {
+					this.users.push(userId);
+				}
+				if (!this.peers[userId]) {
+					this.peers[userId] = this.createPeer(userId);
+					if (this.type === call_mapping.CallType.Instant) {
+						this.runCallback(CallEvent.onUserInvited, {
+							userId: userId
+						});
+					}
+				}
+				if (this.type === call_mapping.CallType.Instant) {
+					this.peers[userId].onInvited();
+					this.scheduleRepeatInvite();
+				}
+			}
+		}
+
+		/**
+		 * The server refused the request: no repeat is planned and the refusal is passed on - the caller
+		 * decides what to show. The peers are left as they stand. On the first invite there is nothing
+		 * to roll back, as they are created only once the server has accepted it; on a repeated one
+		 * they are already being called, and a peer of this engine dropped back to Idle takes
+		 * `#onPeerStateChanged` into `hangup()` as soon as nobody else is participating - which would
+		 * end the very call the refusal must leave alone.
+		 */
+		#onInviteRejected(error) {
+			this.log('Invite request refused', error);
+			throw error;
 		}
 		scheduleRepeatInvite() {
 			clearTimeout(this.reinviteTimeout);
-			this.reinviteTimeout = setTimeout(() => this.repeatInviteUsers(), reinvitePeriod);
+			// Nothing awaits the repeat, and its refusal is already reported by the handler.
+			this.reinviteTimeout = setTimeout(() => this.repeatInviteUsers().catch(() => {}), reinvitePeriod);
 		}
 		repeatInviteUsers() {
 			clearTimeout(this.reinviteTimeout);
 			if (!this.ready) {
-				return;
+				return Promise.resolve();
 			}
 			let usersToRepeatInvite = [];
 			for (let userId in this.peers) {
@@ -28211,14 +36481,15 @@ this.BX = this.BX || {};
 				}
 			}
 			if (usersToRepeatInvite.length === 0) {
-				return;
+				return Promise.resolve();
 			}
 			const inviteParams = {
 				userIds: usersToRepeatInvite,
 				video: Hardware.isCameraOn ? 'Y' : 'N',
-				repeated: 'Y'
+				repeated: 'Y',
+				inviteGenerationId: this.getInviteGenerationId()
 			};
-			this.signaling.inviteUsers(inviteParams).then(() => this.scheduleRepeatInvite());
+			return Promise.resolve(this.signaling.inviteUsers(inviteParams)).then(() => this.scheduleRepeatInvite(), error => this.#onInviteRejected(error));
 		}
 		/**
 		 * @param {Object} config
@@ -30929,7 +39200,8 @@ this.BX = this.BX || {};
 		_onContentMicButtonClick() {
 			this.callbacks.onButtonClick({
 				buttonName: "toggleMute",
-				muted: !this.audioMuted
+				muted: !this.audioMuted,
+				origin: call_lib_mediaLog.MediaSource.DesktopFloating
 			});
 		}
 		_onContentHangupButtonClick() {
@@ -31117,8 +39389,8 @@ this.BX = this.BX || {};
 					onBackToCallClick: () => {
 						this.emit('FloatingWindowService::onBackToCall');
 					},
-					onStopSharingClick: () => {
-						this.emit('FloatingWindowService::onStopSharing');
+					onStopSharingClick: event => {
+						this.emit('FloatingWindowService::onStopSharing', event);
 					},
 					onChangeScreenClick: () => {
 						this.emit('FloatingWindowService::onChangeScreen');
@@ -31220,7 +39492,13 @@ this.BX = this.BX || {};
 						this.floatingScreenShareWindow.show();
 					}
 				}).catch(error => {
-					console.error('setSharingData error', error);
+					call_lib_mediaLog.MediaLog.write({
+						event: call_lib_mediaLog.MediaLogEvent.ScreenshareFloatingWindowError,
+						level: call_lib_mediaLog.MediaLogLevel.Error,
+						kind: call_lib_mediaLog.MediaKind.Screen,
+						phase: 'set_sharing_data',
+						error: call_lib_mediaLog.MediaLog.describeError(error)
+					});
 				});
 			} else {
 				this.showFloatingScreenShareWindowTimeout = setTimeout(() => {
@@ -31549,6 +39827,8 @@ this.BX = this.BX || {};
 			this.roomMenu = null;
 			this.roomListMenu = null;
 			this.webScreenSharePopup = null;
+			this.webScreenShareSessionActive = false;
+			this.webScreenSharePopupDismissed = false;
 		}
 
 		/**
@@ -31716,7 +39996,7 @@ this.BX = this.BX || {};
 		}
 
 		/**
-		 * Sets call window size and syncs to Pinia store.
+		 * Sets call window size.
 		 *
 		 * @param {string} size
 		 */
@@ -31725,7 +40005,7 @@ this.BX = this.BX || {};
 		}
 
 		/**
-		 * Sets max width of call window and syncs to Pinia store.
+		 * Sets max width of call window.
 		 *
 		 * @param {number|null} maxWidth
 		 */
@@ -31888,6 +40168,10 @@ this.BX = this.BX || {};
 		 * @param {HTMLElement|null} [targetContainer] - override target container (defaults to viewPort.container)
 		 */
 		showWebScreenSharePopup(WebScreenSharePopupClass, bindElement, onStopSharingClick, targetContainer = null) {
+			this.webScreenShareSessionActive = true;
+			if (this.webScreenSharePopupDismissed) {
+				return;
+			}
 			if (this.webScreenSharePopup) {
 				this.webScreenSharePopup.show();
 				return;
@@ -31902,13 +40186,33 @@ this.BX = this.BX || {};
 					this.webScreenSharePopup?.destroy();
 					this.webScreenSharePopup = null;
 				},
-				onStopSharingClick: () => {
-					onStopSharingClick();
+				onStopSharingClick: event => {
+					onStopSharingClick(event);
 					this.webScreenSharePopup?.destroy();
 					this.webScreenSharePopup = null;
 				}
 			});
 			this.webScreenSharePopup.show();
+		}
+
+		/**
+		 * Dismisses the popup until the current screen share session ends.
+		 */
+		dismissWebScreenSharePopupForCurrentSession() {
+			if (!this.webScreenShareSessionActive) {
+				return;
+			}
+			this.webScreenSharePopupDismissed = true;
+			this.closeWebScreenSharePopup();
+		}
+
+		/**
+		 * Finishes the current screen share session and allows the popup for the next one.
+		 */
+		endWebScreenShareSession() {
+			this.webScreenShareSessionActive = false;
+			this.webScreenSharePopupDismissed = false;
+			this.closeWebScreenSharePopup();
 		}
 
 		/**
@@ -31937,12 +40241,16 @@ this.BX = this.BX || {};
 				}
 			} else {
 				if (event.stopped) {
-					if ('mediaRenderer' in event) {
-						if (event.kind === 'video' || event.kind === 'sharing') {
-							event.mediaRenderer.stream = null;
-							this.viewPort.setVideoRenderer(event.userId, event.mediaRenderer);
-						}
-					} else {
+					// Release by kind, not by the presence of a renderer: the engine attaches one for
+					// every kind, so a renderer says nothing about the kind of media behind it.
+					// Visual kinds are released through the renderer, audio kinds by detaching the
+					// track.
+					if (!('mediaRenderer' in event)) {
+						this.viewPort.setUserMedia(event.userId, event.kind, null);
+					} else if (event.kind === 'video' || event.kind === 'sharing') {
+						event.mediaRenderer.stream = null;
+						this.viewPort.setVideoRenderer(event.userId, event.mediaRenderer);
+					} else if (event.kind === 'audio' || event.kind === 'sharingAudio') {
 						this.viewPort.setUserMedia(event.userId, event.kind, null);
 					}
 					return;
@@ -31982,7 +40290,7 @@ this.BX = this.BX || {};
 					}
 				} else {
 					this.emit('LayoutService::onHideScreenShare');
-					this.closeWebScreenSharePopup();
+					this.endWebScreenShareSession();
 				}
 				if (currentCall && currentCall.provider === 'Plain') {
 					this.emit('LayoutService::onTogglePiP');
@@ -32023,6 +40331,13 @@ this.BX = this.BX || {};
 					break;
 				case 'onConnectionQualityChanged':
 					this.viewPort.setUserConnectionQuality(event.userId, event.score);
+					break;
+				case 'onQoSStateChanged':
+					this.viewPort.setUserQosState(event.userId, {
+						state: event.qosState,
+						reason: event.qosReason,
+						source: event.source
+					});
 					break;
 				case 'onUserVoiceStarted':
 					{
@@ -32094,12 +40409,26 @@ this.BX = this.BX || {};
 				}
 				return stream;
 			}).catch(error => {
-				if (error?.name === STREAM_MANAGER_SUPERSEDED) {
-					// Superseded by a newer device selection - not a media failure. Don't retry with fallback
-					// constraints; that capture would register after the newest request and unseat the selected
-					// device. Rethrow: callers already handle a prepareLocalStream rejection.
+				if (error?.name === STREAM_MANAGER_SUPERSEDED || error?.name === STREAM_MANAGER_WITHHELD) {
+					// Superseded by a newer device selection, or withheld on purpose - neither is a media
+					// failure, and neither is retried with fallback constraints. After a supersession that
+					// capture would register behind the newest request and unseat the device it selected;
+					// after a withholding it would open the camera the effect has just been kept away from -
+					// doubling the wait and the notification, and landing a live track in the local stream of
+					// a camera whose state already says off. Rethrow: callers already handle a
+					// prepareLocalStream rejection.
 					throw error;
 				}
+				call_lib_mediaLog.MediaLog.write({
+					event: call_lib_mediaLog.MediaLogEvent.CameraGumFailed,
+					level: fallback ? call_lib_mediaLog.MediaLogLevel.Error : call_lib_mediaLog.MediaLogLevel.Warning,
+					kind: call_lib_mediaLog.MediaKind.Camera,
+					source: call_lib_mediaLog.MediaSource.System,
+					phase: 'prepare',
+					fallbackMode: fallback,
+					constraints: call_lib_mediaLog.MediaLog.describeConstraints(constraints),
+					error: call_lib_mediaLog.MediaLog.describeError(error)
+				});
 				if (!fallback) {
 					return this.prepareLocalStream({
 						provider,
@@ -32242,6 +40571,11 @@ this.BX = this.BX || {};
 			this.resizeObserver = null;
 		}
 	}
+
+	const CALL_PHONE_SVG = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14' fill='none'%3E%3Cpath fill-rule='evenodd' clip-rule='evenodd' d='M11.4898 9.16245L13.5108 10.6311C14.1215 11.081 14.1688 11.9701 13.6054 12.4772C11.4924 14.4356 7.97177 15.1958 3.33697 10.4435C-1.2979 5.69121 -0.376129 2.28926 1.73683 0.330898C2.29964 -0.176043 3.19623 -0.0921704 3.62458 0.52528L5.03805 2.53011C5.5331 3.26605 5.22041 4.26872 4.46091 4.76034L3.61245 5.30957C3.41748 5.43002 3.36316 5.6824 3.46778 5.87581C4.56505 7.74363 6.15032 9.3805 8.00435 10.5535C8.18926 10.657 8.45482 10.6035 8.58372 10.4328L9.18285 9.60919C9.70675 8.89133 10.7721 8.63946 11.4898 9.16245Z' fill='%2311A9D9'/%3E%3C/svg%3E";
+
+	// Crossed-out wifi icon (white) for the QoS 'bad connection' notification; mirrors the mobile Icon.NO_WIFI.
+	const CALL_QOS_NO_WIFI_SVG = "<svg width='20' height='20' viewBox='0 0 24 24' fill='none' xmlns='http://www.w3.org/2000/svg'><path d='M6.5521 5.70894C6.31779 5.47463 5.93789 5.47462 5.70357 5.70893C5.46926 5.94325 5.46925 6.32315 5.70356 6.55746L6.79205 7.64598C5.71917 8.19026 4.72854 8.90426 3.86184 9.7707C3.62749 10.005 3.62743 10.3849 3.86171 10.6192C4.09599 10.8536 4.47589 10.8536 4.71024 10.6194C5.58142 9.74844 6.59237 9.04948 7.69037 8.54431L9.27934 10.1333C9.13418 10.1841 8.99029 10.239 8.84787 10.298C7.84836 10.7121 6.94019 11.319 6.17524 12.084C5.94093 12.3183 5.94094 12.6982 6.17526 12.9325C6.40958 13.1668 6.78948 13.1668 7.02379 12.9325C7.67732 12.2789 8.4532 11.7604 9.30711 11.4067C9.61126 11.2807 9.92318 11.1765 10.2405 11.0945L12.0809 12.9349C12.0597 12.9347 12.0384 12.9346 12.0172 12.9346C11.366 12.9346 10.7181 13.06 10.113 13.3109C9.50754 13.5619 8.93487 13.9532 8.48985 14.3879C8.25084 14.6214 8.24636 15.0044 8.47984 15.2434C8.71333 15.4825 9.09637 15.4869 9.33538 15.2534C9.67742 14.9193 10.1222 14.6169 10.5764 14.4286C11.031 14.2402 11.5211 14.1446 12.0172 14.1446C12.5235 14.1446 12.9784 14.2235 13.4242 14.4083C13.5064 14.4424 13.5869 14.4796 13.6657 14.5198L16.6772 17.5313C16.9115 17.7657 17.2914 17.7657 17.5257 17.5314C17.76 17.297 17.7601 16.9171 17.5257 16.6828L6.5521 5.70894Z' fill='#ffffff'/><path d='M12.1691 9.67262L13.5372 11.0407C13.9317 11.129 14.3187 11.2512 14.694 11.4067C15.5479 11.7604 16.3238 12.2789 16.9773 12.9325C17.2116 13.1668 17.5915 13.1668 17.8258 12.9325C18.0601 12.6982 18.0601 12.3183 17.8258 12.084C17.0609 11.319 16.1527 10.7121 15.1532 10.298C14.2056 9.90552 13.1936 9.69359 12.1691 9.67262Z' fill='#ffffff'/><path d='M9.23412 6.73764L10.247 7.7505C10.8223 7.65123 11.4086 7.60039 12.0002 7.60039C14.7344 7.60039 17.3566 8.68631 19.2902 10.6194C19.5245 10.8536 19.9044 10.8536 20.1387 10.6192C20.373 10.3849 20.3729 10.005 20.1386 9.7707C17.9799 7.61269 15.0526 6.40039 12.0002 6.40039C11.0601 6.40039 10.1318 6.5154 9.23412 6.73764Z' fill='#ffffff'/><path d='M12.031 16.2822C11.3491 16.2822 10.7964 16.835 10.7964 17.5168C10.7964 18.1987 11.3491 18.7514 12.031 18.7514C12.7128 18.7514 13.2656 18.1987 13.2656 17.5168C13.2656 16.835 12.7128 16.2822 12.031 16.2822Z' fill='#ffffff'/></svg>";
 
 	/**
 	 * Phrase directory of the moderation and media-failure notifications: the two decision tables
@@ -32422,11 +40756,25 @@ this.BX = this.BX || {};
 		return phrases[getRequestedDevices(options)] ?? '';
 	}
 
+	/**
+	 * The camera recovery series is over and the camera is still not broadcasting: one text and the
+	 * label of the single action, which repeats what the camera button does.
+	 */
+	const CAMERA_RECOVERY_FAILED_PHRASES = Object.freeze({
+		text: 'CALL_CAMERA_RECOVERY_FAILED_HINT',
+		turnOnCamera: 'CALL_CAMERA_RECOVERY_TURN_ON_CAMERA'
+	});
+
 	const BALLOON_OFFSET_CLASS_NAME = 'bx-call-control-notification-right-offset';
 
 	// Client-side fallback of Util.getCallConnectionErrorCode: an internal analytics label,
 	// never a code to show the user.
 	const CLIENT_UNCLASSIFIED_ERROR_CODE$1 = 'CLIENT_UNCLASSIFIED';
+
+	// Start failures caused by our infrastructure: a self test would send the user looking for a problem
+	// on their side. Codes of callcontroller (callcontroller/lib/CallError.php) and names of balancer
+	// join failures (sdk/const JoinRequestFailedCodes, as Util.getCallConnectionErrorCode reports them).
+	const SERVER_SIDE_ERROR_CODES = new Set(['MEDIA_SERVER_ERROR', 'WRONG_PARAMETERS', 'CanNotCreateRoom', 'MalfunctioningSignaling']);
 
 	/**
 	 * Manages in-call notification popups and hint overlays (mute, network, VPN, unsupported, etc.).
@@ -32464,6 +40812,7 @@ this.BX = this.BX || {};
 			this.allowMutePopup = true;
 			this.reconnectionBalloon = null;
 			this.localRecordStartFailedBalloon = null;
+			this.microphoneMutedBySystemBalloon = null;
 			this.remoteVideoMutedBalloon = null;
 			this.mediaDevicesResetStateHintBalloon = null;
 
@@ -32515,6 +40864,30 @@ this.BX = this.BX || {};
 			if (this.localRecordStartFailedBalloon) {
 				this.localRecordStartFailedBalloon.close();
 				this.localRecordStartFailedBalloon = null;
+			}
+		}
+
+		/**
+		 * Shows that the system has muted the microphone input. A repeated show replaces the open balloon
+		 * instead of stacking one more on top of it.
+		 */
+		showMicrophoneMutedBySystem() {
+			this.closeMicrophoneMutedBySystem();
+			this.microphoneMutedBySystemBalloon = this.#notify({
+				content: main_core.Text.encode(main_core.Loc.getMessage('CALL_MICROPHONE_MUTED_BY_SYSTEM')),
+				position: 'top-right',
+				autoHideDelay: 5000,
+				closeButton: true
+			});
+		}
+
+		/**
+		 * Closes the system microphone mute balloon if it is open.
+		 */
+		closeMicrophoneMutedBySystem() {
+			if (this.microphoneMutedBySystemBalloon) {
+				this.microphoneMutedBySystemBalloon.close();
+				this.microphoneMutedBySystemBalloon = null;
 			}
 		}
 
@@ -32829,6 +41202,12 @@ this.BX = this.BX || {};
 			} else if (params.isAllow === true) {
 				balloonClassName += 'bx-call-control-notification-allow ';
 			}
+
+			// QoS critical notifications use a dedicated red toast style (Figma In-app notification).
+			// The modifier is applied only for category 'qos-critical' so other notifications are unaffected.
+			if (params.category === 'qos-critical') {
+				balloonClassName += 'bx-call-control-notification-qos-critical ';
+			}
 			this.#notify({
 				content: params.content,
 				position: 'top-right',
@@ -32860,6 +41239,35 @@ this.BX = this.BX || {};
 			});
 			if (this.#callControlPanelOpen) {
 				this.#adjustNotificationOffsets(true);
+			}
+		}
+
+		/**
+		 * Renders the QoS 'bad' connection notification balloon (crossed-wifi icon + title).
+		 *
+		 * By design: a single-line balloon, intentionally mirroring the mobile toast — no
+		 * second recommendation line. Shared by the plain-call controller and the conference
+		 * controller so both surfaces show the same notification.
+		 */
+		showQoSBadNotification() {
+			const title = main_core.Loc.getMessage('CALL_QOS_NOTIFY_CRITICAL_TITLE') || '';
+			// Wrap in a testable span so automated tests can locate the QoS notification.
+			const content = `<span data-testid="call-qos-notification" style="display:inline-flex;align-items:center;gap:8px;">${CALL_QOS_NO_WIFI_SVG}<b>${main_core.Text.encode(title)}</b></span>`;
+			this.createCallControlNotify({
+				content,
+				isAllow: false,
+				category: 'qos-critical'
+			});
+
+			// A11y: the red balloon is visual only; announce the state to assistive technology
+			// so screen reader users are informed (WCAG 4.1.3). Lazy-load ui.a11y only when a
+			// critical QoS notification actually fires.
+			if (title) {
+				main_core.Runtime.loadExtension('ui.a11y').then(({
+					LiveAnnouncer
+				}) => {
+					LiveAnnouncer.announce(title, 'assertive');
+				});
 			}
 		}
 
@@ -33334,6 +41742,47 @@ this.BX = this.BX || {};
 		}
 
 		/**
+		 * Shows the fatal error screen when a call could not start because of a failure on our side.
+		 * Any other code is left to the caller, which shows nothing or handles it its own way.
+		 *
+		 * @param {object} params
+		 * @param {string|number} params.errorCode
+		 * @param {*} params.viewPort
+		 * @returns {boolean} whether the code was a failure on our side and the error was shown
+		 */
+		handleServerSideStartFailure({
+			errorCode,
+			viewPort
+		}) {
+			if (!SERVER_SIDE_ERROR_CODES.has(errorCode)) {
+				return false;
+			}
+			this.handleCallFailure({
+				errorCode,
+				isHttps: true,
+				viewPort
+			});
+			return true;
+		}
+
+		/**
+		 * Tells the user that an entry did not go through, as a toast.
+		 *
+		 * Unlike `handleCallFailure` this never addresses the call window: an entry that failed on the
+		 * way in never built one, and the user still has to learn that the call was not joined. The text
+		 * is the same mapping a failure of a running call shows.
+		 *
+		 * @param {string|number} errorCode
+		 * @param {boolean} [isHttps]
+		 */
+		showCallFailureNotification(errorCode, isHttps = true) {
+			const {
+				errorMessage
+			} = this.getCallFailureMessage(errorCode, isHttps);
+			this.showNotification(errorMessage);
+		}
+
+		/**
 		 * Creates the unmute button shown inside the mute hint popup.
 		 *
 		 * @param {Function} closeHint - closes the hint this button belongs to
@@ -33393,6 +41842,11 @@ this.BX = this.BX || {};
 				case StartCallErrorCode.NetworkError:
 					errorMessage = main_core.Loc.getMessage('IM_CALL_ERROR_NETWORK');
 					break;
+				case JoinRequestFailedCodes.FailedRequest:
+				case JoinRequestFailedCodes.JoinTimeout:
+				case CallTokenFailedCodes.Timeout:
+					errorMessage = main_core.Loc.getMessage('CALL_ERROR_JOIN_NETWORK_CHECK_VPN');
+					break;
 				case StartCallErrorCode.NotAllowedError:
 					errorMessage = main_core.Loc.getMessage('IM_CALL_ERROR_HARDWARE_ACCESS_DENIED');
 					break;
@@ -33406,6 +41860,8 @@ this.BX = this.BX || {};
 						errorMessage = main_core.Loc.getMessage('IM_CALL_ERROR_AUTHORIZATION');
 					} else if (Number(errorCode) === 403) {
 						errorMessage = main_core.Loc.getMessage('IM_CALL_ERROR_HARDWARE_ACCESS_DENIED');
+					} else if (SERVER_SIDE_ERROR_CODES.has(errorCode)) {
+						errorMessage = main_core.Loc.getMessage('CALL_ERROR_SERVER_UNAVAILABLE');
 					} else {
 						isUnknownError = true;
 						errorMessage = main_core.Loc.getMessage('IM_CALL_ERROR_UNKNOWN_WITH_CODE', {
@@ -33541,6 +41997,24 @@ this.BX = this.BX || {};
 				position: 'top-right',
 				closeButton: true
 			});
+		}
+
+		/**
+		 * Shows the notification of a camera recovery series that ran out of attempts. Nothing here
+		 * remembers the balloon: one per incident is a guarantee of the engine.
+		 *
+		 * @param {Function} onTurnOnCameraClick - `() => void`, the camera button of the panel
+		 */
+		showCameraRecoveryFailedNotification(onTurnOnCameraClick) {
+			this.showNotification(main_core.Loc.getMessage(CAMERA_RECOVERY_FAILED_PHRASES.text), [{
+				title: main_core.Loc.getMessage(CAMERA_RECOVERY_FAILED_PHRASES.turnOnCamera),
+				events: {
+					click: (event, balloon) => {
+						balloon.close();
+						onTurnOnCameraClick?.();
+					}
+				}
+			}]);
 		}
 
 		/**
@@ -33692,6 +42166,7 @@ this.BX = this.BX || {};
 			}
 			this.closeReconnectingBalloon();
 			this.closeLocalRecordStartFailedBalloon();
+			this.closeMicrophoneMutedBySystem();
 			this.closeRemoteVideoMutedBalloon();
 			this.closeMediaDevicesResetStateHint();
 			this.viewPort = null;
@@ -33802,6 +42277,340 @@ this.BX = this.BX || {};
 			this.pictureInPictureDebounceForOpen = null;
 			this.viewPort = null;
 			this.isFileChooserActive = false;
+		}
+	}
+
+	/**
+	 * The engine class a new call of this provider gets, mirroring the call factories of both engines.
+	 * Null for a provider neither engine creates.
+	 */
+	function resolveCallEngineClass(provider, isLegacyCall) {
+		if (provider === call_mapping.Provider.Plain) {
+			return isLegacyCall ? PlainCall : ServerPlainCall;
+		}
+		if (provider === call_mapping.Provider.Bitrix) {
+			return isLegacyCall ? BitrixCallLegacy : BitrixCall;
+		}
+		return null;
+	}
+
+	/**
+	 * Reactions need the flag and an engine that implements `sendReaction`. The call is asked first; before it
+	 * exists, the class of the engine it is going to get. Knowing neither, the click path asks again.
+	 */
+	function areReactionsAvailable({
+		enabled,
+		call = null,
+		engineClass = null
+	}) {
+		if (enabled !== true) {
+			return false;
+		}
+		if (call) {
+			return main_core.Type.isFunction(call.sendReaction);
+		}
+		if (engineClass) {
+			return main_core.Type.isFunction(engineClass.prototype?.sendReaction);
+		}
+		return true;
+	}
+
+	/**
+	 * Brings the reactions button of a window that outlived a change of its call in line with the new engine.
+	 * The bundle is loaded before the button is shown: it also carries the display side of incoming reactions.
+	 */
+	async function syncReactionsButton({
+		getViewPort,
+		isAvailable,
+		loadExtension
+	}) {
+		const viewPort = getViewPort();
+		if (!viewPort) {
+			return;
+		}
+		if (!isAvailable()) {
+			viewPort.hideButtons(['reactions']);
+			return;
+		}
+		const extension = await loadExtension();
+
+		// the window or its call may have changed while the bundle was loading
+		if (!extension || getViewPort() !== viewPort || !isAvailable()) {
+			return;
+		}
+		viewPort.showButtons(['reactions']);
+	}
+
+	/**
+	 * The click path of the reactions button. The very first opening waits for the preloaded quick list, and
+	 * the window can leave while it waits: a picker opened afterwards hangs over the portal with the panel
+	 * that owns it already gone, and nothing left to close it. The window is checked again on the way back,
+	 * the way the button sync checks it.
+	 */
+	async function openReactionsPicker({
+		getViewPort,
+		waitForQuickList = null,
+		getPicker
+	}) {
+		const viewPort = getViewPort();
+		if (!viewPort) {
+			return;
+		}
+		if (waitForQuickList) {
+			await waitForQuickList();
+			if (getViewPort() !== viewPort) {
+				return;
+			}
+		}
+		getPicker()?.toggle();
+	}
+
+	const QUICK_LIST_WAIT_MS = 1000;
+
+	/**
+	 * Reactions of a call window: the panel button, the picker, the feed and the endpoints behind them.
+	 * The controller supplies only what it knows: the current call, the window, its root node and the user.
+	 *
+	 * Outlives the window: the quick row and the recent reactions carry over to the next one.
+	 */
+	class ReactionsUiService {
+		#getCall;
+		#getViewPort;
+		#getContainer;
+		#getUserId;
+		#log;
+
+		// loaded only for a call that may send reactions
+		#extension = null;
+		#picker = null;
+		#pickerBindElement = null;
+		// last row the user saw: the next picker opens with it instead of reordering in front of them
+		#quickRow = null;
+		#quickListPreload = null;
+		#waitingForQuickList = false;
+		#recentReactions = [];
+		#service = null;
+
+		/**
+		 * @param {object} config
+		 * @param {function(): ?object} config.getCall
+		 * @param {function(): ?object} config.getViewPort
+		 * @param {function(): ?HTMLElement} config.getContainer root node of the call window
+		 * @param {function(): number} config.getUserId
+		 * @param {function(...*): void} [config.log]
+		 */
+		constructor({
+			getCall,
+			getViewPort,
+			getContainer,
+			getUserId,
+			log = () => {}
+		}) {
+			this.#getCall = getCall;
+			this.#getViewPort = getViewPort;
+			this.#getContainer = getContainer;
+			this.#getUserId = getUserId;
+			this.#log = log;
+		}
+
+		/**
+		 * @param {Function|null} engineClass asked only while there is no call yet
+		 */
+		isAvailable(engineClass = null) {
+			return areReactionsAvailable({
+				enabled: this.#getSettings().enabled,
+				call: this.#getCall(),
+				engineClass
+			});
+		}
+
+		/**
+		 * Options of a new call view. The extension has to be loaded before the panel is built:
+		 * it carries the caption and icon of the button.
+		 *
+		 * @param {Function|null} engineClass the engine the call is going to get, for a window built before the call
+		 */
+		getViewOptions(engineClass = null) {
+			const available = this.isAvailable(engineClass);
+			return {
+				showReactionsButton: available,
+				showReactionsOnboarding: available && this.#getSettings().onboardingAvailable === true,
+				claimReactionsOnboarding: () => this.#claimOnboarding(),
+				// the service is built lazily, on the first reaction
+				displayReaction: reaction => this.#getService()?.receive(reaction)
+			};
+		}
+
+		/**
+		 * @param {Function|null} engineClass asked only while there is no call yet
+		 */
+		async loadExtension(engineClass = null) {
+			if (this.#extension || !this.isAvailable(engineClass)) {
+				return this.#extension;
+			}
+			try {
+				this.#extension = await BX.Runtime.loadExtension('call.component.reactions');
+				this.#preloadQuickList();
+			} catch (error) {
+				// only the picker is lost: incoming reactions and the call do not depend on this bundle
+				this.#log('Failed to load call.component.reactions', error);
+			}
+			return this.#extension;
+		}
+
+		// the window outlives a change of its call: a 1:1 call turning into a group one, or a call created after it
+		syncButton() {
+			return syncReactionsButton({
+				getViewPort: this.#getViewPort,
+				isAvailable: () => this.isAvailable(),
+				loadExtension: () => this.loadExtension()
+			});
+		}
+
+		/**
+		 * @param {{node: HTMLElement}} event payload of the view button click
+		 */
+		async onButtonClick({
+			node
+		}) {
+			if (!this.isAvailable() || !this.#extension) {
+				return;
+			}
+
+			// a first opening before the preload answer would show the seed and switch rows on the next one
+			const needsQuickList = !this.#picker && this.#quickRow === null;
+
+			// a second click while waiting would close the picker the first one opens
+			if (needsQuickList && this.#waitingForQuickList) {
+				return;
+			}
+			await openReactionsPicker({
+				getViewPort: this.#getViewPort,
+				waitForQuickList: needsQuickList ? async () => {
+					this.#waitingForQuickList = true;
+					await this.#waitForQuickList();
+					this.#waitingForQuickList = false;
+				} : null,
+				getPicker: () => this.#getPicker(node)
+			});
+		}
+		destroyPicker() {
+			this.#quickRow = this.#picker?.getQuickRow() ?? this.#quickRow;
+			this.#recentReactions = this.#picker?.getRecentReactions() ?? this.#recentReactions;
+			this.#picker?.destroy();
+			this.#picker = null;
+			this.#pickerBindElement = null;
+		}
+
+		// the picker and the feed live in the container of the view that is going away
+		destroy() {
+			this.destroyPicker();
+			this.#service?.destroy();
+			this.#service = null;
+		}
+
+		// flag, throttle and seed arrive with the call bootstrap
+		#getSettings() {
+			return main_core.Extension.getSettings('call.core')?.reactions ?? {};
+		}
+		#getPicker(bindElement) {
+			const container = this.#getContainer();
+			if (!main_core.Type.isDomNode(bindElement) || !container) {
+				return null;
+			}
+
+			// the panel moves the button into the "more" popup, so a picker bound to a detached node is rebuilt
+			if (this.#picker && this.#pickerBindElement === bindElement) {
+				return this.#picker;
+			}
+			this.destroyPicker();
+			const {
+				ReactionsPicker
+			} = this.#extension;
+			this.#pickerBindElement = bindElement;
+			this.#picker = new ReactionsPicker({
+				bindElement,
+				// root node of the call: anything mounted outside it disappears in native fullscreen
+				targetContainer: container,
+				seed: this.#quickRow ?? this.#getSettings().seed,
+				recentReactions: this.#recentReactions,
+				onSelect: (reactionId, source) => this.#send(reactionId, source),
+				loadQuickList: () => this.#loadQuickList(),
+				getFallbackFocusElement: () => this.#getViewPort()?.getButtonElement('more') ?? null
+			});
+			return this.#picker;
+		}
+		#getService() {
+			if (this.#service) {
+				return this.#service;
+			}
+			const container = this.#getContainer();
+			if (!this.#extension || !container) {
+				return null;
+			}
+			const {
+				ReactionsService
+			} = this.#extension;
+			this.#service = new ReactionsService({
+				// The root node of the call, so the feed survives native fullscreen.
+				container,
+				settings: this.#getSettings(),
+				getCurrentUserId: this.#getUserId,
+				getUserModel: userId => this.#getViewPort()?.userRegistry?.get(userId) ?? null,
+				sendToCall: reactionId => this.#getCall()?.sendReaction(reactionId),
+				countUse: (reactionId, source) => this.#countUse(reactionId, source)
+			});
+			return this.#service;
+		}
+
+		/**
+		 * @param {string} source which half of the picker the reaction came from (analytics c_element)
+		 */
+		#send(reactionId, source) {
+			if (!main_core.Type.isFunction(this.#getCall()?.sendReaction)) {
+				return false;
+			}
+			return this.#getService()?.send(reactionId, source) === true;
+		}
+
+		// fire and forget: nothing on the screen waits for the answer
+		#countUse(reactionId, source) {
+			main_core.ajax.runAction('call.Reaction.use', {
+				data: {
+					reactionId,
+					callUuid: this.#getCall()?.uuid ?? '',
+					source
+				}
+			}).catch(() => {});
+		}
+
+		/** Atomic server-side claim: only one client gets the single showing; a guest is refused. */
+		#claimOnboarding() {
+			return main_core.ajax.runAction('call.Reaction.claimOnboarding', {}).then(response => response?.data?.allowed === true).catch(() => false);
+		}
+
+		// so that the first opening already shows the personal row instead of switching to it
+		#preloadQuickList() {
+			this.#quickListPreload = this.#loadQuickList().then(items => {
+				if (main_core.Type.isArrayFilled(items)) {
+					this.#quickRow ??= items;
+				}
+			}).catch(() => {});
+		}
+
+		// a hung request must not take the button away: the picker then opens with the seed
+		#waitForQuickList() {
+			if (!this.#quickListPreload) {
+				return Promise.resolve();
+			}
+			return Promise.race([this.#quickListPreload, new Promise(resolve => {
+				setTimeout(resolve, QUICK_LIST_WAIT_MS);
+			})]);
+		}
+
+		// the server owns the quick row order
+		#loadQuickList() {
+			return main_core.ajax.runAction('call.Reaction.getQuickList', {}).then(response => response?.data?.items ?? []);
 		}
 	}
 
@@ -33945,13 +42754,16 @@ this.BX = this.BX || {};
 		/**
 		 * @param {object} config
 		 * @param {*} config.viewPort
+		 * @param {Function} [config.onRecordMenuOpen]
 		 */
 		constructor({
-			viewPort
+			viewPort,
+			onRecordMenuOpen = () => {}
 		}) {
 			super();
 			this.setEventNamespace('BX.Call.RecordingUiService');
 			this.viewPort = viewPort;
+			this.onRecordMenuOpen = onRecordMenuOpen;
 
 			/**
 			 * Tracks whether the local-record start notification has already been shown
@@ -34001,6 +42813,7 @@ this.BX = this.BX || {};
 			switch (route) {
 				case RecordRoute.Menu:
 					{
+						this.onRecordMenuOpen();
 						this.viewPort.showCommonRecordMenuPopup(isDesktopRecord);
 						break;
 					}
@@ -34583,8 +43396,6 @@ this.BX = this.BX || {};
 		}
 	}
 
-	const CALL_PHONE_SVG = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14' fill='none'%3E%3Cpath fill-rule='evenodd' clip-rule='evenodd' d='M11.4898 9.16245L13.5108 10.6311C14.1215 11.081 14.1688 11.9701 13.6054 12.4772C11.4924 14.4356 7.97177 15.1958 3.33697 10.4435C-1.2979 5.69121 -0.376129 2.28926 1.73683 0.330898C2.29964 -0.176043 3.19623 -0.0921704 3.62458 0.52528L5.03805 2.53011C5.5331 3.26605 5.22041 4.26872 4.46091 4.76034L3.61245 5.30957C3.41748 5.43002 3.36316 5.6824 3.46778 5.87581C4.56505 7.74363 6.15032 9.3805 8.00435 10.5535C8.18926 10.657 8.45482 10.6035 8.58372 10.4328L9.18285 9.60919C9.70675 8.89133 10.7721 8.63946 11.4898 9.16245Z' fill='%2311A9D9'/%3E%3C/svg%3E";
-
 	class TabBlinker {
 		#intervalId = null;
 		#originalTitle = null;
@@ -34712,6 +43523,57 @@ this.BX = this.BX || {};
 	}
 
 	/**
+	 * The window in which a recorder status can still be the autostart of the recording.
+	 *
+	 * The portal decides about the autostart once, when it builds the call, so only the first status
+	 * that settles the question can be that decision speaking. Every later transition into ENABLED
+	 * belongs to somebody: a participant pressed the switch, or the recorder came back after a
+	 * reconnect.
+	 *
+	 * Without this the predicate of the autostart would be asked instead, and it answers a different
+	 * question - "does the recording start by itself on this portal?" rather than "is THIS transition
+	 * the autostart?". The two part ways exactly when the autostart failed: no event left, no mark was
+	 * put anywhere, and a later manual switch by another participant made the initiator report an
+	 * automatic start for somebody else's click.
+	 *
+	 * The answer is held per call, and an answer once given is never dropped: a status of another call
+	 * settles nothing about this one, and neither does leaving a call - coming back into it must not
+	 * report somebody else's switch as an automatic start. The window of a call is open for one reason
+	 * only: nothing has answered about that call yet.
+	 */
+	class CopilotAutostartWindow {
+		#answeredCalls = new Set();
+
+		/**
+		 * Answers whether the autostart may still be what turned the recorder on, and closes the window
+		 * once a status settles that question.
+		 *
+		 * A settling status is the one that answers it: the recorder turned on, or the attempt failed.
+		 * Anything before that leaves the window open, and it has to - measured on a live group call, the
+		 * autostart arrives as the SECOND status: the answer to joining the room carries UNAVAILABLE
+		 * first, and the recorder turns on about a second later. A window that closed on any first status
+		 * would silence the report of every real autostart.
+		 *
+		 * A call that cannot be named gets no window: there would be nothing to key the answer by, and
+		 * reporting an autostart for an unnamed call is worse than staying silent.
+		 *
+		 * @param {?string|?number} callIdentifier Util.getCallIdentifier of the call the status came from
+		 * @param {boolean} isSettling whether this status answers the question of the autostart
+		 * @returns {boolean} true when the autostart may still be what turned the recorder on
+		 */
+		takeChance(callIdentifier, isSettling) {
+			if (callIdentifier === null || callIdentifier === undefined || callIdentifier === '') {
+				return false;
+			}
+			const isOpen = !this.#answeredCalls.has(callIdentifier);
+			if (isSettling) {
+				this.#answeredCalls.add(callIdentifier);
+			}
+			return isOpen;
+		}
+	}
+
+	/**
 	 * The mark of an own CoPilot toggle: this client asked for a state on this call, and which way it
 	 * asked. Commands to the recorder are not sent by the controller alone (the engine pauses the
 	 * recording itself when a one-to-one connection leaves the media server), so a status arriving
@@ -34774,7 +43636,7 @@ this.BX = this.BX || {};
 		const ERROR_PATTERNS = {
 			NULL_PROPERTY_READING: ['Cannot read properties of null', /Cannot read property.*of null/i],
 			UNDEFINED_PROPERTY_READING: 'Cannot read properties of undefined',
-			EMPTY_CALLTOKEN: 'Empty callToken',
+			EMPTY_CALL_TOKEN: 'Empty callToken',
 			UNKNOWN_JS_FUNCTION: 'BX JS Extension: Unknown JS function!',
 			NOT_FUNCTION: 'is not a function',
 			NULL_NOT_OBJECT: 'null is not an object',
@@ -34825,6 +43687,29 @@ this.BX = this.BX || {};
 		return businessLeaveReasons.includes(String(errorCode ?? ''));
 	}
 
+	// The server rings every invited user, the sender included, so the sender's own copy of
+	// `Call::incoming` must not raise a card. Only a positive sender counts: a guest has userId 0,
+	// and an absent sender would otherwise match it and silence the card for every guest.
+	function isOwnInvite(inviteSenderId, userId) {
+		const senderId = Number(inviteSenderId);
+		return senderId > 0 && senderId === Number(userId);
+	}
+
+	/**
+	 * Outcomes the user chose: keeping an open document editor instead of starting a call, and refusing
+	 * the browser its access to the devices. Neither is a failure of the service, so neither belongs in
+	 * the accident log or among the connection errors - they are set deliberately at the point of the
+	 * refusal and read from the code alone, never guessed from the text of an error.
+	 */
+	const UserCancellationCode = Object.freeze({
+		documentEditorKept: 'USER_CANCELLED',
+		devicePermissionDenied: 'NotAllowedError'
+	});
+	const userCancellationCodes = Object.values(UserCancellationCode);
+	function isUserCancellation(errorCode) {
+		return userCancellationCodes.includes(String(errorCode ?? ''));
+	}
+
 	/**
 	 * The named outcomes the event can carry in `status`. The literals live in the analytics markup
 	 * next to the other statuses and repeat the outcomes of the library, so one string addresses both.
@@ -34838,11 +43723,51 @@ this.BX = this.BX || {};
 	};
 	const MAX_ERROR_CODE_LENGTH = 100;
 	const CLIENT_UNCLASSIFIED_ERROR_CODE = 'CLIENT_UNCLASSIFIED';
+	const UNKNOWN_CONNECTION_TYPE = 'unknown';
+
+	/**
+	 * The top line of an entry of the accident log, the part of it that is a value of a closed set: the
+	 * fold of the log groups by that line, so everything that changes from series to series - the
+	 * interlocutor, the counter, the time - lives in the error object instead.
+	 */
+	const REASON_ENTRY_PREFIX = 'reconnect: ';
+	const RESULT_ENTRY_PREFIX = 'reconnect_result: ';
+	const UNKNOWN_REASON = 'UNKNOWN';
+	const MAX_ENTRY_MESSAGE_LENGTH = 100;
+
+	/**
+	 * The kind of the series, told apart by the third argument of `addLog` the way the record of the
+	 * copilot tells its subsystem apart. Without it the outcome of a media server series and the outcome
+	 * of a peer series of one call fold into a single group: their top line, room and source would all
+	 * match, and the fields of the group would be taken from whichever came first.
+	 */
+	const EntrySource = {
+		[call_lib_reconnectHistory.ReconnectTarget.MediaServer]: 'reconnect_mediaserver',
+		[call_lib_reconnectHistory.ReconnectTarget.Peer]: 'reconnect_peer'
+	};
+
+	/**
+	 * The name of the error object of an entry: a fixed one for the entry of the start, and one per
+	 * outcome for the entry of the end. A refusal of the media server takes the default, because the
+	 * payload of the event is `{ code, message }` and carries no name, while the code itself already
+	 * stands in the top line. A status outside the table takes the default as well, so a new outcome of
+	 * the library never leaves with `name: undefined`. A move to the media server keeps a name of its
+	 * own: the connection to the interlocutor did not fail, it changed transport.
+	 */
+	const SERIES_STARTED_ENTRY_NAME = 'ReconnectStarted';
+	const DEFAULT_OUTCOME_ENTRY_NAME = 'ReconnectFailed';
+	const OutcomeEntryName = {
+		[SeriesStatus.notRecovered]: 'NotRecovered',
+		[SeriesStatus.notConnected]: 'NotConnected',
+		[SeriesStatus.escalated]: 'Escalated'
+	};
 
 	/**
 	 * Two analytics events per reconnect series: one when it opens, one when it ends. The controller
 	 * decides both, because the engines limit reconnect events differently: some raise one event per
 	 * series, others one on every attempt.
+	 *
+	 * A series that did not end in a recovery leaves a pair of entries in the accident log as well.
 	 *
 	 * The series itself belongs to the reconnect history of the call object; kept here is a snapshot
 	 * of the series this controller saw start. Without it a recovery cannot be told from an ordinary
@@ -34897,14 +43822,20 @@ this.BX = this.BX || {};
 			if (!this.#isSeriesCounted(key.target)) {
 				return;
 			}
-			this.#snapshots.set(call_lib_reconnectHistory.buildSeriesKey(key), {
+			const snapshotKey = call_lib_reconnectHistory.buildSeriesKey(key);
+			// The plain engines raise the event on every attempt and the snapshot is rebuilt with it, so
+			// the values that belong to the moment the series opened are carried over, not read again.
+			const openSnapshot = series.attempts === 1 ? null : this.#snapshots.get(snapshotKey);
+			this.#snapshots.set(snapshotKey, {
 				...key,
 				callId: this.#getCallId(),
 				reason: series.reason,
+				reasonInfo: openSnapshot ? openSnapshot.reasonInfo : event?.reconnectionReasonInfo ?? null,
 				attempts: series.attempts,
 				// Only a peer event carries the flag; the media server path leaves it false whatever
 				// the state of the connection, so it is kept out of the media server snapshot.
-				hasEverConnected: key.target === call_lib_reconnectHistory.ReconnectTarget.Peer && Boolean(event?.hasEverConnected)
+				hasEverConnected: key.target === call_lib_reconnectHistory.ReconnectTarget.Peer && Boolean(event?.hasEverConnected),
+				networkState: openSnapshot ? openSnapshot.networkState : readNetworkState()
 			});
 			if (series.attempts === 1) {
 				this.#sendInitiation(event);
@@ -34950,15 +43881,17 @@ this.BX = this.BX || {};
 
 		/**
 		 * The media server refused the room data. The code is already collected on the error object
-		 * itself; here it goes through the second step the connect event uses.
+		 * itself; here it goes through the second step the connect event uses. The message travels
+		 * beside the status: it is the only part of the refusal the status does not carry, and the
+		 * error object itself is of no use once the outcome is sent.
 		 *
-		 * @param {Object} error payload of CallEvent.onReconnectingFailed
+		 * @param {Object} error payload of CallEvent.onReconnectingFailed, `{ code, message }`
 		 */
 		reportSeriesFailed(error) {
 			this.#reportOutcome({
 				target: call_lib_reconnectHistory.ReconnectTarget.MediaServer,
 				userId: null
-			}, toServerErrorStatus(error));
+			}, toServerErrorStatus(error), error?.message);
 		}
 
 		/**
@@ -34971,19 +43904,33 @@ this.BX = this.BX || {};
 		 * call the outcome belongs to.
 		 */
 		reportCallLost() {
+			const failures = [];
+
 			// Every entry is dropped by the report of its own outcome, which a map iterator tolerates.
 			for (const snapshot of this.#snapshots.values()) {
 				const {
 					target,
 					userId
 				} = snapshot;
-				this.#reportOutcome({
-					target,
-					userId
-				}, toLostSeriesStatus(snapshot));
+
+				// A snapshot is dropped before its outcome leaves, and the loss of the call is the last
+				// moment the series still open reach: a throw escaping the loop would cost every series
+				// after the first one its entries for good. So the loop is finished and the throw travels
+				// after it - the first one, the very one that would have left from here before.
+				try {
+					this.#reportOutcome({
+						target,
+						userId
+					}, toLostSeriesStatus(snapshot));
+				} catch (error) {
+					failures.push(error);
+				}
+			}
+			if (failures.length > 0) {
+				throw failures[0];
 			}
 		}
-		#reportOutcome(key, status) {
+		#reportOutcome(key, status, failureMessage = null) {
 			const snapshot = this.#takeSnapshot(key);
 			if (!snapshot) {
 				return;
@@ -34995,7 +43942,7 @@ this.BX = this.BX || {};
 			if (!this.#closeSeries(key, status)) {
 				return;
 			}
-			this.#sendResult(snapshot, status);
+			this.#sendResult(snapshot, status, failureMessage);
 		}
 
 		/**
@@ -35051,16 +43998,93 @@ this.BX = this.BX || {};
 				isVpnActive: this.#isVpnActive()
 			});
 		}
-		#sendResult(snapshot, status) {
-			call_lib_analytics.Analytics.getInstance().onReconnectResult({
-				callId: snapshot.callId,
-				callType: this.#getCallType(),
-				status,
-				reconnectionReason: snapshot.reason,
-				attemptCount: snapshot.attempts,
-				isVpnActive: this.#isVpnActive()
-			});
+
+		/**
+		 * The single exit of an outcome. The analytics markup takes the status, the reason and the
+		 * counter; `failureMessage` is the text of a refusal of the media server, which no status
+		 * carries and which belongs to the explanation of the outcome.
+		 *
+		 * The channel of metrics goes first and the accident log second: the event is out before the
+		 * branch that writes the entries, so a failure there costs the metrics nothing. The `finally` pays
+		 * the other direction: a throw from the markup would take the pair of entries with it, and the
+		 * entries are what such a failure is investigated by. The throw itself travels on.
+		 */
+		#sendResult(snapshot, status, failureMessage = null) {
+			try {
+				call_lib_analytics.Analytics.getInstance().onReconnectResult({
+					callId: snapshot.callId,
+					callType: this.#getCallType(),
+					status,
+					reconnectionReason: snapshot.reason,
+					attemptCount: snapshot.attempts,
+					isVpnActive: this.#isVpnActive()
+				});
+			} finally {
+				if (status !== SeriesStatus.success) {
+					writeSeriesEntries(snapshot, status, failureMessage);
+				}
+			}
 		}
+	}
+
+	/**
+	 * A series that did not end in a recovery leaves a pair of entries in the accident log: the reason it
+	 * started and the outcome it reached. Both are written at the outcome - at the start the outcome is
+	 * unknown, and the rule of the pair is exactly that a recovered series leaves nothing. A move to the
+	 * media server is no exception: the whole history of the break is worth reading, and the entries say
+	 * which of them ended that way.
+	 *
+	 * The logger is taken from the namespace, not from the loader: a failure worth logging is often a
+	 * failure of the network, and a round trip in front of the record loses it exactly then. A page
+	 * without the logger - the channel is off - logs nothing and breaks nothing.
+	 */
+	function writeSeriesEntries(snapshot, status, failureMessage) {
+		const accidentLogger = main_core.Reflection.getClass('BX.Call.Lib.accidentLogger');
+		const source = EntrySource[snapshot.target];
+		void accidentLogger?.addLog(buildEntryError(SERIES_STARTED_ENTRY_NAME, snapshot, snapshot.reasonInfo), `${REASON_ENTRY_PREFIX}${snapshot.reason || UNKNOWN_REASON}`, source);
+		void accidentLogger?.addLog(buildEntryError(OutcomeEntryName[status] ?? DEFAULT_OUTCOME_ENTRY_NAME, snapshot, failureMessage), `${RESULT_ENTRY_PREFIX}${toEntryStatus(status)}`, source);
+	}
+
+	/**
+	 * The error object of an entry. Its text carries four values in a fixed order - the identifier of the
+	 * interlocutor, the number of attempts, the state of the network at the start of the series and the
+	 * explanation. The explanation stands last as the part the budget of the provider cuts first, and a
+	 * value the series has no place for is left out together with its separator.
+	 *
+	 * The trace is dropped: on a synthetic error it points at the reporter rather than at the failure,
+	 * and fifty of them at 500 characters each would eat a third of the budget of a send batch.
+	 */
+	function buildEntryError(name, snapshot, explanation) {
+		const parts = [];
+		if (snapshot.userId) {
+			parts.push(`user ${snapshot.userId}`);
+		}
+		parts.push(`attempts ${snapshot.attempts}`, `${snapshot.networkState.online} ${snapshot.networkState.connectionType}`);
+		if (explanation) {
+			parts.push(explanation);
+		}
+		const error = new Error(parts.join(', '));
+		error.name = name;
+		error.stack = '';
+		return error;
+	}
+
+	/**
+	 * The status of the top line, made to match the status the analytics markup receives: the same
+	 * decoding and the same collapse of whitespace `onReconnectResult` applies. The bound runs last, on
+	 * the normalized status: a cut of the raw one can fall inside a percent-escape, and a broken escape
+	 * stops the decoding, so a code carrying `%20` and the same code carrying a plain space would leave
+	 * under two top lines - two groups of the fold for one status of the markup. Neither step can grow
+	 * the string, so the bound still holds whatever it decoded.
+	 *
+	 * Bounding at all is what keeps the provider from cutting the line: the prefix `reconnect_result: `
+	 * takes 18 of the 100 characters it keeps, and a line the provider cut is a group of its own in the
+	 * fold of the log. The bound cannot live in `toServerErrorStatus` instead: the status it builds goes
+	 * to the analytics markup as well, and there the bound is another one.
+	 */
+	function toEntryStatus(status) {
+		const normalized = call_lib_analytics.Analytics.getInstance().safeDecode(String(status)).replaceAll(/\s+/g, '_');
+		return normalized.slice(0, MAX_ENTRY_MESSAGE_LENGTH - RESULT_ENTRY_PREFIX.length);
 	}
 
 	/**
@@ -35075,6 +44099,20 @@ this.BX = this.BX || {};
 		return {
 			target,
 			userId
+		};
+	}
+
+	/**
+	 * The state of the network, read from the same sources as LogEntryProvider reads the metadata of a
+	 * log entry. It reads them when the entry is created, and the entry of a series is created at its
+	 * outcome, so the state of the start belongs to the snapshot. A browser without the Network
+	 * Information API leaves the type unknown rather than nothing.
+	 */
+	function readNetworkState() {
+		const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+		return {
+			online: navigator.onLine ? 'online' : 'offline',
+			connectionType: connection?.effectiveType || UNKNOWN_CONNECTION_TYPE
 		};
 	}
 
@@ -35112,6 +44150,28 @@ this.BX = this.BX || {};
 		// The code comes from the server response and is not checked against a list, so bound it
 		// the same way the markup bounds p3: cut the value, not the prefix.
 		return `error_${String(errorCode).slice(0, MAX_ERROR_CODE_LENGTH)}`;
+	}
+
+	// Neither engine tells the user the microphone is gone: Plain does not react to a revoked permission
+	// at all, and Bitrix only stops publishing the ended track, so the button keeps showing it on.
+	// A provider outside this set keeps its own handling — Voximplant runs on its own SDK.
+	const PROVIDERS_MUTED_ON_REVOKE = new Set([call_mapping.Provider.Plain, call_mapping.Provider.Bitrix]);
+
+	// Firefox reports 'prompt' instead of 'denied' when the permission is revoked.
+	function isPermissionBlocked(permissionState, isFirefox) {
+		return permissionState === CALL_HARDWARE_PERMISSIONS_STATE.DENIED || isFirefox && permissionState === CALL_HARDWARE_PERMISSIONS_STATE.PROMPT;
+	}
+
+	// Deliberately blind to the current mute flag. Bitrix reaches the same flag by its own route — the
+	// ended track travels through a promise on navigator.permissions and can land on either side of this
+	// event — so reading the flag here would make the notification a matter of luck. Muting an already
+	// muted microphone costs nothing: the Hardware setter emits only on a change.
+	function shouldMuteMicrophoneOnPermissionChange({
+		provider,
+		permissionState,
+		isFirefox
+	}) {
+		return PROVIDERS_MUTED_ON_REVOKE.has(provider) && isPermissionBlocked(permissionState, isFirefox);
 	}
 
 	const StrategyType = {
@@ -35310,7 +44370,8 @@ this.BX = this.BX || {};
 		AI_NOT_ENOUGH_BAAS_ERROR: 'AI_NOT_ENOUGH_BAAS_ERROR',
 		AI_MODULE_ERROR: 'AI_MODULE_ERROR',
 		ENABLE_AI_INTERNAL_ERROR: 'ENABLE_AI_INTERNAL_ERROR',
-		DISABLE_AI_INTERNAL_ERROR: 'DISABLE_AI_INTERNAL_ERROR'
+		DISABLE_AI_INTERNAL_ERROR: 'DISABLE_AI_INTERNAL_ERROR',
+		TRACK_ERROR: 'TRACK_ERROR'
 	};
 	class CopilotNotify {
 		constructor(config) {
@@ -35409,6 +44470,14 @@ this.BX = this.BX || {};
 					break;
 				case CopilotNotifyType.DISABLE_AI_INTERNAL_ERROR:
 					this.notifyText = main_core.Loc.getMessage('CALL_POPUP_DISABLE_AI_INTERNAL_ERROR_MSGVER_1').replace('#ERROR_CODE#', this.code);
+					this.notifyColor = '#FF5752';
+					break;
+				// The recording broke mid-call, so the analysis will never arrive. There is no phrase of its
+				// own for that yet, so this reuses the enabling-error one: unlike a new phrase it exists in
+				// every language from day one. The branch stays because the failure needs a named type -
+				// the view falls back to it for a code it cannot resolve, and a proper phrase later is one line.
+				case CopilotNotifyType.TRACK_ERROR:
+					this.notifyText = main_core.Loc.getMessage('CALL_POPUP_ENABLE_AI_INTERNAL_ERROR_MSGVER_1');
 					this.notifyColor = '#FF5752';
 					break;
 				default:
@@ -36303,7 +45372,9 @@ this.BX = this.BX || {};
 							text: BX.message("IM_CALL_WEB_SCREENSHARE_STOP")
 						})],
 						events: {
-							click: () => this.callbacks.onStopSharingClick()
+							click: () => this.callbacks.onStopSharingClick({
+								origin: call_lib_mediaLog.MediaSource.Popup
+							})
 						}
 					}), main_core.Dom.create("div", {
 						props: {
@@ -36359,10 +45430,35 @@ this.BX = this.BX || {};
 	};
 	const DOC_CREATED_EVENT = 'CallController::documentCreated';
 	const DEFAULT_GENDER = 'M';
-
+	const CallControllerBroadcastAction = {
+		stopIncomingRingtone: 'stopIncomingRingtone',
+		claimIncomingRingtone: 'claimIncomingRingtone',
+		checkIncomingRingtoneOwner: 'checkIncomingRingtoneOwner',
+		releaseIncomingRingtone: 'releaseIncomingRingtone'
+	};
+	const IncomingCallHandledReason = {
+		declined: 'declined'
+	};
+	const INCOMING_CALL_HANDLED_STORAGE_PREFIX = 'call_controller_handled_';
+	const INCOMING_CALL_GENERATION_STORAGE_PREFIX = 'call_controller_generation_';
+	const INCOMING_RINGTONE_OWNER_STORAGE_PREFIX = 'call_controller_ringtone_owner_';
+	const INCOMING_CALL_HANDLED_STORAGE_TTL = 24 * 60 * 60;
+	const INCOMING_RINGTONE_OWNER_STORAGE_TTL = 60;
+	const INCOMING_RINGTONE_OWNER_SETTLE_DELAY = 50;
+	const INCOMING_RINGTONE_BROADCAST_RECLAIM_DELAY = 1000;
 	// Suppress per-user state notifications (declined/busy/failed) in large chats
 	// to avoid spamming the screen on group calls.
 	const LARGE_CHAT_NOTIFICATION_THRESHOLD = 20;
+	const ANSWER_CALL_TOKEN_TIMEOUT_MS = 10000;
+	function shouldUnblockAddUserOnAnswer(provider, isGroupCall, isLegacyMobile, canShowUserSelector, isGuest = false) {
+		return !isGroupCall && shouldUnblockAddUserOnConnected(provider, isLegacyMobile, canShowUserSelector, isGuest);
+	}
+
+	// The one-to-one call hands the button back once the peer connects or answers; for a guest it must stay
+	// blocked, otherwise the denial holds only until the call is answered.
+	function shouldUnblockAddUserOnConnected(provider, isLegacyMobile, canShowUserSelector, isGuest = false) {
+		return provider === call_mapping.Provider.Plain && !isLegacyMobile && canShowUserSelector && !isGuest;
+	}
 	class CallController extends main_core_events.EventEmitter {
 		#onCallUserCommonRecordStateHandler;
 		#onCloudRecordStatusChangedHandler;
@@ -36370,14 +45466,25 @@ this.BX = this.BX || {};
 		#onRecorderStatusChangedHandler;
 		#onFullScreenChangeHandler;
 		#onChangeMicrophonePermissionHandler;
+		// serializes the one-time effect republish against rapid mode switching in the dialog
+		// what the camera publishes against what the user chose; shared with the conference so both
+		// screens carry the effect the same way
+		#backgroundPublication;
 
 		// True while a plain-JWT createCall is in flight; keeps leaveCurrentCall from aborting v2/join.
 		#pendingCreateCallIsPlainJwt = false;
 
 		// The element that held focus when the call gesture happened; the window returns focus to it on close.
 		#pendingOpener = null;
+
+		// last seen broadcast rights, so a loss is written once and not on every rights update
+		#hadBroadcastRight = {
+			cam: true,
+			screenshare: true
+		};
 		#onCallFailureHandler;
 		#onReconnectSeriesOutcomeHandler;
+		#onCameraRecoveryFailedHandler;
 		#onCommonRecordMenuHandler;
 		#onPiPViewBodyClickHandler;
 		#onPushToTalkShortPressHandler;
@@ -36388,12 +45495,13 @@ this.BX = this.BX || {};
 		// A recorder status arriving without a mark answers somebody else's command and is not reported
 		// as ours.
 		#copilotOwnAttempt = new CopilotOwnAttempt();
+		#copilotAutostartWindow = new CopilotAutostartWindow();
 
 		// One analytics event per reconnect series on each end of it; the engines limit reconnect events
 		// differently, so the decision belongs here.
 		#reconnectSeriesReporter = new ReconnectSeriesReporter({
 			getCall: () => this.currentCall,
-			getCallId: () => Util.getCallIdentifier(this.currentCall),
+			getCallId: () => Util.getAnalyticsCallIdentifier(this.currentCall),
 			getCallType: () => this.getCallType(),
 			isVpnActive: () => this.#isVpnConnected()
 		});
@@ -36408,6 +45516,17 @@ this.BX = this.BX || {};
 			notificationBody: main_core.Loc.getMessage('CALL_MULTI_TAB_NOTIFICATION_BODY')
 		});
 		#alreadyFinishedShownUuids = new Set();
+		#onIncomingCallHandledStorageChange = event => {
+			const [storageEvent] = event.getData() ?? [];
+			this.handleIncomingCallHandledStorageEvent(storageEvent);
+		};
+		#reactionsUiService = new ReactionsUiService({
+			getCall: () => this.currentCall,
+			getViewPort: () => this.viewPort,
+			getContainer: () => this.container,
+			getUserId: () => this.userId,
+			log: (...args) => this.log(...args)
+		});
 		#onCallAlreadyFinished = event => {
 			const {
 				callUuid
@@ -36432,6 +45551,7 @@ this.BX = this.BX || {};
 				// past every other point where an open series would learn its outcome.
 				this.#reconnectSeriesReporter.reportCallLost();
 				this.answeredOrDeclinedCalls.add(Util.getCallIdentifier(this.currentCall));
+				this.#storeHandledIncomingCall(this.currentCall);
 				this.closeCallNotification();
 				this.#teardownCallConnection();
 				this.currentCall = null;
@@ -36477,6 +45597,7 @@ this.BX = this.BX || {};
 			this.container = null;
 			this.localStream = null;
 			this.audioRingtone = im_v2_const.SoundType.ringtoneModern;
+			this.incomingRingtoneOwnerId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 			// for setting the camera after reconnect
 			this.lastUsedCameraId = null;
@@ -36499,6 +45620,15 @@ this.BX = this.BX || {};
 			this._callViewState = ViewState.Closed;
 			this.answeredOrDeclinedCalls = new Set();
 			this.answeredElsewhereCalls = new Set();
+			this.incomingCallIds = new Set();
+			this.finishedIncomingCallIds = new Set();
+			this.incomingCallGenerations = new Map();
+			this.incomingCallGenerationByCall = new WeakMap();
+			this.ringingCallId = null;
+			this.broadcastRingtoneOwnerCallId = null;
+			this.incomingRingtoneStartTimeout = null;
+			this.incomingRingtoneStartPending = false;
+			this.incomingRingtoneBroadcastReclaimTimeout = null;
 			this.#initHandlers();
 			this.hideIncomingCallTimeout = 0;
 			this.ignoreDeclinedCallsTimeout = {};
@@ -36509,11 +45639,20 @@ this.BX = this.BX || {};
 			this.isCallHangupButtonPressed = false;
 			this.callMultiBroadcastClient = null;
 			this.savedScreenStream = null;
+
+			// P4.T2: QoS 'bad' notification anti-spam guard for legacy/local path (per-call counters).
+			// Defaults: minimum 60 s between notifications; max 3 per call.
+			this._qosNotifyMinIntervalMs = 60000;
+			this._qosNotifyMaxPerCall = 3;
+			this._qosNotifyLastTs = 0;
+			this._qosNotifyCount = 0;
 			call_lib_settingsManager.CallLogContextRegistry.registerProvider(this.#provideCallLogContext);
 			if (needInit) {
 				this.init();
 				this.#subscribeEvents(config);
 				main_core_events.EventEmitter.subscribe(CALL_ALREADY_FINISHED_EVENT, this.#onCallAlreadyFinished);
+				main_core_events.EventEmitter.subscribe('onLocalStorageSet', this.#onIncomingCallHandledStorageChange);
+				main_core_events.EventEmitter.subscribe('onLocalStorageRemove', this.#onIncomingCallHandledStorageChange);
 			}
 		}
 		#initHandlers() {
@@ -36526,9 +45665,17 @@ this.BX = this.BX || {};
 			this._onChildCallFirstUserJoinedHandler = this.#onChildCallFirstUserJoined.bind(this);
 			this._onWindowFocusHandler = this._onWindowFocus.bind(this);
 			this._onWindowBlurHandler = this._onWindowBlur.bind(this);
+			this._onDocumentVisibilityChangeHandler = this._onDocumentVisibilityChange.bind(this);
 			this._onDocumentBodyClickHandler = this._onDocumentBodyClick.bind(this);
 			this.#onFullScreenChangeHandler = this.#onFullScreenChange.bind(this);
 			this.#onChangeMicrophonePermissionHandler = this.#onChangeMicrophonePermission.bind(this);
+			// the effect reaches the participants the same way here and in the public conference:
+			// both screens run this over their own call, and only the voice is theirs
+			this.#backgroundPublication = new BackgroundPublication({
+				getCall: () => this.currentCall,
+				log: (...args) => this.log(...args),
+				notify: message => this.notificationService?.showNotification(message)
+			});
 		}
 		#initCallHandlers() {
 			this._onCallDestroyHandler = this._onCallDestroy.bind(this);
@@ -36555,6 +45702,7 @@ this.BX = this.BX || {};
 			this._onReconnectedHandler = this._onReconnected.bind(this);
 			this._onReconnectingFailedHandler = this._onReconnectingFailed.bind(this);
 			this.#onReconnectSeriesOutcomeHandler = this.#onReconnectSeriesOutcome.bind(this);
+			this.#onCameraRecoveryFailedHandler = this.#onCameraRecoveryFailed.bind(this);
 			this._onParticipantReconnectingHandler = this._onParticipantReconnecting.bind(this);
 			this._onParticipantReconnectedHandler = this._onParticipantReconnected.bind(this);
 			this._onCustomMessageHandler = this._onCustomMessage.bind(this);
@@ -36575,10 +45723,13 @@ this.BX = this.BX || {};
 			this._onCallUserVideoPausedHandler = this._onCallUserVideoPaused.bind(this);
 			this._onCallUserScreenStateHandler = this._onCallUserScreenState.bind(this);
 			this._onCallUserFloorRequestHandler = this._onCallUserFloorRequest.bind(this);
+			this._onCallUserReactionHandler = this._onCallUserReaction.bind(this);
 			this._onCallRemoteMediaReceivedHandler = this._onCallRemoteMediaReceived.bind(this);
 			this._onCallRemoteMediaStoppedHandler = this._onCallRemoteMediaStopped.bind(this);
 			this._onCallBadNetworkIndicatorHandler = this._onCallBadNetworkIndicator.bind(this);
 			this._onCallConnectionQualityChangedHandler = this._onCallConnectionQualityChanged.bind(this);
+			this._onCallQoSStateChangedHandler = this._onCallQoSStateChanged.bind(this);
+			this._onCallQoSNotifyRequestedHandler = this._onCallQoSNotifyRequested.bind(this);
 			this._onCallUserVoiceStartedHandler = this._onCallUserVoiceStarted.bind(this);
 			this._onCallUserVoiceStoppedHandler = this._onCallUserVoiceStopped.bind(this);
 			this._onAllParticipantsAudioMutedHandler = this._onAllParticipantsAudioMuted.bind(this);
@@ -36652,11 +45803,17 @@ this.BX = this.BX || {};
 		init() {
 			BX.addCustomEvent(window, 'CallEvents::incomingCall', this.onIncomingCall.bind(this));
 			BX.addCustomEvent('onPullEvent-call', this.#onPullSelfAnswerElsewhere.bind(this));
+			BX.addCustomEvent('onPullEvent-call', this.#onPullCallFinish.bind(this));
 			Hardware.subscribe(Hardware.Events.deviceChanged, this._onDeviceChange.bind(this));
 			Hardware.subscribe(Hardware.Events.onChangeMirroringVideo, this._onCallLocalCameraFlipHandler);
 			Hardware.subscribe(Hardware.Events.onChangeMicrophonePermission, this.#onChangeMicrophonePermissionHandler);
+			Hardware.subscribe(Hardware.Events.onChangeCameraPermission, this.#onChangeCameraPermission);
+			// the capture layer offers the effect only where the call can carry it; this is what tells it
+			Hardware.setProcessedVideoCarrierCheck(() => canPublishProcessedVideo(this.currentCall));
+			this.#backgroundPublication.attach();
 			window.addEventListener('blur', this._onWindowBlurHandler);
 			window.addEventListener('focus', this._onWindowFocusHandler);
+			document.addEventListener('visibilitychange', this._onDocumentVisibilityChangeHandler);
 			document.body.addEventListener('click', this._onDocumentBodyClickHandler);
 			if (im_v2_lib_desktopApi.DesktopApi.isDesktop()) {
 				im_v2_lib_desktopApi.DesktopApi.subscribe('BXForegroundChanged', focus => {
@@ -36667,6 +45824,14 @@ this.BX = this.BX || {};
 					}
 				});
 				im_v2_lib_desktopApi.DesktopApi.subscribe('BXScreenMediaSharing', (id, title, x, y, width, height, app) => {
+					call_lib_mediaLog.MediaLog.write({
+						event: call_lib_mediaLog.MediaLogEvent.ScreenshareDesktopSourceSelected,
+						kind: call_lib_mediaLog.MediaKind.Screen,
+						sourceType: String(id ?? '').split(':')[0],
+						app: call_lib_mediaLog.MediaLog.describeDeviceId(app),
+						width,
+						height
+					});
 					this.floatingWindowService?.showScreenShareWindow({
 						title,
 						x,
@@ -36691,33 +45856,400 @@ this.BX = this.BX || {};
 			BX.addCustomEvent(window, 'onImUpdateCounterMessage', this._onUpdateChatCounter.bind(this));
 			BX.garbage(this.destroy, this);
 			this.callMultiBroadcastClient = new call_infrastructure_broadcastChannel.BroadcastRequestChannel('call_controller_multi_channel');
-			this.callMultiBroadcastClient.executer(({
-				callUuid,
-				silent
-			}) => {
-				const hasActiveCall = this.currentCall?.uuid === callUuid && Boolean(this.viewPort);
-				if (hasActiveCall && !silent) {
-					if (im_v2_lib_desktopApi.DesktopApi.isDesktop()) {
-						BXDesktopSystem.SetActiveTab();
-						return true;
-					}
-					const isPlainCall = this.currentCall.provider === call_mapping.Provider.Plain;
-					if (isPlainCall) {
-						this.#callTabNotifier.notify(main_core.Text.decode(this.currentCall?.associatedEntity.name ?? ''));
-						return true;
-					}
-					return false;
-				}
-				if (hasActiveCall) {
-					return true;
-				}
-				if (silent) {
-					return this.messengerFacade?.isCallJoinedOnDevice?.(callUuid) ?? false;
-				}
-				return false;
-			});
+			this.callMultiBroadcastClient.executer(payload => this.handleCallMultiBroadcastRequest(payload));
 			CallEngine.multiBroadcastClient.executer(() => Boolean(this.viewPort));
 			this.inited = true;
+		}
+		handleCallMultiBroadcastRequest({
+			callUuid,
+			silent,
+			action,
+			callId,
+			reason,
+			generation,
+			ownerId
+		}) {
+			if (action === CallControllerBroadcastAction.releaseIncomingRingtone) {
+				if (ownerId === this.incomingRingtoneOwnerId || this.ringingCallId !== callId || !this.currentCall || Util.getCallIdentifier(this.currentCall) !== callId) {
+					return false;
+				}
+				this.#startIncomingRingtone();
+				return true;
+			}
+			if (action === CallControllerBroadcastAction.claimIncomingRingtone) {
+				if (!main_core.Type.isStringFilled(ownerId) || this.ringingCallId !== callId || !this.currentCall || Util.getCallIdentifier(this.currentCall) !== callId) {
+					return false;
+				}
+				if (ownerId < this.incomingRingtoneOwnerId) {
+					this.#stopIncomingRingtone(callId, false, true);
+					this.#scheduleIncomingRingtoneBroadcastReclaim(callId);
+					return false;
+				}
+				return true;
+			}
+			if (action === CallControllerBroadcastAction.checkIncomingRingtoneOwner) {
+				return ownerId === this.incomingRingtoneOwnerId && this.ringingCallId === callId && this.currentCall && Util.getCallIdentifier(this.currentCall) === callId;
+			}
+			if (action === CallControllerBroadcastAction.stopIncomingRingtone) {
+				if (!this.#isCurrentIncomingCallGeneration(callId, generation)) {
+					return false;
+				}
+				this.#handleIncomingCallHandledInAnotherTab(callId, reason);
+				return;
+			}
+			const hasActiveCall = this.currentCall?.uuid === callUuid && Boolean(this.viewPort);
+			if (hasActiveCall && !silent) {
+				if (im_v2_lib_desktopApi.DesktopApi.isDesktop()) {
+					BXDesktopSystem.SetActiveTab();
+					return true;
+				}
+				if (this.currentCall?.provider === call_mapping.Provider.Plain) {
+					this.#callTabNotifier.notify(main_core.Text.decode(this.currentCall?.associatedEntity.name ?? ''));
+					return true;
+				}
+				return false;
+			}
+			if (hasActiveCall) {
+				return true;
+			}
+			if (silent) {
+				return this.messengerFacade?.isCallJoinedOnDevice?.(callUuid) ?? false;
+			}
+			return false;
+		}
+		handleIncomingCallHandledStorageEvent({
+			key,
+			value,
+			oldValue
+		} = {}) {
+			if (main_core.Type.isStringFilled(key) && key.startsWith(INCOMING_RINGTONE_OWNER_STORAGE_PREFIX)) {
+				if (value === null) {
+					return this.#handleIncomingRingtoneOwnerStorageRemoveEvent(key, oldValue);
+				}
+				return this.#handleIncomingRingtoneOwnerStorageEvent(key, value);
+			}
+			if (!main_core.Type.isStringFilled(key) || !key.startsWith(INCOMING_CALL_HANDLED_STORAGE_PREFIX)) {
+				return false;
+			}
+			const storedValue = this.#getIncomingCallHandledStorageValue(key);
+			const callId = this.#getIncomingCallHandledMarkerCallId(value);
+			if (`${INCOMING_CALL_HANDLED_STORAGE_PREFIX}${String(callId)}` !== key || !this.#isSameIncomingCallHandledMarker(value, storedValue) || !this.#isCurrentIncomingCallGeneration(callId, value)) {
+				return false;
+			}
+			return this.#handleIncomingCallHandledInAnotherTab(callId, this.#getIncomingCallHandledMarkerReason(storedValue));
+		}
+		#handleIncomingCallHandledInAnotherTab(callId, reason = null) {
+			if (callId === null || callId === undefined) {
+				return false;
+			}
+			this.answeredOrDeclinedCalls.add(callId);
+			this.answeredElsewhereCalls.add(callId);
+			const isIncomingCall = this.incomingCallIds.delete(callId);
+			this.incomingCallGenerations.delete(callId);
+			setTimeout(() => {
+				this.answeredElsewhereCalls.delete(callId);
+				this.answeredOrDeclinedCalls.delete(callId);
+			}, 7000);
+			this.#stopIncomingRingtone(callId);
+			if (this.currentCall && Util.getCallIdentifier(this.currentCall) === callId && (!this.currentCall.ready || isIncomingCall) && !this.initCallPromise) {
+				clearTimeout(this.hideIncomingCallTimeout);
+				this.#closeCallPopups();
+				this.#teardownCallConnection();
+				if (isIncomingCall && reason === IncomingCallHandledReason.declined) {
+					this.currentCall.decline(603);
+				}
+				this.currentCall = null;
+				this.#clearPromotedAdminTimeout();
+			}
+			return true;
+		}
+		#getIncomingCallHandledStorageKey(callId) {
+			return `${INCOMING_CALL_HANDLED_STORAGE_PREFIX}${callId}`;
+		}
+		#getIncomingCallGenerationStorageKey(callId) {
+			return `${INCOMING_CALL_GENERATION_STORAGE_PREFIX}${callId}`;
+		}
+		#getIncomingRingtoneOwnerStorageKey(callId) {
+			return `${INCOMING_RINGTONE_OWNER_STORAGE_PREFIX}${callId}`;
+		}
+		#handleIncomingRingtoneOwnerStorageEvent(key, value) {
+			const storedMarker = this.#getIncomingCallHandledStorageValue(key);
+			const callId = main_core.Type.isPlainObject(value) ? value.callId : null;
+			if (`${INCOMING_RINGTONE_OWNER_STORAGE_PREFIX}${String(callId)}` !== key || !this.#isSameIncomingRingtoneOwnerMarker(value, storedMarker) || this.ringingCallId !== callId || storedMarker.ownerId === this.incomingRingtoneOwnerId) {
+				return false;
+			}
+			const shouldKeepTracking = Boolean(this.currentCall) && Util.getCallIdentifier(this.currentCall) === callId;
+			return this.#stopIncomingRingtone(callId, false, shouldKeepTracking);
+		}
+		#handleIncomingRingtoneOwnerStorageRemoveEvent(key, oldValue) {
+			const callId = main_core.Type.isPlainObject(oldValue) ? oldValue.callId : null;
+			if (`${INCOMING_RINGTONE_OWNER_STORAGE_PREFIX}${String(callId)}` !== key || !main_core.Type.isStringFilled(oldValue?.ownerId) || oldValue.ownerId === this.incomingRingtoneOwnerId || this.ringingCallId !== callId || !this.currentCall || Util.getCallIdentifier(this.currentCall) !== callId) {
+				return false;
+			}
+			this.#startIncomingRingtone();
+			return true;
+		}
+		#isSameIncomingRingtoneOwnerMarker(marker, storedMarker) {
+			return main_core.Type.isPlainObject(marker) && main_core.Type.isPlainObject(storedMarker) && marker.callId === storedMarker.callId && marker.ownerId === storedMarker.ownerId;
+		}
+		#claimIncomingRingtone(callId, allowBackgroundClaim = false) {
+			const key = this.#getIncomingRingtoneOwnerStorageKey(callId);
+			const storedMarker = this.#getIncomingCallHandledStorageValue(key);
+			if (main_core.Type.isPlainObject(storedMarker) && storedMarker.callId === callId && main_core.Type.isStringFilled(storedMarker.ownerId)) {
+				return storedMarker.ownerId === this.incomingRingtoneOwnerId;
+			}
+			if (document.hidden && !allowBackgroundClaim) {
+				return false;
+			}
+			const marker = {
+				callId,
+				ownerId: this.incomingRingtoneOwnerId
+			};
+			try {
+				if (BX.localStorage.set(key, marker, INCOMING_RINGTONE_OWNER_STORAGE_TTL) === false) {
+					return null;
+				}
+			} catch {
+				return null;
+			}
+			return this.#isSameIncomingRingtoneOwnerMarker(marker, this.#getIncomingCallHandledStorageValue(key));
+		}
+		async #claimIncomingRingtoneWithoutStorage(callId) {
+			const responses = await Promise.resolve(this.callMultiBroadcastClient?.broadcastRequest({
+				action: CallControllerBroadcastAction.claimIncomingRingtone,
+				callId,
+				ownerId: this.incomingRingtoneOwnerId
+			}));
+			return !Array.isArray(responses) || !responses.includes(true);
+		}
+		#releaseIncomingRingtone(callId) {
+			if (this.broadcastRingtoneOwnerCallId === callId) {
+				this.broadcastRingtoneOwnerCallId = null;
+				void Promise.resolve(this.callMultiBroadcastClient?.broadcastRequest({
+					action: CallControllerBroadcastAction.releaseIncomingRingtone,
+					callId,
+					ownerId: this.incomingRingtoneOwnerId
+				})).catch(() => {});
+				return;
+			}
+			const key = this.#getIncomingRingtoneOwnerStorageKey(callId);
+			const marker = this.#getIncomingCallHandledStorageValue(key);
+			if (main_core.Type.isPlainObject(marker) && marker.ownerId === this.incomingRingtoneOwnerId) {
+				this.#removeIncomingCallHandledStorageValue(key);
+				return;
+			}
+		}
+		#scheduleIncomingRingtoneBroadcastReclaim(callId) {
+			clearTimeout(this.incomingRingtoneBroadcastReclaimTimeout);
+			this.incomingRingtoneBroadcastReclaimTimeout = setTimeout(() => {
+				this.incomingRingtoneBroadcastReclaimTimeout = null;
+				if (this.ringingCallId !== callId || !this.currentCall || Util.getCallIdentifier(this.currentCall) !== callId) {
+					return;
+				}
+				this.#startIncomingRingtone();
+			}, INCOMING_RINGTONE_BROADCAST_RECLAIM_DELAY);
+		}
+		#scheduleIncomingRingtoneOwnerReclaim(callId, ownerId) {
+			if (!this.callMultiBroadcastClient) {
+				return;
+			}
+			clearTimeout(this.incomingRingtoneBroadcastReclaimTimeout);
+			this.incomingRingtoneBroadcastReclaimTimeout = setTimeout(() => {
+				this.incomingRingtoneBroadcastReclaimTimeout = null;
+				if (this.ringingCallId !== callId || !this.currentCall || Util.getCallIdentifier(this.currentCall) !== callId) {
+					return;
+				}
+				void Promise.resolve(this.callMultiBroadcastClient.broadcastRequest({
+					action: CallControllerBroadcastAction.checkIncomingRingtoneOwner,
+					callId,
+					ownerId
+				})).then(responses => {
+					if (Array.isArray(responses) && responses.includes(true)) {
+						this.#scheduleIncomingRingtoneOwnerReclaim(callId, ownerId);
+						return;
+					}
+					const key = this.#getIncomingRingtoneOwnerStorageKey(callId);
+					const marker = this.#getIncomingCallHandledStorageValue(key);
+					if (this.ringingCallId === callId && main_core.Type.isPlainObject(marker) && marker.callId === callId && marker.ownerId === ownerId) {
+						this.#removeIncomingCallHandledStorageValue(key);
+						this.#startIncomingRingtone();
+					}
+				}).catch(() => {});
+			}, INCOMING_RINGTONE_BROADCAST_RECLAIM_DELAY);
+		}
+		#storeIncomingCallHandled(callId, generation = null, reason = null) {
+			const marker = {
+				callId,
+				handledAt: Date.now(),
+				...(generation ?? {}),
+				...(reason ? {
+					reason
+				} : {})
+			};
+			try {
+				if (BX.localStorage.set(this.#getIncomingCallHandledStorageKey(callId), marker, INCOMING_CALL_HANDLED_STORAGE_TTL) !== false) {
+					return;
+				}
+			} catch {
+				// Fall back to an in-memory broadcast when persistent storage is unavailable.
+			}
+			void Promise.resolve(this.callMultiBroadcastClient?.broadcastRequest({
+				action: CallControllerBroadcastAction.stopIncomingRingtone,
+				callId,
+				...(main_core.Type.isPlainObject(generation) ? {
+					generation
+				} : {}),
+				...(reason ? {
+					reason
+				} : {})
+			})).catch(() => {});
+		}
+		#clearIncomingCallHandled(callId, eventTimestamp) {
+			const key = this.#getIncomingCallHandledStorageKey(callId);
+			const marker = this.#getIncomingCallHandledStorageValue(key);
+			if (!main_core.Type.isPlainObject(marker) || !main_core.Type.isNumber(marker.handledAt) || !main_core.Type.isNumber(eventTimestamp) || marker.handledAt <= eventTimestamp) {
+				this.#removeIncomingCallHandledStorageValue(key);
+			}
+		}
+		#rememberIncomingCallGeneration(callId, inviteId, inviteTimestamp, isRepeated = false, hasStableInviteGeneration = false) {
+			if (!main_core.Type.isStringFilled(inviteId) || !main_core.Type.isNumber(inviteTimestamp)) {
+				return null;
+			}
+			const generation = {
+				inviteId,
+				inviteTimestamp
+			};
+			const storedGeneration = this.#getIncomingCallHandledStorageValue(this.#getIncomingCallGenerationStorageKey(callId));
+			if (isRepeated) {
+				if (main_core.Type.isPlainObject(storedGeneration) && main_core.Type.isStringFilled(storedGeneration.inviteId) && main_core.Type.isNumber(storedGeneration.inviteTimestamp) && (!hasStableInviteGeneration || storedGeneration.inviteId === inviteId) && (hasStableInviteGeneration || storedGeneration.inviteTimestamp <= inviteTimestamp)) {
+					this.incomingCallGenerations.set(callId, storedGeneration);
+					return storedGeneration;
+				}
+				if (this.incomingCallGenerations.has(callId)) {
+					const rememberedGeneration = this.incomingCallGenerations.get(callId);
+					if (!hasStableInviteGeneration || rememberedGeneration.inviteId === inviteId) {
+						if (rememberedGeneration.inviteTimestamp > inviteTimestamp) {
+							return null;
+						}
+						return rememberedGeneration;
+					}
+				}
+			}
+			if (main_core.Type.isPlainObject(storedGeneration) && main_core.Type.isNumber(storedGeneration.inviteTimestamp) && storedGeneration.inviteTimestamp > inviteTimestamp) {
+				return null;
+			}
+			this.incomingCallGenerations.set(callId, generation);
+			try {
+				BX.localStorage.set(this.#getIncomingCallGenerationStorageKey(callId), generation, INCOMING_CALL_HANDLED_STORAGE_TTL);
+			} catch {
+				// The in-memory generation still protects callbacks in this tab.
+			}
+			return generation;
+		}
+		#clearIncomingCallHandledForNewGeneration(callId, inviteId, inviteTimestamp) {
+			const marker = this.#getIncomingCallHandledStorageValue(this.#getIncomingCallHandledStorageKey(callId));
+			if (main_core.Type.isPlainObject(marker) && marker.inviteId === inviteId && marker.inviteTimestamp === inviteTimestamp) {
+				return;
+			}
+			this.#removeIncomingCallHandledStorageValue(this.#getIncomingCallHandledStorageKey(callId));
+		}
+		#isCurrentIncomingCallGeneration(callId, generation) {
+			if (!main_core.Type.isPlainObject(generation)) {
+				return true;
+			}
+			const storedGeneration = this.#getIncomingCallHandledStorageValue(this.#getIncomingCallGenerationStorageKey(callId));
+			const currentCallGeneration = this.currentCall && Util.getCallIdentifier(this.currentCall) === callId ? this.incomingCallGenerationByCall.get(this.currentCall) : null;
+			const rememberedGeneration = [this.incomingCallGenerations.get(callId), currentCallGeneration, storedGeneration].reduce((newestGeneration, generation) => {
+				if (!main_core.Type.isPlainObject(generation) || !main_core.Type.isNumber(generation.inviteTimestamp) || main_core.Type.isPlainObject(newestGeneration) && generation.inviteTimestamp <= newestGeneration.inviteTimestamp) {
+					return newestGeneration;
+				}
+				return generation;
+			}, null);
+			if (!main_core.Type.isPlainObject(rememberedGeneration)) {
+				return true;
+			}
+			return rememberedGeneration.inviteId === generation.inviteId && rememberedGeneration.inviteTimestamp === generation.inviteTimestamp;
+		}
+		#getIncomingCallHandledStorageValue(key) {
+			try {
+				return BX.localStorage.get(key);
+			} catch {
+				return null;
+			}
+		}
+		#removeIncomingCallHandledStorageValue(key) {
+			try {
+				BX.localStorage.remove(key);
+			} catch {
+				// A stale marker is harmless when local storage is unavailable.
+			}
+		}
+		#getIncomingCallHandledMarkerCallId(marker) {
+			return main_core.Type.isPlainObject(marker) ? marker.callId : marker;
+		}
+		#getIncomingCallHandledMarkerReason(marker) {
+			return main_core.Type.isPlainObject(marker) ? marker.reason : null;
+		}
+		#isSameIncomingCallHandledMarker(marker, storedMarker) {
+			if (main_core.Type.isPlainObject(marker) || main_core.Type.isPlainObject(storedMarker)) {
+				return main_core.Type.isPlainObject(marker) && main_core.Type.isPlainObject(storedMarker) && marker.callId === storedMarker.callId && marker.handledAt === storedMarker.handledAt;
+			}
+			return marker === storedMarker;
+		}
+		#reconcileIncomingCallHandled() {
+			const callId = this.ringingCallId ?? (this.currentCall && !this.currentCall.ready ? Util.getCallIdentifier(this.currentCall) : null);
+			if (callId === null || callId === undefined) {
+				return;
+			}
+			const marker = this.#getIncomingCallHandledStorageValue(this.#getIncomingCallHandledStorageKey(callId));
+			if (marker !== null && this.#isCurrentIncomingCallGeneration(callId, marker)) {
+				this.#handleIncomingCallHandledInAnotherTab(callId, this.#getIncomingCallHandledMarkerReason(marker));
+			}
+		}
+		#resumeIncomingRingtoneOnFocus() {
+			const callId = this.ringingCallId;
+			if (callId === null || !this.currentCall || Util.getCallIdentifier(this.currentCall) !== callId || this.#getIncomingCallHandledStorageValue(this.#getIncomingRingtoneOwnerStorageKey(callId)) !== null) {
+				return;
+			}
+			this.#startIncomingRingtone();
+		}
+		#relinquishIncomingRingtoneForBackgroundTab() {
+			const callId = this.ringingCallId;
+			if (callId === null) {
+				return;
+			}
+			this.#stopIncomingRingtone(callId, false, true);
+			this.#releaseIncomingRingtone(callId);
+			this.#scheduleIncomingRingtoneBackgroundClaim(callId);
+		}
+		#scheduleIncomingRingtoneBackgroundClaim(callId) {
+			this.incomingRingtoneStartPending = true;
+			this.incomingRingtoneStartTimeout = setTimeout(() => {
+				this.incomingRingtoneStartPending = false;
+				if (this.ringingCallId === callId && this.currentCall && Util.getCallIdentifier(this.currentCall) === callId) {
+					if (document.hidden) {
+						this.#startIncomingRingtone(true);
+					} else {
+						this.#resumeIncomingRingtoneOnFocus();
+					}
+				}
+			}, INCOMING_RINGTONE_OWNER_SETTLE_DELAY);
+		}
+		#storeHandledIncomingCall(call, reason = null) {
+			const callId = Util.getCallIdentifier(call);
+			if (callId === null || callId === undefined) {
+				return;
+			}
+			const generation = this.incomingCallGenerationByCall.get(call) ?? this.incomingCallGenerations.get(callId) ?? this.#getIncomingCallHandledStorageValue(this.#getIncomingCallGenerationStorageKey(callId));
+			if (!this.#isCurrentIncomingCallGeneration(callId, generation)) {
+				return;
+			}
+			if (!this.incomingCallIds.delete(callId)) {
+				return;
+			}
+			this.incomingCallGenerations.delete(callId);
+			this.incomingCallGenerationByCall.delete(call);
+			this.#storeIncomingCallHandled(callId, generation, reason);
 		}
 		sendBroadcastRequest(callUuid, {
 			silent = false,
@@ -36797,20 +46329,25 @@ this.BX = this.BX || {};
 			}
 		}
 		onIncomingCall(e) {
-			console.warn('incoming.call', e);
 			/** @var {BitrixCall|PlainCall|VoximplantCall} newCall */
 			const newCall = e.call;
 			const isCurrentCallActive = this.currentCall && (this.viewPort || this.callNotification);
 			this.callWithLegacyMobile = e.isLegacyMobile === true;
 			const newCallId = Util.getCallIdentifier(newCall);
 			const currentCallId = Util.getCallIdentifier(this.currentCall);
+			if (this.finishedIncomingCallIds.has(newCallId)) {
+				return;
+			}
 			if (isCurrentCallActive) {
 				if (newCallId === currentCallId) ; else if (newCall.parentUuid === this.currentCall.uuid || this.currentCall.id && newCall.parentId === this.currentCall.id) {
 					if (this.currentCall.isScreenSharingStarted()) {
 						if (this.currentCall.transferScreenStream) {
+							this.#logScreenShareTransfer('taken');
 							this.savedScreenStream = this.currentCall.transferScreenStream();
 						} else {
-							this.currentCall.stopScreenSharing();
+							this.currentCall.stopScreenSharing({
+								reason: call_lib_mediaLog.MediaReason.CallTransfer
+							});
 						}
 					}
 					if (!this.childCall) {
@@ -36830,7 +46367,7 @@ this.BX = this.BX || {};
 					const isVideoconf = newCall.associatedEntity.type === 'chat' && newCall.associatedEntity.advanced.chatType === 'videoconf';
 					const newCallType = newCall.provider === call_mapping.Provider.Plain ? call_lib_analytics.Analytics.AnalyticsType.private : call_lib_analytics.Analytics.AnalyticsType.group;
 					call_lib_analytics.Analytics.getInstance().onJoinCall({
-						callId: newCallId,
+						callId: Util.getAnalyticsCallIdentifier(newCall),
 						callType: isVideoconf ? call_lib_analytics.Analytics.AnalyticsType.videoconf : newCallType,
 						status: call_lib_analytics.Analytics.AnalyticsStatus.busy,
 						associatedEntity: newCall.associatedEntity,
@@ -36839,16 +46376,44 @@ this.BX = this.BX || {};
 					return false;
 				}
 			} else {
-				if (newCall.initiatorId == this.userId || CallEngineLegacy.calls[newCall.parentId]) {
+				// Two independent reasons to stay silent: this is my own invite coming back to me,
+				// or the event announces the child of a call I am still in (the 1:1 -> group
+				// transition). A destroyed parent leaves a CallStub in the registry for two
+				// minutes and must not count as the second reason.
+				if (isOwnInvite(e.inviteSenderId, this.userId) || CallEngineLegacy.hasLiveCall(newCall.parentId)) {
 					return;
 				}
-				if (this.answeredElsewhereCalls.has(newCallId)) {
+				const isManualInvite = e.isManualInvite === true;
+				// `isRepeated: true` marks an auto-retry from the inviter's repeatInviteUsers() timer.
+				// Only `isManualInvite: true` distinguishes a direct user invitation from an initial event.
+				const previousIncomingCallGeneration = this.incomingCallGenerations.get(newCallId) ?? this.#getIncomingCallHandledStorageValue(this.#getIncomingCallGenerationStorageKey(newCallId));
+				const inviteGenerationId = main_core.Type.isStringFilled(e.inviteGenerationId) ? e.inviteGenerationId : e.inviteId;
+				const incomingCallGeneration = this.#rememberIncomingCallGeneration(newCallId, inviteGenerationId, e.inviteTimestamp, e.isRepeated === true, main_core.Type.isStringFilled(e.inviteGenerationId));
+				const hasIncomingCallGeneration = main_core.Type.isStringFilled(inviteGenerationId) && main_core.Type.isNumber(e.inviteTimestamp);
+				if (hasIncomingCallGeneration && !incomingCallGeneration) {
 					return;
 				}
-
-				// `isRepeated: true` marks an auto-retry from the inviter's repeatInviteUsers() timer
-				// explicit invites (initial and the user-clicked re-invite from the UI) arrive with `isRepeated:false`
-				if (e.isRepeated !== true) {
+				const isNewIncomingCallGeneration = main_core.Type.isPlainObject(incomingCallGeneration) && incomingCallGeneration.inviteId === inviteGenerationId && incomingCallGeneration.inviteTimestamp === e.inviteTimestamp;
+				if (main_core.Type.isPlainObject(incomingCallGeneration)) {
+					this.incomingCallGenerationByCall.set(newCall, incomingCallGeneration);
+				}
+				const startsNewIncomingCallGeneration = main_core.Type.isPlainObject(previousIncomingCallGeneration) && main_core.Type.isPlainObject(incomingCallGeneration) && (previousIncomingCallGeneration.inviteId !== incomingCallGeneration.inviteId || previousIncomingCallGeneration.inviteTimestamp !== incomingCallGeneration.inviteTimestamp);
+				if (this.answeredElsewhereCalls.has(newCallId) && !isManualInvite && !startsNewIncomingCallGeneration) {
+					return;
+				}
+				const shouldResetIncomingCallState = e.isRepeated !== true || startsNewIncomingCallGeneration;
+				if (shouldResetIncomingCallState) {
+					this.answeredElsewhereCalls.delete(newCallId);
+				}
+				if (isManualInvite) {
+					this.answeredElsewhereCalls.delete(newCallId);
+				}
+				if (shouldResetIncomingCallState) {
+					if (isManualInvite) {
+						this.#clearIncomingCallHandled(newCallId, e.incomingEventTimestamp);
+					} else if (isNewIncomingCallGeneration) {
+						this.#clearIncomingCallHandledForNewGeneration(newCallId, inviteGenerationId, e.inviteTimestamp);
+					}
 					if (this.ignoreDeclinedCallsTimeout[newCallId]) {
 						clearTimeout(this.ignoreDeclinedCallsTimeout[newCallId]);
 						delete this.ignoreDeclinedCallsTimeout[newCallId];
@@ -36890,7 +46455,17 @@ this.BX = this.BX || {};
 			/** @var {BitrixCall|PlainCall|VoximplantCall} newCall */
 			const newCall = callData.call;
 			const newCallId = Util.getCallIdentifier(newCall);
-			if (this.answeredElsewhereCalls.has(newCallId)) {
+			if (this.finishedIncomingCallIds.has(newCallId)) {
+				return;
+			}
+			const marker = this.#getIncomingCallHandledStorageValue(this.#getIncomingCallHandledStorageKey(newCallId));
+			const isHandled = marker !== null && this.#isCurrentIncomingCallGeneration(newCallId, marker);
+			if (this.answeredElsewhereCalls.has(newCallId) || isHandled) {
+				const reason = this.#getIncomingCallHandledMarkerReason(marker);
+				this.#handleIncomingCallHandledInAnotherTab(newCallId, reason);
+				if (reason === IncomingCallHandledReason.declined && newCall !== this.currentCall && !newCall.ready && !this.initCallPromise) {
+					newCall.decline(603);
+				}
 				return;
 			}
 
@@ -36900,6 +46475,11 @@ this.BX = this.BX || {};
 				return;
 			}
 			this.currentCall = newCall;
+			this.incomingCallIds.add(newCallId);
+			const generation = this.incomingCallGenerationByCall.get(newCall) ?? this.incomingCallGenerations.get(newCallId) ?? this.#getIncomingCallHandledStorageValue(this.#getIncomingCallGenerationStorageKey(newCallId));
+			if (main_core.Type.isPlainObject(generation)) {
+				this.incomingCallGenerationByCall.set(newCall, generation);
+			}
 			if (!(this.currentCall instanceof PlainCall)) {
 				const currentUser = BX.Messenger.v2.Lib.CallManager.getInstance().getCurrentUser();
 				Util.setUserData({
@@ -36914,6 +46494,7 @@ this.BX = this.BX || {};
 				if (this.isConferencePageOpened(this.currentCall.associatedEntity.id)) {
 					// conference page is already opened, do nothing
 					this.removeCallEvents();
+					this.incomingCallIds.delete(newCallId);
 					this.currentCall = null;
 				} else if (showIncomingCallNotification) {
 					this.showIncomingConference();
@@ -36949,11 +46530,19 @@ this.BX = this.BX || {};
 			this.currentCall.addEventListener(CallEvent.onRemoteMediaUnavailable, this._onRemoteMediaUnavailableHandler);
 			this.currentCall.addEventListener(CallEvent.onCameraPublishing, this._onCameraPublishingHandler);
 			this.currentCall.addEventListener(CallEvent.onMicrophonePublishing, this._onMicrophonePublishingdHandler);
+			this.currentCall.addEventListener(CallEvent.onMicrophoneMutedBySystem, this.#onCallMicrophoneMutedBySystem);
+			this.currentCall.addEventListener(CallEvent.onMicrophoneSilent, this.#onCallMicrophoneSilent);
+			// a call bound mid-way (a child call taking over) may already hold the system mute, and its event
+			// has gone by; the balloon is left alone: the parent call showed it, or the next event will
+			if (this.currentCall.microphoneMutedBySystem) {
+				this.viewPort?.setMicrophoneMutedBySystem?.(true);
+			}
 			this.currentCall.addEventListener(CallEvent.onUserVideoPaused, this._onCallUserVideoPausedHandler);
 			this.currentCall.addEventListener(CallEvent.onUserScreenState, this._onCallUserScreenStateHandler);
 			this.currentCall.addEventListener(CallEvent.onUserCommonRecordState, this.#onCallUserCommonRecordStateHandler);
 			this.currentCall.addEventListener(CallEvent.onCloudRecordStatusChanged, this.#onCloudRecordStatusChangedHandler);
 			this.currentCall.addEventListener(CallEvent.onUserFloorRequest, this._onCallUserFloorRequestHandler);
+			this.currentCall.addEventListener(CallEvent.onUserReaction, this._onCallUserReactionHandler);
 			this.currentCall.addEventListener(CallEvent.onLocalMediaReceived, this._onCallLocalMediaReceivedHandler);
 			this.currentCall.addEventListener(CallEvent.onLocalMediaStopped, this._onCallLocalMediaStoppedHandler);
 			this.currentCall.addEventListener(CallEvent.onLocalScreenUpdated, this._onCallLocalScreenUpdatedHandler);
@@ -36961,10 +46550,13 @@ this.BX = this.BX || {};
 			this.currentCall.addEventListener(CallEvent.onRemoteMediaStopped, this._onCallRemoteMediaStoppedHandler);
 			this.currentCall.addEventListener(CallEvent.onBadNetworkIndicator, this._onCallBadNetworkIndicatorHandler);
 			this.currentCall.addEventListener(CallEvent.onConnectionQualityChanged, this._onCallConnectionQualityChangedHandler);
+			this.currentCall.addEventListener(CallEvent.onQoSStateChanged, this._onCallQoSStateChangedHandler);
+			this.currentCall.addEventListener(CallEvent.onQoSNotifyRequested, this._onCallQoSNotifyRequestedHandler);
 			this.currentCall.addEventListener(CallEvent.onToggleRemoteParticipantVideo, this._onCallToggleRemoteParticipantVideoHandler);
 			this.currentCall.addEventListener(CallEvent.onUserVoiceStarted, this._onCallUserVoiceStartedHandler);
 			this.currentCall.addEventListener(CallEvent.onUserVoiceStopped, this._onCallUserVoiceStoppedHandler);
 			this.currentCall.addEventListener(CallEvent.onTurnOnCamera, this._onTurnOnCameraHandler);
+			this.currentCall.addEventListener(CallEvent.onCameraRecoveryFailed, this.#onCameraRecoveryFailedHandler);
 			this.currentCall.addEventListener(CallEvent.onAllParticipantsAudioMuted, this._onAllParticipantsAudioMutedHandler);
 			this.currentCall.addEventListener(CallEvent.onAllParticipantsVideoMuted, this._onAllParticipantsVideoMutedHandler);
 			this.currentCall.addEventListener(CallEvent.onAllParticipantsScreenshareMuted, this._onAllParticipantsScreenshareMutedHandler);
@@ -37004,6 +46596,21 @@ this.BX = this.BX || {};
 			this.#syncRecordButtonPopupKind();
 		}
 		removeCallEvents() {
+			// P4.T2: reset QoS notification anti-spam counters when the call ends.
+			this._qosNotifyLastTs = 0;
+			this._qosNotifyCount = 0;
+			// A share belongs to the call that ended: left behind, it turns the first local stream of
+			// the next call into the end of a share nobody started. A share still running when the call
+			// ends has ended with it, so its end is reported here; the guard is the only thing that keeps
+			// the report paired with a start - the analytics sends whatever it is told.
+			if (this.screenShareStartTime !== null) {
+				call_lib_analytics.Analytics.getInstance().onScreenShareStopped({
+					...this.#getAnalyticsCallParams(),
+					status: call_lib_analytics.Analytics.AnalyticsStatus.success,
+					screenShareLength: Util.getTimeInSeconds(this.screenShareStartTime)
+				});
+				this.screenShareStartTime = null;
+			}
 			this.currentCall.removeEventListener(CallEvent.onUserInvited, this._onCallUserInvitedHandler);
 			this.currentCall.removeEventListener(CallEvent.onUserJoined, this._onCallUserJoinedHandler);
 			this.currentCall.removeEventListener(CallEvent.onDestroy, this._onCallDestroyHandler);
@@ -37015,11 +46622,20 @@ this.BX = this.BX || {};
 			this.currentCall.removeEventListener(CallEvent.onRemoteMediaUnavailable, this._onRemoteMediaUnavailableHandler);
 			this.currentCall.removeEventListener(CallEvent.onCameraPublishing, this._onCameraPublishingHandler);
 			this.currentCall.removeEventListener(CallEvent.onMicrophonePublishing, this._onMicrophonePublishingdHandler);
+			this.currentCall.removeEventListener(CallEvent.onMicrophoneMutedBySystem, this.#onCallMicrophoneMutedBySystem);
+			this.currentCall.removeEventListener(CallEvent.onMicrophoneSilent, this.#onCallMicrophoneSilent);
+			// the next call starts with its own watch, and the reset of this one never reaches us once unbound
+			if (this.currentCall.microphoneMutedBySystem) {
+				this.#onCallMicrophoneMutedBySystem({
+					muted: false
+				});
+			}
 			this.currentCall.removeEventListener(CallEvent.onUserVideoPaused, this._onCallUserVideoPausedHandler);
 			this.currentCall.removeEventListener(CallEvent.onUserScreenState, this._onCallUserScreenStateHandler);
 			this.currentCall.removeEventListener(CallEvent.onUserCommonRecordState, this.#onCallUserCommonRecordStateHandler);
 			this.currentCall.removeEventListener(CallEvent.onCloudRecordStatusChanged, this.#onCloudRecordStatusChangedHandler);
 			this.currentCall.removeEventListener(CallEvent.onUserFloorRequest, this._onCallUserFloorRequestHandler);
+			this.currentCall.removeEventListener(CallEvent.onUserReaction, this._onCallUserReactionHandler);
 			this.currentCall.removeEventListener(CallEvent.onLocalMediaReceived, this._onCallLocalMediaReceivedHandler);
 			this.currentCall.removeEventListener(CallEvent.onLocalMediaStopped, this._onCallLocalMediaStoppedHandler);
 			this.currentCall.removeEventListener(CallEvent.onLocalScreenUpdated, this._onCallLocalScreenUpdatedHandler);
@@ -37027,10 +46643,13 @@ this.BX = this.BX || {};
 			this.currentCall.removeEventListener(CallEvent.onRemoteMediaStopped, this._onCallRemoteMediaStoppedHandler);
 			this.currentCall.removeEventListener(CallEvent.onBadNetworkIndicator, this._onCallBadNetworkIndicatorHandler);
 			this.currentCall.removeEventListener(CallEvent.onConnectionQualityChanged, this._onCallConnectionQualityChangedHandler);
+			this.currentCall.removeEventListener(CallEvent.onQoSStateChanged, this._onCallQoSStateChangedHandler);
+			this.currentCall.removeEventListener(CallEvent.onQoSNotifyRequested, this._onCallQoSNotifyRequestedHandler);
 			this.currentCall.removeEventListener(CallEvent.onToggleRemoteParticipantVideo, this._onCallToggleRemoteParticipantVideoHandler);
 			this.currentCall.removeEventListener(CallEvent.onUserVoiceStarted, this._onCallUserVoiceStartedHandler);
 			this.currentCall.removeEventListener(CallEvent.onUserVoiceStopped, this._onCallUserVoiceStoppedHandler);
 			this.currentCall.removeEventListener(CallEvent.onTurnOnCamera, this._onTurnOnCameraHandler);
+			this.currentCall.removeEventListener(CallEvent.onCameraRecoveryFailed, this.#onCameraRecoveryFailedHandler);
 			this.currentCall.removeEventListener(CallEvent.onAllParticipantsAudioMuted, this._onAllParticipantsAudioMutedHandler);
 			this.currentCall.removeEventListener(CallEvent.onAllParticipantsVideoMuted, this._onAllParticipantsVideoMutedHandler);
 			this.currentCall.removeEventListener(CallEvent.onAllParticipantsScreenshareMuted, this._onAllParticipantsScreenshareMutedHandler);
@@ -37127,20 +46746,29 @@ this.BX = this.BX || {};
 				speakerManager.onDeviceAdded(savedSpeaker, false);
 			}
 		}
-		async #buildCallViewPort(extraOptions) {
+
+		/**
+		 * @param {object} extraOptions
+		 * @param {Function|null} engineClass the engine the call is going to get, for a window built before the call
+		 */
+		async #buildCallViewPort(extraOptions, engineClass = null) {
 			// Released right away: an opener outliving its gesture would stick to the next window.
 			const focusOpener = this.#pendingOpener;
 			this.#pendingOpener = null;
-			const {
+			const reactionsViewOptions = this.#reactionsUiService.getViewOptions(engineClass);
+
+			// the bundle carries the caption and icon of the panel button, so it loads before the panel is built
+			const [{
 				View: LegacyView,
 				LegacyCallViewAdapter
-			} = await BX.Runtime.loadExtension('call.view');
+			}] = await Promise.all([BX.Runtime.loadExtension('call.view'), this.#reactionsUiService.loadExtension(engineClass)]);
 			return new LegacyCallViewAdapter(new LegacyView({
 				container: this.container,
 				baseZIndex: this.messengerFacade.getDefaultZIndex(),
 				showChatButtons: true,
 				showUsersButton: false,
 				showRecordButton: true,
+				...reactionsViewOptions,
 				userLimit: Util.getUserLimit(),
 				language: this.language,
 				microphoneId: Hardware.defaultMicrophone,
@@ -37178,7 +46806,7 @@ this.BX = this.BX || {};
 		}
 		#getAnalyticsCallParams() {
 			return {
-				callId: Util.getCallIdentifier(this.currentCall),
+				callId: Util.getAnalyticsCallIdentifier(this.currentCall),
 				callType: this.getCallType()
 			};
 		}
@@ -37196,10 +46824,14 @@ this.BX = this.BX || {};
 				container: this.container,
 				onAskSpeakButtonClicked: () => this._onCallViewFloorRequestButtonClick(),
 				onUnmuteMicButtonClicked: () => this._onCallViewToggleMuteButtonClick({
-					muted: false
+					muted: false,
+					origin: call_lib_mediaLog.MediaSource.MutePopup
 				})
 			});
 			this.layoutService.subscribe('LayoutService::onFold', () => {
+				// the picker belongs to the panel of the window, and it stands in the container the folded
+				// window leaves behind: left open, it keeps hanging over the page
+				this.#reactionsUiService.destroyPicker();
 				this.copilotUiService?.closeNotify();
 				this.pipService?.toggle({
 					hasActiveCall: Boolean(this.currentCall),
@@ -37246,6 +46878,8 @@ this.BX = this.BX || {};
 			});
 			this.layoutService.subscribe('LayoutService::onShowChat', () => {
 				if (im_v2_lib_desktopApi.DesktopApi.isDesktop() && this.floatingWindowService?.hasFloatingVideo()) {
+					// the window goes away into the floating one, and the picker is not inside it
+					this.#reactionsUiService.destroyPicker();
 					this.layoutService.setDetached(this.currentCall.associatedEntity.name, this.currentCall.id, this.getActiveCallUsers());
 					this.floatingWindowService.show({
 						title: this.currentCall.associatedEntity.name
@@ -37255,7 +46889,7 @@ this.BX = this.BX || {};
 				}
 			});
 			this.layoutService.subscribe('LayoutService::onShowWebScreenSharePopup', () => {
-				this.layoutService?.showWebScreenSharePopup(WebScreenSharePopup, this.viewPort?.getButtonElement('screen'), () => this._onCallViewToggleScreenSharingButtonClick());
+				this.layoutService?.showWebScreenSharePopup(WebScreenSharePopup, this.viewPort?.getButtonElement('screen'), event => this._onCallViewToggleScreenSharingButtonClick(event));
 			});
 			this.layoutService.subscribe('LayoutService::onHideScreenShare', () => {
 				this.floatingWindowService?.hideScreenShareWindow();
@@ -37362,7 +46996,8 @@ this.BX = this.BX || {};
 				viewPort: this.viewPort
 			});
 			this.recordingUiService = new RecordingUiService({
-				viewPort: this.viewPort
+				viewPort: this.viewPort,
+				onRecordMenuOpen: () => this.layoutService?.dismissWebScreenSharePopupForCurrentSession()
 			});
 			this.recordingUiService.subscribe('RecordingUiService::onStartRecord', ({
 				data
@@ -37493,11 +47128,13 @@ this.BX = this.BX || {};
 						isReturnGesture: true
 					});
 				});
-				this.floatingWindowService.subscribe('FloatingWindowService::onStopSharing', () => {
+				this.floatingWindowService.subscribe('FloatingWindowService::onStopSharing', event => {
 					im_v2_lib_desktopApi.DesktopApi.activateWindow();
 					im_v2_lib_desktopApi.DesktopApi.changeTab('im');
 					this.floatingWindowService?.hideScreenShareWindow();
-					this.currentCall?.stopScreenSharing();
+					this.currentCall?.stopScreenSharing({
+						reason: this.#screenStopReason(event.getData())
+					});
 					if (this.#isCommonRecordStarted() && this.#canLocalRecord()) {
 						BXDesktopSystem.CallRecordStopSharing();
 					}
@@ -37651,6 +47288,9 @@ this.BX = this.BX || {};
 			if (!devicesList.find(device => device.deviceId === cameraId)) {
 				return;
 			}
+			this.#logCameraDeviceSwitch(call_lib_mediaLog.MediaReason.ReconnectRestore, {
+				deviceId: cameraId
+			});
 			this.currentCall.setCameraId(cameraId);
 			this.setReconnectingCameraId(null);
 		}
@@ -37667,6 +47307,14 @@ this.BX = this.BX || {};
 			}
 			this.#switchToChildCall();
 			this.layoutService?.handleUserJoinEvent('onUserJoined', e, this.currentCall);
+		}
+		#hangupChildCall() {
+			if (!this.childCall) {
+				return;
+			}
+			this.#removeChildCallEvents(this.childCall);
+			this.childCall.hangup(false, '', true);
+			this.childCall = null;
 		}
 		#clearSavedScreenStream() {
 			if (this.savedScreenStream) {
@@ -37705,7 +47353,13 @@ this.BX = this.BX || {};
 			if (this.savedScreenStream && oldCall.clearScreenStream) {
 				oldCall.clearScreenStream();
 			}
-			oldCall.hangup();
+
+			// Both sides switch on their own, so the one that switched first has already hung the 1-1 call
+			// up, and that hangup reached us as `Call::hangup`, which dropped its `ready`. hangup() then
+			// refuses with "Hangup in wrong state" — an expected end of the race rather than a failure,
+			// but the refusal still belongs in the call log, which only shows in the console under debug.
+			// Engines other than the plain ones return nothing here, hence the optional calls.
+			oldCall.hangup()?.catch?.(error => this.log(error));
 			this.currentCall = newCall;
 			if (this.currentCall.associatedEntity && this.currentCall.associatedEntity.id && this.layoutService?.isFolded) {
 				this.messengerFacade.openMessenger(this.currentCall.associatedEntity.id);
@@ -37713,11 +47367,14 @@ this.BX = this.BX || {};
 			this.bindCallEvents();
 			this.initSpeakerManager();
 			this.createVideoStrategy();
+			void this.#reactionsUiService.syncButton();
 			if (this.savedScreenStream) {
 				const stream = this.savedScreenStream;
 				if (this.currentCall.startScreenSharingWithStream) {
+					this.#logScreenShareTransfer('resumed');
 					this.currentCall.startScreenSharingWithStream(stream);
 				} else {
+					this.#logScreenShareTransfer('dropped', call_lib_mediaLog.MediaLogLevel.Warning);
 					this.#clearSavedScreenStream();
 					console.log('try to start screensharing, there is no startScreenSharingWithStream method in:', this.currentCall);
 				}
@@ -37773,7 +47430,9 @@ this.BX = this.BX || {};
 			params.video = params.video === true;
 			this.feedbackUiService?.destroy();
 			const allowVideo = this.callWithLegacyMobile ? params.video === true : true;
+			const incomingCall = this.currentCall;
 			this.callNotification = new call_application_incoming.IncomingCall({
+				callId: Util.getCallIdentifier(incomingCall),
 				callType: 'regular',
 				callerName: this.currentCall.associatedEntity.name,
 				callerAvatar: this.currentCall.associatedEntity.avatar,
@@ -37786,14 +47445,16 @@ this.BX = this.BX || {};
 				zIndex: this.messengerFacade.getDefaultZIndex() + 200,
 				onClose: this._onCallNotificationClose.bind(this),
 				onDestroy: this._onCallNotificationDestroy.bind(this),
-				onButtonClick: this._onCallNotificationButtonClick.bind(this)
+				onButtonClick: event => this._onCallNotificationButtonClick(event, incomingCall)
 			});
 			this.callNotification.show();
 			this.scheduleCancelNotification(false);
-			this.messengerFacade.repeatSound(this.audioRingtone, 3500, true);
+			this.#startIncomingRingtone();
 		}
 		showIncomingConference() {
+			const incomingCall = this.currentCall;
 			this.callNotification = new call_application_incoming.IncomingCall({
+				callId: Util.getCallIdentifier(incomingCall),
 				callType: 'conference',
 				zIndex: this.messengerFacade.getDefaultZIndex() + 200,
 				callerName: this.currentCall.associatedEntity.name,
@@ -37801,29 +47462,120 @@ this.BX = this.BX || {};
 				callerColor: this.currentCall.associatedEntity.avatarColor,
 				onClose: this._onCallNotificationClose.bind(this),
 				onDestroy: this._onCallNotificationDestroy.bind(this),
-				onButtonClick: this._onCallNotificationButtonClick.bind(this)
+				onButtonClick: event => this._onCallNotificationButtonClick(event, incomingCall)
 			});
 			this.callNotification.show();
 			this.scheduleCancelNotification(true);
-			this.messengerFacade.repeatSound(this.audioRingtone, 3500, true);
+			this.#startIncomingRingtone();
+		}
+		#startIncomingRingtone(allowBackgroundClaim = false) {
+			clearTimeout(this.incomingRingtoneBroadcastReclaimTimeout);
+			this.incomingRingtoneBroadcastReclaimTimeout = null;
+			if (this.incomingRingtoneStartPending) {
+				clearTimeout(this.incomingRingtoneStartTimeout);
+				this.incomingRingtoneStartPending = false;
+			}
+			this.ringingCallId = Util.getCallIdentifier(this.currentCall);
+			const marker = this.#getIncomingCallHandledStorageValue(this.#getIncomingCallHandledStorageKey(this.ringingCallId));
+			if (marker !== null && this.#isCurrentIncomingCallGeneration(this.ringingCallId, marker)) {
+				this.#handleIncomingCallHandledInAnotherTab(this.ringingCallId, this.#getIncomingCallHandledMarkerReason(marker));
+				return;
+			}
+			if (this.#claimIncomingRingtone(this.ringingCallId, allowBackgroundClaim) === false) {
+				const ownerMarker = this.#getIncomingCallHandledStorageValue(this.#getIncomingRingtoneOwnerStorageKey(this.ringingCallId));
+				if (main_core.Type.isPlainObject(ownerMarker) && main_core.Type.isStringFilled(ownerMarker.ownerId)) {
+					this.#scheduleIncomingRingtoneOwnerReclaim(this.ringingCallId, ownerMarker.ownerId);
+				} else if (document.hidden && ownerMarker === null) {
+					this.#scheduleIncomingRingtoneBackgroundClaim(this.ringingCallId);
+				}
+				return;
+			}
+			const callId = this.ringingCallId;
+			this.incomingRingtoneStartPending = true;
+			this.incomingRingtoneStartTimeout = setTimeout(() => {
+				const handledMarker = this.#getIncomingCallHandledStorageValue(this.#getIncomingCallHandledStorageKey(callId));
+				if (handledMarker !== null && this.#isCurrentIncomingCallGeneration(callId, handledMarker)) {
+					this.#handleIncomingCallHandledInAnotherTab(callId, this.#getIncomingCallHandledMarkerReason(handledMarker));
+					return;
+				}
+				const claimResult = this.#claimIncomingRingtone(callId, allowBackgroundClaim);
+				if (this.ringingCallId !== callId || !this.currentCall || Util.getCallIdentifier(this.currentCall) !== callId || claimResult === false) {
+					this.#stopIncomingRingtone(callId, false, true);
+					if (claimResult === false) {
+						const ownerMarker = this.#getIncomingCallHandledStorageValue(this.#getIncomingRingtoneOwnerStorageKey(callId));
+						if (main_core.Type.isPlainObject(ownerMarker) && main_core.Type.isStringFilled(ownerMarker.ownerId)) {
+							this.#scheduleIncomingRingtoneOwnerReclaim(callId, ownerMarker.ownerId);
+						}
+					}
+					return;
+				}
+				if (claimResult === null) {
+					void this.#claimIncomingRingtoneWithoutStorage(callId).then(claimed => {
+						this.incomingRingtoneStartPending = false;
+						if (!claimed || this.ringingCallId !== callId || !this.currentCall || Util.getCallIdentifier(this.currentCall) !== callId) {
+							this.#stopIncomingRingtone(callId, false, true);
+							this.#scheduleIncomingRingtoneBroadcastReclaim(callId);
+							return;
+						}
+						this.broadcastRingtoneOwnerCallId = callId;
+						this.messengerFacade.repeatSound(this.audioRingtone, 3500, true);
+					});
+					return;
+				}
+				this.incomingRingtoneStartPending = false;
+				this.messengerFacade.repeatSound(this.audioRingtone, 3500, true);
+			}, INCOMING_RINGTONE_OWNER_SETTLE_DELAY);
+		}
+		#stopIncomingRingtone(callId = null, stopSound = true, keepTracking = false) {
+			if (this.ringingCallId === null || callId !== null && callId !== this.ringingCallId) {
+				return false;
+			}
+			const ringingCallId = this.ringingCallId;
+			const wasStartPending = this.incomingRingtoneStartPending;
+			if (wasStartPending) {
+				clearTimeout(this.incomingRingtoneStartTimeout);
+				this.incomingRingtoneStartPending = false;
+			}
+			if (stopSound && !wasStartPending) {
+				this.messengerFacade.stopRepeatSound(this.audioRingtone);
+			} else if (!stopSound && !wasStartPending) {
+				// A concurrent claimant can have started its audio before it learns that another tab
+				// owns the ringtone. Silence this tab, but do not relay a stop back to the winner.
+				this.messengerFacade.stopRepeatSound(this.audioRingtone, true);
+			}
+			if (!keepTracking) {
+				clearTimeout(this.incomingRingtoneBroadcastReclaimTimeout);
+				this.incomingRingtoneBroadcastReclaimTimeout = null;
+				this.ringingCallId = null;
+				this.#releaseIncomingRingtone(ringingCallId);
+			}
+			return true;
 		}
 		scheduleCancelNotification(isIncomingConference = false) {
 			clearTimeout(this.hideIncomingCallTimeout);
+			const incomingCall = this.currentCall;
+			if (!incomingCall) {
+				return;
+			}
+			const callId = Util.getCallIdentifier(incomingCall);
+			const generation = this.incomingCallGenerationByCall.get(incomingCall) ?? this.incomingCallGenerations.get(callId) ?? this.#getIncomingCallHandledStorageValue(this.#getIncomingCallGenerationStorageKey(callId));
 			this.hideIncomingCallTimeout = setTimeout(() => {
+				if (this.currentCall !== incomingCall || !this.#isCurrentIncomingCallGeneration(callId, generation)) {
+					return;
+				}
 				call_lib_analytics.Analytics.getInstance().onJoinCall({
-					callId: Util.getCallIdentifier(this.currentCall),
+					callId: Util.getAnalyticsCallIdentifier(this.currentCall),
 					callType: isIncomingConference ? call_lib_analytics.Analytics.AnalyticsType.videoconf : this.getCallType(),
 					status: call_lib_analytics.Analytics.AnalyticsStatus.noAnswer,
-					associatedEntity: this.currentCall.associatedEntity,
+					associatedEntity: incomingCall.associatedEntity,
 					isVpnActive: this.#isVpnConnected()
 				});
 				if (this.callNotification) {
 					this.callNotification.close();
 				}
-				if (this.currentCall) {
-					this.#teardownCallConnection();
-					this.currentCall = null;
-				}
+				this.#storeHandledIncomingCall(incomingCall);
+				this.#teardownCallConnection();
+				this.currentCall = null;
 				this.#clearPromotedAdminTimeout();
 			}, 30 * 1000);
 		}
@@ -37891,7 +47643,7 @@ this.BX = this.BX || {};
 			// Enter or a release — never Unfold: an explicit call must not turn into "show the ringing call".
 			this.#releaseCallSlot(decideSlotAction(this.#getSlotSnapshot(), {
 				callKey: null}));
-			this.onConnectToCallClick = Date.now();
+			call_lib_mediaLog.MediaLog.beginCall();
 			this.feedbackUiService?.destroy();
 			let provider = call_mapping.Provider.Plain;
 			if (dialogId.toString().startsWith('chat')) {
@@ -37917,7 +47669,19 @@ this.BX = this.BX || {};
 				}
 				this.createContainer();
 				const hiddenButtons = this.#getHiddenCallButtons(isPlainCall);
-				Hardware.isCameraOn = video;
+				const cameraBeforeEntry = Hardware.isCameraOn;
+				Hardware.setIsCameraOn({
+					isCameraOn: video,
+					reason: CameraStateReason.User,
+					trace: {
+						source: call_lib_mediaLog.MediaSource.Join,
+						reason: call_lib_mediaLog.MediaReason.UserChoice
+					}
+				});
+				this.#logCameraInitialState({
+					requested: video,
+					previous: cameraBeforeEntry
+				});
 				const isCopilotFeaturesEnabled = !isLegacyCall && isPlainCall && call_lib_settingsManager.CallSettingsManager.plainCallFollowUpEnabled || !isPlainCall;
 				const isCloudRecordFeaturesEnabled = im_v2_lib_desktopApi.DesktopApi.isDesktop() || isPlainCall && call_lib_settingsManager.CallSettingsManager.plainCallCloudRecordingEnabled || !isPlainCall;
 				const isBitrixProvider = provider === call_mapping.Provider.Bitrix;
@@ -37931,7 +47695,7 @@ this.BX = this.BX || {};
 					showAddUserButtonInList: isPlainCall,
 					isCopilotActive: false,
 					externalSpeakerManagement: isBitrixProvider
-				});
+				}, resolveCallEngineClass(provider, isLegacyCall));
 				this.bindCallViewEvents();
 				if (isCallPrepared) {
 					this.viewPort.isPreparing = true;
@@ -37945,9 +47709,6 @@ this.BX = this.BX || {};
 					if (this.localStream) {
 						this.layoutService?.setLocalStream(provider, MediaRenderer, Hardware);
 					}
-					const style = 'background-color: #AA00AA; color: white;';
-					console.log(`%c[debug] Time from click 'Start call' to show call card: ${Date.now() - this.onConnectToCallClick} ms`, style);
-					this.onCallViewRenderToMediaReceived = Date.now();
 					this.viewPort.show();
 				}
 				if (video && !Hardware.hasCamera()) {
@@ -37962,7 +47723,7 @@ this.BX = this.BX || {};
 				return Hardware.checkMicrophonePermission().then(() => callToken);
 			}).then(callToken => {
 				if (!Util.isLegacyCall(provider) && !callToken) {
-					throw new Error('Empty callToken');
+					throw Util.createEmptyCallTokenError();
 				}
 				const callEngine = isLegacyCall ? CallEngineLegacy : CallEngine;
 				const createCall = () => callEngine.createCall({
@@ -37975,7 +47736,11 @@ this.BX = this.BX || {};
 					debug: this.debug,
 					token: callToken,
 					chatInfo,
-					invitePeriod: options.invitePeriod
+					invitePeriod: options.invitePeriod,
+					cameraTrace: {
+						source: call_lib_mediaLog.MediaSource.Join,
+						reason: call_lib_mediaLog.MediaReason.UserChoice
+					}
 				});
 				return createCall().then(result => this.#recoverFromZombieRoom(result, createCall));
 			}).then(e => {
@@ -37998,6 +47763,7 @@ this.BX = this.BX || {};
 					this.leaveCurrentCall(true);
 					return;
 				}
+				void this.#reactionsUiService.syncButton();
 				if (isLegacyCall) {
 					this.#onUpdateCallCopilotState(this.currentCall.isCopilotActive);
 				}
@@ -38021,16 +47787,11 @@ this.BX = this.BX || {};
 					this.viewPort.appendUsers(this.currentCall.getUsers());
 					this.updateCallViewUsers(this.currentCall.id, this.getCallUsers(true));
 				}
-				if (!isCallPrepared) {
-					const style = 'background-color: #AA00AA; color: white;';
-					console.log(`%c[debug] Time from click 'Start call' to show call card: ${Date.now() - this.onConnectToCallClick} ms`, style);
-					this.onCallViewRenderToMediaReceived = Date.now();
-				}
 				this.viewPort.show();
 				this.copilotUiService?.showNotify({
 					isCopilotActive: this.currentCall.isCopilotActive,
 					provider: this.currentCall.provider,
-					callId: Util.getCallIdentifier(this.currentCall),
+					callId: Util.getAnalyticsCallIdentifier(this.currentCall),
 					force: true
 				});
 				this.#showCloudRecordPromo();
@@ -38049,7 +47810,7 @@ this.BX = this.BX || {};
 					});
 					this.currentCall.inviteUsers({
 						users: isLegacyCall ? this.getCallUsers() : []
-					});
+					}).catch(error => this.log('Can\'t invite users', error));
 					this.messengerFacade.repeatSound('dialtone', 5000, true);
 				} else {
 					this.log('Joining existing call');
@@ -38066,7 +47827,14 @@ this.BX = this.BX || {};
 						isVpnActive: this.#isVpnConnected()
 					});
 					if (this.currentCall.associatedEntity.userCounter > this.getMaxActiveMicrophonesCount()) {
-						Hardware.isMicrophoneMuted = true;
+						this.#logMicrophoneJoinState(true, call_lib_mediaLog.MediaReason.AutoMuteManyParticipants);
+						Hardware.setIsMicrophoneMuted({
+							isMicrophoneMuted: true,
+							trace: {
+								source: call_lib_mediaLog.MediaSource.Join,
+								reason: call_lib_mediaLog.MediaReason.AutoMuteManyParticipants
+							}
+						});
 						this.notificationService?.showAutoMicMuteNotification(this.layoutService?.isFolded ? null : this.viewPort?.buttons?.microphone?.elements?.icon);
 					}
 					this.currentCall.answer();
@@ -38080,6 +47848,7 @@ this.BX = this.BX || {};
 				console.error(error);
 				let errorCode = Util.getCallConnectionErrorCode(error);
 				const errorMessage = Util.getCallConnectionErrorMessage(error);
+				const errorName = Util.getCallConnectionErrorClass(error);
 
 				// Business outcome, not a start failure: skip accidentLogger and onStartCallError.
 				if (isBusinessLeaveReason(errorCode)) {
@@ -38092,20 +47861,26 @@ this.BX = this.BX || {};
 						errorCode = getUnknownErrorType(error?.message);
 					}
 
-					// addLog captures the call context synchronously, so nothing has to be awaited here:
-					// the starting context is released by finally, on this outcome as on every other one.
-					const accidentLogger = main_core.Reflection.getClass('BX.Call.Lib.accidentLogger');
-					void accidentLogger?.addLog(error, errorCode);
-					call_lib_analytics.Analytics.getInstance().onStartCallError({
-						callType: this.getCallType(provider),
-						// The room of this attempt, not this.currentCall: a failure before the room
-						// exists sends no identifier rather than the one of a call still running.
-						callId: Util.getCallIdentifier(createdCall),
-						errorCode,
-						errorMessage,
-						isVpnActive: this.#isVpnConnected(),
-						isOffline: Util.isOfflineJoinFailure(errorCode, navigator.onLine)
-					});
+					// What the user chose is not a failure of the service: the refusal still tears the
+					// attempt down below, but it reaches neither the accident log nor analytics, where it
+					// would be counted among the connection errors.
+					if (!isUserCancellation(errorCode)) {
+						// addLog captures the call context synchronously, so nothing has to be awaited here:
+						// the starting context is released by finally, on this outcome as on every other one.
+						const accidentLogger = main_core.Reflection.getClass('BX.Call.Lib.accidentLogger');
+						void accidentLogger?.addLog(error, errorCode);
+						call_lib_analytics.Analytics.getInstance().onStartCallError({
+							callType: this.getCallType(provider),
+							// The room of this attempt, not this.currentCall: a failure before the room
+							// exists sends no identifier rather than the one of a call still running.
+							callId: Util.getAnalyticsCallIdentifier(createdCall),
+							errorCode,
+							errorMessage,
+							errorName,
+							isVpnActive: this.#isVpnConnected(),
+							isOffline: Util.isOfflineJoinFailure(errorCode, navigator.onLine)
+						});
+					}
 					this.#onCallFailure({
 						code: errorCode,
 						message: error.message || ''
@@ -38156,15 +47931,18 @@ this.BX = this.BX || {};
 				return;
 			}
 			this.#releaseCallSlot(decision);
-			this.onConnectToCallClick = Date.now();
+			call_lib_mediaLog.MediaLog.beginCall();
 			const isCallPrepared = this.preparedCall?.dialogId === options.chatInfo.id;
 			const isGroupCall = options.chatInfo.id.toString().startsWith('chat');
 			const defaultProvider = isGroupCall ? Util.getConferenceProvider() : call_mapping.Provider.Plain;
 			const provider = call?.provider || defaultProvider;
 			const isLegacyCall = Util.isLegacyCall(provider, call?.scheme);
+			// Picked from the raw arguments rather than from Util.getAnalyticsCallIdentifier: an entry into a
+			// call this tab has never seen has no call object to read it off. The other place outside the
+			// shared function is the recent-calls widget, which must not depend on `call.core`.
 			const joinAttempt = {
 				provider,
-				callId: isLegacyCall ? callId : callUuid
+				callId: callUuid || callId
 			};
 			this.log(`Joining call ${callUuid}`);
 			const startingCallLogContext = this.#beginStartingCallLogContext({
@@ -38175,6 +47953,8 @@ this.BX = this.BX || {};
 			this.initCallPromise = isLegacyCall ? Promise.resolve() : call_lib_callTokenManager.CallTokenManager.getToken(options.chatInfo.chatId);
 			const thisPromise = this.initCallPromise;
 			let joinConfig = null;
+			let cameraBeforeEntry = null;
+			let joinResult = null;
 			const getCallForJoin = () => isLegacyCall ? CallEngineLegacy.getCallWithId(callId) : CallEngine.getCallWithId(callUuid, joinConfig);
 			this.initCallPromise.then(callToken => {
 				joinConfig = {
@@ -38187,8 +47967,13 @@ this.BX = this.BX || {};
 					roomId: callUuid,
 					debug: this.debug,
 					token: callToken,
-					chatInfo: options.chatInfo
+					chatInfo: options.chatInfo,
+					cameraTrace: {
+						source: call_lib_mediaLog.MediaSource.Join,
+						reason: call_lib_mediaLog.MediaReason.UserChoice
+					}
 				};
+				cameraBeforeEntry = Hardware.isCameraOn;
 
 				// Guests defer the join until the lobby has persisted the new name,
 				// so the first /v2/join carries the fresh guest token.
@@ -38204,6 +47989,7 @@ this.BX = this.BX || {};
 				}
 
 				// Guests arrive here with result === null: their join is deferred until after the lobby.
+				joinResult = result;
 				this.#adoptCurrentCall(result, callUuid);
 				this.#clearPromotedAdminTimeout();
 				return this.messengerFacade.openMessenger(options.chatInfo.id);
@@ -38220,13 +48006,25 @@ this.BX = this.BX || {};
 					}
 					const guestJoinResult = await getCallForJoin();
 					if (this.initCallPromise !== thisPromise) {
+						// Same as in the answer path: the join already happened, so the local object
+						// of the outdated entry is dropped. The balancer-side entry is not released —
+						// see #dropPreAttachCall for why that is not reachable from here.
+						this.#dropPreAttachCall(guestJoinResult);
 						return Promise.reject({
 							code: 'CALL_CANCELLED'
 						});
 					}
+					joinResult = guestJoinResult;
 					this.#adoptCurrentCall(guestJoinResult, callUuid);
 					withVideo = Boolean(lobbyResult.video);
-					Hardware.isMicrophoneMuted = !lobbyResult.audio;
+					this.#logMicrophoneJoinState(!lobbyResult.audio, call_lib_mediaLog.MediaReason.UserChoice);
+					Hardware.setIsMicrophoneMuted({
+						isMicrophoneMuted: !lobbyResult.audio,
+						trace: {
+							source: call_lib_mediaLog.MediaSource.Join,
+							reason: call_lib_mediaLog.MediaReason.UserChoice
+						}
+					});
 				}
 				if (!this.currentCall) {
 					this.log('The call was destroyed while being answered');
@@ -38234,7 +48032,19 @@ this.BX = this.BX || {};
 				}
 				this.createContainer();
 				const hiddenButtons = this.#getHiddenCallButtons(this.currentCall.provider === call_mapping.Provider.Plain);
-				Hardware.isCameraOn = withVideo;
+				Hardware.setIsCameraOn({
+					isCameraOn: withVideo,
+					reason: CameraStateReason.User,
+					trace: {
+						source: call_lib_mediaLog.MediaSource.Join,
+						reason: call_lib_mediaLog.MediaReason.UserChoice
+					}
+				});
+				this.#logCameraInitialState({
+					requested: withVideo,
+					previous: cameraBeforeEntry,
+					joinResult
+				});
 				const isBitrixCall = this.currentCall.provider === call_mapping.Provider.Bitrix;
 				this.viewPort = await this.#buildCallViewPort({
 					layout: isGroupCall ? call_mapping.ViewLayout.Grid : call_mapping.ViewLayout.Centered,
@@ -38263,14 +48073,11 @@ this.BX = this.BX || {};
 					this.viewPort.appendUsers(this.currentCall.getUsers());
 					this.updateCallViewUsers(this.currentCall.id, this.getCallUsers(true));
 				}
-				const style = 'background-color: #AA00AA; color: white;';
-				console.log(`%c[debug] Time from click 'Join call' to show call card: ${Date.now() - this.onConnectToCallClick} ms`, style);
-				this.onCallViewRenderToMediaReceived = Date.now();
 				this.viewPort.show();
 				this.copilotUiService?.showNotify({
 					isCopilotActive: this.currentCall.isCopilotActive,
 					provider: this.currentCall.provider,
-					callId: Util.getCallIdentifier(this.currentCall)
+					callId: Util.getAnalyticsCallIdentifier(this.currentCall)
 				});
 				this.#showCloudRecordPromo();
 				this.checkVpnStatus();
@@ -38283,7 +48090,14 @@ this.BX = this.BX || {};
 					withVideo = false;
 				}
 				if (this.currentCall.associatedEntity.userCounter > this.getMaxActiveMicrophonesCount()) {
-					Hardware.isMicrophoneMuted = true;
+					this.#logMicrophoneJoinState(true, call_lib_mediaLog.MediaReason.AutoMuteManyParticipants);
+					Hardware.setIsMicrophoneMuted({
+						isMicrophoneMuted: true,
+						trace: {
+							source: call_lib_mediaLog.MediaSource.Join,
+							reason: call_lib_mediaLog.MediaReason.AutoMuteManyParticipants
+						}
+					});
 					this.notificationService?.showAutoMicMuteNotification(this.layoutService?.isFolded ? null : this.viewPort?.buttons?.microphone?.elements?.icon);
 				}
 				this.currentCall.answer({
@@ -38346,16 +48160,17 @@ this.BX = this.BX || {};
 				return;
 			}
 			if (decision === SlotDecision.ReleaseRingingAndEnter) {
-				const callId = Util.getCallIdentifier(this.currentCall);
+				const handledCallKey = Util.getCallIdentifier(this.currentCall);
 
 				// Mark the call as handled, otherwise a repeated invitation pops the incoming notification up again.
-				this.answeredOrDeclinedCalls.add(callId);
-				this.ignoreDeclinedCallsTimeout[callId] = setTimeout(() => this.answeredOrDeclinedCalls.delete(callId), 15000);
+				this.answeredOrDeclinedCalls.add(handledCallKey);
+				this.ignoreDeclinedCallsTimeout[handledCallKey] = setTimeout(() => this.answeredOrDeclinedCalls.delete(handledCallKey), 15000);
 				clearTimeout(this.hideIncomingCallTimeout);
+				this.#storeHandledIncomingCall(this.currentCall);
 				this.closeCallNotification();
-				this.messengerFacade.stopRepeatSound(this.audioRingtone);
+				this.#stopIncomingRingtone();
 				call_lib_analytics.Analytics.getInstance().onJoinCall({
-					callId,
+					callId: Util.getAnalyticsCallIdentifier(this.currentCall),
 					callType: this.getCallType(),
 					mediaParams: {
 						video: Hardware.isCameraOn,
@@ -38629,6 +48444,10 @@ this.BX = this.BX || {};
 							const microphoneManuallySelected = this.#callsWithManualMicrophone.has(this.currentCall);
 							if (isForceUse || !microphoneManuallySelected) {
 								const newDeviceId = Hardware.getDefaultDeviceIdByGroupId(deviceInfo.groupId, 'audioinput');
+								this.#logMicrophoneDeviceSwitch(call_lib_mediaLog.MediaReason.AutoAdded, {
+									...this.#deviceFields(deviceInfo),
+									deviceId: newDeviceId
+								});
 								this.currentCall.setMicrophoneId(newDeviceId);
 								this.viewPort.setMicrophoneId(newDeviceId);
 							}
@@ -38636,32 +48455,51 @@ this.BX = this.BX || {};
 						}
 					case 'videoinput':
 						if (deviceInfo.deviceId === 'default' || isForceUse) {
+							this.#logCameraDeviceSwitch(call_lib_mediaLog.MediaReason.AutoAdded, this.#deviceFields(deviceInfo));
 							this.currentCall.setCameraId(deviceInfo.deviceId);
 						}
 						if (this.reconnectingCameraId === deviceInfo.deviceId && !Hardware.isCameraOn) {
 							this.updateCameraSettingsInCurrentCallAfterReconnecting(deviceInfo.deviceId);
 						}
 						break;
-					case 'audiooutput':
-						if (!this.viewPort) {
-							break;
-						}
-						if (this.activeSpeakerManager) {
-							const newDeviceId = deviceInfo.deviceId === 'default' || isForceUse ? Hardware.getDefaultDeviceIdByGroupId(deviceInfo.groupId, 'audiooutput') : deviceInfo.deviceId;
-							if (newDeviceId) {
-								const audioOutputCount = deviceList.filter(device => device.kind === 'audiooutput').length;
-								this.activeSpeakerManager.onDeviceAdded(newDeviceId, audioOutputCount === 1);
-							}
-							break;
-						}
-						if (deviceInfo.deviceId === 'default' || isForceUse) {
-							const newDeviceId = Hardware.getDefaultDeviceIdByGroupId(deviceInfo.groupId, 'audiooutput');
-							this.viewPort.setSpeakerId(newDeviceId);
-						} else if (!this.viewPort.speakerId) {
-							this.viewPort.setSpeakerId(deviceInfo.deviceId);
-						}
-						break;
 				}
+			}
+			const audioOutputs = deviceList.filter(deviceInfo => deviceInfo.kind === 'audiooutput');
+			if (audioOutputs.length === 0 || !this.viewPort) {
+				return;
+			}
+
+			// One target per event: 'default' and the device itself arrive together after a reconnect,
+			// and applying them one by one would switch the sink twice.
+			if (this.activeSpeakerManager) {
+				let targetDeviceId = '';
+				for (const deviceInfo of audioOutputs) {
+					const newDeviceId = deviceInfo.deviceId === 'default' || isForceUse ? Hardware.getDefaultDeviceIdByGroupId(deviceInfo.groupId, 'audiooutput') : deviceInfo.deviceId;
+					targetDeviceId = newDeviceId || targetDeviceId;
+				}
+				if (targetDeviceId) {
+					this.activeSpeakerManager.onDeviceAdded(targetDeviceId, audioOutputs.length === 1);
+				}
+				return;
+			}
+
+			// the stored choice itself: defaultSpeaker would stand in the first output for a choice missing from the list
+			const savedSpeaker = Hardware.savedSpeaker;
+			let targetDeviceId = null;
+			for (const deviceInfo of audioOutputs) {
+				if (deviceInfo.deviceId === 'default' || isForceUse) {
+					targetDeviceId = Hardware.getDefaultDeviceIdByGroupId(deviceInfo.groupId, 'audiooutput');
+				} else if (deviceInfo.deviceId === this.viewPort.speakerId || savedSpeaker !== '' && deviceInfo.deviceId === savedSpeaker) {
+					targetDeviceId = deviceInfo.deviceId;
+				} else if (!this.viewPort.speakerId && targetDeviceId === null) {
+					targetDeviceId = deviceInfo.deviceId;
+				}
+			}
+			if (targetDeviceId !== null) {
+				// A reconnected output keeps its id, so the view has to apply it again to reach the elements.
+				this.viewPort.setSpeakerId(targetDeviceId, {
+					force: targetDeviceId === this.viewPort.speakerId
+				});
 			}
 		}
 		removeDevicesFromCurrentCall(deviceList) {
@@ -38681,6 +48519,9 @@ this.BX = this.BX || {};
 							if (!deviceId) {
 								deviceId = microphoneIds.length > 0 ? microphoneIds[0] : '';
 							}
+							this.#logMicrophoneDeviceSwitch(deviceId ? call_lib_mediaLog.MediaReason.DeviceRemoved : call_lib_mediaLog.MediaReason.NoDevicesLeft, {
+								deviceId
+							});
 							this.currentCall.setMicrophoneId(deviceId);
 							if (this.currentCall.provider === call_mapping.Provider.Bitrix) {
 								this.viewPort.setMicrophoneId(deviceId);
@@ -38690,7 +48531,24 @@ this.BX = this.BX || {};
 					case 'videoinput':
 						if (this.currentCall.cameraId == deviceInfo.deviceId) {
 							const cameraIds = Object.keys(Hardware.cameraList);
+							this.#logCameraDeviceSwitch(cameraIds.length > 0 ? call_lib_mediaLog.MediaReason.DeviceRemoved : call_lib_mediaLog.MediaReason.NoDevicesLeft, {
+								deviceId: cameraIds.length > 0 ? cameraIds[0] : ''
+							});
 							this.currentCall.setCameraId(cameraIds.length > 0 ? cameraIds[0] : '');
+
+							// The torn-down renderer reports the loss as an empty stream, which reads as a failure. With
+							// no camera left there is nothing to bring back: the loss is a decision, and the intent goes
+							// out with it, or the recovery chases a device that does not exist.
+							if (cameraIds.length === 0) {
+								Hardware.setIsCameraOn({
+									isCameraOn: false,
+									reason: CameraStateReason.Policy,
+									trace: {
+										source: call_lib_mediaLog.MediaSource.System,
+										reason: call_lib_mediaLog.MediaReason.NoDevicesLeft
+									}
+								});
+							}
 						}
 						break;
 					case 'audiooutput':
@@ -38805,7 +48663,12 @@ this.BX = this.BX || {};
 						return true;
 					},
 					onCancel: () => {
-						reject();
+						// A bare reject() arrives at the error handlers as a rejection of nothing, where it is
+						// counted as an unclassified failure of the entry. This outcome is the user's own
+						// choice, and it says so by its code.
+						const cancellation = new Error('The user kept the document editor open');
+						cancellation.code = UserCancellationCode.documentEditorKept;
+						reject(cancellation);
 						return true;
 					}
 				});
@@ -38860,7 +48723,7 @@ this.BX = this.BX || {};
 			const isBitrixCall = this.currentCall?.provider === call_mapping.Provider.Bitrix;
 			const cloudRecordingEnabled = isPlainCall && this.currentCall?.isCloudRecordFeaturesEnabled || isBitrixCall;
 			if (this.hasActiveCall() && CallCloudRecord.serviceEnabled && cloudRecordingEnabled) {
-				this.recordingUiService?.showCloudRecordPromo(this.currentCall.isCloudRecordFeaturesEnabled, this.currentCall.id);
+				this.recordingUiService?.showCloudRecordPromo(this.currentCall.isCloudRecordFeaturesEnabled, Util.getAnalyticsCallIdentifier(this.currentCall));
 			}
 		}
 
@@ -38928,16 +48791,16 @@ this.BX = this.BX || {};
 
 		_onCallNotificationClose() {
 			clearTimeout(this.hideIncomingCallTimeout);
-			this.messengerFacade.stopRepeatSound(this.audioRingtone);
+			this.#stopIncomingRingtone();
 			if (this.callNotification) {
 				this.callNotification.destroy();
 			}
 		}
 		_onCallNotificationDestroy() {
-			this.messengerFacade.stopRepeatSound(this.audioRingtone);
+			this.#stopIncomingRingtone();
 			this.callNotification = null;
 		}
-		async _onCallNotificationButtonClick(e) {
+		async _onCallNotificationButtonClick(e, notificationCall = null) {
 			const {
 				button,
 				mediaParams
@@ -38945,12 +48808,17 @@ this.BX = this.BX || {};
 			clearTimeout(this.hideIncomingCallTimeout);
 			this.callNotification.close();
 			if (button === 'answer') {
-				if (this.currentCall && !this.answeredOrDeclinedCalls.has(Util.getCallIdentifier(this.currentCall))) {
-					this.answeredOrDeclinedCalls.add(Util.getCallIdentifier(this.currentCall));
+				if (this.#canAnswerFromNotification()) {
+					const currentCallId = Util.getCallIdentifier(this.currentCall);
+					const generation = this.incomingCallGenerationByCall.get(this.currentCall) ?? this.incomingCallGenerations.get(currentCallId) ?? this.#getIncomingCallHandledStorageValue(this.#getIncomingCallGenerationStorageKey(currentCallId));
+					this.answeredOrDeclinedCalls.add(currentCallId);
 					const callParams = {
 						id: this.currentCall?.id,
 						uuid: this.currentCall?.uuid,
-						scheme: this.currentCall?.scheme || CallScheme$1.classic
+						scheme: this.currentCall?.scheme || CallScheme$1.classic,
+						...(main_core.Type.isPlainObject(generation) ? {
+							generation
+						} : {})
 					};
 					if (!im_v2_lib_desktopApi.DesktopApi.isDesktop()) {
 						this.onAnswerButtonClick(mediaParams, callParams);
@@ -38972,14 +48840,16 @@ this.BX = this.BX || {};
 					});
 				}
 			} else if (button === 'decline') {
-				if (this.currentCall) {
-					const callId = Util.getCallIdentifier(this.currentCall);
+				const hasCurrentNotificationCall = this.currentCall && (notificationCall === null || Util.getCallIdentifier(this.currentCall) === Util.getCallIdentifier(notificationCall));
+				const call = hasCurrentNotificationCall ? this.currentCall : notificationCall;
+				if (call) {
+					const callId = Util.getCallIdentifier(call);
 					this.answeredOrDeclinedCalls.add(callId);
+					this.#storeHandledIncomingCall(call, IncomingCallHandledReason.declined);
 					this.ignoreDeclinedCallsTimeout[callId] = setTimeout(() => this.answeredOrDeclinedCalls.delete(callId), 15000);
-					this.#teardownCallConnection();
 					call_lib_analytics.Analytics.getInstance().onJoinCall({
-						callId,
-						callType: this.getCallType(),
+						callId: Util.getAnalyticsCallIdentifier(call),
+						callType: this.getCallType(call.provider),
 						mediaParams: {
 							video: Hardware.isCameraOn,
 							audio: !Hardware.isMicrophoneMuted
@@ -38987,23 +48857,27 @@ this.BX = this.BX || {};
 						section: call_lib_analytics.Analytics.AnalyticsSection.callPopup,
 						element: call_lib_analytics.Analytics.AnalyticsElement.answerButton,
 						status: call_lib_analytics.Analytics.AnalyticsStatus.decline,
-						associatedEntity: this.currentCall.associatedEntity,
+						associatedEntity: call.associatedEntity,
 						isVpnActive: this.#isVpnConnected()
 					});
-					this.currentCall.decline(603);
-					this.currentCall = null;
+					call.decline(603);
+					if (this.currentCall === call) {
+						this.#teardownCallConnection();
+						this.currentCall = null;
+					}
 					this.#clearPromotedAdminTimeout();
 				}
 			} else if (button === 'answerConference') {
 				if (this.currentCall && 'id' in this.currentCall.associatedEntity) {
 					call_lib_analytics.Analytics.getInstance().onAnswerConference({
-						callId: Util.getCallIdentifier(this.currentCall)
+						callId: Util.getAnalyticsCallIdentifier(this.currentCall)
 					});
 					this.answeredOrDeclinedCalls.add(Util.getCallIdentifier(this.currentCall));
 					let dialogId = this.currentCall.associatedEntity.id.toString();
 					if (dialogId.startsWith('chat')) {
 						dialogId = dialogId.slice(4);
 					}
+					this.#storeHandledIncomingCall(this.currentCall);
 					this.emit(Events.onOpenVideoConference, {
 						dialogId
 					});
@@ -39011,9 +48885,10 @@ this.BX = this.BX || {};
 			} else if (button === 'skipConference') {
 				if (this.currentCall) {
 					call_lib_analytics.Analytics.getInstance().onDeclineConference({
-						callId: Util.getCallIdentifier(this.currentCall)
+						callId: Util.getAnalyticsCallIdentifier(this.currentCall)
 					});
 					this.answeredOrDeclinedCalls.add(Util.getCallIdentifier(this.currentCall));
+					this.#storeHandledIncomingCall(this.currentCall);
 					this.#teardownCallConnection();
 					this.currentCall.decline();
 					this.currentCall = null;
@@ -39021,11 +48896,24 @@ this.BX = this.BX || {};
 				}
 			}
 		}
+		#canAnswerFromNotification() {
+			if (!this.currentCall) {
+				this.log('Answer skipped: no current call');
+				return false;
+			}
+			const callKey = Util.getCallIdentifier(this.currentCall);
+			if (this.answeredOrDeclinedCalls.has(callKey)) {
+				this.log('Answer skipped: already answered or declined', callKey);
+				return false;
+			}
+			return true;
+		}
 		onAnswerButtonClick(mediaParams, callParams) {
 			// On desktop this method is invoked through a broadcast from the window that shows the incoming
 			// notification, so the answered call may be a different one than the call in this window's slot.
 			// Everything below must therefore address the call from callParams, not the slot content.
 			if (this.initCallPromise) {
+				this.log('Answer skipped: entry in progress', callParams.uuid || callParams.id);
 				return;
 			}
 
@@ -39040,14 +48928,16 @@ this.BX = this.BX || {};
 				this.#pendingOpener = null;
 				return;
 			}
+			const callKey = Util.getCallIdentifier(targetCall);
 			const joinAttempt = {
 				provider: targetCall.provider,
-				callId: Util.getCallIdentifier(targetCall)
+				callId: Util.getAnalyticsCallIdentifier(targetCall)
 			};
 			const decision = decideSlotAction(this.#getSlotSnapshot(), {
-				callKey: joinAttempt.callId
+				callKey
 			});
 			if (decision === SlotDecision.Unfold) {
+				this.log('Answer skipped: slot decision unfold', callKey);
 				this.unfold({
 					isReturnGesture: true
 				});
@@ -39055,32 +48945,67 @@ this.BX = this.BX || {};
 				return;
 			}
 			this.#releaseCallSlot(decision);
+			call_lib_mediaLog.MediaLog.beginCall();
 			if (this.currentCall !== targetCall) {
 				// This window has never held the answered call in its slot, so it has no listeners bound to it.
 				this.currentCall = targetCall;
+				this.incomingCallIds.add(callKey);
+				const rememberedGeneration = this.incomingCallGenerations.get(callKey);
+				const generation = main_core.Type.isPlainObject(callParams.generation) && (!main_core.Type.isPlainObject(rememberedGeneration) || !main_core.Type.isNumber(rememberedGeneration.inviteTimestamp) || callParams.generation.inviteTimestamp >= rememberedGeneration.inviteTimestamp) ? callParams.generation : rememberedGeneration;
+				if (main_core.Type.isPlainObject(generation)) {
+					this.incomingCallGenerations.set(callKey, generation);
+					this.incomingCallGenerationByCall.set(targetCall, generation);
+				}
 				this.bindCallEvents();
 			}
-			const currentCallPromise = isLegacyCall ? Promise.resolve() : call_lib_callTokenManager.CallTokenManager.getToken(this.currentCall.associatedEntity.chatId);
+
+			// The call this entry answers, held on its own: `this.currentCall` is the slot, and by the time
+			// the token arrives the slot may hold another call or nothing at all.
+			const answeredCall = this.currentCall;
+			const entryLostTheCall = () => this.currentCall !== answeredCall;
+			const currentCallPromise = isLegacyCall ? Promise.resolve() : call_lib_callTokenManager.CallTokenManager.getToken(answeredCall.associatedEntity.chatId, {
+				timeoutMs: ANSWER_CALL_TOKEN_TIMEOUT_MS
+			});
 
 			// Take the shared entry lock only now: leaveCurrentCall() inside #releaseCallSlot() resets it.
 			this.initCallPromise = currentCallPromise;
 			let answerConfig = null;
+			let cameraBeforeEntry = null;
+			let answerResult = null;
 			const getCallForAnswer = () => isLegacyCall ? CallEngineLegacy.getCallWithId(callParams.id) : CallEngine.getCallWithId(callParams.uuid, answerConfig);
 			currentCallPromise.then(callToken => {
+				if (entryLostTheCall()) {
+					// Nothing to join any more: the call ended while the token was loading, or another entry
+					// took the slot. Joining the room now would enter a call nobody is waiting for, and the
+					// failure that followed used to be reported as an error of the entry.
+					this.log('The call was destroyed or replaced while the call token was loading');
+					this.#releaseEntryLock(currentCallPromise);
+					return null;
+				}
+				if (!isLegacyCall && !callToken) {
+					// Without a token /v2/join is refused, and the refusal arrives as an unclassified failure
+					// of the room. The entry says what is missing instead, under the name the start path uses.
+					throw Util.createEmptyCallTokenError();
+				}
 				answerConfig = {
-					provider: this.currentCall.provider,
+					provider: answeredCall.provider,
 					entityType: 'chat',
-					entityId: this.currentCall.associatedEntity.id,
+					entityId: answeredCall.associatedEntity.id,
 					videoEnabled: Boolean(mediaParams.video),
 					enableMicAutoParameters: Hardware.enableMicAutoParameters,
 					joinExisting: true,
 					roomId: callParams.uuid,
 					debug: this.debug,
 					token: callToken,
-					chatInfo: this.currentCall.associatedEntity
+					chatInfo: answeredCall.associatedEntity,
+					cameraTrace: {
+						source: call_lib_mediaLog.MediaSource.Join,
+						reason: call_lib_mediaLog.MediaReason.UserChoice
+					}
 				};
+				cameraBeforeEntry = Hardware.isCameraOn;
 
-				// Q-F1: for incoming, /v2/join fires here (getCallWithId -> createCall).
+				// For incoming, /v2/join fires here (getCallWithId -> createCall).
 				// Guests defer it until the lobby has persisted the new name, so the
 				// first /v2/join carries the fresh guest token.
 				if (this.#isGuestUser()) {
@@ -39088,11 +49013,22 @@ this.BX = this.BX || {};
 				}
 				return getCallForAnswer();
 			}).then(result => {
+				if (entryLostTheCall()) {
+					// The slot was lost while /v2/join was in flight. There is nothing to build, but the
+					// room already counts this entry in and the lock is still held: both are given back
+					// here, the same way the guest branch does after its deferred join.
+					this.log('The call was destroyed or replaced while joining the room');
+					this.#dropPreAttachCall(result);
+					this.#releaseEntryLock(currentCallPromise);
+					return;
+				}
+				answerResult = result;
 				if (im_v2_lib_desktopApi.DesktopApi.isDesktop()) {
 					im_v2_lib_desktopApi.DesktopApi.activateWindow();
 				}
 				if (!this.isUserAgentSupported()) {
 					this.log('Error: unsupported user agent');
+					this.#storeHandledIncomingCall(this.currentCall);
 					this.#teardownCallConnection();
 					this.currentCall.decline();
 					this.currentCall = null;
@@ -39124,6 +49060,7 @@ this.BX = this.BX || {};
 					if (isGuest) {
 						const lobbyResult = await this.#runGuestLobbyAndPersistName();
 						if (lobbyResult === null) {
+							this.log('Answer skipped: guest left the lobby', callKey);
 							this.currentCall?.decline();
 							return;
 						}
@@ -39134,12 +49071,44 @@ this.BX = this.BX || {};
 						return;
 					}
 					if (isGuest) {
-						// Deferred join: /v2/join now carries the fresh guest token (Q-F1).
-						await getCallForAnswer();
+						// Deferred join: /v2/join now carries the fresh guest token, and the room already
+						// counts this entry in — an entry that loses the slot is dropped (#dropPreAttachCall).
+						let joined = null;
+						try {
+							joined = await getCallForAnswer();
+						} catch (error) {
+							// The deferred join fails inside the inner chain, past the outer catch:
+							// route its outcome the same way an incoming answer does.
+							this.#handleAnswerJoinFailure(error, joinAttempt, currentCallPromise, callKey);
+							return;
+						}
+						answerResult = joined;
+						if (this.initCallPromise !== currentCallPromise) {
+							this.log('Another entry took the call slot while answering');
+							this.#dropPreAttachCall(joined);
+							return;
+						}
+						if (!this.currentCall) {
+							this.log('The call was destroyed while being answered');
+							this.#dropPreAttachCall(joined);
+							return;
+						}
 					}
 					this.createContainer();
 					const hiddenButtons = this.#getHiddenCallButtons(this.currentCall.provider === call_mapping.Provider.Plain);
-					Hardware.isCameraOn = mediaParams.video && Hardware.hasCamera();
+					Hardware.setIsCameraOn({
+						isCameraOn: mediaParams.video && Hardware.hasCamera(),
+						reason: CameraStateReason.User,
+						trace: {
+							source: call_lib_mediaLog.MediaSource.Join,
+							reason: call_lib_mediaLog.MediaReason.UserChoice
+						}
+					});
+					this.#logCameraInitialState({
+						requested: mediaParams.video,
+						previous: cameraBeforeEntry,
+						joinResult: answerResult
+					});
 					const isBitrixCall = this.currentCall.provider === call_mapping.Provider.Bitrix;
 					this.viewPort = await this.#buildCallViewPort({
 						users: this.currentCall.users,
@@ -39182,6 +49151,11 @@ this.BX = this.BX || {};
 								[id]: user
 							});
 							this.viewPort.addUser(id, UserState.Connected);
+							this.viewPort.setUiState(call_mapping.ViewUiState.Connected);
+							this.#unblockButtonsOnUserConnected(this.currentCall.callFromMobile);
+							if (shouldUnblockAddUserOnAnswer(this.currentCall.provider, isGroupCall, this.currentCall.callFromMobile, Boolean(this.messengerFacade.showUserSelector), this.#isGuestUser())) {
+								this.viewPort.unblockAddUser();
+							}
 						}
 					}
 					this.viewPort.show();
@@ -39194,12 +49168,19 @@ this.BX = this.BX || {};
 					this.copilotUiService?.showNotify({
 						isCopilotActive: this.currentCall.isCopilotActive,
 						provider: this.currentCall.provider,
-						callId: Util.getCallIdentifier(this.currentCall)
+						callId: Util.getAnalyticsCallIdentifier(this.currentCall)
 					});
 					this.#showCloudRecordPromo();
 					this.checkVpnStatus();
 					this.#applyDefaultDevicesToCurrentCall();
-					Hardware.isMicrophoneMuted = !mediaParams.audio;
+					this.#logMicrophoneJoinState(!mediaParams.audio, call_lib_mediaLog.MediaReason.UserChoice);
+					Hardware.setIsMicrophoneMuted({
+						isMicrophoneMuted: !mediaParams.audio,
+						trace: {
+							source: call_lib_mediaLog.MediaSource.Join,
+							reason: call_lib_mediaLog.MediaReason.UserChoice
+						}
+					});
 					this.currentCall.answer({
 						enableMicAutoParameters: Hardware.enableMicAutoParameters
 					});
@@ -39211,9 +49192,44 @@ this.BX = this.BX || {};
 					this.#releaseEntryLock(currentCallPromise);
 				});
 			}).catch(error => {
-				this.#releaseEntryLock(currentCallPromise);
-				this.#handleJoinCallError(error, joinAttempt);
+				this.#handleAnswerJoinFailure(error, joinAttempt, currentCallPromise, callKey);
 			});
+		}
+
+		/**
+		 * Outcome of an answer that failed on the token or on /v2/join, before any call window exists.
+		 *
+		 * @param {Error|Object|string} error
+		 * @param {{provider: ?string, callId: ?(string|number)}} joinAttempt
+		 * @param {Promise} entryPromise — the chain that took the entry lock
+		 * @param {string|number} callKey — identifier of the answered call
+		 */
+		#handleAnswerJoinFailure(error, joinAttempt, entryPromise, callKey) {
+			const interrupted = this.initCallPromise !== entryPromise || !this.currentCall;
+			this.#releaseEntryLock(entryPromise);
+			let reportedError = error;
+			if (error?.name === 'AbortError' && error.lastAttemptError) {
+				reportedError = error.lastAttemptError;
+				reportedError.message = `${reportedError.message} (interrupted by call end)`;
+			}
+			const errorCode = this.#handleJoinCallError(reportedError, joinAttempt);
+			if (!interrupted && reportedError?.isRoomClosed !== true) {
+				// The call stays offered: the handled mark of the answer click must not drop its repeated invites
+				// nor the next answer click.
+				if (Util.getCallIdentifier(this.currentCall) === callKey) {
+					this.answeredOrDeclinedCalls.delete(callKey);
+				}
+
+				// The user learns that the answer did not go through — including offline, where the failure
+				// is kept out of analytics on purpose and the toast is the only thing left to say it. It is
+				// shown after the report so that nothing can stand between the failure and the event. An
+				// absent code is what the user chose: #handleJoinCallError leaves early there, and such a
+				// refusal needs no message about itself.
+				if (errorCode !== undefined) {
+					this.#notifyJoinCallFailure(errorCode);
+				}
+			}
+			this.log('Answer failed', errorCode, interrupted ? 'interrupted' : '');
 		}
 
 		/**
@@ -39223,6 +49239,28 @@ this.BX = this.BX || {};
 		 *
 		 * @param {Promise} entryPromise — the chain that took the lock
 		 */
+		/**
+		 * Drop the local call object of a `/v2/join` whose entry turned out to be outdated.
+		 *
+		 * WHAT THIS DOES: `destroy()` takes the call out of `CallEngine.calls` through its `onDestroy`
+		 * and clears its local state, so nothing reuses the connection data of an entry we abandoned.
+		 *
+		 * WHAT THIS DOES NOT DO, stated because an earlier version of this comment claimed otherwise:
+		 * it does NOT give the room back on the balancer. The only client-side release is
+		 * `CallApi.hangup()`, which leaves over the signalling socket — and before `answer()` there is
+		 * no `CallApi` at all (`BitrixCall` inherits `AbstractCall.destroy()`, which touches neither;
+		 * the legacy class guards its own release with `if (this.CallApi)` and so skips it too).
+		 * `/v2/join` has no HTTP counterpart to undo it. Until the balancer offers one, the abandoned
+		 * entry stays until its own cleanup, and `hangup()` here would be no better: it refuses with
+		 * "Hangup in wrong state" unless the call is `ready`, which only `answer()` / `inviteUsers()`
+		 * raise.
+		 */
+		#dropPreAttachCall(joinResult) {
+			const abandoned = joinResult?.call;
+			if (abandoned && abandoned !== this.currentCall) {
+				abandoned.destroy?.();
+			}
+		}
 		#releaseEntryLock(entryPromise) {
 			if (this.initCallPromise === entryPromise) {
 				this.initCallPromise = null;
@@ -39293,6 +49331,7 @@ this.BX = this.BX || {};
 			this.copilotUiService = null;
 			this.floatingWindowService?.destroy();
 			this.floatingWindowService = null;
+			this.#reactionsUiService.destroy();
 			this.viewPort = null;
 			this.autoCloseCallView = true;
 			if (hasSidebar) {
@@ -39360,7 +49399,7 @@ this.BX = this.BX || {};
 						return;
 					}
 					call_lib_analytics.Analytics.getInstance().onShowChat({
-						callId: Util.getCallIdentifier(this.currentCall),
+						callId: Util.getAnalyticsCallIdentifier(this.currentCall),
 						callType: this.getCallType()
 					});
 					this.messengerFacade.openMessenger(this.currentCall.associatedEntity.id);
@@ -39387,7 +49426,8 @@ this.BX = this.BX || {};
 				microphoneSideIcon: this._onCallViewMicrophoneSideIconClick.bind(this),
 				feedback: this._onCallViewFeedbackButtonClick.bind(this),
 				callcontrol: this._onCallcontrolButtonClick.bind(this),
-				copilot: this._onCallViewCopilotButtonClick.bind(this)
+				copilot: this._onCallViewCopilotButtonClick.bind(this),
+				reactions: () => this.#reactionsUiService.onButtonClick(e)
 			};
 			if (main_core.Type.isFunction(handlers[buttonName])) {
 				handlers[buttonName].call(this, e);
@@ -39417,7 +49457,8 @@ this.BX = this.BX || {};
 				...this.#getAnalyticsCallParams()
 			});
 			const floorState = this.viewPort.getUserFloorRequestState(CallEngine.getCurrentUserId());
-			const talkingState = this.viewPort.getUserTalking(CallEngine.getCurrentUserId());
+			// the local talking flag is cleared only by a late voice-stopped event, not by muting
+			const talkingState = this.viewPort.getUserTalking(CallEngine.getCurrentUserId()) && !this.currentCall?.muted;
 			this.viewPort.setUserFloorRequestState(CallEngine.getCurrentUserId(), !floorState);
 			if (this.currentCall) {
 				this.currentCall.requestFloor(!floorState);
@@ -39425,7 +49466,7 @@ this.BX = this.BX || {};
 			clearTimeout(this.callViewFloorRequestTimeout);
 			if (talkingState && !floorState) {
 				this.callViewFloorRequestTimeout = setTimeout(() => {
-					if (this.currentCall) {
+					if (this.currentCall && !this.currentCall.muted) {
 						this.currentCall.requestFloor(false);
 					}
 				}, 1500);
@@ -39520,10 +49561,12 @@ this.BX = this.BX || {};
 			// Skip the device getters while Hardware is not initialized (they throw),
 			// so the mute intent is still recorded via setIsMicrophoneMuted below.
 			if (!e.muted && Hardware?.initialized && !Hardware.hasMicrophone()) {
+				this.#logMicrophoneCommandDropped(e, call_lib_mediaLog.MediaReason.NoDevices);
 				return;
 			}
 			const currentRoom = this.currentCall?.currentRoom?.();
 			if (currentRoom && currentRoom.speaker != this.userId && !e.muted) {
+				this.#logMicrophoneCommandDropped(e, call_lib_mediaLog.MediaReason.NotRoomSpeaker);
 				this.currentCall.requestRoomSpeaker();
 				return;
 			}
@@ -39534,7 +49577,8 @@ this.BX = this.BX || {};
 			}
 			Hardware.setIsMicrophoneMuted({
 				isMicrophoneMuted: e.muted,
-				calledProgrammatically: Boolean(e.calledProgrammatically)
+				calledProgrammatically: Boolean(e.calledProgrammatically),
+				trace: this.#traceFrom(e)
 			});
 			this.notificationService?.closeMutePopup();
 			if (!e.muted) {
@@ -39554,6 +49598,21 @@ this.BX = this.BX || {};
 			}
 		}
 		_onCallViewToggleMuteButtonClick(e) {
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.MicToggleRequested,
+				kind: call_lib_mediaLog.MediaKind.Microphone,
+				...this.#traceFrom(e),
+				requested: !e.muted
+			});
+
+			// while the system holds the input muted, a toggle would only flip a choice the user cannot hear
+			// the effect of; the push-to-talk release still returns the choice made before the hold
+			if (this.currentCall?.microphoneMutedBySystem === true && e.origin !== call_lib_mediaLog.MediaSource.PushToTalk) {
+				this.#logMicrophoneCommandDropped(e, call_lib_mediaLog.MediaReason.MutedBySystem);
+				this.notificationService?.showMicrophoneMutedBySystem();
+				return;
+			}
+
 			// the report goes out after the command, not before it: the handler applies the state
 			// synchronously, but leaves silently when there is no microphone and when the user is
 			// not the room speaker, and an unapplied command must not reach analytics
@@ -39619,7 +49678,7 @@ this.BX = this.BX || {};
 		#getRecordButtonState() {
 			return {
 				isCloudRecordFeaturesEnabled: this.currentCall?.isCloudRecordFeaturesEnabled ?? false,
-				callId: this.currentCall?.id,
+				callId: Util.getAnalyticsCallIdentifier(this.currentCall),
 				isServiceEnabled: CallCloudRecord.serviceEnabled,
 				canRecord: this.#canCommonRecord(),
 				isRecordLimitReached: this.#isRecordLimitReached()
@@ -39629,12 +49688,14 @@ this.BX = this.BX || {};
 		/**
 		 * The recording limit is applied by the view before the click ever reaches this controller
 		 * (`onClickButtonWithLimit`): the button opens the limit article instead of the menu, so it must
-		 * announce no layer either. Read from the portal features, the same source the view reads.
+		 * announce no layer either. Read from the portal features, the same source the view reads, down to
+		 * its default: a limit the portal said nothing about restricts nothing.
 		 *
 		 * @group CommonRecord
 		 */
 		#isRecordLimitReached() {
-			return !Util.getCallFeatures()?.call_record?.enable;
+			const recordLimit = Util.getCallFeatures()?.call_record;
+			return Boolean(recordLimit) && !recordLimit.enable;
 		}
 
 		/**
@@ -39808,7 +49869,7 @@ this.BX = this.BX || {};
 			this.copilotUiService?.onButtonClick({
 				isCopilotActive: this.currentCall?.isCopilotActive ?? false,
 				isCopilotFeaturesEnabled: !isLegacyCall && isPlainCall && (this.currentCall?.isCopilotFeaturesEnabled ?? false) || isBitrixCall,
-				callId: this.currentCall?.id
+				callId: Util.getAnalyticsCallIdentifier(this.currentCall)
 			});
 		}
 		#onUpdateCallCopilotState(state) {
@@ -39828,7 +49889,7 @@ this.BX = this.BX || {};
 				this.copilotUiService?.showNotify({
 					isCopilotActive: this.currentCall.isCopilotActive,
 					provider: this.currentCall.provider,
-					callId: Util.getCallIdentifier(this.currentCall),
+					callId: Util.getAnalyticsCallIdentifier(this.currentCall),
 					force: true,
 					errorCode
 				});
@@ -39838,7 +49899,7 @@ this.BX = this.BX || {};
 				this.copilotUiService?.showNotify({
 					isCopilotActive: this.currentCall.isCopilotActive,
 					provider: this.currentCall.provider,
-					callId: Util.getCallIdentifier(this.currentCall)
+					callId: Util.getAnalyticsCallIdentifier(this.currentCall)
 				});
 			} else {
 				this.copilotUiService?.closeNotify();
@@ -39857,21 +49918,32 @@ this.BX = this.BX || {};
 			error,
 			isCopilotActive
 		}) {
-			// Read before the early return on the tariff: on a portal with that flag down the mark
-			// would otherwise never be taken off.
-			const ownAttemptDirection = this.#copilotOwnAttempt.consume(Util.getCallIdentifier(this.currentCall));
+			// Both are read before the early return on the tariff: on a portal with that flag down the mark
+			// and the window would otherwise never be taken off.
+			const callIdentifier = Util.getCallIdentifier(this.currentCall);
+			const ownAttemptDirection = this.#copilotOwnAttempt.consume(callIdentifier);
+			// The recorder turned on, or the attempt is over. DESTROYED is read off the code and not off
+			// the error, because the engine blanks the error of that very code on purpose: the field
+			// serves the notifications and the state of the button, not this question. UNAVAILABLE stays
+			// out of the list - on a live group call it is the FIRST status, the answer to joining the
+			// room, and the recorder turns on about a second later. Leaving it out works only because the
+			// engine blanks the error of UNAVAILABLE as well: otherwise the Boolean(error) term would settle
+			// the question on that very first status.
+			const isSettlingStatus = [RecorderStatus.ENABLED, RecorderStatus.DESTROYED].includes(code) || Boolean(error);
+			const isAutostartChance = this.#copilotAutostartWindow.takeChance(callIdentifier, isSettlingStatus);
 			this.#onUpdateCallCopilotState(isCopilotActive);
 			if (!CallAI.tariffAvailable) {
 				this.copilotUiService?.unblockCopilotButton();
 				return;
 			}
+
+			// The condition is complete on purpose and stands outside the isCopilotInitialized wrapper below:
+			// that flag is raised by the engine right before the event, so nesting the branch would add
+			// another term, true by accident rather than by rule.
+			if (this.getCallType() === call_lib_analytics.Analytics.AnalyticsType.group && code === RecorderStatus.ENABLED && isCopilotActive && ownAttemptDirection === null && isAutostartChance && String(this.currentCall.initiatorId) === String(this.userId) && CallAI.autoStartRecordingAvailable) {
+				this.#reportAutostartIfThePortalStartedIt();
+			}
 			if (this.currentCall.isCopilotInitialized) {
-				if (!this.currentCall.initiatorId && isCopilotActive) {
-					this.sendStartCopilotRecordAnalytics({
-						isFailure: false,
-						isAutostart: true
-					});
-				}
 				this.copilotUiService?.unblockCopilotButton();
 			}
 			if (error) {
@@ -39902,9 +49974,57 @@ this.BX = this.BX || {};
 				this.copilotUiService?.showNotify({
 					isCopilotActive: this.currentCall.isCopilotActive,
 					provider: this.currentCall.provider,
-					callId: Util.getCallIdentifier(this.currentCall)
+					callId: Util.getAnalyticsCallIdentifier(this.currentCall)
 				});
 			}
+		}
+
+		/**
+		 * Asks the portal whether the recording of this chat starts by itself, and reports the autostart
+		 * only if it says yes. The portal counts the composition of the chat the way it counts it for the
+		 * call, so the client no longer compares a chat size of its own: the two counts differed by the
+		 * bots of the chat, and the difference was reported as somebody else's manual start.
+		 *
+		 * The question is asked here rather than at the start of the call because here it is asked at most
+		 * once per call - the six terms in front of the call site have already settled that this
+		 * transition can only be the autostart - and the start of the call is left untouched.
+		 *
+		 * A portal that does not answer leaves the autostart unreported. That is a knowing choice: an
+		 * invented report pushes the ratio of events to calls above 1.0 and lands straight in the
+		 * acceptance of the feature, while a missing one only lowers a coverage no share was promised of.
+		 *
+		 * @private
+		 */
+		#reportAutostartIfThePortalStartedIt() {
+			const reportedCall = Util.getCallIdentifier(this.currentCall);
+			const chatId = Number(this.currentCall.associatedEntity?.chatId);
+			// Taken before the round trip: the measurements belong to the status, and by the time the
+			// answer arrives the slot may hold another call.
+			const params = this.#getStartCopilotRecordAnalyticsParams({
+				isFailure: false,
+				isAutostart: true
+			});
+			if (!chatId) {
+				return;
+			}
+
+			// The failure handler is passed to then(), not chained as catch(): an exception of the success
+			// handler must never be read as a refusal of the portal.
+			void BX.ajax.runAction('call.Call.isAutoStartRecordingAvailableInChat', {
+				data: {
+					chatId
+				}
+			}).then(response => {
+				// The call left the slot over the round trip: the report would describe a call nobody
+				// asked about.
+				if (!this.#isCallStillInSlot(reportedCall)) {
+					return;
+				}
+				if (response?.data?.available !== true) {
+					return;
+				}
+				call_lib_analytics.Analytics.getInstance().copilot.onAIRecordStart(params);
+			}, () => {});
 		}
 
 		/**
@@ -39970,11 +50090,30 @@ this.BX = this.BX || {};
 			errorCode = null,
 			isAutostart
 		}) {
+			call_lib_analytics.Analytics.getInstance().copilot.onAIRecordStart(this.#getStartCopilotRecordAnalyticsParams({
+				isFailure,
+				errorCode,
+				isAutostart
+			}));
+		}
+
+		/**
+		 * Snapshots what the report is made of, so a caller that sends it after a round trip does not read
+		 * the controller a second time.
+		 *
+		 * @param {Object} params see sendStartCopilotRecordAnalytics
+		 * @private
+		 */
+		#getStartCopilotRecordAnalyticsParams({
+			isFailure,
+			errorCode = null,
+			isAutostart
+		}) {
 			const params = {
 				...this.#getAnalyticsCallParams(),
 				isFailure,
 				errorCode,
-				chatUserCount: this.currentCall?.associatedEntity?.userCounter,
+				chatUserCount: this.currentCall?.associatedEntity?.userCounter ?? 0,
 				isAutostart
 			};
 
@@ -39983,27 +50122,34 @@ this.BX = this.BX || {};
 			if (userCount) {
 				params.userCount = userCount + 1;
 			}
-			call_lib_analytics.Analytics.getInstance().copilot.onAIRecordStart(params);
+			return params;
 		}
-		_onCallViewToggleScreenSharingButtonClick() {
-			call_lib_analytics.Analytics.getInstance().onScreenShareBtnClick({
-				...this.#getAnalyticsCallParams()
-			});
+		_onCallViewToggleScreenSharingButtonClick(e = {}) {
+			if (!e?.calledProgrammatically) {
+				call_lib_analytics.Analytics.getInstance().onScreenShareBtnClick({
+					...this.#getAnalyticsCallParams()
+				});
+			}
 			if (this.featureScreenSharing === FeatureState.Limited) {
+				this.#logScreenShareStartBlocked(e, call_lib_mediaLog.MediaReason.TariffLimit);
 				this.messengerFacade.openHelpArticle('call_screen_sharing');
 				return;
 			}
 			if (this.featureScreenSharing === FeatureState.Disabled) {
+				this.#logScreenShareStartBlocked(e, call_lib_mediaLog.MediaReason.Disabled);
 				return;
 			}
 			if (this.currentCall.isScreenSharingStarted()) {
 				this.floatingWindowService?.hideScreenShareWindow();
-				this.layoutService?.closeWebScreenSharePopup();
-				this.currentCall.stopScreenSharing();
+				this.layoutService?.endWebScreenShareSession();
+				this.currentCall.stopScreenSharing({
+					reason: this.#screenStopReason(e)
+				});
 				if (this.#isCommonRecordStarted() && this.#canLocalRecord()) {
 					BXDesktopSystem.CallRecordStopSharing();
 				}
 			} else {
+				this.#logScreenShareStartRequested(this.#traceFrom(e).source, false);
 				this.currentCall.startScreenSharing();
 				this.togglePictureInPictureCallWindow({
 					isForceOpen: true
@@ -40018,14 +50164,23 @@ this.BX = this.BX || {};
 		}
 		_onCallViewToggleVideoButtonClickHandler(e) {
 			if (!Hardware.initialized) {
+				this.#logCameraToggleRejected(e, call_lib_mediaLog.MediaReason.NoHardware);
 				return;
 			}
+
+			// the camera has been decided on since the effect failed to start, so there is nothing
+			// left for a late measurement to give back
+			this.#backgroundPublication.forgetCameraTakenByFailure();
 			if (e.video && Object.values(Hardware.cameraList).length === 0) {
+				this.#logCameraToggleRejected(e, call_lib_mediaLog.MediaReason.NoDevices);
 				return;
 			}
 			Hardware.setIsCameraOn({
 				isCameraOn: e.video,
-				calledProgrammatically: Boolean(e.calledProgrammatically)
+				// The button itself is the user; a programmatic caller says whose decision it carries.
+				reason: e.reason ?? CameraStateReason.User,
+				calledProgrammatically: Boolean(e.calledProgrammatically),
+				trace: this.#traceFrom(e)
 			});
 			if (!e.video && !this.currentCall.isScreenSharingStarted()) {
 				this.viewPort.releaseLocalMedia();
@@ -40039,6 +50194,12 @@ this.BX = this.BX || {};
 		}
 		_onCallViewToggleVideoButtonClick(e) {
 			e.video = Boolean(e.video);
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.CameraToggleRequested,
+				kind: call_lib_mediaLog.MediaKind.Camera,
+				...this.#traceFrom(e),
+				requested: e.video
+			});
 			call_lib_analytics.Analytics.getInstance().onToggleCamera({
 				video: e.video,
 				...this.#getAnalyticsCallParams()
@@ -40085,6 +50246,11 @@ this.BX = this.BX || {};
 
 			// the pick is remembered regardless of the right to broadcast, applying it to the call is not
 			Hardware.defaultCamera = e.deviceId;
+			if (this.currentCall) {
+				this.#logCameraDeviceSwitch(call_lib_mediaLog.MediaReason.Manual, {
+					deviceId: e.deviceId
+				}, Util.havePermissionToBroadcast('cam') ? null : call_lib_mediaLog.MediaReason.NoPermission);
+			}
 			if (this.currentCall && Util.havePermissionToBroadcast('cam')) {
 				this.currentCall.setCameraId(e.deviceId);
 			}
@@ -40096,6 +50262,9 @@ this.BX = this.BX || {};
 				this.#callsWithManualMicrophone.add(this.currentCall);
 				// the view only mirrors the pick for the selector, the device is re-captured by the engine
 				this.viewPort.setMicrophoneId(e.deviceId);
+				this.#logMicrophoneDeviceSwitch(call_lib_mediaLog.MediaReason.Manual, {
+					deviceId: e.deviceId
+				}, Util.havePermissionToBroadcast('mic') ? null : call_lib_mediaLog.MediaReason.NoPermission);
 				if (Util.havePermissionToBroadcast('mic')) {
 					this.currentCall.setMicrophoneId(e.deviceId);
 				}
@@ -40103,7 +50272,9 @@ this.BX = this.BX || {};
 		}
 		_onCallViewReplaceSpeaker(e) {
 			if (this.activeSpeakerManager) {
-				this.activeSpeakerManager.setSpeakerId(e.deviceId);
+				this.activeSpeakerManager.setSpeakerId(e.deviceId, {
+					force: e.deviceId === this.activeSpeakerManager.currentDeviceId
+				});
 				return;
 			}
 			Hardware.defaultSpeaker = e.deviceId;
@@ -40169,10 +50340,25 @@ this.BX = this.BX || {};
 			});
 		}
 		_onCallViewChangeNoiseSuppression(e) {
-			Hardware.enableNoiseSuppression = e.allowNoiseSuppression;
-			Hardware.turnNoiseSuppression();
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.MicNoiseSuppression,
+				kind: call_lib_mediaLog.MediaKind.Microphone,
+				source: call_lib_mediaLog.MediaSource.DeviceMenu,
+				action: 'toggle',
+				enabled: Boolean(e.allowNoiseSuppression)
+			});
+			Hardware.switchNoiseSuppression(e.allowNoiseSuppression).catch(error => {
+				this.log('Noise suppression switch failed', error);
+			});
 		}
 		_onCallViewChangeMicAutoParams(e) {
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.MicNoiseSuppression,
+				kind: call_lib_mediaLog.MediaKind.Microphone,
+				source: call_lib_mediaLog.MediaSource.DeviceMenu,
+				action: 'auto_params',
+				enabled: Boolean(e.allowMicAutoParams)
+			});
 			Hardware.enableMicAutoParameters = e.allowMicAutoParams;
 		}
 		_onCallViewChangeFaceImprove(e) {
@@ -40232,6 +50418,9 @@ this.BX = this.BX || {};
 			const currentUser = this.messengerFacade.getCurrentUser?.();
 			if (lobbyResult.userName && lobbyResult.userName !== currentUser?.name) {
 				try {
+					// Taken before the request: the answer carries a JWT minted for the name sent here,
+					// and a rename landing while it flies must leave that JWT undated, not fresh.
+					const tokenEpoch = call_lib_callTokenManager.CallTokenManager.getUserTokenEpoch();
 					// Contract API-01: paired with im GuestService#applyUserToken (guest-name-popup) — keep both in sync.
 					const response = await BX.ajax.runAction('im.v2.Guest.setName', {
 						data: {
@@ -40240,8 +50429,12 @@ this.BX = this.BX || {};
 					});
 					const userToken = response.data?.userToken;
 					if (userToken) {
-						call_lib_callTokenManager.CallTokenManager.setUserToken(userToken);
+						call_lib_callTokenManager.CallTokenManager.setUserToken(userToken, tokenEpoch);
 					}
+					// The name republished to the room on every connect and reconnect lives in the engine
+					// and otherwise follows only pull. Without this a name left there by an earlier rename
+					// would be published over the one this JWT has just announced.
+					CallEngine.setOwnUserName(lobbyResult.userName);
 				} catch (error) {
 					// Soft-fail: keep the previous name/token, do not block joining the call.
 					this.log('Guest setName failed, keeping previous name', error);
@@ -40277,7 +50470,13 @@ this.BX = this.BX || {};
 		}
 		_onCallUserMicrophoneState(e) {
 			if (e.userId === this.userId) {
-				Hardware.isMicrophoneMuted = !e.microphoneState;
+				Hardware.setIsMicrophoneMuted({
+					isMicrophoneMuted: !e.microphoneState,
+					trace: {
+						source: call_lib_mediaLog.MediaSource.System,
+						reason: call_lib_mediaLog.MediaReason.Unspecified
+					}
+				});
 			} else {
 				this.layoutService?.handleUserEvent('onUserMicrophoneState', e);
 			}
@@ -40311,6 +50510,59 @@ this.BX = this.BX || {};
 		_onCallConnectionQualityChanged(e) {
 			this.layoutService?.handleUserEvent('onConnectionQualityChanged', e);
 		}
+
+		// Handles QoS state changes (QoS feature, Phase 2+).
+		// Routes state to the view layer. Only active when isQoSEnabled().
+		// P4.T2: Shows a red notification when OWN connection is 'bad'.
+		//   - New API (server path): notification is driven by the server notify flag via
+		//     _onCallQoSNotifyRequested — no local anti-spam applied here for that path.
+		//   - Legacy/local path: notification triggered when state transitions to 'bad'
+		//     with the existing local anti-spam + "don't show again" checkbox.
+		_onCallQoSStateChanged(e) {
+			if (!isQoSEnabled()) {
+				return;
+			}
+
+			// Local/legacy path: show red notification when OWN connection degrades to 'bad'.
+			// Anti-spam: skip if we already notified within _qosNotifyMinIntervalMs, or
+			// if we have already shown _qosNotifyMaxPerCall notifications this call.
+			// This path is NOT used for server-triggered notifications (handled in _onCallQoSNotifyRequested).
+			if (Number(e.userId) === Number(this.userId) && e.qosState === 'bad' && e.source !== 'server' // server-sourced events use the notify flag path
+			&& this.notificationService) {
+				const now = Date.now();
+				const withinInterval = this._qosNotifyLastTs > 0 && now - this._qosNotifyLastTs < this._qosNotifyMinIntervalMs;
+				const reachedLimit = this._qosNotifyCount >= this._qosNotifyMaxPerCall;
+				if (!withinInterval && !reachedLimit) {
+					this.notificationService.showQoSBadNotification();
+					this._qosNotifyLastTs = now;
+					this._qosNotifyCount += 1;
+				}
+			}
+
+			// Use source from event when available (P3 resolver sets 'server' or 'local').
+			// Fall back to 'server' for Phase 2 remote-participant events that have no source.
+			const source = e.source || 'server';
+			if (this.viewPort) {
+				try {
+					this.viewPort.setUserQosState(e.userId, {
+						state: e.qosState,
+						reason: e.qosReason,
+						source
+					});
+				} catch (error) {
+					console.error('[call.view] View write failed in _onCallQoSStateChanged:', error);
+				}
+			}
+		}
+
+		// Handles server-triggered QoS notification (notify=true in QoSState from new API).
+		// Server throttling is trusted — no local anti-spam applied.
+		_onCallQoSNotifyRequested(e) {
+			if (!isQoSEnabled() || !this.notificationService) {
+				return;
+			}
+			this.notificationService.showQoSBadNotification();
+		}
 		_onCallUserVoiceStarted(e) {
 			// before the local branch: it returns early, and the silence limit must see every signal
 			this.viewPort?.notifySpeechSignal({
@@ -40322,6 +50574,11 @@ this.BX = this.BX || {};
 					this.notificationService?.showMicMutedNotification(this.layoutService?.isFolded ? null : this.viewPort?.buttons?.microphone?.elements?.icon);
 				}
 				if (this.currentCall.muted) {
+					call_lib_mediaLog.MediaLog.write({
+						event: call_lib_mediaLog.MediaLogEvent.MicTalkingWhileMuted,
+						kind: call_lib_mediaLog.MediaKind.Microphone,
+						source: call_lib_mediaLog.MediaSource.System
+					});
 					return;
 				}
 			}
@@ -40346,7 +50603,8 @@ this.BX = this.BX || {};
 			if (Util.isRegularUser(Util.getCurrentUserRole())) {
 				this._onCallViewToggleMuteHandler({
 					muted: true,
-					calledProgrammatically: true
+					calledProgrammatically: true,
+					trace: this.#moderatorTrace(e)
 				});
 			}
 		}
@@ -40355,14 +50613,21 @@ this.BX = this.BX || {};
 			if (Util.isRegularUser(Util.getCurrentUserRole())) {
 				this._onCallViewToggleVideoButtonClickHandler({
 					video: false,
-					calledProgrammatically: true
+					calledProgrammatically: true,
+					reason: CameraStateReason.Policy,
+					trace: this.#moderatorTrace(e)
 				});
 			}
 		}
 		_onAllParticipantsScreenshareMuted(e) {
 			this.notificationService?.showAllParticipantsMutedNotification(e, 'screenshare');
 			if (this.currentCall?.isScreenSharingStarted() && Util.isRegularUser(Util.getCurrentUserRole())) {
-				this._onCallViewToggleScreenSharingButtonClick();
+				const trace = this.#moderatorTrace(e);
+				this._onCallViewToggleScreenSharingButtonClick({
+					calledProgrammatically: true,
+					trace,
+					reason: trace.reason
+				});
 			}
 		}
 		#onCallParticipantMuted = e => {
@@ -40372,17 +50637,22 @@ this.BX = this.BX || {};
 				if (e.data.track?.type === 0) {
 					this._onCallViewToggleMuteHandler({
 						muted: true,
-						calledProgrammatically: true
+						calledProgrammatically: true,
+						trace: this.#personalModeratorTrace()
 					});
 				} else if (e.data.track?.type === 1) {
 					this._onCallViewToggleVideoButtonClickHandler({
 						video: false,
-						calledProgrammatically: true
+						calledProgrammatically: true,
+						reason: CameraStateReason.Policy,
+						trace: this.#personalModeratorTrace()
 					});
 				} else if (e.data.track?.type === 2 && this.currentCall?.isScreenSharingStarted()) {
 					this.floatingWindowService?.hideScreenShareWindow();
-					this.layoutService?.closeWebScreenSharePopup();
-					this.currentCall.stopScreenSharing();
+					this.layoutService?.endWebScreenShareSession();
+					this.currentCall.stopScreenSharing({
+						reason: call_lib_mediaLog.MediaReason.AdminPersonal
+					});
 					if (this.#isCommonRecordStarted() && this.#canLocalRecord()) {
 						BXDesktopSystem.CallRecordStopSharing();
 					}
@@ -40405,7 +50675,13 @@ this.BX = this.BX || {};
 			if (errorCode === DisconnectReason.SignalingReconnectCooldown) {
 				this.messengerFacade.stopRepeatSound('dialtone');
 				this.leaveCurrentCall();
-				Hardware.isMicrophoneMuted = false;
+				Hardware.setIsMicrophoneMuted({
+					isMicrophoneMuted: false,
+					trace: {
+						source: call_lib_mediaLog.MediaSource.Leave,
+						reason: call_lib_mediaLog.MediaReason.Unspecified
+					}
+				});
 				return;
 			}
 			if (isBusinessLeaveReason(errorCode)) {
@@ -40438,8 +50714,34 @@ this.BX = this.BX || {};
 				this.currentCall = null;
 				this.currentCallIsNew = false;
 			}
+
+			// The call is destroyed with its listeners removed, so neither onLeave nor onDestroy runs the
+			// regular teardown: what outlives the call is released here. The floating window stays: with the
+			// call window detached it is the only way back to the error.
+			this.#hangupChildCall();
+			this.#clearSavedScreenStream();
+			this.#stopAllMediaStreams();
+			this.floatingWindowService?.hideScreenShareWindow();
+			this.layoutService?.endWebScreenShareSession();
 			this.#clearPromotedAdminTimeout();
-			Hardware.isMicrophoneMuted = false;
+			// the call is already destroyed, so no engine is left to write the change of the microphone
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.MicForcedReset,
+				kind: call_lib_mediaLog.MediaKind.Microphone,
+				source: call_lib_mediaLog.MediaSource.System,
+				reason: call_lib_mediaLog.MediaReason.ConnectionLost,
+				level: call_lib_mediaLog.MediaLogLevel.Warning,
+				requested: true,
+				cameraOffToo: false,
+				microphoneMuted: Hardware.isMicrophoneMuted
+			});
+			Hardware.setIsMicrophoneMuted({
+				isMicrophoneMuted: false,
+				trace: {
+					source: call_lib_mediaLog.MediaSource.System,
+					reason: call_lib_mediaLog.MediaReason.ConnectionLost
+				}
+			});
 		}
 		#finishCallOnBusinessLeave(errorCode) {
 			// Server business outcome, not a connection failure: finish the call the regular way.
@@ -40460,7 +50762,13 @@ this.BX = this.BX || {};
 				this.leaveCurrentCall();
 			}
 			this.#clearPromotedAdminTimeout();
-			Hardware.isMicrophoneMuted = false;
+			Hardware.setIsMicrophoneMuted({
+				isMicrophoneMuted: false,
+				trace: {
+					source: call_lib_mediaLog.MediaSource.Leave,
+					reason: call_lib_mediaLog.MediaReason.Unspecified
+				}
+			});
 		}
 		_onCallMicrophoneLevel(e) {
 			this.layoutService?.handleUserEvent('onMicrophoneLevel', e);
@@ -40483,7 +50791,13 @@ this.BX = this.BX || {};
 			if (e.speaker === this.userId) {
 				this.viewPort?.setRoomState(call_mapping.ViewRoomState.Speaker);
 			} else {
-				Hardware.isMicrophoneMuted = true;
+				Hardware.setIsMicrophoneMuted({
+					isMicrophoneMuted: true,
+					trace: {
+						source: call_lib_mediaLog.MediaSource.Permission,
+						reason: call_lib_mediaLog.MediaReason.NotRoomSpeaker
+					}
+				});
 				this.viewPort?.muteSpeaker(true);
 				this.viewPort?.setRoomState(call_mapping.ViewRoomState.NonSpeaker);
 			}
@@ -40502,13 +50816,25 @@ this.BX = this.BX || {};
 				externalContainer: this.getExternalContainer()
 			});
 			if (isSpeaker) {
-				Hardware.isMicrophoneMuted = false;
+				Hardware.setIsMicrophoneMuted({
+					isMicrophoneMuted: false,
+					trace: {
+						source: call_lib_mediaLog.MediaSource.Permission,
+						reason: call_lib_mediaLog.MediaReason.Unspecified
+					}
+				});
 				this.viewPort?.setRoomState(call_mapping.ViewRoomState.Speaker);
 				if (e.initiator === this.userId) {
 					this.viewPort?.muteSpeaker(false);
 				}
 			} else {
-				Hardware.isMicrophoneMuted = true;
+				Hardware.setIsMicrophoneMuted({
+					isMicrophoneMuted: true,
+					trace: {
+						source: call_lib_mediaLog.MediaSource.Permission,
+						reason: call_lib_mediaLog.MediaReason.NotRoomSpeaker
+					}
+				});
 				this.viewPort?.muteSpeaker(true);
 				this.viewPort?.setRoomState(call_mapping.ViewRoomState.NonSpeaker);
 			}
@@ -40531,9 +50857,14 @@ this.BX = this.BX || {};
 			if (!this.#isEventFromSlotCall(e?.call)) {
 				return;
 			}
+			this.#storeHandledIncomingCall(e?.call ?? this.currentCall);
 
 			// A classic-scheme call reaches the controller by this event alone, without onLeave.
 			this.#reconnectSeriesReporter.reportCallLost();
+
+			// The window of the autostart is NOT reset here: it is keyed by the call, so it reopens for
+			// the next call on its own. Resetting it would reopen it for THIS call as well, and coming
+			// back into the same call would report somebody else's manual switch as an automatic start.
 			this.#copilotOwnAttempt.reset();
 
 			// Best-effort record_stop for cloud recording when the call is destroyed externally.
@@ -40557,11 +50888,7 @@ this.BX = this.BX || {};
 				this.currentCall = null;
 			}
 			this.#clearPromotedAdminTimeout();
-			if (this.childCall) {
-				this.#removeChildCallEvents(this.childCall);
-				this.childCall.hangup(false, '', true);
-				this.childCall = null;
-			}
+			this.#hangupChildCall();
 			this.#clearSavedScreenStream();
 			this.callWithLegacyMobile = false;
 			this.cameraBlockedForLegacyMobile = false;
@@ -40593,6 +50920,19 @@ this.BX = this.BX || {};
 				delete this.loopTimers[userId];
 			}
 		}
+		#unblockButtonsOnUserConnected(isLegacyMobile) {
+			const isNeedUnblockCameraButton = Hardware.hasCamera() && (this.currentCall.provider === call_mapping.Provider.Bitrix && !Hardware.isCameraOn || this.currentCall.provider === call_mapping.Provider.Plain);
+			const isCopilotFeaturesEnabled = Util.isLegacyCall(this.currentCall.provider, this.currentCall.scheme) && CallAI.serviceEnabled;
+			this.buttonStateService?.unblockOnUserConnected({
+				isLegacyMobile,
+				isNeedUnblockCameraButton,
+				isCopilotFeaturesEnabled,
+				isCommonRecordStateInactive: Util.isCommonRecordStateInactive(this.commonRecord.state)
+			});
+			if (!isLegacyMobile && isNeedUnblockCameraButton) {
+				this.cameraBlockedForLegacyMobile = false;
+			}
+		}
 		_onCallUserStateChanged(e) {
 			setTimeout(this.updateFloatingWindowContent.bind(this), 100);
 			if (this.viewPort) {
@@ -40612,18 +50952,8 @@ this.BX = this.BX || {};
 				this.clearConnectionQualityTimer(e.userId);
 				this.viewPort.setUserConnectionQuality(e.userId, 5);
 				this.viewPort?.notifyUserJoined(e.userId);
-				const isNeedUnblockCameraButton = Hardware.hasCamera() && (this.currentCall.provider === call_mapping.Provider.Bitrix && !Hardware.isCameraOn || this.currentCall.provider === call_mapping.Provider.Plain);
-				const isCopilotFeaturesEnabled = Util.isLegacyCall(this.currentCall.provider, this.currentCall.scheme) && CallAI.serviceEnabled;
-				this.buttonStateService?.unblockOnUserConnected({
-					isLegacyMobile: e.isLegacyMobile,
-					isNeedUnblockCameraButton,
-					isCopilotFeaturesEnabled,
-					isCommonRecordStateInactive: Util.isCommonRecordStateInactive(this.commonRecord.state)
-				});
-				if (!e.isLegacyMobile && isNeedUnblockCameraButton) {
-					this.cameraBlockedForLegacyMobile = false;
-				}
-				if (this.currentCall.provider === call_mapping.Provider.Plain && !this.#isGuestUser()) {
+				this.#unblockButtonsOnUserConnected(e.isLegacyMobile);
+				if (shouldUnblockAddUserOnConnected(this.currentCall.provider, e.isLegacyMobile, Boolean(this.messengerFacade.showUserSelector), this.#isGuestUser())) {
 					this.viewPort.unblockAddUser();
 				}
 			} else if (e.state == UserState.Idle && e.previousState == UserState.Connected) {
@@ -40658,12 +50988,31 @@ this.BX = this.BX || {};
 			}
 		}
 		_onNeedResetMediaDevicesState(e) {
-			console.log('_onNeedResetMediaDevicesState');
-			Util.sendLog({
-				description: 'Set microphone muted true in _onNeedResetMediaDevicesState'
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.MicForcedReset,
+				kind: call_lib_mediaLog.MediaKind.Microphone,
+				source: call_lib_mediaLog.MediaSource.System,
+				reason: call_lib_mediaLog.MediaReason.ResetMediaState,
+				level: call_lib_mediaLog.MediaLogLevel.Warning,
+				cameraOffToo: true,
+				microphoneMuted: Hardware.isMicrophoneMuted,
+				cameraOn: Hardware.isCameraOn
 			});
-			Hardware.isMicrophoneMuted = true;
-			Hardware.isCameraOn = false;
+			Hardware.setIsMicrophoneMuted({
+				isMicrophoneMuted: true,
+				trace: {
+					source: call_lib_mediaLog.MediaSource.System,
+					reason: call_lib_mediaLog.MediaReason.ResetMediaState
+				}
+			});
+			Hardware.setIsCameraOn({
+				isCameraOn: false,
+				reason: CameraStateReason.Failure,
+				trace: {
+					source: call_lib_mediaLog.MediaSource.System,
+					reason: call_lib_mediaLog.MediaReason.ResetMediaState
+				}
+			});
 			this.notificationService?.showMediaDevicesResetStateHint();
 		}
 		_onRemoteMediaAvailable(e) {
@@ -40724,31 +51073,39 @@ this.BX = this.BX || {};
 				const flipVideo = e.tag === 'main' || e.mediaRenderer ? Hardware.enableMirroring : false;
 				this.viewPort.setLocalStream(e);
 				this.viewPort.flipLocalVideo(flipVideo);
-				this.viewPort.setButtonActive('screen', this.currentCall.isScreenSharingStarted());
-				if (this.currentCall.isScreenSharingStarted()) {
-					this.screenShareStartTime = new Date();
-					call_lib_analytics.Analytics.getInstance().onScreenShareStarted({
-						...this.#getAnalyticsCallParams()
-					});
+				const isScreenSharing = this.currentCall.isScreenSharingStarted();
+				// Every local stream of the call arrives here, a camera switch included, so the share is
+				// reported by the change of its state and not by the stream that carried the news.
+				const wasScreenSharingReported = this.screenShareStartTime !== null;
+				this.viewPort.setButtonActive('screen', isScreenSharing);
+				if (isScreenSharing) {
+					if (!wasScreenSharingReported) {
+						this.screenShareStartTime = new Date();
+						call_lib_analytics.Analytics.getInstance().onScreenShareStarted({
+							...this.#getAnalyticsCallParams()
+						});
+					}
 					this.togglePictureInPictureCallWindow({
 						mediaReceived: true
 					});
 					if (!im_v2_lib_desktopApi.DesktopApi.isDesktop()) {
-						this.layoutService?.showWebScreenSharePopup(WebScreenSharePopup, this.viewPort.getButtonElement('screen'), () => this._onCallViewToggleScreenSharingButtonClick());
+						this.layoutService?.showWebScreenSharePopup(WebScreenSharePopup, this.viewPort.getButtonElement('screen'), event => this._onCallViewToggleScreenSharingButtonClick(event));
 					}
 					this.viewPort.updateButtons();
 				} else {
-					call_lib_analytics.Analytics.getInstance().onScreenShareStopped({
-						...this.#getAnalyticsCallParams(),
-						status: call_lib_analytics.Analytics.AnalyticsStatus.success,
-						screenShareLength: Util.getTimeInSeconds(this.screenShareStartTime)
-					});
-					this.screenShareStartTime = null;
+					if (wasScreenSharingReported) {
+						call_lib_analytics.Analytics.getInstance().onScreenShareStopped({
+							...this.#getAnalyticsCallParams(),
+							status: call_lib_analytics.Analytics.AnalyticsStatus.success,
+							screenShareLength: Util.getTimeInSeconds(this.screenShareStartTime)
+						});
+						this.screenShareStartTime = null;
+					}
 					this.togglePictureInPictureCallWindow({
 						mediaReceived: true
 					});
 					this.floatingWindowService?.hideScreenShareWindow();
-					this.layoutService?.closeWebScreenSharePopup();
+					this.layoutService?.endWebScreenShareSession();
 					if (this.#isCommonRecordStarted() && this.#canLocalRecord()) {
 						BXDesktopSystem.CallRecordStopSharing();
 					}
@@ -40760,27 +51117,47 @@ this.BX = this.BX || {};
 			}
 			const hasNoVideoTrack = !e.stream || e.stream?.getVideoTracks().length === 0;
 			if (this.currentCall && Hardware.isCameraOn && e.tag === 'main' && hasNoVideoTrack) {
-				Hardware.isCameraOn = false;
+				// A dead track never says why it died, so it is always a failure here and the intent survives
+				// it; a decision, once the engine positively confirms one, arrives on its own path.
+				Hardware.setIsCameraOn({
+					isCameraOn: false,
+					reason: CameraStateReason.Failure,
+					trace: {
+						source: call_lib_mediaLog.MediaSource.System,
+						reason: call_lib_mediaLog.MediaReason.EmptyLocalStream
+					}
+				});
 			}
 		}
 		_onCallLocalCameraFlip(e) {
 			this._onCallLocalCameraFlipInDesktop(e.data.enableMirroring);
 		}
 		_onCallLocalCameraFlipInDesktop(e) {
-			console.error('FLIPPING LOCAL VIDEO');
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.CameraMirrorChanged,
+				kind: call_lib_mediaLog.MediaKind.Camera,
+				enabled: Boolean(e)
+			});
 			if (this.viewPort) {
 				this.viewPort.flipLocalVideo(e);
 			}
 		}
 		_onCallLocalMediaStopped(e) {
 			if (this.viewPort && e.kind === 'audio') {
-				Hardware.isMicrophoneMuted = true;
+				Hardware.setIsMicrophoneMuted({
+					isMicrophoneMuted: true,
+					trace: {
+						source: call_lib_mediaLog.MediaSource.System,
+						reason: call_lib_mediaLog.MediaReason.TrackEnded
+					}
+				});
 			}
 		}
 		_onCallToggleRemoteParticipantVideo(e) {
 			this.notificationService?.handleRemoteParticipantVideoToggle(e.isVideoShown);
 		}
 		_onBlockUnblockCamMicButtons() {
+			this.#logBroadcastRightLoss();
 			if (Util.havePermissionToBroadcast('cam')) {
 				this.buttonStateService?.unblockCameraButton();
 			} else {
@@ -40798,7 +51175,38 @@ this.BX = this.BX || {};
 		_onTurnOnCamera(e) {
 			this._onCallViewToggleVideoButtonClickHandler({
 				video: true,
-				calledProgrammatically: true
+				calledProgrammatically: true,
+				reason: CameraStateReason.Policy,
+				trace: {
+					source: call_lib_mediaLog.MediaSource.Quality,
+					reason: call_lib_mediaLog.MediaReason.Unspecified
+				}
+			});
+		}
+
+		/**
+		 * The camera recovery series of the engine ran out of attempts. The user hears about it once per
+		 * incident - the engine holds that - and the action of the balloon is the camera button itself, so
+		 * a click starts a new incident the same way pressing the button does.
+		 *
+		 * The record goes to the accident journal and not to the journal of the call: the failure this
+		 * describes is often a failure of the network, and the socket of the call journal is gone exactly
+		 * then. The logger is taken from the namespace, never from the extension loader.
+		 */
+		#onCameraRecoveryFailed(e) {
+			const accidentLogger = main_core.Reflection.getClass('BX.Call.Lib.accidentLogger');
+			void accidentLogger?.addLog(null, `camera_recovery_exhausted_${e?.attempts ?? 0}`, 'camera_recovery');
+			this.notificationService?.showCameraRecoveryFailedNotification(() => {
+				// The balloon outlives a ban the room may impose while it hangs, and it is the one camera
+				// action that does not go through the blocked button.
+				if (!Util.havePermissionToBroadcast('cam')) {
+					return;
+				}
+
+				// The whole button path, analytics included: this is the user switching the camera on.
+				this._onCallViewToggleVideoButtonClick({
+					video: true
+				});
 			});
 		}
 		_onYouMuteAllParticipants(e) {
@@ -40912,6 +51320,7 @@ this.BX = this.BX || {};
 			if (isStartedByMe) {
 				this.recordingUiService?.handleLocalRecordStart({
 					...this.#getAnalyticsCallParams(),
+					desktopCallId: Util.getCallIdentifier(this.currentCall),
 					callApiId: this.currentCall.id,
 					callUuid: this.currentCall.uuid,
 					dialogId: this.currentCall.associatedEntity.id,
@@ -40923,7 +51332,7 @@ this.BX = this.BX || {};
 				return;
 			}
 			if (state === CallCommonRecordState.Stopped) {
-				this.recordingUiService?.trackLocalRecordStop(Util.getCallIdentifier(this.currentCall), this.getCallType(), this.commonRecord.info);
+				this.recordingUiService?.trackLocalRecordStop(Util.getAnalyticsCallIdentifier(this.currentCall), this.getCallType(), this.commonRecord.info);
 				this.#stopCommonRecord();
 			}
 		}
@@ -40981,6 +51390,43 @@ this.BX = this.BX || {};
 			}
 		}
 
+		// Not limited by the local feature flag: a participant who cannot send still sees reactions.
+		// The window picks the display side; validation happens there, right before rendering.
+		_onCallUserReaction(event) {
+			this.viewPort?.showReaction({
+				senderId: event.senderId,
+				reactionId: event.reactionId,
+				userId: event.userId,
+				firstName: event.firstName,
+				lastName: event.lastName
+			});
+		}
+		#onPullCallFinish(command, params) {
+			if (command !== 'Call::finish') {
+				return;
+			}
+			const callId = params?.call?.ID || params?.call?.id || params?.callId;
+			const callUuid = params?.call?.UUID || params?.call?.uuid || params?.callUuid;
+			if (!callId && !callUuid) {
+				return;
+			}
+			const finishedCallIds = [callId, callUuid].filter(callIdentifier => callIdentifier !== undefined && callIdentifier !== null).map(callIdentifier => Number.isNaN(Number(callIdentifier)) ? callIdentifier : Number(callIdentifier));
+			finishedCallIds.forEach(callIdentifier => this.finishedIncomingCallIds.add(callIdentifier));
+			setTimeout(() => {
+				finishedCallIds.forEach(callIdentifier => this.finishedIncomingCallIds.delete(callIdentifier));
+			}, 120 * 1000);
+			if (!this.currentCall) {
+				return;
+			}
+			const currentCallId = Util.getCallIdentifier(this.currentCall);
+			if (!finishedCallIds.includes(currentCallId)) {
+				return;
+			}
+			this._onCallDestroy({
+				call: this.currentCall
+			});
+		}
+
 		// Closes the incoming-call popup when the same user answered on another device.
 		// Reacts at controller level (not inside the call object) so the close fires even if
 		// Call::answer / Call::usersAnswered arrives in the race window between
@@ -40990,6 +51436,11 @@ this.BX = this.BX || {};
 		// In that case we just record the answered-elsewhere mark — onIncomingCall will skip the modal.
 		#onPullSelfAnswerElsewhere(command, params) {
 			if (command !== 'Call::answer' && command !== 'Call::usersAnswered') {
+				return;
+			}
+
+			// A delayed self-answer from another tab must not cancel this tab's own group-call join.
+			if (this.initCallPromise && this.currentCall?.provider && this.currentCall.provider !== call_mapping.Provider.Plain) {
 				return;
 			}
 			if (this.currentCall?.ready) {
@@ -41050,7 +51501,7 @@ this.BX = this.BX || {};
 				return;
 			}
 			clearTimeout(this.hideIncomingCallTimeout);
-			this.messengerFacade.stopRepeatSound(this.audioRingtone);
+			this.#stopIncomingRingtone();
 			this.#closeCallPopups();
 			this.#teardownCallConnection();
 			this.currentCall = null;
@@ -41060,17 +51511,23 @@ this.BX = this.BX || {};
 			if (!this.#isEventFromSlotCall(e?.call)) {
 				return;
 			}
+			if (!e.local && this.initCallPromise && e.call?.provider && e.call.provider !== call_mapping.Provider.Plain) {
+				return;
+			}
 			if (this.viewPort && !this.clickLinkInterceptor) {
 				this.clickLinkInterceptor = Util.getClickLinkInterceptor();
 				this.clickLinkInterceptor.startIntercepting();
 			}
 			if (e.local) {
+				this.#storeHandledIncomingCall(e.call);
+
 				// self answer
 				if (this.currentCall && this.currentCall instanceof VoximplantCall) {
 					Util.reportConnectionResult(this.currentCall.id, true);
 				}
 				return;
 			}
+			this.#storeHandledIncomingCall(e?.call ?? this.currentCall);
 
 			// remote answer, stop ringing and hide incoming cal notification
 			if (this.currentCall) {
@@ -41085,28 +51542,41 @@ this.BX = this.BX || {};
 			this.floatingWindowService?.hide();
 			this.notificationService?.closeMutePopup();
 			this.messengerFacade.stopRepeatSound('dialtone');
-			this.messengerFacade.stopRepeatSound(this.audioRingtone);
+			this.#stopIncomingRingtone();
 		}
 		_onCallLeave(e) {
 			if (!this.#isEventFromSlotCall(e?.call)) {
 				return;
 			}
+			if (e.local) {
+				this.#storeHandledIncomingCall(e.call);
+			}
+
+			// The window of the autostart is not reset here either - see _onCallDestroy.
 			this.#copilotOwnAttempt.reset();
 			if (this.lobbyManager && this.lobbyManager.isShown()) {
 				this.lobbyManager.destroy();
 				this.#destroyLobbyContainer();
 				this.lobbyManager = null;
 			}
-			console.log('_onCallLeave', e);
 			if (!e.local && this.currentCall && this.currentCall.ready) {
 				this.log(new Error('received remote leave with active call!'));
 				return;
+			}
+			if (!e.local) {
+				this.#storeHandledIncomingCall(e?.call ?? this.currentCall);
 			}
 
 			// Below the guards on purpose: a remote leave means the user hung up somewhere else, and the
 			// call in this tab goes on. Above #teardownCallConnection(), while the call is still here.
 			this.#reconnectSeriesReporter.reportCallLost();
-			Hardware.isMicrophoneMuted = false;
+			Hardware.setIsMicrophoneMuted({
+				isMicrophoneMuted: false,
+				trace: {
+					source: call_lib_mediaLog.MediaSource.Leave,
+					reason: call_lib_mediaLog.MediaReason.Unspecified
+				}
+			});
 
 			// Best-effort record_stop for cloud recording when this leave actually ends the call:
 			// on last-user-left the engine auto-hangups and emits onLeave (onDestroy sees no record state).
@@ -41137,11 +51607,7 @@ this.BX = this.BX || {};
 				this.currentCall = null;
 			}
 			this.#clearPromotedAdminTimeout();
-			if (this.childCall) {
-				this.#removeChildCallEvents(this.childCall);
-				this.childCall.hangup(false, '', true);
-				this.childCall = null;
-			}
+			this.#hangupChildCall();
 			this.#clearSavedScreenStream();
 			if (this.viewPort) {
 				this.viewPort.close();
@@ -41199,53 +51665,48 @@ this.BX = this.BX || {};
 				...this.#getAnalyticsCallParams(),
 				chatId: this.currentCall.associatedEntity.id
 			});
-			const currentUsers = this.currentCall.getUsers();
-			const usersToInvite = [];
-			const userData = {};
-			let totalUsers = Object.keys(currentUsers).length;
+			const {
+				usersToInvite,
+				usersShownAsCalling,
+				userData
+			} = this.#showSelectedUsersAsCalling(e.users);
 			const newProvider = Util.getConferenceProvider();
 			const isLegacyCall = Util.isLegacyCall(newProvider);
-			e.users.forEach(user => {
-				const userId = user.id;
-				userData[userId] = user;
-				if (totalUsers < Util.getUserLimit() - 1 || currentUsers.hasOwnProperty(userId)) {
-					totalUsers++;
-					usersToInvite.push(userId);
-					this.viewPort?.addUser(userId, UserState.Calling);
-					// Drop any stale "user declined|busy|failed" balloon for the
-					// invitee — a manual re-invite means the previous post-decline
-					// notification is no longer relevant.
-					this.notificationService?.closeUserCallStateNotification(userId);
-				}
-			});
 			Util.setUserData(userData);
 			this.viewPort?.updateUserData(userData);
 			if (Util.isCallServerAllowed() && this.currentCall.provider === call_mapping.Provider.Plain) {
 				this.#teardownCallConnection();
 				if (this.currentCall.isScreenSharingStarted()) {
 					if (this.currentCall.transferScreenStream) {
+						this.#logScreenShareTransfer('taken');
 						this.savedScreenStream = this.currentCall.transferScreenStream();
 					} else {
-						this.currentCall.stopScreenSharing();
+						this.currentCall.stopScreenSharing({
+							reason: call_lib_mediaLog.MediaReason.CallTransfer
+						});
 					}
 				}
+				const rollbackInviteIntoCurrentCall = this.#createInviteRollback(usersShownAsCalling, this.currentCall);
 				const onInviteSuccess = call => {
 					this.childCall = call;
 					this.#bindChildCallEvents(this.childCall, true);
 					this.updateDeviceIdInChildCall();
 					const options = {
 						users: isLegacyCall ? this.childCall.users : usersToInvite,
-						show: isLegacyCall
+						show: isLegacyCall,
+						manualInvite: true
 					};
-					this.childCall.inviteUsers(options);
+					const rollbackInviteIntoChildCall = this.#createInviteRollback(usersShownAsCalling, this.childCall);
+					this.childCall.inviteUsers(options).catch(error => {
+						this.log('Can\'t invite users into the group call', error);
+						rollbackInviteIntoChildCall();
+					});
 					this.viewPort?.updateCopilotFeatureState(this.childCall?.isCopilotFeaturesEnabled);
 				};
 				const onInviteFailure = error => {
-					this.log('Can\'t invite users', error);
+					this.log('Can\'t create the group call to invite users into', error);
 					this.bindCallEvents();
-					usersToInvite.forEach(userId => {
-						this.viewPort?.setUserState(userId, UserState.Idle);
-					});
+					rollbackInviteIntoCurrentCall();
 				};
 				const createChildCallPromise = isLegacyCall ? CallEngineLegacy.createChildCall(this.currentCall.id, newProvider, usersToInvite, {
 					debug: this.debug
@@ -41256,12 +51717,63 @@ this.BX = this.BX || {};
 				createChildCallPromise.then(callData => onInviteSuccess(callData.call)).catch(error => onInviteFailure(error));
 				this.viewPort?.removeScreenUsers();
 			} else if (usersToInvite.length > 0) {
+				const rollbackInvite = this.#createInviteRollback(usersShownAsCalling, this.currentCall);
 				this.currentCall.inviteUsers({
 					userData,
 					users: usersToInvite,
-					show: true
+					show: true,
+					manualInvite: true
+				}).catch(error => {
+					this.log('Can\'t invite users into the current call', error);
+					rollbackInvite();
 				});
 			}
+		}
+
+		/**
+		 * Takes the selected users the room still has place for and shows them as called. Of those,
+		 * `usersShownAsCalling` is what the invite itself put into the window: `addUser` does nothing for
+		 * a user the window already shows, so a rollback of the rest would take a real participant off it.
+		 */
+		#showSelectedUsersAsCalling(selectedUsers) {
+			const currentUsers = this.currentCall.getUsers();
+			const usersToInvite = [];
+			const usersShownAsCalling = [];
+			const userData = {};
+			let totalUsers = Object.keys(currentUsers).length;
+			selectedUsers.forEach(user => {
+				const userId = user.id;
+				userData[userId] = user;
+				const isAlreadyInCall = currentUsers.hasOwnProperty(userId);
+				if (totalUsers < Util.getUserLimit() - 1 || isAlreadyInCall) {
+					totalUsers++;
+					usersToInvite.push(userId);
+					if (!isAlreadyInCall) {
+						usersShownAsCalling.push(userId);
+					}
+					this.viewPort?.addUser(userId, UserState.Calling);
+					this.notificationService?.closeUserCallStateNotification(userId);
+				}
+			});
+			return {
+				usersToInvite,
+				usersShownAsCalling,
+				userData
+			};
+		}
+		#createInviteRollback(userIds, call) {
+			const invitedFromViewPort = this.viewPort;
+			return () => {
+				const callIsStillRunning = this.currentCall === call || this.childCall === call;
+				if (!invitedFromViewPort || this.viewPort !== invitedFromViewPort || !callIsStillRunning) {
+					return;
+				}
+				const userStates = call.getUsers();
+				userIds.filter(userId => !this.#hasUserAnswered(userStates[userId])).forEach(userId => invitedFromViewPort.setUserState(userId, UserState.Idle));
+			};
+		}
+		#hasUserAnswered(userState) {
+			return userState === UserState.Ready || userState === UserState.Connecting || userState === UserState.Connected;
 		}
 		_onDocumentBodyClick(event) {
 			const {
@@ -41272,6 +51784,8 @@ this.BX = this.BX || {};
 			}
 		}
 		_onWindowFocus() {
+			this.#reconcileIncomingCallHandled();
+			this.#resumeIncomingRingtoneOnFocus();
 			if (im_v2_lib_desktopApi.DesktopApi.isDesktop()) {
 				this._onWindowDesktopFocus();
 			}
@@ -41279,6 +51793,14 @@ this.BX = this.BX || {};
 				this.onInputFileOpenedStateUpdate(false);
 			}
 			this.updateWindowFocusState(true);
+		}
+		_onDocumentVisibilityChange() {
+			if (document.hidden) {
+				this.#relinquishIncomingRingtoneForBackgroundTab();
+				return;
+			}
+			this.#reconcileIncomingCallHandled();
+			this.#resumeIncomingRingtoneOnFocus();
 		}
 		_onWindowBlur() {
 			if (im_v2_lib_desktopApi.DesktopApi.isDesktop()) {
@@ -41303,6 +51825,9 @@ this.BX = this.BX || {};
 			}
 		}
 		_onBeforeUnload(e) {
+			if (this.ringingCallId !== null) {
+				this.#releaseIncomingRingtone(this.ringingCallId);
+			}
 			this.floatingWindowService?.destroy();
 			this.#closeCallPopups();
 			if (this.hasActiveCall()) {
@@ -41335,6 +51860,7 @@ this.BX = this.BX || {};
 				cameraId: this.currentCall.cameraId,
 				speakerId: this.viewPort.speakerId
 			});
+			this.#logDeviceListChanges(allAddedDevice, allRemovedDevice);
 			this.log('New devices: ', allAddedDevice);
 			if (allAddedDevice) {
 				setTimeout(() => this.useDevicesInCurrentCall(allAddedDevice), 500);
@@ -41359,15 +51885,258 @@ this.BX = this.BX || {};
 		}
 		_onFloatingScreenShareChangeScreenClick() {
 			if (this.currentCall) {
+				this.#logScreenShareStartRequested(call_lib_mediaLog.MediaSource.DesktopFloating, true);
 				this.currentCall.startScreenSharing(true);
 			}
 		}
 		_onResize() {
 			this.documentEditorService?._onResize();
 		}
+
+		// a view command names its origin, a programmatic caller its trace, anything else comes from the code itself
+		#traceFrom(e, reason = call_lib_mediaLog.MediaReason.UserChoice) {
+			if (e?.trace) {
+				return e.trace;
+			}
+			if (!e?.origin) {
+				return {
+					source: call_lib_mediaLog.MediaSource.System,
+					reason: call_lib_mediaLog.MediaReason.Unspecified
+				};
+			}
+			return {
+				source: e.origin,
+				reason
+			};
+		}
+		#logMicrophoneCommandDropped(e, reason) {
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.MicCommandDropped,
+				kind: call_lib_mediaLog.MediaKind.Microphone,
+				source: this.#traceFrom(e).source,
+				reason,
+				requested: !e.muted
+			});
+		}
+		#logCameraToggleRejected(e, reason) {
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.CameraToggleRejected,
+				kind: call_lib_mediaLog.MediaKind.Camera,
+				source: this.#traceFrom(e).source,
+				reason,
+				requested: Boolean(e.video)
+			});
+		}
+		#logScreenShareStartBlocked(e, reason) {
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.ScreenshareStartBlocked,
+				kind: call_lib_mediaLog.MediaKind.Screen,
+				source: this.#traceFrom(e).source,
+				reason
+			});
+		}
+		#logScreenShareStartRequested(source, changeSource) {
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.ScreenshareStartRequested,
+				kind: call_lib_mediaLog.MediaKind.Screen,
+				source,
+				changeSource,
+				cameraOn: Hardware.isCameraOn
+			});
+		}
+		#screenStopReason(e) {
+			const reasonByOrigin = {
+				[call_lib_mediaLog.MediaSource.Button]: call_lib_mediaLog.MediaReason.UserButton,
+				[call_lib_mediaLog.MediaSource.Hotkey]: call_lib_mediaLog.MediaReason.Hotkey,
+				[call_lib_mediaLog.MediaSource.Pip]: call_lib_mediaLog.MediaReason.Pip,
+				[call_lib_mediaLog.MediaSource.Popup]: call_lib_mediaLog.MediaReason.Popup,
+				[call_lib_mediaLog.MediaSource.DesktopFloating]: call_lib_mediaLog.MediaReason.Floating
+			};
+			return e?.reason ?? reasonByOrigin[e?.origin] ?? call_lib_mediaLog.MediaReason.Unspecified;
+		}
+		#deviceFields(deviceInfo) {
+			return {
+				deviceId: deviceInfo?.deviceId,
+				groupId: deviceInfo?.groupId,
+				label: deviceInfo?.label
+			};
+		}
+		#moderatorTrace(e) {
+			if (e?.reason === 'settings') {
+				return {
+					source: call_lib_mediaLog.MediaSource.RoomSettings,
+					reason: call_lib_mediaLog.MediaReason.RoomSettings
+				};
+			}
+			return {
+				source: call_lib_mediaLog.MediaSource.RemoteAll,
+				reason: call_lib_mediaLog.MediaReason.AdminAll
+			};
+		}
+		#personalModeratorTrace() {
+			return {
+				source: call_lib_mediaLog.MediaSource.RemoteAdmin,
+				reason: call_lib_mediaLog.MediaReason.AdminPersonal
+			};
+		}
+		#logMicrophoneJoinState(isMicrophoneMuted, reason) {
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.MicJoinState,
+				kind: call_lib_mediaLog.MediaKind.Microphone,
+				source: call_lib_mediaLog.MediaSource.Join,
+				reason,
+				requested: !isMicrophoneMuted,
+				previous: !Hardware.isMicrophoneMuted
+			});
+		}
+
+		/**
+		 * The only record of the camera on entry: the engine applies its own share of it under the trace
+		 * passed in cameraTrace and leaves the record here, where the final decision is taken.
+		 */
+		#logCameraInitialState({
+			requested,
+			previous,
+			joinResult = null
+		}) {
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.CameraInitialState,
+				kind: call_lib_mediaLog.MediaKind.Camera,
+				source: call_lib_mediaLog.MediaSource.Join,
+				reason: call_lib_mediaLog.MediaReason.UserChoice,
+				requested: Boolean(requested),
+				applied: Hardware.isCameraOn,
+				previous,
+				...(main_core.Type.isBoolean(joinResult?.isNew) ? {
+					attachedToExisting: !joinResult.isNew
+				} : {})
+			});
+		}
+		#logMicrophoneDeviceSwitch(trigger, device, skipReason = null) {
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.MicDeviceSwitch,
+				kind: call_lib_mediaLog.MediaKind.Microphone,
+				source: trigger === call_lib_mediaLog.MediaReason.Manual ? call_lib_mediaLog.MediaSource.DeviceMenu : call_lib_mediaLog.MediaSource.System,
+				reason: trigger,
+				trigger,
+				from: call_lib_mediaLog.MediaLog.describeDevice({
+					deviceId: this.currentCall?.microphoneId
+				}),
+				to: call_lib_mediaLog.MediaLog.describeDevice(device),
+				applied: !skipReason,
+				...(skipReason ? {
+					skipped: true,
+					skipReason
+				} : {})
+			});
+		}
+
+		// a pick in the menu is a switch; the rest is the call following the devices
+		#logCameraDeviceSwitch(trigger, device, skipReason = null) {
+			const sources = {
+				[call_lib_mediaLog.MediaReason.Manual]: call_lib_mediaLog.MediaSource.DeviceMenu,
+				[call_lib_mediaLog.MediaReason.ReconnectRestore]: call_lib_mediaLog.MediaSource.Reconnect
+			};
+			call_lib_mediaLog.MediaLog.write({
+				event: trigger === call_lib_mediaLog.MediaReason.Manual ? call_lib_mediaLog.MediaLogEvent.CameraDeviceSwitch : call_lib_mediaLog.MediaLogEvent.CameraDeviceChanged,
+				kind: call_lib_mediaLog.MediaKind.Camera,
+				source: sources[trigger] ?? call_lib_mediaLog.MediaSource.System,
+				reason: trigger,
+				trigger,
+				from: call_lib_mediaLog.MediaLog.describeDevice({
+					deviceId: this.currentCall?.cameraId
+				}),
+				to: call_lib_mediaLog.MediaLog.describeDevice(device),
+				applied: !skipReason,
+				...(skipReason ? {
+					skipped: true,
+					skipReason
+				} : {})
+			});
+		}
+
+		// only changes that touch the device in use or lead to a switch: the rest is background
+		#logDeviceListChanges(added = [], removed = []) {
+			const microphoneManuallySelected = this.#callsWithManualMicrophone.has(this.currentCall);
+			const lists = [{
+				event: call_lib_mediaLog.MediaLogEvent.MicDeviceListChanged,
+				kind: call_lib_mediaLog.MediaKind.Microphone,
+				deviceKind: 'audioinput',
+				usedId: this.currentCall.microphoneId,
+				switchesOnAdded: !microphoneManuallySelected
+			}, {
+				event: call_lib_mediaLog.MediaLogEvent.CameraDeviceListChanged,
+				kind: call_lib_mediaLog.MediaKind.Camera,
+				deviceKind: 'videoinput',
+				usedId: this.currentCall.cameraId,
+				switchesOnAdded: false
+			}];
+			for (const list of lists) {
+				const addedOfKind = (added ?? []).filter(device => device.kind === list.deviceKind);
+				const removedOfKind = (removed ?? []).filter(device => device.kind === list.deviceKind);
+				const usedDeviceRemoved = removedOfKind.some(device => device.deviceId === list.usedId);
+				const defaultAdded = addedOfKind.some(device => device.deviceId === 'default');
+				const switchFollows = addedOfKind.length > 0 && (list.switchesOnAdded || defaultAdded);
+				if (!usedDeviceRemoved && !switchFollows) {
+					continue;
+				}
+				call_lib_mediaLog.MediaLog.write({
+					event: list.event,
+					kind: list.kind,
+					source: call_lib_mediaLog.MediaSource.System,
+					added: addedOfKind.map(device => call_lib_mediaLog.MediaLog.describeDevice(device)),
+					removed: removedOfKind.map(device => call_lib_mediaLog.MediaLog.describeDevice(device)),
+					usedDeviceRemoved,
+					switchFollows
+				});
+			}
+		}
+		#logScreenShareTransfer(step, level = call_lib_mediaLog.MediaLogLevel.Info) {
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.ScreenshareTransfer,
+				kind: call_lib_mediaLog.MediaKind.Screen,
+				source: call_lib_mediaLog.MediaSource.Transfer,
+				level,
+				step
+			});
+		}
+
+		// every way to revoke a right ends in _onBlockUnblockCamMicButtons; the media itself keeps going
+		#logBroadcastRightLoss() {
+			const hadCameraRight = this.#hadBroadcastRight.cam;
+			const hadScreenShareRight = this.#hadBroadcastRight.screenshare;
+			this.#hadBroadcastRight = {
+				cam: Util.havePermissionToBroadcast('cam'),
+				screenshare: Util.havePermissionToBroadcast('screenshare')
+			};
+			if (hadCameraRight && !this.#hadBroadcastRight.cam && Hardware.isCameraOn) {
+				call_lib_mediaLog.MediaLog.write({
+					event: call_lib_mediaLog.MediaLogEvent.CameraPermissionLost,
+					kind: call_lib_mediaLog.MediaKind.Camera,
+					source: call_lib_mediaLog.MediaSource.Permission,
+					reason: call_lib_mediaLog.MediaReason.NoPermission,
+					level: call_lib_mediaLog.MediaLogLevel.Warning,
+					cameraOn: true
+				});
+			}
+			if (hadScreenShareRight && !this.#hadBroadcastRight.screenshare && this.currentCall?.isScreenSharingStarted?.()) {
+				call_lib_mediaLog.MediaLog.write({
+					event: call_lib_mediaLog.MediaLogEvent.ScreensharePermissionLostWhileSharing,
+					kind: call_lib_mediaLog.MediaKind.Screen,
+					source: call_lib_mediaLog.MediaSource.Permission,
+					reason: call_lib_mediaLog.MediaReason.NoPermission,
+					level: call_lib_mediaLog.MediaLogLevel.Warning
+				});
+			}
+		}
 		#teardownCallConnection() {
+			this.#hadBroadcastRight = {
+				cam: true,
+				screenshare: true
+			};
 			this.removeVideoStrategy();
 			this.removeCallEvents();
+			Hardware.resetCameraIntent();
 		}
 		#stopAllMediaStreams() {
 			for (const mediaStreamKind of Object.values(MediaStreamsKinds)) {
@@ -41419,7 +52188,14 @@ this.BX = this.BX || {};
 		 */
 		#handleJoinCallError(error, attempt = {}) {
 			let errorCode = Util.getCallConnectionErrorCode(error);
+
+			// What the user chose is not a failure of the entry: it reaches neither the accident log nor
+			// analytics, where it would be counted among the connection errors.
+			if (isUserCancellation(errorCode)) {
+				return;
+			}
 			const errorMessage = Util.getCallConnectionErrorMessage(error);
+			const errorName = Util.getCallConnectionErrorClass(error);
 			if (errorCode === 'CLIENT_UNCLASSIFIED' && error?.message) {
 				errorCode = getUnknownErrorType(error?.message);
 			}
@@ -41430,10 +52206,28 @@ this.BX = this.BX || {};
 				errorCode,
 				callId: attempt.callId,
 				errorMessage,
+				errorName,
 				isVpnActive: this.#isVpnConnected(),
 				isRoomClosed: error?.isRoomClosed === true,
 				isOffline: Util.isOfflineJoinFailure(errorCode, navigator.onLine)
 			});
+			return errorCode;
+		}
+
+		/**
+		 * The toast of an entry that failed on the way in.
+		 *
+		 * `notificationService` is built together with the call window, and an entry that never reached
+		 * one has none — which is exactly the failure the user has to be told about. Such a message goes
+		 * through a service of its own; the window, when it does exist, keeps its own.
+		 *
+		 * @param {string|number} errorCode
+		 */
+		#notifyJoinCallFailure(errorCode) {
+			const notificationService = this.notificationService ?? new NotificationService({
+				container: this.container
+			});
+			notificationService.showCallFailureNotification(errorCode, this.isHttps);
 		}
 		#toCallLogNumber(value) {
 			const numericValue = Number(value);
@@ -41456,7 +52250,7 @@ this.BX = this.BX || {};
 		#teardownCallUi() {
 			this.floatingWindowService?.hide();
 			this.floatingWindowService?.hideScreenShareWindow();
-			this.layoutService?.closeWebScreenSharePopup();
+			this.layoutService?.endWebScreenShareSession();
 			this.notificationService?.closeMutePopup();
 			if (im_v2_lib_desktopApi.DesktopApi.isDesktop()) {
 				im_v2_lib_desktopApi.DesktopApi.closeWindow(im_v2_lib_desktopApi.DesktopApi.findWindow('callBackground'));
@@ -41467,9 +52261,10 @@ this.BX = this.BX || {};
 			this.notificationService?.closeReconnectingBalloon();
 			this.notificationService?.closeRemoteVideoMutedBalloon();
 			this.messengerFacade.stopRepeatSound('dialtone');
-			this.messengerFacade.stopRepeatSound(this.audioRingtone);
+			this.#stopIncomingRingtone();
 		}
 		#closeCallPopups() {
+			this.#reactionsUiService.destroyPicker();
 			if (this.callNotification) {
 				this.callNotification.close();
 			}
@@ -41492,7 +52287,27 @@ this.BX = this.BX || {};
 			this.#callTabNotifier.stop();
 			Hardware.unsubscribe(Hardware.Events.onChangeMirroringVideo, this._onCallLocalCameraFlipHandler);
 			Hardware.unsubscribe(Hardware.Events.onChangeMicrophonePermission, this.#onChangeMicrophonePermissionHandler);
+			Hardware.unsubscribe(Hardware.Events.onChangeCameraPermission, this.#onChangeCameraPermission);
+			Hardware.setProcessedVideoCarrierCheck(null);
+			this.#backgroundPublication.detach();
 			main_core_events.EventEmitter.unsubscribe(CALL_ALREADY_FINISHED_EVENT, this.#onCallAlreadyFinished);
+			main_core_events.EventEmitter.unsubscribe('onLocalStorageSet', this.#onIncomingCallHandledStorageChange);
+			main_core_events.EventEmitter.unsubscribe('onLocalStorageRemove', this.#onIncomingCallHandledStorageChange);
+			document.removeEventListener('visibilitychange', this._onDocumentVisibilityChangeHandler);
+
+			// Both maps hold timers that outlive the controller and still write to window and to its own
+			// state: a destroyed controller must leave nothing pending.
+			this.#clearIncomingCallTimers();
+		}
+		#clearIncomingCallTimers() {
+			for (const timeoutId of Object.values(this.ignoreIncomingNotificationTimeouts)) {
+				clearTimeout(timeoutId);
+			}
+			this.ignoreIncomingNotificationTimeouts = {};
+			for (const timeoutId of Object.values(this.ignoreDeclinedCallsTimeout)) {
+				clearTimeout(timeoutId);
+			}
+			this.ignoreDeclinedCallsTimeout = {};
 		}
 		log() {
 			if (this.currentCall) {
@@ -41536,15 +52351,71 @@ this.BX = this.BX || {};
 			if (!this.currentCall) {
 				return;
 			}
-			const isPlainCall = this.currentCall.provider === call_mapping.Provider.Plain;
+			const shouldMute = shouldMuteMicrophoneOnPermissionChange({
+				provider: this.currentCall.provider,
+				permissionState: state,
+				isFirefox: BX.browser.IsFirefox()
+			});
 
 			// Firefox returns 'prompt' instead of 'denied' when permission is revoked
 			const isPermissionBlocked = state === Hardware.CALL_HARDWARE_PERMISSIONS_STATE.DENIED || BX.browser.IsFirefox() && state === Hardware.CALL_HARDWARE_PERMISSIONS_STATE.PROMPT;
-			if (isPlainCall && !Hardware.isMicrophoneMuted && isPermissionBlocked) {
-				Hardware.isMicrophoneMuted = true;
-				this.notificationService?.showNotification(main_core.Loc.getMessage('CALL_ERROR_MICROPHONE_STREAM_STOPPED'));
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.MicPermissionState,
+				kind: call_lib_mediaLog.MediaKind.Microphone,
+				source: call_lib_mediaLog.MediaSource.Permission,
+				level: isPermissionBlocked ? call_lib_mediaLog.MediaLogLevel.Warning : call_lib_mediaLog.MediaLogLevel.Info,
+				state,
+				blocked: isPermissionBlocked,
+				microphoneMuted: Hardware.isMicrophoneMuted,
+				appliedLocally: shouldMute
+			});
+			if (shouldMute) {
+				// read before the mute: its listeners clear the system mute synchronously
+				const wasMutedBySystem = this.currentCall.microphoneMutedBySystem;
+				Hardware.setIsMicrophoneMuted({
+					isMicrophoneMuted: true,
+					trace: {
+						source: call_lib_mediaLog.MediaSource.Permission,
+						reason: call_lib_mediaLog.MediaReason.NoPermission
+					}
+				});
+				// the system mute notification has already told the user the microphone does not work
+				if (!wasMutedBySystem) {
+					this.notificationService?.showNotification(main_core.Loc.getMessage('CALL_ERROR_MICROPHONE_STREAM_STOPPED'));
+				}
 			}
 		}
+		#onCallMicrophoneMutedBySystem = ({
+			muted
+		}) => {
+			this.viewPort?.setMicrophoneMutedBySystem(muted);
+			if (muted) {
+				this.notificationService?.showMicrophoneMutedBySystem();
+			} else {
+				this.notificationService?.closeMicrophoneMutedBySystem();
+			}
+		};
+		#onCallMicrophoneSilent = () => {
+			this.notificationService?.showNotification(main_core.Loc.getMessage('CALL_MICROPHONE_NO_SIGNAL'));
+		};
+
+		// the call does not react to it: the record is the only trace of the change
+		#onChangeCameraPermission = event => {
+			if (!this.currentCall) {
+				return;
+			}
+			const {
+				state
+			} = event.data;
+			call_lib_mediaLog.MediaLog.write({
+				event: call_lib_mediaLog.MediaLogEvent.CameraPermissionChanged,
+				kind: call_lib_mediaLog.MediaKind.Camera,
+				source: call_lib_mediaLog.MediaSource.Permission,
+				level: state === Hardware.CALL_HARDWARE_PERMISSIONS_STATE.DENIED ? call_lib_mediaLog.MediaLogLevel.Warning : call_lib_mediaLog.MediaLogLevel.Info,
+				state,
+				cameraOn: Hardware.isCameraOn
+			});
+		};
 		static FeatureState = FeatureState;
 		static Events = Events;
 		static ViewState = ViewState;
@@ -41561,7 +52432,7 @@ this.BX = this.BX || {};
 	exports.Type = call_mapping.CallType;
 	exports.UserListPopup = call_legacy_component_userListPopup.UserListPopup;
 	exports.UserList = call_legacy_component_userList.UserList;
-	exports.MediaStreamRegistry = call_lib_mediaRegistry.MediaStreamRegistry;
+	exports.BackgroundPublication = BackgroundPublication;
 	exports.ButtonStateService = ButtonStateService;
 	exports.CALL_PHONE_SVG = CALL_PHONE_SVG;
 	exports.CallAI = CallAI;
@@ -41569,6 +52440,8 @@ this.BX = this.BX || {};
 	exports.CallCommonRecordState = CallCommonRecordState;
 	exports.CallCommonRecordType = CallCommonRecordType;
 	exports.CallScheme = CallScheme$1;
+	exports.CallStreamManager = CallStreamManager;
+	exports.CameraTrack = CameraTrack;
 	exports.CloudRecordKind = CloudRecordKind;
 	exports.CloudRecordStatus = CloudRecordStatus;
 	exports.Controller = CallController;
@@ -41597,6 +52470,8 @@ this.BX = this.BX || {};
 	exports.NotificationService = NotificationService;
 	exports.ParticipantsPermissionPopup = ParticipantsPermissionPopup;
 	exports.PictureInPictureService = PictureInPictureService;
+	exports.QoSCollector = QoSCollector;
+	exports.ReactionsUiService = ReactionsUiService;
 	exports.ReconnectSeriesReporter = ReconnectSeriesReporter;
 	exports.RecordingUiService = RecordingUiService;
 	exports.STREAM_QUALITY = STREAM_QUALITY;
@@ -41606,7 +52481,10 @@ this.BX = this.BX || {};
 	exports.Util = Util;
 	exports.VideoStrategy = VideoStrategy;
 	exports.WebScreenSharePopup = WebScreenSharePopup;
+	exports.buildBackgroundRepublishSteps = buildBackgroundRepublishSteps;
+	exports.canPublishProcessedVideo = canPublishProcessedVideo;
 	exports.getUnknownErrorType = getUnknownErrorType;
+	exports.isQoSEnabled = isQoSEnabled;
 
-})(this.BX.Call = this.BX.Call || {}, BX.Call.Lib, BX, BX.Messenger.v2.Lib, BX.Main, BX.UI.Accessibility, BX.UI, BX.Call.Mapping, BX.Call.Lib, BX.Call.Lib, BX.Call.Lib, BX.Event, BX.UI.Dialogs, BX.UI.Notification, BX.Messenger.Lib, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Call.Lib, BX.Call.Lib, BX.Call.Lib, BX.Call.Infrastructure, BX.Call.Application, BX.Call.Lib, BX.Messenger.v2.Lib, BX.UI, BX.Call.Lobby, BX.Call.Legacy.Component, BX.Call.Legacy.Component, BX.Call.Lib.MediaRegistry);
+})(this.BX.Call = this.BX.Call || {}, BX.Call.Lib, BX, BX.Messenger.v2.Lib, BX.Call.Lib, BX.Event, BX.Call.Lib, BX.Call.Lib, BX.Call.Lib, BX.Call.Mapping, BX.Call.Lib, BX.Call.Lib, BX.Call.Lib, BX.Main, BX.UI.Accessibility, BX.UI, BX.UI.Dialogs, BX.UI.Notification, BX.Messenger.Lib, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Call.Lib, BX.Call.Infrastructure, BX.Call.Application, BX.Call.Lib, BX.Messenger.v2.Lib, BX.UI, BX.Call.Lobby, BX.Call.Legacy.Component, BX.Call.Legacy.Component);
 //# sourceMappingURL=call.bundle.js.map

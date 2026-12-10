@@ -996,10 +996,19 @@ this.BX.Location = this.BX.Location || {};
 				markerOriginalLatLngs
 			} = this.#host;
 			const maxRadius = this.#options.maxClusterRadius ?? 80;
-			const entries = [...markers.entries()];
-			const assigned = new Set();
+			const isClusterable = this.#getMarkerPredicate('isClusterable');
+			const isClusterSeed = this.#getMarkerPredicate('isClusterSeed');
 			const clusters = [];
-			entries.forEach(([id, marker]) => {
+			const entries = [];
+			markers.forEach((marker, id) => {
+				if (isClusterable(id)) {
+					entries.push([id, marker]);
+					return;
+				}
+				clusters.push(this.#buildSingleCluster(id, marker));
+			});
+			const assigned = new Set();
+			entries.filter(([id]) => isClusterSeed(id)).forEach(([id, marker]) => {
 				if (assigned.has(id)) {
 					return;
 				}
@@ -1041,7 +1050,35 @@ this.BX.Location = this.BX.Location || {};
 					center: [lat, lng]
 				});
 			});
+			entries.forEach(([id, marker]) => {
+				if (!assigned.has(id)) {
+					clusters.push(this.#buildSingleCluster(id, marker));
+				}
+			});
 			return clusters;
+		}
+		#getMarkerPredicate(name) {
+			const predicate = this.#options[name];
+			if (typeof predicate !== 'function') {
+				return () => true;
+			}
+			const {
+				markerConfigs
+			} = this.#host;
+			return id => predicate(id, markerConfigs.get(id) ?? null) === true;
+		}
+		#buildSingleCluster(id, marker) {
+			const latLng = this.#host.markerOriginalLatLngs.get(id) || this.#lngLatToArray(marker.getLngLat());
+			return {
+				id: `cluster-${id}`,
+				ids: [id],
+				key: this.#getClusterKey([id]),
+				members: [{
+					id,
+					marker
+				}],
+				center: latLng
+			};
 		}
 		#lngLatToArray(lngLat) {
 			return [lngLat.lat, lngLat.lng];
@@ -1333,14 +1370,6 @@ this.BX.Location = this.BX.Location || {};
 			duration: 600
 		}};
 
-	// Staleness grey. After the legacy single-transition gradient was removed, this is used only for the
-	// `icon-color` of a non-fresh direction arrow (check-in-map-service-maplibre.js). It is latent under the
-	// team-view default (arrows are not drawn there) and live in the single/open route view. The same grey is
-	// mirrored, across bundle boundaries, by location.check-in `--ci-grey` / checkin-tokens.CI_GREY (the stale
-	// marker colour). Route lines do NOT use grey: they fade to a translucent copy of the employee colour via
-	// alpha (stafftrackmobile route-line-freshness). Keep the copies in sync when the value changes.
-	const LINE_GRADIENT_START_COLOR = '#97a2b2';
-
 	/**
 	 * Builds a MapLibre `line-gradient` interpolate expression from a ready-made list of `[progress, color]`
 	 * stops (ascending 0..1). The caller (route freshness) computes the fade by time and hands the finished
@@ -1359,123 +1388,311 @@ this.BX.Location = this.BX.Location || {};
 	}
 
 	const OSM_SOURCE_ID = 'osm-tiles';
+	const MARKER_APPEAR_KEYFRAMES = [{
+		transform: 'translateY(-32px)',
+		opacity: 0
+	}, {
+		transform: 'translateY(0)',
+		opacity: 1
+	}];
+	const MARKER_APPEAR_TIMING = {
+		duration: 450,
+		easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)'
+	};
+	const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 	const OSM_LAYER_ID = 'osm-tiles';
+	// Second draw of the very same tiles, above the first one. Dark scheme only - see DARK_INK_PAINT.
+	const OSM_INK_LAYER_ID = 'osm-tiles-ink';
 
 	// Raster paint of the light basemap: the MapLibre defaults, i.e. the tiles as served.
 	const LIGHT_TILE_PAINT = {
 		'raster-brightness-min': 0,
 		'raster-brightness-max': 1,
-		'raster-contrast': 0
+		'raster-contrast': 0,
+		'raster-hue-rotate': 0
 	};
 
-	// Raster paint of the dark basemap. There is no dark tileset: the Leaflet engine darkened the very
-	// same light tiles with a CSS filter on its tile pane - invert(1) hue-rotate(127deg) brightness(1.59)
-	// contrast(0.93) saturate(0) - and these are its raster equivalents. raster-hue-rotate is left out on
-	// purpose, not by omission: desaturating by luminance is invariant under a hue rotation, so the
-	// trailing saturate(0) erases that step. MapLibre has no invert step either; it applies saturation,
-	// then contrast, then remaps [0, 1] onto [brightness-min, brightness-max], so the inversion is the
-	// reversed pair (min above max) with the brightness boost folded into the same remap. The values give
-	// the transfer curve out = 1.525 - 1.5 * in: white roads go near black, and everything below 0.35 -
-	// labels - clips to white. That curve stays within 0.01 of the CSS filter on the grey axis only; on
-	// saturated colours the two still differ by up to ~0.1 (greens read lighter here), because
-	// raster-saturation averages the channels while saturate(0) weights them by luminance. No raster
-	// property closes that gap, so it is not something the numbers below can be tuned out of.
-	// Paint of the tile layer only, which is the boundary the Leaflet tile-pane filter drew: route,
-	// point and arrow layers share the WebGL canvas but keep their own colours. Meant for tuning on a
-	// device against the Leaflet engine.
-	const DARK_TILE_PAINT = {
+	// There is no dark tileset - the dark basemap is the same light tiles, inverted. MapLibre has no
+	// invert step: it applies hue rotation, then saturation, then contrast, then remaps [0, 1] onto
+	// [brightness-min, brightness-max], so an inversion is the reversed brightness pair (min above max)
+	// and every paint below is one straight line out = a - b * in, clamped on write.
+	//
+	// A single such line cannot draw a good dark map, and that is a property of inversion rather than of
+	// the coefficients: area fills (water, parks, built-up land) are *darker* than paper in the served
+	// tiles, so inverting makes them *lighter* than the ground, and the same line that clips labels to
+	// white also stretches those fills into bright patches. Compressing them needs a second slope, i.e. a
+	// piecewise curve, which one raster layer has no way to express.
+	//
+	// So the dark basemap is two draws of the same source, alpha-blended, and the piecewise curve comes
+	// from each draw clamping before the blend:
+	//   ground - a shallow ramp, out = 1.07 - 1.00 * in, which carries the fills and keeps them close
+	//            together (land 0.11, park 0.21, water 0.28 before the blend weight);
+	//   ink    - a steep ramp, out = 2.05 - 2.80 * in, which clamps to 0 across every fill and to 1
+	//            across labels, road casings and building outlines, so it contributes the drawn ink only.
+	// Blended at DARK_INK_OPACITY the fills land at 0.07-0.19 while labels stay above 0.9: a ground that
+	// is genuinely dark, with the crisp white lettering the grey basemap was legible by.
+	//
+	// The ground ramp is deliberately the shallow one. A steeper version was tried on a device (slope
+	// 1.20, saturation -0.34), and it is the better *map*: the fills separate instead of sitting in one
+	// band, so the basemap stops reading as blotches of a single muddy value. It was turned down anyway,
+	// because this basemap is not the subject. The route line is, and every step that lifts the ground
+	// (that pass measured 0.200 -> 0.256 mean luma) spends some of the contrast the route stands out by.
+	// So the fills stay close together and slightly murky on purpose - it is the cost of a quiet ground.
+	//
+	// The hue rotation is what hands the colour back. It runs *before* the inversion, and inversion sends
+	// a hue to its complement, so a rotation of 180 degrees returns roughly the hue the tile was served
+	// with, and anything above that shifts the whole palette by the difference. It cannot be tuned per
+	// feature, because these tiles pack the road fills (hues 20-40 as served), the paper of the ground
+	// (40-60, and 45% of every coloured pixel on a city tile) and the vegetation (60-80) into one 60
+	// degree span - measured, not assumed. So the rotation is chosen by where it puts the *road fills*,
+	// which is what reads as the map's drawing: the 12 above 180 lands them on amber-terracotta while the
+	// paper follows into a warm near-neutral that a dark ground reads as charcoal, and the vegetation into
+	// olive-green. Rotating much further takes the roads through yellow into green - and then the roads,
+	// the ground and the parks are all one colour, which is the state this value exists to avoid.
+	//
+	// Greys are untouched by the rotation (the spin weights sum to 1), so lettering stays neutral.
+	//
+	// Paint of the basemap only: route, point and arrow layers share the WebGL canvas but keep their own
+	// colours, and both draws sit below them.
+	const DARK_HUE_ROTATE = 192;
+	const DARK_GROUND_PAINT = {
+		'raster-brightness-min': 0.82,
+		'raster-brightness-max': 0.32,
+		'raster-contrast': 0.5,
+		'raster-hue-rotate': DARK_HUE_ROTATE
+	};
+	const DARK_INK_OPACITY = 0.35;
+	const DARK_INK_PAINT = {
 		'raster-brightness-min': 1,
-		'raster-brightness-max': 0.55,
-		'raster-contrast': 0.7
+		'raster-brightness-max': 0.3,
+		'raster-contrast': 0.75,
+		'raster-hue-rotate': DARK_HUE_ROTATE,
+		'raster-opacity': DARK_INK_OPACITY
 	};
 	const TILE_SATURATION_GRAY = -1;
 	const TILE_SATURATION_COLOR = 0;
-	const ARROW_ICON_ID = 'route-direction-arrow';
-	const ARROW_ICON_SIZE_PX = 24;
-	// The glyph is rasterised at ARROW_ICON_SIZE_PX times this ratio and registered with a matching
-	// `pixelRatio`, so MapLibre draws it at its nominal size instead of stretching the raster one to one.
-	const ARROW_ICON_PIXEL_RATIO = 2;
-	// Glyph geometry in units of the nominal icon size: the apex path vertex sits this far below the
-	// icon's top edge, the chevron's open ends this far below it, stroked this wide.
-	const ARROW_ICON_APEX_RATIO = 0.18;
-	const ARROW_ICON_OPEN_END_RATIO = 0.55;
-	const ARROW_ICON_STROKE_RATIO = 0.25;
-	// A share of the side rather than a fixed width: a fixed one thins the chevron out as the side grows,
-	// and the arrow then reads as a different glyph at the same nominal size.
-	const ARROW_ICON_STROKE_WIDTH_PX = ARROW_ICON_SIZE_PX * ARROW_ICON_STROKE_RATIO;
-	// Top edge of the icon down to the painted apex: the round line join carries the stroke half a width
-	// above the path vertex, and it is that paint, not the vertex, that reaches the pin. icon-anchor
-	// 'top' pins the edge, so this inset comes off the gap below.
-	const ARROW_ICON_APEX_INSET_PX = ARROW_ICON_SIZE_PX * ARROW_ICON_APEX_RATIO - ARROW_ICON_STROKE_WIDTH_PX / 2;
-	// Fixed backward pixel gap from the arrow apex to the arrival marker, applied along
-	// the bearing (icon-offset y in the rotated icon frame). It keeps the apex just
-	// before the marker without overlapping the pin. Zoom-independent by construction:
-	// icon-size is a constant, so the gap stays the same pixel distance at every zoom.
-	const ARROW_ICON_MARKER_GAP_PX = 12;
+	// How much colour the dark ground keeps. Not the light theme's 0: the ink draw dilutes the ground by
+	// 1 - DARK_INK_OPACITY, so the fills need more saturation here to arrive at the same muted look.
+	const DARK_TILE_SATURATION = -0.45;
+	// The ink draw is the only place the basemap can be coloured feature by feature, and that is what
+	// this value is for. Everything the steep ramp keeps is drawn ink: the lettering, which is neutral in
+	// the served tiles and stays neutral whatever the saturation, and the casings that frame every road,
+	// which are a warm tan. Leaving the ink saturation at -1 would drain both; keeping part of it tints
+	// the road web amber while the labels stay white. So the road network reads as its own colour against
+	// the ground - the one feature-level accent available without a vector tileset, since nothing here
+	// can select a feature: the separation is between neutral and coloured pixels, and it happens to fall
+	// exactly between the lettering and the roads.
+	const DARK_INK_SATURATION = -0.5;
+	const HEADING_ICON_ID = 'route-heading-arrow';
 
-	// Direction arrows appear only from this zoom in - the same close-zoom threshold at which stack markers
-	// switch on their "xN" counter, so arrows and that counter cross the threshold together. Wired as the arrow
-	// symbol layer's native maplibre `minzoom` (the layer draws only at zoom >= minzoom), so the renderer
-	// hides/shows it on zoom with no JS listener. Cross-bundle mirror of location.check-in
-	// checkin-tokens.CI_XN_ZOOM_THRESHOLD; osm has no dependency on the check-in bundle, so the value is
-	// duplicated here by hand - keep the two in sync.
-	const ARROW_MIN_ZOOM = 15;
+	// The heading glyph, mirrored BY HAND from location.check-in marker-icon-factory (HEADING_VIEW_BOX,
+	// HEADING_PATH, HEADING_OFFSET). The page bundle owns the drawing - it is where the designer's frames
+	// were read off - and this bundle only rasterises it for the symbol layer; osm has no dependency on the
+	// check-in bundle, so keep the two copies in sync (guarded by the stafftrackmobile test
+	// checkin-token-mirrors.test.js). A 4 px shaft under a solid head, drawn pointing NORTH so that
+	// `icon-rotate` alone aims it.
+	const HEADING_ICON_WIDTH_PX = 26;
+	const HEADING_ICON_HEIGHT_PX = 136;
+	const HEADING_ICON_PATH = 'M13 0L26 22H15V136H11V22H0Z';
 
-	// How far the arrow reaches BACK from the coordinate it is pinned to, in CSS px: the offset that pushes
-	// it behind the pin, plus the painted body below the icon's top edge (the round caps at the chevron's
-	// open ends carry the stroke half a width past them). This is the length that has to lie on the drawn
-	// edge the arrow points along, and it is a length in PIXELS - icon-size is constant, so the arrow covers
-	// twice as much ground on every zoom step out.
-	const ARROW_TAIL_PX = ARROW_ICON_MARKER_GAP_PX - ARROW_ICON_APEX_INSET_PX + (ARROW_ICON_SIZE_PX * ARROW_ICON_OPEN_END_RATIO + ARROW_ICON_STROKE_WIDTH_PX / 2);
+	// That step as the layer spends it: the x of `icon-offset`, negative because the design puts the arrow on the
+	// left of the way travelled. Held once, because the outline handed to the page (projectHeadingScene) has to
+	// stand where the layer draws the arrow - a side flipped in one of the two places would keep the page's arrows
+	// clear of a line the drawn ones lie across.
+	const HEADING_ICON_OFFSET = Object.freeze([-20, 0]);
+
+	/**
+	 * The vertex one command of a straight path moves to: an absolute M to start, then L, H or V.
+	 * @param {string} letter
+	 * @param {Array<number>} values the numbers the command carries
+	 * @param {?Array<number>} last the vertex the path stands on, null before it has started
+	 * @returns {?Array<number>} null for a command that is not traced
+	 */
+	function straightPathVertex(letter, values, last) {
+		if (last === null) {
+			return letter === 'M' && values.length === 2 ? values : null;
+		}
+		switch (letter) {
+			case 'L':
+				return values.length === 2 ? values : null;
+			case 'H':
+				return values.length === 1 ? [values[0], last[1]] : null;
+			case 'V':
+				return values.length === 1 ? [last[0], values[0]] : null;
+			default:
+				return null;
+		}
+	}
+
+	/**
+	 * The polygon a path of straight edges outlines, as the vertices it visits in order.
+	 *
+	 * Absolute M, L, H, V and a closing Z only - all the heading glyph is drawn with. A path using anything else (a
+	 * curve, a relative step, a second subpath) is not traced: its whole box stands in for it. An outline larger
+	 * than the drawing can only keep an arrow away from a line it would have cleared, never let one onto a line.
+	 * @param {string} path
+	 * @param {number} width of the box the path is drawn in
+	 * @param {number} height
+	 * @returns {Array<[number, number]>}
+	 */
+	function traceStraightPath(path, width, height) {
+		const box = [[0, 0], [width, 0], [width, height], [0, height]];
+		const commands = String(path).match(/[A-Za-z][^A-Za-z]*/g) ?? [];
+		// Three vertices at the least, and the Z that closes them last: a Z anywhere else starts a second subpath.
+		if (commands.length < 4 || commands[commands.length - 1].trim() !== 'Z') {
+			return box;
+		}
+		const outline = [];
+		const traced = commands.slice(0, -1).every(command => {
+			const values = command.slice(1).trim().split(/[\s,]+/).filter(Boolean).map(Number);
+			const vertex = straightPathVertex(command[0], values, outline.length > 0 ? outline[outline.length - 1] : null);
+			if (vertex === null || !vertex.every(value => Number.isFinite(value))) {
+				return false;
+			}
+			outline.push(vertex);
+			return true;
+		});
+		return traced ? outline : box;
+	}
+
+	// The outline of the glyph in its own box, traced off the very path the raster is filled from rather than
+	// written down a second time: it is what the page tests a line against, so it must not drift from the drawing.
+	const HEADING_ICON_OUTLINE = traceStraightPath(HEADING_ICON_PATH, HEADING_ICON_WIDTH_PX, HEADING_ICON_HEIGHT_PX);
+
+	// The glyph is rasterised at this many device pixels per CSS pixel and registered with a matching
+	// `pixelRatio`, so MapLibre draws it at its nominal size instead of stretching the raster. Read off the
+	// screen rather than fixed: 136 px of glyph shows an under-sampled raster far plainer than the 24 px
+	// chevron this layer used to draw did. Capped at 3 - past that the atlas grows for nothing - and 2 is
+	// what an unknown density is taken to be.
+	const HEADING_ICON_MAX_PIXEL_RATIO = 3;
+	const HEADING_ICON_DEFAULT_PIXEL_RATIO = 2;
+
+	// The light-theme grey of a heading arrow, for a host that sent no palette. The colour an arrow is
+	// actually drawn in comes from the theme (colors.checkInHeading, base2) - see #headingColor.
+	const HEADING_FALLBACK_COLOR = '#555';
 
 	// Ground metres one CSS pixel spans at zoom 0 on the equator - on the 512 px world of MapLibre GL
 	// (Transform.tileSize = 512, worldSize = 512 * 2^zoom), not the classic 256 px tile pyramid: the wrong
 	// half doubles every threshold and hides arrows that fit whole. At zoom z and latitude f a pixel spans
-	// this * cos(f) / 2^z of them - the cosine is why the arrows carry their edge already divided by it
-	// (route-arrows edgeMercatorMeters), which leaves one threshold per zoom instead of one per zoom and
-	// parallel.
+	// this * cos(f) / 2^z of them - the cosine is why the candidates carry their stretch already divided by
+	// it (route-heading straightMercatorMeters), which leaves one threshold per zoom instead of one per zoom
+	// and parallel.
 	const MERCATOR_METERS_PER_PIXEL_Z0 = 78_271.51696;
 
 	// The camera stops here (the map is created with this maxZoom), so its step answers for everything past it.
-	const ARROW_FIT_TOP_ZOOM = 18;
+	const HEADING_FIT_TOP_ZOOM = 18;
+	// ...and starts at the camera's own floor: the map is created with no minZoom, so MapLibre's 0 stands.
+	// The chevron edition of this layer began its step at its own minzoom of 15; the heading arrow has no
+	// minzoom (it is wanted at the overview scale, which is where the day stops fitting the frame), so the
+	// step has to answer for every zoom the camera can reach.
+	const HEADING_FIT_BOTTOM_ZOOM = 0;
 
-	// What an arrow that carries no edge measure is taken to have: a route drawn by an older host bundle
-	// carries none, and such an arrow keeps being drawn. The filter only ever hides one that provably does
+	// What a candidate that carries no measure is taken to have: a route drawn by an older host bundle
+	// carries none, and such an arrow keeps being drawn. The rule only ever hides one that provably does
 	// not fit.
-	const ARROW_FIT_UNKNOWN_EDGE_METERS = Number.MAX_SAFE_INTEGER;
+	const HEADING_FIT_UNKNOWN_STRETCH_METERS = Number.MAX_SAFE_INTEGER;
 
-	// The shortest edge an arrow lies on whole at this zoom, in the units the arrows carry.
-	function arrowFitEdgeMeters(zoom) {
-		return ARROW_TAIL_PX * MERCATOR_METERS_PER_PIXEL_Z0 / 2 ** zoom;
+	// The shortest straight stretch a heading arrow lies on whole at this zoom, in the units the candidates
+	// carry. The whole glyph, not a tail of it: the arrow is anchored on its middle and turns about that
+	// point, so it reaches half its length either way along the stretch it stands beside.
+	function headingFitStretchMeters(zoom) {
+		return HEADING_ICON_HEIGHT_PX * MERCATOR_METERS_PER_PIXEL_Z0 / 2 ** zoom;
 	}
 
 	/**
-	 * Opacity of the direction arrows, hiding those that would not fit on the edge they point along.
+	 * Opacity of the heading arrows: the one paint property both rules of the layer are spent on.
 	 *
-	 * An arrow is a fixed pixel length while its edge is a fixed ground length, so which of the two is
-	 * longer is a question about the current zoom and nothing else - at the zoom a whole tracked day opens
-	 * on, an arrow covers some 67 m of ground in the mid latitudes and most of them overshoot their edge
-	 * severalfold. The renderer is
-	 * the one that knows the zoom and changes it on every pinch, which is why the answer is an expression
-	 * and not a threshold applied upstream: no zoom listener, no layer rebuilt, arrows simply appearing as
-	 * the map is zoomed in.
+	 * FIT. An arrow is a fixed pixel length while the straight stretch it stands beside is a fixed ground
+	 * length, so which of the two is longer is a question about the current zoom and nothing else - at the
+	 * zoom a whole tracked day opens on, the glyph covers kilometres of ground and no stretch of a walked
+	 * day is straight for that long. The renderer is the one that knows the zoom and changes it on every
+	 * pinch, which is why the answer is an expression and not a threshold applied upstream: no zoom
+	 * listener, no layer rebuilt, arrows simply appearing as the map is zoomed in.
+	 *
+	 * SPACING. Which of the candidates are worth drawing at all is a question about the screen, answered on
+	 * the page (heading-spacing) and delivered here as the set of `order`s to show. It rides in the same
+	 * expression because a paint property holds one value: an arrow is drawn when it was picked AND when it
+	 * fits. `shownOrders` null is the state before the first pass - every candidate that fits is drawn.
 	 *
 	 * `["zoom"]` is only allowed as the input of a TOP-LEVEL step or interpolate (the style spec rejects it
-	 * anywhere else), so the zoom cannot be compared against a property directly. Hence a step over whole
-	 * zooms whose every branch compares the edge against that zoom's threshold. Inside a step the scale is
-	 * finer than its lower bound, so each threshold is slightly stricter than the zoom it covers actually
-	 * needs: an arrow can be held back until the next whole zoom, but one that does not fit is never drawn.
+	 * anywhere else), so the zoom cannot be compared against a property directly, and the selection cannot
+	 * wrap the step from outside either. Hence a step over whole zooms whose every branch carries both
+	 * tests. Inside a step the scale is finer than its lower bound, so each threshold is slightly stricter
+	 * than the zoom it covers actually needs: an arrow can be held back until the next whole zoom, but one
+	 * that does not fit is never drawn.
 	 * @param {number} opacity
+	 * @param {?Array<number>} [shownOrders] the candidates the page picked, or null for "every one that fits"
 	 * @returns {Array} a maplibre step expression over zoom
 	 */
-	function buildArrowFitOpacityExpression(opacity) {
-		const edgeMeters = ['number', ['get', 'edgeMercatorMeters'], ARROW_FIT_UNKNOWN_EDGE_METERS];
-		const atZoom = zoom => ['case', ['>=', edgeMeters, arrowFitEdgeMeters(zoom)], opacity, 0];
-		const expression = ['step', ['zoom'], atZoom(ARROW_MIN_ZOOM)];
-		for (let zoom = ARROW_MIN_ZOOM + 1; zoom <= ARROW_FIT_TOP_ZOOM; zoom++) {
+	function buildHeadingOpacityExpression(opacity, shownOrders = null) {
+		const stretchMeters = ['number', ['get', 'straightMercatorMeters'], HEADING_FIT_UNKNOWN_STRETCH_METERS];
+		const fitsAt = zoom => ['>=', stretchMeters, headingFitStretchMeters(zoom)];
+		const isPicked = Array.isArray(shownOrders) ? ['in', ['get', 'order'], ['literal', shownOrders]] : null;
+		const atZoom = zoom => ['case', isPicked === null ? fitsAt(zoom) : ['all', isPicked, fitsAt(zoom)], opacity, 0];
+		const expression = ['step', ['zoom'], atZoom(HEADING_FIT_BOTTOM_ZOOM)];
+		for (let zoom = HEADING_FIT_BOTTOM_ZOOM + 1; zoom <= HEADING_FIT_TOP_ZOOM; zoom++) {
 			expression.push(zoom, atZoom(zoom));
 		}
 		return expression;
+	}
+
+	// The radius of the sphere Web Mercator (EPSG:3857) is drawn on. MERCATOR_METERS_PER_PIXEL_Z0 is its equator
+	// spread over the 512 px world, so the two together turn a coordinate into pixels of the map plane at a zoom.
+	const WEB_MERCATOR_RADIUS_METERS = 6_378_137;
+
+	/**
+	 * Where a coordinate lies on the map plane: in the CSS pixels the layers are drawn in at this zoom, north up,
+	 * as if the camera looked straight down without a turn. The origin is where the equator meets the prime
+	 * meridian - only distances and directions are read off the plane, and a pan or a turn moves the camera over
+	 * it without moving anything on it.
+	 * @param {number[]} coords - `[lat, lng]`
+	 * @param {number} zoom
+	 * @returns {number[]} `[x, y]`, y growing southwards as on the screen
+	 */
+	function toMapPlane(coords, zoom) {
+		const pixelsPerMeter = 2 ** zoom / MERCATOR_METERS_PER_PIXEL_Z0;
+		const latitude = coords[0] * Math.PI / 180;
+		const longitude = coords[1] * Math.PI / 180;
+		return [WEB_MERCATOR_RADIUS_METERS * longitude * pixelsPerMeter, -WEB_MERCATOR_RADIUS_METERS * Math.log(Math.tan(Math.PI / 4 + latitude / 2)) * pixelsPerMeter];
+	}
+
+	/**
+	 * The outline of the arrow the heading layer draws for a candidate, placed on the map plane the way the
+	 * vendored MapLibre builds the quad of an icon: the glyph's box centred on the candidate (icon-anchor center),
+	 * stepped aside by icon-offset in the glyph's own frame, and the two turned together by the bearing
+	 * (icon-rotate) - clockwise with y down, so the step goes round with the arrow. icon-size is 1: nothing scales.
+	 * @param {number[]} anchor - `[x, y]` on the map plane
+	 * @param {number} bearing - degrees clockwise from north
+	 * @returns {number[]} flat x, y pairs
+	 */
+	function placeHeadingOutline(anchor, bearing) {
+		const angle = bearing * Math.PI / 180;
+		const cos = Math.cos(angle);
+		const sin = Math.sin(angle);
+		return HEADING_ICON_OUTLINE.flatMap(([glyphX, glyphY]) => {
+			const x = glyphX - HEADING_ICON_WIDTH_PX / 2 + HEADING_ICON_OFFSET[0];
+			const y = glyphY - HEADING_ICON_HEIGHT_PX / 2 + HEADING_ICON_OFFSET[1];
+			return [anchor[0] + cos * x - sin * y, anchor[1] + sin * x + cos * y];
+		});
+	}
+
+	/**
+	 * The stretch of line the arrow of a candidate stands beside, on the map plane: from abreast of its tail to abreast
+	 * of its tip. It is the middle of the shaft run from the bottom edge of the glyph's box to the top one, turned and
+	 * stepped along the bearing the way placeHeadingOutline places the glyph - but not stepped aside: the arrow stands
+	 * beside the line, and this is the line it stands beside.
+	 * @param {number[]} anchor - `[x, y]` on the map plane
+	 * @param {number} bearing - degrees clockwise from north
+	 * @returns {number[]} `[tailX, tailY, tipX, tipY]`
+	 */
+	function placeHeadingAxis(anchor, bearing) {
+		const angle = bearing * Math.PI / 180;
+		const cos = Math.cos(angle);
+		const sin = Math.sin(angle);
+		return [HEADING_ICON_HEIGHT_PX, 0].flatMap(glyphY => {
+			const y = glyphY - HEADING_ICON_HEIGHT_PX / 2 + HEADING_ICON_OFFSET[1];
+			return [anchor[0] - sin * y, anchor[1] + cos * y];
+		});
 	}
 
 	// Minimum gap (ms) between two source writes of a growing route line, i.e. a ~30 fps cap on setData.
@@ -1536,6 +1753,11 @@ this.BX.Location = this.BX.Location || {};
 		// the basemap is derived from it together with the colour scheme in #tilePaint().
 		#grayscaleEnabled = false;
 
+		// Whether the page has taken the day's own figures off the map (setRouteLinesCollapsed). Kept as
+		// state because a marker tap has to carry it: the collapse is decided on this side and the host
+		// learns of it from the tap alone.
+		#routeCollapsed = false;
+
 		// Running smooth marker moves, keyed by marker id. At most one per marker: a newer update supersedes
 		// the unfinished move and starts from wherever the marker currently is, so an early fix never makes it
 		// jump. Each record: { rafId, position } - position is the frame a line with `followMarker` ends on.
@@ -1546,6 +1768,12 @@ this.BX.Location = this.BX.Location || {};
 		// is the arc length (in degrees, the #pathLength metric) of the geometry currently drawn, so a
 		// superseding grow can resume from the drawn head without re-measuring the frame's points.
 		#layerAnimations = new Map();
+
+		// base2 as the host resolved it for the current theme, kept from the init props. The heading arrows
+		// are a symbol layer and no stylesheet reaches them, so unlike the rest of the palette this colour is
+		// not written as a css variable - it has to be a value the layer spec can carry. Null until a host
+		// sends a palette; there is no live theme switch (#applyThemeColors runs from processInitProps alone).
+		#headingColor = null;
 		constructor(props) {
 			super(props);
 			const {
@@ -1565,7 +1793,10 @@ this.BX.Location = this.BX.Location || {};
 			this.mapInstance = null;
 			this.markers = new Map();
 			this.layers = new Map();
+			this.routeLayerTestRegistry = null;
 			this.onZoomChanged = null;
+			this.onZoomFrame = null;
+			this.onBearingOrPitchChanged = null;
 
 			// Accessed by ClusteringManagerMapLibre (convention-private: not part of the public API)
 			this.markerOriginalLatLngs = new Map();
@@ -1585,34 +1816,40 @@ this.BX.Location = this.BX.Location || {};
 				this.#applyThemeColors(props.colors);
 			}
 		}
+
+		/**
+		 * Mirror of the Leaflet engine's own #applyThemeColors: the host's resolved design tokens become
+		 * CSS custom properties, because a WebView has no AppTheme and the literals in check-in-map.css
+		 * are only light-theme fallbacks. Keep the two copies in step.
+		 */
 		#applyThemeColors(colors) {
 			const root = document.documentElement;
-			const {
-				primaryBg,
-				accent,
-				accentBg,
-				base3,
-				base7,
-				success
-			} = colors;
-			if (primaryBg) {
-				root.style.setProperty('--primary-bg-color', primaryBg);
-			}
-			if (accent) {
-				root.style.setProperty('--accent-color', accent);
-			}
-			if (accentBg) {
-				root.style.setProperty('--accent-bg-color', accentBg);
-			}
-			if (base3) {
-				root.style.setProperty('--base3-color', base3);
-			}
-			if (base7) {
-				root.style.setProperty('--base7-color', base7);
-			}
-			if (success) {
-				root.style.setProperty('--success-color', success);
-			}
+			// Kept as a value rather than written as a variable: see #headingColor.
+			this.#headingColor = colors.checkInHeading ?? this.#headingColor;
+			const cssVariablesByColorKey = {
+				primaryBg: '--primary-bg-color',
+				accent: '--accent-color',
+				accentBg: '--accent-bg-color',
+				base3: '--base3-color',
+				base7: '--base7-color',
+				success: '--success-color',
+				checkInBlue: '--ci-blue',
+				checkInGreen: '--ci-green',
+				checkInGrey: '--ci-grey',
+				checkInAmber: '--ci-amber',
+				checkInWhite: '--ci-white',
+				checkInKant: '--ci-kant',
+				checkInGlyph: '--ci-glyph',
+				checkInSurface: '--ci-surface',
+				checkInSoftBlue1: '--ci-soft-blue-1',
+				checkInSoftBlue2: '--ci-soft-blue-2'
+			};
+			Object.entries(cssVariablesByColorKey).forEach(([colorKey, cssVariable]) => {
+				const value = colors[colorKey];
+				if (value) {
+					root.style.setProperty(cssVariable, value);
+				}
+			});
 		}
 
 		/**
@@ -1632,6 +1869,7 @@ this.BX.Location = this.BX.Location || {};
 			if (this.colorScheme === 'dark') {
 				container.classList.add('theme-dark');
 			}
+			this.routeLayerTestRegistry = new location_osm.RouteLayerTestRegistry(container);
 			this.#authProtocol = new OsmAuthProtocol({
 				tokenContainer: this.tokenContainer,
 				hostName: this.hostName,
@@ -1655,21 +1893,7 @@ this.BX.Location = this.BX.Location || {};
 							attribution: 'Map data © OpenStreetMap contributors'
 						}
 					},
-					layers: [{
-						id: OSM_LAYER_ID,
-						type: 'raster',
-						source: OSM_SOURCE_ID,
-						// Show tiles instantly without the default ~300ms fade-in. The fade
-						// (not a network re-download - tiles are served from MapLibre's cache
-						// on re-zoom, verified) is what reads as "tiles reloading on zoom";
-						// Leaflet displayed tiles instantly, so match that.
-						// The theme paint is part of the initial style rather than a write
-						// after 'load', so a dark map never shows a light first frame.
-						paint: {
-							'raster-fade-duration': 0,
-							...this.#tilePaint()
-						}
-					}]
+					layers: this.#tileLayers()
 				}
 			});
 
@@ -1698,6 +1922,29 @@ this.BX.Location = this.BX.Location || {};
 			});
 			this.mapInstance.on('zoomend', () => {
 				this.#handleZoomChanged();
+			});
+
+			// Held to the map the way the end of a zoom is; nothing of a frame goes to the host.
+			this.mapInstance.on('zoom', () => {
+				if (this.mapInstance) {
+					this.onZoomFrame?.(this.mapInstance.getZoom());
+				}
+			});
+
+			// A turn or a tilt leaves the zoom as it was and still changes what the page picks the heading arrows by,
+			// which is read off the screen: a turn changes the box the route's markers span on it, a tilt the
+			// distances between the candidates. So the page is told when either ends - apart from the end of a zoom,
+			// which the route's points collapse by and the host is told of, and neither of those goes with a turn or
+			// a tilt. A pan changes none of it and is still nothing the service listens for.
+			//
+			// A tilt also takes an answer away rather than only changing it: while the camera is tilted the engine
+			// lays out no scene at all (projectHeadingScene), so the pass this raises spaces the arrows and drops
+			// none of them for running across a line.
+			this.mapInstance.on('rotateend', () => {
+				this.#handleBearingOrPitchChanged();
+			});
+			this.mapInstance.on('pitchend', () => {
+				this.#handleBearingOrPitchChanged();
 			});
 			this.mapInstance.on('click', event => {
 				this.#handleMapClick(event);
@@ -1816,6 +2063,22 @@ this.BX.Location = this.BX.Location || {};
 				this.onZoomChanged(zoom);
 			}
 		}
+
+		// Unlike the end of a zoom, nothing goes to the host from here: what the service tells the host of the camera
+		// is its zoom, and a turn or a tilt leaves the zoom as it was.
+		//
+		// Held to the map the way the end of a zoom above is: MapLibre raises camera events of its own while a map
+		// is being taken down, and what the page does with this one is read the layers and the scene back off this
+		// service (applyHeadingState). With the map gone there is nothing to read them from, so a camera that no
+		// longer exists wakes nobody.
+		#handleBearingOrPitchChanged() {
+			if (!this.mapInstance) {
+				return;
+			}
+			if (this.onBearingOrPitchChanged) {
+				this.onBearingOrPitchChanged();
+			}
+		}
 		destroy() {
 			// Dispose removes event listeners and cancels timeouts without touching the map.
 			// clearMarkers() then removes all markers (individual and cluster) from the map.
@@ -1824,6 +2087,8 @@ this.BX.Location = this.BX.Location || {};
 			this.#cancelAllMarkerAnimations();
 			this.clearMarkers();
 			this.clearLayers();
+			this.routeLayerTestRegistry?.destroy();
+			this.routeLayerTestRegistry = null;
 			if (this.mapInstance) {
 				this.mapInstance.remove();
 				this.mapInstance = null;
@@ -1848,6 +2113,7 @@ this.BX.Location = this.BX.Location || {};
 			if (markers.length === 0) {
 				return;
 			}
+			const appearingIds = [];
 			markers.forEach(markerData => {
 				if (!markerData.id || !markerData.config) {
 					console.error('Each marker must have id and config properties', markerData);
@@ -1859,7 +2125,8 @@ this.BX.Location = this.BX.Location || {};
 				} = markerData;
 				const {
 					coords,
-					markerIcon
+					markerIcon,
+					appear
 				} = config;
 				if (!markerIcon || !markerIcon.html) {
 					console.error('Invalid icon config for marker:', id, 'Icon must have html property');
@@ -1868,7 +2135,11 @@ this.BX.Location = this.BX.Location || {};
 				if (this.#moveMarkerSmoothly(id, config)) {
 					return;
 				}
-				const marker = this.#canUpdateMarkerInPlace(id, markerIcon) ? this.#updateMarker(id, config) : this.#createMarker(id, config);
+				const isUpdatedInPlace = this.#canUpdateMarkerInPlace(id, markerIcon);
+				const marker = isUpdatedInPlace ? this.#updateMarker(id, config) : this.#createMarker(id, config);
+				if (appear === true && !isUpdatedInPlace) {
+					appearingIds.push(id);
+				}
 
 				// z-index dominates over MapLibre's default per-marker stacking so that
 				// time order takes priority (parity with Leaflet zIndexOffset).
@@ -1879,6 +2150,15 @@ this.BX.Location = this.BX.Location || {};
 			if (this.clustering.isEnabled) {
 				this.clustering.updateClusters();
 			}
+			appearingIds.forEach(id => this.#playMarkerAppear(id));
+		}
+		#playMarkerAppear(id) {
+			const icon = this.markers.get(id)?.getElement()?.firstElementChild;
+			const isMotionReduced = window.matchMedia?.(REDUCED_MOTION_QUERY).matches === true;
+			if (!icon || isMotionReduced) {
+				return;
+			}
+			icon.animate?.(MARKER_APPEAR_KEYFRAMES, MARKER_APPEAR_TIMING);
 		}
 		addLayers(layers) {
 			if (!Array.isArray(layers)) {
@@ -1952,6 +2232,7 @@ this.BX.Location = this.BX.Location || {};
 						this.#cancelLayerAnimation(id);
 						this.mapInstance.getSource(sourceId).setData(geojson);
 						existing.points = this.#normalizeLayerPoints(type, points);
+						this.routeLayerTestRegistry?.upsert(id, type, drawnPoints);
 					}
 					return;
 				}
@@ -1962,8 +2243,8 @@ this.BX.Location = this.BX.Location || {};
 				if (type === 'polyline' && this.#hasGradientStops(options)) {
 					sourceSpec.lineMetrics = true;
 				}
-				if (type === 'arrows') {
-					this.#ensureArrowImage();
+				if (type === 'headings') {
+					this.#ensureHeadingImage();
 				}
 				this.mapInstance.addSource(sourceId, sourceSpec);
 				const layerSpec = this.#buildLayerSpec(type, layerId, sourceId, options, points);
@@ -1975,9 +2256,23 @@ this.BX.Location = this.BX.Location || {};
 					layerId,
 					type,
 					points: this.#normalizeLayerPoints(type, points),
-					followMarker
+					followMarker,
+					// The route's own lines carry this. Zoomed far enough out the route's points are taken off
+					// the map (css `ci-zoom-collapsed`), and a line left behind with nothing on it reads as a
+					// drawing bug rather than a day - so the line goes with them. A polyline is a style layer and
+					// not a dom node, which is why this cannot be done in the stylesheet with everything else.
+					collapsible: options.collapsible === true,
+					// The width a line is stroked at, as the layer was built with it: the paint of a line reaches
+					// half of it past the centreline, and that is how near an arrow may come before it lies across
+					// the line (projectHeadingScene).
+					lineWidth: type === 'polyline' ? layerSpec.paint['line-width'] : undefined,
+					// What the layer's own opacity rule drops to zero FROM. Kept so that setHeadingArrowsShown
+					// can rebuild the whole expression - fit and selection together - without the host
+					// re-sending the layer.
+					headingOpacity: type === 'headings' ? options.opacity ?? 1 : undefined
 				};
 				this.layers.set(id, descriptor);
+				this.routeLayerTestRegistry?.upsert(id, type, drawnPoints);
 			});
 		}
 		clearMarkers() {
@@ -2026,6 +2321,7 @@ this.BX.Location = this.BX.Location || {};
 			ids.forEach(id => {
 				this.#removeLayerById(id);
 				this.layers.delete(id);
+				this.routeLayerTestRegistry?.remove(id);
 			});
 		}
 		clearLayers() {
@@ -2037,6 +2333,7 @@ this.BX.Location = this.BX.Location || {};
 				this.#removeLayerById(id);
 			});
 			this.layers.clear();
+			this.routeLayerTestRegistry?.clear();
 		}
 		fitBounds(bounds, options = {}) {
 			if (!this.mapInstance) {
@@ -2345,7 +2642,7 @@ this.BX.Location = this.BX.Location || {};
 			// A new path for this layer always supersedes an unfinished grow of the same layer.
 			const cancelled = this.#cancelLayerAnimation(layerId);
 			if (!options.animated) {
-				this.#applyLayerPath(descriptor, source, path);
+				this.#applyLayerPath(layerId, descriptor, source, path);
 				return;
 			}
 
@@ -2353,6 +2650,209 @@ this.BX.Location = this.BX.Location || {};
 			const fromLength = cancelled ? cancelled.coveredLength : this.#pathLength(descriptor.points);
 			const duration = Number.isFinite(options.duration) ? options.duration : ANIMATION_CONFIG.growSegment.duration;
 			this.#animateLayerPath(layerId, descriptor, source, fromLength, path, duration);
+		}
+
+		/**
+		 * Hides or shows every layer the host marked `collapsible` - the route's lines. Visibility rather
+		 * than removal: the geometry stays, so coming back is a repaint and not a rebuild, and an in-flight
+		 * grow is not disturbed. The page asks at the end of every zoom, and a line is written only when the
+		 * answer changes it (#setLayerVisibility).
+		 * @param {Boolean} isCollapsed
+		 */
+		setRouteLinesCollapsed(isCollapsed) {
+			// Kept before anything is drawn or not drawn: this is the page's verdict on the day, and a marker
+			// tap answers with it (#createMarker) whether or not there were lines on the map to take down.
+			this.#routeCollapsed = isCollapsed === true;
+			if (!this.mapInstance) {
+				return;
+			}
+			this.layers.forEach(descriptor => {
+				if (!descriptor.collapsible || !this.mapInstance.getLayer(descriptor.layerId)) {
+					return;
+				}
+				this.#setLayerVisibility(descriptor.layerId, !isCollapsed);
+			});
+		}
+
+		/**
+		 * The host ids of the direction-arrow layers on the map - at most one, since the layer is not built
+		 * for the command view. The page asks rather than knows: the id carries the host's own route prefix.
+		 * @returns {Array<String|Number>}
+		 */
+		getHeadingLayerIds() {
+			const ids = [];
+			this.layers.forEach((descriptor, id) => {
+				if (descriptor.type === 'headings') {
+					ids.push(id);
+				}
+			});
+			return ids;
+		}
+
+		/**
+		 * Screen positions of a layer's points, in the coordinate frame of the map canvas.
+		 *
+		 * This is what replaced measuring a dom node per candidate: the page decides how the arrows are
+		 * spaced by where they land on screen, and a projection answers that with arithmetic instead of a
+		 * layout read - and answers it for a candidate that is not being drawn just as readily as for one
+		 * that is, which a hidden node cannot do.
+		 * @param {String|Number} layerId - host layer id
+		 * @returns {Array<{order: number, x: number, y: number}>} in the order the layer holds its points
+		 */
+		projectLayerPoints(layerId) {
+			const descriptor = this.layers.get(layerId);
+			if (!descriptor || !this.mapInstance || typeof this.mapInstance.project !== 'function') {
+				return [];
+			}
+			const points = Array.isArray(descriptor.points) ? descriptor.points : [];
+			return points.map((point, index) => {
+				const coords = Array.isArray(point) ? point : [point.lat, point.lng];
+				const projected = this.mapInstance.project(this.toLngLat(coords)) ?? {};
+				return {
+					order: Number.isFinite(point?.order) ? point.order : index,
+					x: projected.x,
+					y: projected.y
+				};
+			});
+		}
+
+		/**
+		 * The arrows of one heading layer and every line of the map, laid out together on the map plane at the
+		 * current zoom - what the page decides by whether an arrow would be drawn across the route.
+		 *
+		 * The plane and not the screen, because that is where both are drawn: the arrow lies flat on the map
+		 * (icon-rotation-alignment map, which icon-pitch-alignment follows) and a line is stroked on it, each in the
+		 * pixels of the current zoom, so how the two stand against each other is a matter of the zoom alone. A pan or
+		 * a turn moves the camera over the plane and nothing on it, so of the camera only a zoom changes the scene -
+		 * when the page asks again at the end of a turn or a tilt, it is for what it reads off the screen, and the
+		 * scene comes out the same.
+		 *
+		 * A TILT is the one move of the camera the plane cannot answer for, and then nothing is answered: null.
+		 * Tilted, the engine draws neither of the two at the size the plane holds it. A line keeps the width it is
+		 * stroked at in pixels of the SCREEN, so the further up a tilted view it runs the more ground its stroke lies
+		 * over - several times what the same stroke covers at the centre of the view. And a symbol is scaled by the
+		 * perspective ratio of the vendored shader itself, `clamp(0.5 + 0.5 * distance_ratio, 0.0, 4.0)` with the
+		 * ratio taken as the camera's distance to the arrow over its distance to the centre of the view, so the
+		 * arrow's own footprint runs from half of what the plane holds to four times it. Both stretches go the same
+		 * way: the page would be told an arrow stands clear of a line it is in fact drawn across. An answer that
+		 * optimistic is worse than none, since nothing about it tells the page it was not checked - so it is not
+		 * given. Null and not an empty scene, which the page reads as "no candidate is clear" and which would take
+		 * every arrow off a tilted map; null leaves the candidates standing and spaced, the way they were before the
+		 * crossing rule existed. Modelling the tilt instead would mean rebuilding that shader and the camera's
+		 * projection here, off internals of the engine nothing else in this service reaches into.
+		 *
+		 * An arrow comes as the outline the layer draws it with rather than as a point: whether a line runs through
+		 * it depends on where its head and its shaft are, and that is the layer's to know (placeHeadingOutline).
+		 * Every line on the map comes, not only the lines of that route: a map that draws heading arrows draws one
+		 * route, and an arrow across any line on it reads as lying across that route.
+		 *
+		 * An arrow comes with its axis as well - the stretch of line it stands beside, from abreast of its tail to
+		 * abreast of its tip (placeHeadingAxis). The glyph is anchored on its middle, so whether the arrow lies along
+		 * its line whole or hangs its tail out past the start of the day, its tip on past a bend, is a question about
+		 * where that stretch runs against the line, and only the layer knows how long the glyph is.
+		 * @param {String|Number} layerId - host id of a heading layer
+		 * @returns {?{
+		 *   arrows: Array<{order: number, outline: Array<number>, axis: Array<number>}>,
+		 *   lines: Array<{width: number, path: Array<number>}>,
+		 * }} outlines, axes and paths as flat x, y pairs; both lists empty for a layer that draws no arrows, and the
+		 *   whole scene null while the camera is tilted, the plane standing for nothing then
+		 */
+		projectHeadingScene(layerId) {
+			const descriptor = this.layers.get(layerId);
+			if (!descriptor || descriptor.type !== 'headings' || !this.mapInstance) {
+				return {
+					arrows: [],
+					lines: []
+				};
+			}
+
+			// Straight down or nothing, for the reason above. Exactly zero rather than nearly: a tilt dragged back
+			// flat stops at the map's minimum pitch, which is zero, so a camera the user has levelled reads as
+			// levelled - while how far a tilt has to go before it matters is a question about the drawn screen,
+			// which is the very thing the plane cannot see.
+			if (this.mapInstance.getPitch() !== 0) {
+				return null;
+			}
+			const zoom = this.mapInstance.getZoom();
+			const arrows = descriptor.points.map((point, index) => {
+				const anchor = toMapPlane([point.lat, point.lng], zoom);
+				return {
+					order: Number.isFinite(point.order) ? point.order : index,
+					outline: placeHeadingOutline(anchor, point.bearing),
+					axis: placeHeadingAxis(anchor, point.bearing)
+				};
+			});
+			const lines = [];
+			this.layers.forEach(line => {
+				if (line.type !== 'polyline' || !Array.isArray(line.points)) {
+					return;
+				}
+				lines.push({
+					width: line.lineWidth,
+					path: line.points.flatMap(coords => toMapPlane(coords, zoom))
+				});
+			});
+			return {
+				arrows,
+				lines
+			};
+		}
+
+		/**
+		 * Draws exactly the heading arrows the page picked, in ONE write per layer: the selection goes into
+		 * the layer's own opacity expression next to the fit rule, rather than being applied feature by
+		 * feature. Nothing is remembered between calls - the set is stated whole every time, so an arrow that
+		 * was dropped comes back the moment it is picked again.
+		 * @param {Iterable<number>} orders - the `order`s to show; empty draws none and hides no layer
+		 */
+		setHeadingArrowsShown(orders) {
+			if (!this.mapInstance) {
+				return;
+			}
+			const shown = [...(orders ?? [])].filter(order => Number.isFinite(order));
+			this.layers.forEach(descriptor => {
+				if (descriptor.type !== 'headings' || !this.mapInstance.getLayer(descriptor.layerId)) {
+					return;
+				}
+				this.mapInstance.setPaintProperty(descriptor.layerId, 'icon-opacity', buildHeadingOpacityExpression(descriptor.headingOpacity ?? 1, shown));
+			});
+		}
+
+		/**
+		 * Hides or shows the direction-arrow layers whole - the three cases where the arrows say nothing
+		 * worth saying (the day fits the frame, its points have collapsed, the delivery has not settled).
+		 * Visibility rather than removal, for the reason setRouteLinesCollapsed uses it: the geometry stays,
+		 * so coming back is a repaint.
+		 * @param {Boolean} isVisible
+		 */
+		setHeadingLayerVisible(isVisible) {
+			if (!this.mapInstance) {
+				return;
+			}
+			this.layers.forEach(descriptor => {
+				if (descriptor.type !== 'headings' || !this.mapInstance.getLayer(descriptor.layerId)) {
+					return;
+				}
+				this.#setLayerVisibility(descriptor.layerId, isVisible);
+			});
+		}
+
+		/**
+		 * Writes the visibility of a layer only when it changes. A change of layout is a relayout in MapLibre:
+		 * the source of the layer goes back to its worker and every tile of it is built again. MapLibre skips a
+		 * write equal to the value the layer holds, but a layer built without a visibility holds none at all, so
+		 * the first 'visible' it was told counted as a change - and the page tells the route's lines their
+		 * visibility at the end of every zoom, so the first zoom after a line was put up rebuilt it whole. A
+		 * layer that holds no visibility is drawn, and is read here as the visible one it is.
+		 * @param {String} layerId - MapLibre layer id
+		 * @param {Boolean} isVisible
+		 */
+		#setLayerVisibility(layerId, isVisible) {
+			const visibility = isVisible ? 'visible' : 'none';
+			if ((this.mapInstance.getLayoutProperty(layerId, 'visibility') ?? 'visible') === visibility) {
+				return;
+			}
+			this.mapInstance.setLayoutProperty(layerId, 'visibility', visibility);
 		}
 
 		/**
@@ -2380,15 +2880,38 @@ this.BX.Location = this.BX.Location || {};
 		/**
 		 * The single point where the look of the basemap is derived, and it reads both of its inputs
 		 * at once - the colour scheme and the workday grayscale mode. Neither input writes paint on
-		 * its own, so turning grayscale off in the dark theme cannot hand the basemap its colour back.
-		 * The result is the complete raster paint of the tile layer, never a subset of it.
+		 * its own, so a scheme change cannot leak a property the other scheme never sets.
+		 * The result is the complete raster paint of the ground layer, never a subset of it.
 		 * @returns {Object}
 		 */
 		#tilePaint() {
 			const isDark = this.colorScheme === 'dark';
+			if (!isDark) {
+				return {
+					...LIGHT_TILE_PAINT,
+					'raster-saturation': this.#grayscaleEnabled ? TILE_SATURATION_GRAY : TILE_SATURATION_COLOR
+				};
+			}
+
+			// The workday grayscale mode is a real state in the dark scheme too, now that the basemap
+			// has colour to give up: an unstarted, paused or closed day drops the whole ground to grey.
 			return {
-				...(isDark ? DARK_TILE_PAINT : LIGHT_TILE_PAINT),
-				'raster-saturation': isDark || this.#grayscaleEnabled ? TILE_SATURATION_GRAY : TILE_SATURATION_COLOR
+				...DARK_GROUND_PAINT,
+				'raster-saturation': this.#grayscaleEnabled ? TILE_SATURATION_GRAY : DARK_TILE_SATURATION
+			};
+		}
+
+		/**
+		 * Companion of #tilePaint for the ink draw. Reads the workday grayscale mode too, and for the same
+		 * reason the ground does: with DARK_INK_SATURATION the road web carries a colour of its own, so an
+		 * unstarted or closed day has something to take away here as well. Left coloured, the roads would
+		 * stay amber on an otherwise grey map and the state would read as a drawing bug.
+		 * @returns {Object}
+		 */
+		#inkPaint() {
+			return {
+				...DARK_INK_PAINT,
+				'raster-saturation': this.#grayscaleEnabled ? TILE_SATURATION_GRAY : DARK_INK_SATURATION
 			};
 		}
 		#applyTilePaint() {
@@ -2402,10 +2925,41 @@ this.BX.Location = this.BX.Location || {};
 			if (!this.mapInstance.getLayer(OSM_LAYER_ID)) {
 				return;
 			}
-			const paint = this.#tilePaint();
-			Object.keys(paint).forEach(property => {
-				this.mapInstance.setPaintProperty(OSM_LAYER_ID, property, paint[property]);
+			const write = (layerId, paint) => {
+				Object.keys(paint).forEach(property => {
+					this.mapInstance.setPaintProperty(layerId, property, paint[property]);
+				});
+			};
+			write(OSM_LAYER_ID, this.#tilePaint());
+			if (this.mapInstance.getLayer(OSM_INK_LAYER_ID)) {
+				write(OSM_INK_LAYER_ID, this.#inkPaint());
+			}
+		}
+
+		/**
+		 * The tile layers of the initial style. Their paint is part of the style rather than a write
+		 * after 'load', so a dark map never shows a light first frame.
+		 * @returns {Array<Object>}
+		 */
+		#tileLayers() {
+			const layer = (id, paint) => ({
+				id,
+				type: 'raster',
+				source: OSM_SOURCE_ID,
+				// Show tiles instantly without the default ~300ms fade-in. The fade
+				// (not a network re-download - tiles are served from MapLibre's cache
+				// on re-zoom, verified) is what reads as "tiles reloading on zoom";
+				// Leaflet displayed tiles instantly, so match that.
+				paint: {
+					'raster-fade-duration': 0,
+					...paint
+				}
 			});
+			const layers = [layer(OSM_LAYER_ID, this.#tilePaint())];
+			if (this.colorScheme === 'dark') {
+				layers.push(layer(OSM_INK_LAYER_ID, this.#inkPaint()));
+			}
+			return layers;
 		}
 
 		/**
@@ -2448,7 +3002,15 @@ this.BX.Location = this.BX.Location || {};
 					markerId: id,
 					// Read on click rather than captured: this element outlives the config it was built
 					// from, because a later addMarkers moves the marker instead of rebuilding it.
-					coords: this.getMarkerConfig(id)?.coords
+					coords: this.getMarkerConfig(id)?.coords,
+					// The collapse is read on click for the same reason, and it is the whole of what the host
+					// has to go by: the verdict is the page's (check-in-map, applyZoomState) and never leaves
+					// this side otherwise. Collapsed, the day's own figures are off the map and the only marker
+					// a finger can reach is the pin the day was traded for - so the tap means the day, not a
+					// point of it. Said only when true, so every other tap is the message it always was.
+					...(this.#routeCollapsed ? {
+						collapsed: true
+					} : {})
 				});
 			});
 
@@ -2556,45 +3118,48 @@ this.BX.Location = this.BX.Location || {};
 		#layerId(id) {
 			return `layer-${id}`;
 		}
-		#ensureArrowImage() {
-			if (!this.mapInstance || this.mapInstance.hasImage(ARROW_ICON_ID)) {
+
+		// Density the glyph is rasterised at. Registered alongside the image, so MapLibre divides the raster
+		// back down to its nominal 26x136 whatever the screen: a device that shows more pixels gets a sharper
+		// arrow, not a bigger one.
+		#headingIconPixelRatio() {
+			const density = Math.ceil(globalThis.devicePixelRatio || HEADING_ICON_DEFAULT_PIXEL_RATIO);
+			return Math.min(HEADING_ICON_MAX_PIXEL_RATIO, Math.max(1, density));
+		}
+		#ensureHeadingImage() {
+			if (!this.mapInstance || this.mapInstance.hasImage(HEADING_ICON_ID)) {
 				return;
 			}
-			const image = this.#createArrowSdfImage();
+			const ratio = this.#headingIconPixelRatio();
+			const image = this.#createHeadingSdfImage(ratio);
 			if (image) {
-				this.mapInstance.addImage(ARROW_ICON_ID, image, {
+				this.mapInstance.addImage(HEADING_ICON_ID, image, {
 					sdf: true,
-					pixelRatio: ARROW_ICON_PIXEL_RATIO
+					pixelRatio: ratio
 				});
 			}
 		}
-		#createArrowSdfImage() {
-			const ratio = ARROW_ICON_PIXEL_RATIO;
-			const size = ARROW_ICON_SIZE_PX * ratio;
+		#createHeadingSdfImage(ratio) {
+			const width = HEADING_ICON_WIDTH_PX * ratio;
+			const height = HEADING_ICON_HEIGHT_PX * ratio;
 			const canvas = document.createElement('canvas');
-			canvas.width = size;
-			canvas.height = size;
+			canvas.width = width;
+			canvas.height = height;
 			const ctx = canvas.getContext('2d');
-			if (!ctx) {
+			if (!ctx || typeof Path2D !== 'function') {
 				return null;
 			}
 
-			// Apex sits near the top (anchor) edge so that with icon-anchor 'top' the tip
-			// is the point pinned to the arrival marker; the chevron opens downward (backward
-			// along the bearing). Kept clear of the top edge by the round cap radius.
-			ctx.strokeStyle = '#ffffff';
-			ctx.lineWidth = ARROW_ICON_STROKE_WIDTH_PX * ratio;
-			ctx.lineCap = 'round';
-			ctx.lineJoin = 'round';
-			ctx.beginPath();
-			ctx.moveTo(size * 0.2, size * ARROW_ICON_OPEN_END_RATIO);
-			ctx.lineTo(size * 0.5, size * ARROW_ICON_APEX_RATIO);
-			ctx.lineTo(size * 0.8, size * ARROW_ICON_OPEN_END_RATIO);
-			ctx.stroke();
+			// An SDF image is a mask: only the alpha channel is read, and the colour comes from icon-color at
+			// draw time. The path is the design's own, filled at the icon's nominal scale and drawn pointing
+			// north - `icon-rotate` turns it to the bearing.
+			ctx.scale(ratio, ratio);
+			ctx.fillStyle = '#ffffff';
+			ctx.fill(new Path2D(HEADING_ICON_PATH));
 			return {
-				width: size,
-				height: size,
-				data: ctx.getImageData(0, 0, size, size).data
+				width,
+				height,
+				data: ctx.getImageData(0, 0, width, height).data
 			};
 		}
 		#removeLayerById(id) {
@@ -2645,16 +3210,19 @@ this.BX.Location = this.BX.Location || {};
 							coordinates: this.toLngLat(Array.isArray(points[0]) ? points[0] : points)
 						}
 					};
-				case 'arrows':
+				case 'headings':
 					return {
 						type: 'FeatureCollection',
-						features: points.map(point => ({
+						features: points.map((point, index) => ({
 							type: 'Feature',
 							properties: {
 								bearing: point.bearing,
-								stale: point.stale === true,
-								// Room the arrow has on its own edge; see buildArrowFitOpacityExpression.
-								edgeMercatorMeters: point.edgeMercatorMeters
+								// Route order, and the key the page picks a subset by. Falls back to the
+								// delivery order, which the host builds in route order anyway.
+								order: Number.isFinite(point.order) ? point.order : index,
+								// Room the arrow has on the straight stretch it stands beside; see
+								// buildHeadingOpacityExpression.
+								straightMercatorMeters: point.straightMercatorMeters
 							},
 							geometry: {
 								type: 'Point',
@@ -2720,36 +3288,39 @@ this.BX.Location = this.BX.Location || {};
 							'circle-stroke-width': options.weight ?? 3
 						}
 					};
-				case 'arrows':
+				case 'headings':
 					return {
 						id: layerId,
 						type: 'symbol',
 						source: sourceId,
-						minzoom: ARROW_MIN_ZOOM,
+						// No minzoom, unlike the chevron edition this spec was reconfigured from: the heading
+						// arrow is wanted exactly at the overview scale, where the day stops fitting the frame
+						// and the line alone no longer says which way it ran. Whether it is drawn at all is
+						// answered by icon-opacity below and, layer-wide, by setHeadingLayerVisible.
 						layout: {
 							'symbol-placement': 'point',
-							'icon-image': ARROW_ICON_ID,
-							// Constant icon-size keeps the icon-offset gap (below) zoom-independent.
-							'icon-size': options.arrowSize ?? 1,
+							'icon-image': HEADING_ICON_ID,
+							// Constant icon-size keeps the lateral offset (below) zoom-independent: icon-offset
+							// is multiplied by icon-size, so a variable size would slide the arrow off the line.
+							'icon-size': 1,
 							'icon-rotate': ['get', 'bearing'],
 							'icon-rotation-alignment': 'map',
 							'icon-allow-overlap': true,
 							'icon-ignore-placement': true,
-							// Pin the icon's top edge to the marker, then push it backward along the
-							// bearing by a fixed pixel gap. The painted apex sits ARROW_ICON_APEX_INSET_PX
-							// below that edge, so the inset comes off the gap and the paint - not the
-							// edge - lands ARROW_ICON_MARKER_GAP_PX from the coordinate. icon-offset is
-							// applied in the icon frame rotated by icon-rotate, so +y is backward (away
-							// from the marker). No lateral shift: lane separation is baked into the
-							// geometry upstream (route-fanout shiftPointToLane), so the x component is 0.
-							'icon-anchor': 'top',
-							'icon-offset': [0, ARROW_ICON_MARKER_GAP_PX - ARROW_ICON_APEX_INSET_PX]
+							// Anchored on its middle, because that is the point it turns about, and pushed
+							// sideways from there. icon-offset is applied in the icon frame ROTATED by
+							// icon-rotate, so the x component is a shift ACROSS the bearing - the same lateral
+							// step the dom glyph took with translateX, and it follows the arrow round on a day
+							// that ran south or west. Negative: the design puts the arrow on the left of the
+							// way travelled.
+							'icon-anchor': 'center',
+							'icon-offset': [...HEADING_ICON_OFFSET]
 						},
 						paint: {
-							// Non-fresh arrows use the staleness grey (LINE_GRADIENT_START_COLOR); see its
-							// definition in route-gradient for the cross-bundle grey invariant.
-							'icon-color': ['case', ['boolean', ['get', 'stale'], false], LINE_GRADIENT_START_COLOR, options.color ?? '#3388ff'],
-							'icon-opacity': buildArrowFitOpacityExpression(options.opacity ?? 1)
+							// One colour, whatever the day: by the design the heading arrow is base2 and marks
+							// neither a stale stretch nor a closed day.
+							'icon-color': this.#headingColor ?? HEADING_FALLBACK_COLOR,
+							'icon-opacity': buildHeadingOpacityExpression(options.opacity ?? 1)
 						}
 					};
 				default:
@@ -2770,7 +3341,12 @@ this.BX.Location = this.BX.Location || {};
 		// private MapLibre source internals are touched - parity with Leaflet's
 		// fitToLayers, which extends bounds by each layer's getLatLng/getBounds.
 		#collectLayerBoundPoints(descriptor) {
-			return Array.isArray(descriptor.points) ? descriptor.points : [];
+			const points = Array.isArray(descriptor.points) ? descriptor.points : [];
+
+			// Heading candidates are kept whole (see #normalizeLayerPoints); they stand ON the drawn route, so
+			// the day's frame is the same with them as without - but the coordinates still have to come out in
+			// the [lat, lng] shape every other layer stores.
+			return descriptor.type === 'headings' ? points.map(point => [point.lat, point.lng]) : points;
 		}
 
 		// Normalizes raw layer points into an array of [lat, lng] for bounds/path use.
@@ -2782,8 +3358,13 @@ this.BX.Location = this.BX.Location || {};
 			if (type === 'circle') {
 				return Array.isArray(points[0]) ? [points[0]] : [points];
 			}
-			if (type === 'arrows') {
-				return points.map(point => [point.lat, point.lng]);
+
+			// Heading candidates keep their whole descriptor: `order` is what the page picks a subset by and
+			// `bearing` is what the layer turns the glyph with, and projectLayerPoints has to hand the page
+			// back the order along with the screen position. #collectLayerBoundPoints takes the coordinates
+			// out of them for fitToLayers.
+			if (type === 'headings') {
+				return points.filter(point => point && Number.isFinite(point.lat) && Number.isFinite(point.lng));
 			}
 			return points;
 		}
@@ -2793,11 +3374,12 @@ this.BX.Location = this.BX.Location || {};
 
 		// Instant in-place path update: setData + stored geometry. The final state of an animated grow is
 		// identical to this, so the two paths converge (setLayerPath invariant).
-		#applyLayerPath(descriptor, source, path) {
+		#applyLayerPath(layerId, descriptor, source, path) {
 			const geojson = this.#buildLayerGeoJson(descriptor.type, path);
 			if (geojson) {
 				source.setData(geojson);
 				descriptor.points = this.#normalizeLayerPoints(descriptor.type, path);
+				this.routeLayerTestRegistry?.upsert(layerId, descriptor.type, path);
 			}
 		}
 
@@ -2816,7 +3398,7 @@ this.BX.Location = this.BX.Location || {};
 			descriptor.points = this.#normalizeLayerPoints(descriptor.type, target);
 			const canAnimate = descriptor.type === 'polyline' && target.length >= 2 && duration > 0 && typeof requestAnimationFrame === 'function';
 			if (!canAnimate) {
-				this.#applyLayerPath(descriptor, source, target);
+				this.#applyLayerPath(layerId, descriptor, source, target);
 				return;
 			}
 			const cumulative = this.#cumulativeLengths(target);
@@ -2826,7 +3408,7 @@ this.BX.Location = this.BX.Location || {};
 			// Nothing to grow (unchanged geometry, or the drawn line already covers the target): apply the
 			// final path instantly so unchanged segments of a multi-segment route do not spin a RAF loop.
 			if (total <= 0 || startLength >= total) {
-				this.#applyLayerPath(descriptor, source, target);
+				this.#applyLayerPath(layerId, descriptor, source, target);
 				return;
 			}
 			const targetLngLat = target.map(point => this.toLngLat(point));
@@ -2848,7 +3430,7 @@ this.BX.Location = this.BX.Location || {};
 				const progress = Math.min(1, (now - startedAt) / duration);
 				if (progress >= 1) {
 					this.#layerAnimations.delete(layerId);
-					this.#applyLayerPath(descriptor, source, target);
+					this.#applyLayerPath(layerId, descriptor, source, target);
 					return;
 				}
 				if (now - lastWriteAt >= GROW_SOURCE_UPDATE_INTERVAL_MS) {
@@ -2856,7 +3438,9 @@ this.BX.Location = this.BX.Location || {};
 					while (cutIndex + 1 < target.length && cumulative[cutIndex + 1] <= covered) {
 						cutIndex++;
 					}
-					source.setData(this.#growFrameGeoJson(targetLngLat, cumulative, cutIndex, covered));
+					const frame = this.#growFrameGeoJson(targetLngLat, cumulative, cutIndex, covered);
+					source.setData(frame);
+					this.routeLayerTestRegistry?.upsert(layerId, descriptor.type, frame.geometry.coordinates.map(([lng, lat]) => [lat, lng]));
 					record.coveredLength = covered;
 					lastWriteAt = now;
 				}
@@ -3044,7 +3628,9 @@ this.BX.Location = this.BX.Location || {};
 				if (!source) {
 					return;
 				}
-				source.setData(this.#buildLayerGeoJson(descriptor.type, this.#pathWithFollowedTip(descriptor.points, position)));
+				const drawnPoints = this.#pathWithFollowedTip(descriptor.points, position);
+				source.setData(this.#buildLayerGeoJson(descriptor.type, drawnPoints));
+				this.routeLayerTestRegistry?.upsert(layerId, descriptor.type, drawnPoints);
 			});
 		}
 

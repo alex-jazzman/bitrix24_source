@@ -1011,6 +1011,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			}
 		},
 		emits: ['select', 'createChat', 'recentVisibilityChanged', 'selectSuggestion'],
+		// the surface for everything below: the main messenger provides nothing and its default stands
+		provide: {
+			[im_v2_const.CHAT_SURFACE]: im_v2_const.ChatSurface.sidebar
+		},
 		data() {
 			return {
 				isPanelOpen: false

@@ -145,12 +145,7 @@
 				this.headerPos = BX.pos(this.table.tHead);
 			}
 
-			let scrollY = window.scrollY;
-
-			if (this.parent.isIE())
-			{
-				scrollY = document.documentElement.scrollTop;
-			}
+			const scrollY = window.scrollY;
 
 			let bottomPos = (scrollY + this.windowHeight) - this.tbodyPos.top;
 			let posTop = scrollY - this.tbodyPos.top;

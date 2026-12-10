@@ -8,8 +8,8 @@ return [
 	'css' => 'dist/index.bundle.css',
 	'js' => 'dist/index.bundle.js',
 	'rel' => [
-		'ui.notification',
 		'main.core',
+		'ui.notification',
 	],
 	'skip_core' => false,
 ];

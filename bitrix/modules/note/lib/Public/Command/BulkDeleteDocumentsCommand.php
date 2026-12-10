@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Bitrix\Note\Public\Command;
 
 use Bitrix\Main\Application;
+use Bitrix\Note\Internal\Configuration;
 use Bitrix\Note\Public\Event\OnDocumentLifecycleEvent;
 use Bitrix\Note\Internal\Access\Service\CollectionAccessService;
 use Bitrix\Note\Internal\Entity\RecycleBin\RecycleBinRecord;
@@ -17,6 +18,7 @@ use Bitrix\Note\Internal\Service\Collaboration\PushNotificationService;
 use Bitrix\Note\Internal\Service\Document\ReparentService;
 use Bitrix\Note\Internal\Service\History\EventLogService;
 use Bitrix\Note\Internal\Service\Search\SearchIndexService;
+use Bitrix\Note\Internal\Service\Access\AccessRequestLifecycleCoordinator;
 
 /**
  * Bulk soft-delete (move to recycle bin) of a
@@ -35,6 +37,8 @@ class BulkDeleteDocumentsCommand extends AbstractBulkCommand
 	private readonly SearchIndexService $searchIndexService;
 	private readonly PushNotificationService $pushService;
 	private readonly EventLogService $eventLogService;
+	private readonly AccessRequestLifecycleCoordinator $accessRequestLifecycle;
+	private array $closedAccessRequests = [];
 
 	/**
 	 * @param int[] $documentIds selected root ids
@@ -53,6 +57,7 @@ class BulkDeleteDocumentsCommand extends AbstractBulkCommand
 		?SelectionResolver $selectionResolver = null,
 		?BulkAccessAggregator $accessAggregator = null,
 		?EventLogService $eventLogService = null,
+		?AccessRequestLifecycleCoordinator $accessRequestLifecycle = null,
 	)
 	{
 		parent::__construct(
@@ -69,6 +74,7 @@ class BulkDeleteDocumentsCommand extends AbstractBulkCommand
 		$this->searchIndexService = $searchIndexService ?? new SearchIndexService();
 		$this->pushService = $pushService ?? new PushNotificationService();
 		$this->eventLogService = $eventLogService ?? new EventLogService();
+		$this->accessRequestLifecycle = $accessRequestLifecycle ?? new AccessRequestLifecycleCoordinator();
 	}
 
 	protected function requiredAccessLevel(): int
@@ -94,6 +100,10 @@ class BulkDeleteDocumentsCommand extends AbstractBulkCommand
 		$connection->startTransaction();
 		try
 		{
+			// Access-request creation and confirmation lock the same rows before deciding
+			// whether the document is live, so the state transition must meet them here.
+			$this->lockDocuments($documentIds);
+
 			$records = [];
 			foreach ($documentIds as $id)
 			{
@@ -102,6 +112,16 @@ class BulkDeleteDocumentsCommand extends AbstractBulkCommand
 			// addBatch is idempotent (INSERT IGNORE / ON CONFLICT DO NOTHING) — an already
 			// trashed document is skipped without duplicating its recycle-bin row.
 			$this->recycleBinRepository->addBatch($records);
+
+			$closeResult = $this->accessRequestLifecycle->closeByUnavailableDocuments($documentIds);
+			if (!$closeResult->isSuccess())
+			{
+				throw new \RuntimeException('Unable to close access requests for trashed documents.');
+			}
+			$this->closedAccessRequests = [
+				...$this->closedAccessRequests,
+				...($closeResult->getData()['closedRequests'] ?? []),
+			];
 
 			$connection->commitTransaction();
 		}
@@ -114,12 +134,43 @@ class BulkDeleteDocumentsCommand extends AbstractBulkCommand
 		return ['processedIds' => $documentIds];
 	}
 
+	/**
+	 * Locks the rows the access request scenario meets before deciding whether a document is live.
+	 * With the scenario off nobody waits on them, so nothing is locked.
+	 *
+	 * @param int[] $documentIds
+	 */
+	private function lockDocuments(array $documentIds): void
+	{
+		if (!Configuration::isAccessRequestEnabled())
+		{
+			return;
+		}
+
+		$ids = array_values(array_unique(array_filter(
+			array_map(static fn($id): int => (int)$id, $documentIds),
+			static fn(int $id): bool => $id > 0,
+		)));
+		if ($ids === [])
+		{
+			return;
+		}
+
+		sort($ids);
+		Application::getConnection()->query(
+			'SELECT ID FROM b_note_document WHERE ID IN (' . implode(',', $ids) . ')'
+			. ' ORDER BY ID FOR UPDATE',
+		)->fetchAll();
+	}
+
 	protected function runBatchSideEffects(array $processedDocumentIds): void
 	{
+		$this->accessRequestLifecycle->finishUnavailableDocuments($this->closedAccessRequests);
+
 		// History parity with DeleteDocumentCommand, which records the event on the operation's
 		// ROOT only, not per subtree descendant. With withNested=true $processedDocumentIds is the
 		// whole expanded subtree, so record only the processed selection roots. No live-push.
-		$rootsProcessed = array_values(array_intersect($processedDocumentIds, $this->rootIds));
+		$rootsProcessed = array_values(array_intersect($processedDocumentIds, $this->selectionRootIds()));
 		$this->eventLogService->recordMany(EventTable::SCOPE_DOCUMENT, $rootsProcessed, 'trashed', $this->userId);
 
 		$this->searchIndexService->deindexDocuments($processedDocumentIds);

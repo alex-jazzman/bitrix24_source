@@ -1,0 +1,13 @@
+.bizprocdesigner-output-selection-checkbox {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	margin-inline-start: auto;
+	padding-inline: var(--ui-space-inset-xs);
+	cursor: default;
+}
+
+.bizprocdesigner-output-selection-checkbox .ui-checkbox__box {
+	pointer-events: none;
+}

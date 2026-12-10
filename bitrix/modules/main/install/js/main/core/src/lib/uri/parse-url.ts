@@ -89,19 +89,19 @@ function parseQuery(input: any)
 		return {};
 	}
 
-	return {
-		...url.split('&').reduce((acc, param) => {
-			const [key, value] = param.replaceAll('+', ' ').split('=');
-			if (isAllowedKey(key))
-			{
-				const keyFormat = getKeyFormat(key);
-				const formatter = getParser(keyFormat);
-				formatter(key, value, acc);
-			}
+	const params = url.split('&').reduce((acc, param) => {
+		const [key, value] = param.replaceAll('+', ' ').split('=');
+		if (isAllowedKey(key))
+		{
+			const keyFormat = getKeyFormat(key);
+			const formatter = getParser(keyFormat);
+			formatter(key, value, acc);
+		}
 
-			return acc;
-		}, Object.create(null)),
-	};
+		return acc;
+	}, Object.create(null));
+
+	return { ...params };
 }
 
 // eslint-disable-next-line unicorn/better-regex
@@ -155,7 +155,7 @@ export default function parseUrl(url: any): ParsedUrl | Partial<Record<keyof Par
 		const preparedParams: { [key: string]: string } = prepareParams(sourceParams);
 
 		return {
-			useShort: /^\/\//.test(url),
+			useShort: String(url).startsWith('//'),
 			href: result[0] || '',
 			schema: result[2] || '',
 			host: result[8] || '',

@@ -11,3 +11,6 @@ $MESS['IMMOBILE_MESSENGER_FOLDER_ERROR_OPERATION_NOT_SUPPORTED'] = 'Действ
 $MESS['IMMOBILE_MESSENGER_FOLDER_ERROR_SOURCES_LOAD'] = 'Не удалось загрузить настройки папки. Попробуйте ещё раз';
 $MESS['IMMOBILE_MESSENGER_FOLDER_ERROR_SOURCES_UPDATE'] = 'Не удалось сохранить настройки папки. Попробуйте ещё раз';
 $MESS['IMMOBILE_MESSENGER_FOLDER_ERROR_GENERIC'] = 'Ошибка';
+$MESS['IMMOBILE_MESSENGER_FOLDER_ERROR_HIDE_NOT_ALLOWED'] = 'Эту папку нельзя скрыть';
+$MESS['IMMOBILE_MESSENGER_FOLDER_ERROR_LIST_STALE_SCREEN'] = 'Список папок изменился, внесите правки снова';
+$MESS['IMMOBILE_MESSENGER_FOLDER_SHOW_COMPLETE'] = 'Папка возвращена';

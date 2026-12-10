@@ -1,8 +1,8 @@
 /*
-	The design gives the file row a fixed 280px and does not stretch the block with the bubble, so
-	the download icon stays next to the name. Here it is a max-width, not a width: a sibling block
-	may widen the bubble past 280px, and a narrow chat panel may leave less than that (the tile
-	keeps its own min-width then, exactly as in a plain file message).
+	The design caps the file row at 280px and does not stretch the block with the bubble, so the
+	download icon stays next to the name. It is a max-width, not a width: a sibling block may widen
+	the bubble past 280px, and in a narrow chat panel the row shrinks below 280px together with the
+	bubble - the card has no width of its own any more, so the name column gives up the room.
 */
 .bx-im-message-block-file__container {
 	display: flex;

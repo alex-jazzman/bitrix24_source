@@ -68,6 +68,13 @@
 		box-shadow: 0 7px 10px rgba(0, 0, 0, 0.15);
 	}
 
+	/* `fixCart` of `script.js` keeps writing the centred `top`/`left` of a wide screen into the inline
+	   style on every resize and refresh; here the line is a bar along the bottom edge, so the inline
+	   offsets are dropped. */
+	.bx-basket-fixed.vcenter { top: auto !important; }
+
+	.bx-basket-fixed.hcenter { left: 0 !important; }
+
 	.bx-basket-item-list { display: none; }
 
 	.block-wrapper .bx-basket-fixed {

@@ -6,20 +6,20 @@ import ProgressRoundColor from './progressround-color';
 import ProgressRoundStatus from './progressround-status';
 
 type ProgressRoundOptions = {
-	value: number;
-	maxValue: number;
-	color: ProgressRoundColor;
-	width: number;
-	textBefore: string;
-	textAfter: string;
-	colorTrack: string;
-	colorBar: string;
-	statusType: string;
-	lineSize: number;
-	fill: boolean;
-	finished: boolean;
-	rotation: boolean;
-	useAirDesign: boolean;
+	value?: number;
+	maxValue?: number;
+	color?: ProgressRoundColor;
+	width?: number;
+	textBefore?: string;
+	textAfter?: string;
+	colorTrack?: string;
+	colorBar?: string;
+	statusType?: string;
+	lineSize?: number;
+	fill?: boolean;
+	finished?: boolean;
+	rotation?: boolean;
+	useAirDesign?: boolean;
 };
 
 export default class ProgressRound // extends BX.UI.ProgressRound

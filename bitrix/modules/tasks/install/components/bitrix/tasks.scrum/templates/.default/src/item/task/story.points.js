@@ -3,6 +3,12 @@ import {EventEmitter} from 'main.core.events';
 
 import {StoryPointsStorage} from '../../utility/story.points.storage';
 
+type EditorState = {
+	value: string,
+	selectionStart: ?number,
+	selectionEnd: ?number,
+};
+
 export class StoryPoints  extends EventEmitter
 {
 	constructor(storyPoints: string)
@@ -16,6 +22,8 @@ export class StoryPoints  extends EventEmitter
 		this.storyPointsStorage.setPoints(storyPoints);
 
 		this.disableStatus = false;
+		this.returnFocusAfterBlur = false;
+		this.skipBlurHandling = false;
 	}
 
 	render(): HTMLElement
@@ -41,6 +49,8 @@ export class StoryPoints  extends EventEmitter
 							type="text"
 							class="tasks-scrum__item--story-points-input"
 							value="${value}"
+							aria-label="${Text.encode(Loc.getMessage('TASKS_SCRUM_SPRINT_HEADER_STORY_POINTS'))}"
+							tabindex="-1"
 						>
 					</div>
 				</div>
@@ -55,8 +65,11 @@ export class StoryPoints  extends EventEmitter
 
 		const input = this.node.querySelector('.tasks-scrum__item--story-points-input');
 
+		Event.bind(input, 'focus', this.onFocus.bind(this));
 		Event.bind(input, 'blur', this.onBlur.bind(this));
-		Event.bind(input, 'keydown', this.onKeyDown.bind(input));
+		Event.bind(input, 'keydown', this.onKeyDown.bind(this));
+
+		this.updateInputDisabledState();
 
 		return this.node;
 	}
@@ -71,6 +84,78 @@ export class StoryPoints  extends EventEmitter
 		return this.storyPointsStorage;
 	}
 
+	getInput(): ?HTMLInputElement
+	{
+		return this.node?.querySelector('.tasks-scrum__item--story-points-input');
+	}
+
+	getTabIndex(): number
+	{
+		return this.getInput()?.tabIndex ?? -1;
+	}
+
+	setTabIndex(tabIndex: number)
+	{
+		const input = this.getInput();
+
+		if (input)
+		{
+			input.tabIndex = tabIndex;
+		}
+	}
+
+	replaceNode(node: HTMLElement): ?EditorState
+	{
+		const input = this.getInput();
+		const shouldRestoreFocus = input === document.activeElement;
+		const editorState = shouldRestoreFocus
+			? {
+				value: input.value,
+				selectionStart: input.selectionStart,
+				selectionEnd: input.selectionEnd,
+			}
+			: null
+		;
+
+		this.skipBlurHandling = shouldRestoreFocus;
+
+		try
+		{
+			Dom.replace(this.getNode(), node);
+		}
+		finally
+		{
+			this.skipBlurHandling = false;
+		}
+
+		return editorState;
+	}
+
+	focus()
+	{
+		this.getInput()?.focus();
+	}
+
+	restoreEditorState(editorState: EditorState)
+	{
+		const input = this.getInput();
+
+		if (input)
+		{
+			input.value = editorState.value;
+
+			if (editorState.selectionStart !== null && editorState.selectionEnd !== null)
+			{
+				input.setSelectionRange(editorState.selectionStart, editorState.selectionEnd);
+			}
+		}
+	}
+
+	isFocused(): boolean
+	{
+		return this.getInput() === document.activeElement;
+	}
+
 	isDisable(): boolean
 	{
 		return this.disableStatus;
@@ -79,11 +164,32 @@ export class StoryPoints  extends EventEmitter
 	disable()
 	{
 		this.disableStatus = true;
+
+		const shouldReturnFocus = this.isFocused();
+
+		this.updateInputDisabledState();
+
+		if (shouldReturnFocus)
+		{
+			this.emit('returnFocus');
+		}
 	}
 
 	unDisable()
 	{
 		this.disableStatus = false;
+
+		this.updateInputDisabledState();
+	}
+
+	updateInputDisabledState()
+	{
+		const input = this.getInput();
+
+		if (input)
+		{
+			input.disabled = this.isDisable();
+		}
 	}
 
 	onClick()
@@ -93,38 +199,59 @@ export class StoryPoints  extends EventEmitter
 			return;
 		}
 
-		const inputContainer = this.node.querySelector('.tasks-scrum__item--story-points-input-container');
-		const input = inputContainer.firstElementChild;
-		const value = this.storyPointsStorage.getPoints();
+		this.getNode().closest('.tasks-scrum__item')?.focus();
+		this.getInput()?.focus();
+	}
+
+	onFocus(event: FocusEvent)
+	{
+		const input = event.currentTarget;
+		const inputContainer = input.closest('.tasks-scrum__item--story-points-input-container');
 
 		Dom.addClass(inputContainer, '--active');
 
-		input.focus();
-		input.setSelectionRange(value.length, value.length);
+		input.setSelectionRange(input.value.length, input.value.length);
 	}
 
-	onBlur()
+	onBlur(event: FocusEvent)
 	{
+		if (this.skipBlurHandling)
+		{
+			return;
+		}
+
 		const inputContainer = this.node.querySelector('.tasks-scrum__item--story-points-input-container');
-		const input = inputContainer.firstElementChild;
+		const input = event.currentTarget;
 
 		const value = input.value.trim();
 
 		const currentValue = this.storyPointsStorage.getPoints();
+
+		Dom.removeClass(inputContainer, '--active');
 
 		if (currentValue !== value)
 		{
 			this.emit('setStoryPoints', value);
 		}
 
-		Dom.removeClass(inputContainer, '--active');
+		if (this.returnFocusAfterBlur)
+		{
+			this.returnFocusAfterBlur = false;
+			this.emit('returnFocus');
+		}
 	}
 
 	onKeyDown(event)
 	{
-		if (event.isComposing || event.key === 'Escape' || event.key === 'Enter')
+		if (event.isComposing || (event.key !== 'Escape' && event.key !== 'Enter'))
 		{
-			this.blur();
+			return;
 		}
+
+		event.preventDefault();
+
+		this.returnFocusAfterBlur = true;
+
+		event.currentTarget.blur();
 	}
 }

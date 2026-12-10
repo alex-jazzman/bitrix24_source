@@ -7,6 +7,7 @@ jn.define('im/messenger/controller/recent/service/database-load/common', (requir
 
 	const { PaginationState } = require('im/messenger/controller/recent/service/pagination/lib/state');
 	const { BaseRecentService } = require('im/messenger/controller/recent/service/base');
+	const { createFolderPinPredicate } = require('im/messenger/controller/recent/service/lib/folder-pin');
 
 	/**
 	 * @implements {IDatabaseLoadService}
@@ -14,6 +15,8 @@ jn.define('im/messenger/controller/recent/service/database-load/common', (requir
 	 */
 	class CommonDatabaseLoadService extends BaseRecentService
 	{
+		#folderPinsRestored = false;
+
 		onInit()
 		{
 			this.logger.log('onInit');
@@ -24,6 +27,8 @@ jn.define('im/messenger/controller/recent/service/database-load/common', (requir
 			this.recentRepository = this.core.getRepository().recent;
 			/** @type {DialogRepository} */
 			this.dialogRepository = this.core.getRepository().dialog;
+			/** @type {FolderPinRepository} */
+			this.folderPinRepository = this.core.getRepository().folderPin;
 
 			this.hasMore = true;
 			this.setLastItem(null);
@@ -58,6 +63,8 @@ jn.define('im/messenger/controller/recent/service/database-load/common', (requir
 		async loadFirstPage()
 		{
 			this.logger.log('loadFirstPage');
+
+			await this.#restoreFolderPinsToModel();
 
 			const page = await this.loadPage();
 			await this.savePageToModel(page, true);
@@ -100,6 +107,19 @@ jn.define('im/messenger/controller/recent/service/database-load/common', (requir
 		get limit()
 		{
 			return this.props.filter?.limit ?? 50;
+		}
+
+		/**
+		 * The folder the list of the tab stands in, undefined when it stands in none. Declared by the
+		 * configuration of the tab and read on every page: the layout of folders can arrive later than
+		 * the services are built.
+		 *
+		 * @private
+		 * @return {number|undefined}
+		 */
+		get folderId()
+		{
+			return this.props.folderId;
 		}
 
 		/**
@@ -184,6 +204,7 @@ jn.define('im/messenger/controller/recent/service/database-load/common', (requir
 			const filter = {
 				section: this.section,
 				parentChatId: this.parentChatId,
+				folderId: this.folderId,
 				limit: this.limit,
 				...(withCursor && { lastActivityDate: this.lastActivityDate }),
 			};
@@ -210,14 +231,96 @@ jn.define('im/messenger/controller/recent/service/database-load/common', (requir
 				return [];
 			}
 
+			const isPinned = this.#createPinnedReader();
+
 			return [...items].sort((a, b) => {
-				if (a.pinned !== b.pinned)
+				const aPinned = isPinned(a);
+				const bPinned = isPinned(b);
+				if (aPinned !== bPinned)
 				{
-					return a.pinned ? -1 : 1;
+					return aPinned ? -1 : 1;
 				}
 
 				return this.#getItemTimestamp(b) - this.#getItemTimestamp(a);
 			});
+		}
+
+		/**
+		 * The single rule this service reads the pin by: the set of the folder the list stands in when
+		 * the list has a folder-scoped source of the pin, the general flag of the row otherwise. A row
+		 * holds no chatId of its own, so the set is addressed through the dialog - the predicate does
+		 * that itself. Resolved once per ordering, not per comparison.
+		 *
+		 * @return {function(RecentModelState): boolean}
+		 */
+		#createPinnedReader()
+		{
+			const isPinnedInFolder = createFolderPinPredicate(this.folderId);
+
+			return isPinnedInFolder
+				? (item) => isPinnedInFolder(item.id)
+				: (item) => Boolean(item.pinned)
+			;
+		}
+
+		/**
+		 * The folder whose pin set this list reads, null when the list has no folder-scoped source of
+		 * the pin. Whether such a source exists is asked of createFolderPinPredicate and of nothing
+		 * else, exactly as the readers of the pin ask it, so a set can not be restored where it is
+		 * not read - nor be missing where it is.
+		 *
+		 * @return {?number}
+		 */
+		get #folderPinScope()
+		{
+			return createFolderPinPredicate(this.folderId) === null ? null : this.folderId;
+		}
+
+		/**
+		 * The set of the folder is read from the store while the page carries no row of it, so on a
+		 * cold start every chat of the folder is drawn unpinned until the server answers - and with
+		 * no network, for the whole session. The page is ordered by the same set, so this runs before
+		 * the page is raised and not after it.
+		 *
+		 * The action is the one of the local database: `set` would be saved right back into the table
+		 * it has just been read from by the writer of the model.
+		 *
+		 * Once per life of the service, counted by the read that succeeded: a failure of the local
+		 * database would otherwise spend the single attempt and leave the set empty for the whole
+		 * session, which is the very state this restore exists to prevent. A later return to the
+		 * application brings the loader here again, and by then the answer of the server is the
+		 * fresher set - the copy of the table, written asynchronously, would put stale pins over it.
+		 *
+		 * An empty table is no answer either: the mutation replaces the set whole, so a pin that
+		 * arrived by a push event between the store being ready and the first page of the tab would
+		 * be wiped by a copy of a table that has nothing to say.
+		 *
+		 * @return {Promise<void>}
+		 */
+		async #restoreFolderPinsToModel()
+		{
+			const folderId = this.#folderPinScope;
+			if (folderId === null || this.#folderPinsRestored)
+			{
+				return;
+			}
+
+			try
+			{
+				const chatIds = await this.folderPinRepository.getChatIds(folderId);
+				this.#folderPinsRestored = true;
+
+				if (chatIds.length === 0 && this.store.getters['folderPinModel/getChatIds'](folderId).length > 0)
+				{
+					return;
+				}
+
+				await this.store.dispatch('folderPinModel/setFromLocalDatabase', { folderId, chatIds });
+			}
+			catch (error)
+			{
+				this.logger.error('#restoreFolderPinsToModel error:', error);
+			}
 		}
 
 		/**

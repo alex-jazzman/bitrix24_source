@@ -15,9 +15,11 @@ return [
 		'sign.v2.b2e.company-selector',
 		'sign.v2.b2e.document-validation',
 		'sign.v2.b2e.representative-selector',
+		'sign.v2.b2e.responsible-party',
 		'sign.v2.b2e.signing-method-selector',
 		'sign.v2.helper',
 		'sign.v2.sign-settings',
+		'ui.system.alert',
 	],
 	'skip_core' => false,
 	'settings' => [

@@ -62,6 +62,12 @@ jn.define('im/messenger/controller/sidebar-v2/controller/comment', (require, exp
 			];
 		}
 
+		/**
+		 * No source is named for the server: the label contract knows three surfaces - the header
+		 * toggle, the menu of the thread and the context menu of a message - and the sidebar is
+		 * none of them. Naming one of the three here would count this toggle as that other surface,
+		 * so the event goes out the way it did before threads.
+		 */
 		handleToggleCommentsSubscriptionAction()
 		{
 			if (!isOnline())

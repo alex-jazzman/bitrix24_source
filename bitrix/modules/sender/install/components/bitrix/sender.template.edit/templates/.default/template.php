@@ -44,6 +44,7 @@ CJSCore::Init(array('admin_interface'));
 			'actionUrl' => $arResult['ACTION_URL'] ?? '',
 			'isFrame' => $arParams['IFRAME'] === true,
 			'isSaved' => $arResult['IS_SAVED'],
+			'savedTemplate' => $arResult['SAVED_TEMPLATE'],
 			'prettyDateFormat' => PrettyDate::getDateFormat(),
 			'mess' => [
 				'patternTitle' => Loc::getMessage('SENDER_TEMPLATES_EDIT_TMPL_PATTERN_TITLE'),

@@ -227,6 +227,7 @@ $migration->table('b_sonet_log')->create(function (\Bitrix\Main\UpdateSystem\Mig
 	$table->addIndex('IX_SONET_LOG_7', ['ENTITY_ID', 'EVENT_ID']);
 	$table->addIndex('IX_SONET_LOG_8', ['RATING_ENTITY_ID', 'RATING_TYPE_ID']);
 	$table->addIndex('IX_SONET_LOG_9', ['EXTERNAL_ID']);
+	$table->addIndex('IX_SONET_LOG_DATE_ID', ['LOG_DATE', 'ID']);
 });
 
 $migration->table('b_sonet_log_site')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {

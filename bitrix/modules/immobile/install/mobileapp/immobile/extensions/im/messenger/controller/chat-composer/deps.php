@@ -22,6 +22,7 @@ return [
 		'ui-system/form/inputs/input',
 		'ui-system/form/inputs/textarea',
 		'ui-system/blocks/stage-selector',
+		'ui-system/blocks/setting-selector',
 		'ui-system/blocks/icon',
 		'ui-system/typography',
 		'ui-system/blocks/avatar',
@@ -73,5 +74,8 @@ return [
 		'./src/lib/element/participant',
 		'./src/lib/const',
 		'./src/lib/confirm',
+		'./src/lib/role-picker',
+		'./src/lib/element/rule-divider',
+		'./src/lib/area/thread-settings',
 	],
 ];

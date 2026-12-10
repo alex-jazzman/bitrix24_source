@@ -11,3 +11,5 @@ $MESS["INTRANET_USER_GRID_OTP_STATUS_HINT_UPDATE_RECOMMENDED"] = "Рекомен
 $MESS["INTRANET_USER_GRID_OTP_STATUS_HINT_ENABLE_REQUIRED"] = "Сотруднику нужно включить двухфакторную аутентификацию, чтобы не потерять доступ — с #DATE# вход возможен только с дополнительным подтверждением";
 $MESS["INTRANET_USER_GRID_OTP_STATUS_HINT_ENABLE_REQUIRED_NO_DATE"] = "Сотруднику нужно включить двухфакторную аутентификацию, чтобы не потерять доступ";
 $MESS["INTRANET_USER_GRID_OTP_STATUS_HINT_DISABLED"] = "Аккаунт сотрудника защищён только паролем. Рекомендуем включить двухфакторную аутентификацию";
+$MESS['INTRANET_USER_GRID_OTP_STATUS_HINT_MANDATORY_EXEMPTED'] = 'Двухфакторная аутентификация выключена, сотрудник бессрочно освобождён от её обязательного включения';
+$MESS['INTRANET_USER_GRID_OTP_STATUS_MANDATORY_EXEMPTED'] = 'Обязательность снята бессрочно';

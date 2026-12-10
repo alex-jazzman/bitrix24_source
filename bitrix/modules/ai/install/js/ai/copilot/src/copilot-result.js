@@ -1,4 +1,4 @@
-import { Tag } from 'main.core';
+import { Dom, Tag } from 'main.core';
 
 export class CopilotResult
 {
@@ -15,18 +15,45 @@ export class CopilotResult
 		return this.#container;
 	}
 
-	addResult(result: string, resultPreview: ?string): void
+	addResult(result: string, resultPreview: ?string, responseFormat: string = 'default'): void
 	{
 		this.#rawResult = result;
-		this.#contentContainer.innerHTML += resultPreview ?? result;
-		this.#container.classList.toggle('--has-content', this.#contentContainer.hasChildNodes());
+		const preview = resultPreview ?? result;
+		if (responseFormat === 'html')
+		{
+			this.#contentContainer.insertAdjacentHTML('beforeend', preview);
+		}
+		else
+		{
+			const lines = String(preview).split(/\r\n|\r|\n/);
+			lines.forEach((line, index) => {
+				if (index > 0)
+				{
+					this.#contentContainer.append(this.#contentContainer.ownerDocument.createElement('br'));
+				}
+
+				if (line !== '')
+				{
+					this.#contentContainer.append(this.#contentContainer.ownerDocument.createTextNode(line));
+				}
+			});
+		}
+
+		if (this.#contentContainer.hasChildNodes())
+		{
+			Dom.addClass(this.#container, '--has-content');
+		}
+		else
+		{
+			Dom.removeClass(this.#container, '--has-content');
+		}
 	}
 
 	clearResult(): void
 	{
 		this.#rawResult = '';
 		this.#contentContainer.innerHTML = '';
-		this.#container.classList.remove('--has-content');
+		Dom.removeClass(this.#container, '--has-content');
 	}
 
 	getResult(): string

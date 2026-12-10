@@ -8,5 +8,5 @@
 }
 
 .bx-im-list-navigator-nested-list__container.--compact-mode {
-	width: calc(100% - 68px);
+	width: calc(100% - var(--im-messenger__list_width_compact));
 }

@@ -33,9 +33,24 @@
 
 .bx-im-messenger__layout_content {
 	display: flex;
+	position: relative;
 	width: 100%;
 	height: 100%;
 	box-sizing: border-box;
+}
+
+.bx-im-messenger__layout_content > .bx-im-player-bar__container {
+	position: absolute;
+	bottom: 0;
+	left: 0;
+	/* above the nested chat list of the column and the content of a section without a column */
+	z-index: 2;
+	width: var(--im-messenger__list_width);
+	height: var(--im-messenger__player-bar_height);
+}
+
+.bx-im-messenger__layout_content.--with-folder-panel > .bx-im-player-bar__container {
+	left: var(--im-messenger__folder-panel_width);
 }
 
 .bx-im-messenger__list_container {
@@ -47,6 +62,10 @@
 	position: relative;
 	border-right: 1px solid var(--im-messenger__list_border-color);
 	overflow: hidden;
+}
+
+.bx-im-messenger__layout_content.--with-player-bar .bx-im-messenger__list_container {
+	height: calc(100% - var(--im-messenger__player-bar_height));
 }
 
 .bx-im-messenger__content_container {
@@ -110,9 +129,13 @@
 	background-color: var(--ui-color-bg-content-primary);
 	border-right: 1px solid var(--ui-color-base-7);
 	overflow: hidden;
+	/* the blend of the hover veil stops here, on the box that paints the white it has to leave alone */
+	isolation: isolate;
 }
 
 .bx-im-messenger-folder-panel__list {
+	/* the step of a slot: the card takes its height from here, the run of cards its gap, the plate counts by both */
+	--im-folder-panel__item-height: 68px;
 	--im-folder-panel__item-gap: 2px;
 
 	display: flex;
@@ -127,19 +150,48 @@
 
 /* onboarding highlight of the first step: the frame of the design system is drawn over the run of tiles */
 .bx-im-messenger-folder-panel__items {
-      display: flex;
-      position: relative;
-      flex-direction: column;
-      gap: var(--im-folder-panel__item-gap);
+	display: flex;
+	position: relative;
+	flex-direction: column;
+	gap: var(--im-folder-panel__item-gap);
 }
 
 .bx-im-messenger-folder-panel__items.ui-highlighter {
-      --ui-highlighter-radius: var(--ui-border-radius-md);
+	--ui-highlighter-radius: var(--ui-border-radius-md);
 }
 
 .bx-im-messenger-folder-panel__items.ui-highlighter::after {
-      inset: 0;
-      pointer-events: none;
+	inset: 0;
+	pointer-events: none;
+}
+
+/* the background of the active folder: a box of its own under the cards, so the selection can travel
+   between folders and scrolls along with them */
+.bx-im-messenger-folder-panel__selection {
+	--im-folder-panel__travel-easing: cubic-bezier(0.34, 1.25, 0.5, 1);
+
+	position: absolute;
+	top: calc(var(--im-folder-panel__slot) * (var(--im-folder-panel__item-height) + var(--im-folder-panel__item-gap)));
+	right: 0;
+	left: 0;
+	height: var(--im-folder-panel__item-height);
+	background-color: var(--ui-color-accent-soft-blue-2);
+	border-radius: var(--ui-border-radius-md);
+	transition: top var(--im-folder-panel__travel-duration, 0s) var(--im-folder-panel__travel-easing);
+	/* the gesture looks a card up by its own class and the tests click it by its test id */
+	pointer-events: none;
+}
+
+/* the slot also changes under a selection that stayed - a neighbour added, removed or swapped by the
+   gesture - and there the plate must take its new place at once, or it parts from its own card */
+.bx-im-messenger-folder-panel__selection.--travelling {
+	--im-folder-panel__travel-duration: 240ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-messenger-folder-panel__selection.--travelling {
+		--im-folder-panel__travel-duration: 0s;
+	}
 }
 
 .bx-im-messenger-folder-panel__footer {
@@ -166,6 +218,90 @@
 	cursor: pointer;
 }
 
+.bx-im-folder-all-settings-banner__container {
+	/* the edge context paints buttons with the blurred portal wallpaper; the card has a background of its own */
+	--ui-btn-custom-background: initial;
+
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	gap: var(--ui-space-stack-6xl);
+	box-sizing: border-box;
+	width: 905px;
+	min-height: 525px;
+	padding: var(--ui-space-inset-5xl) var(--ui-space-inset-6xl);
+	border-radius: 24px;
+	/* the base tone of the picture keeps the card opaque while the picture is loading */
+	background: #1a53a8 url("images/components/folder-panel/components/all-settings-banner/css/images/all-settings-banner-background.webp?no-inline") center / cover no-repeat;
+}
+
+.bx-im-folder-all-settings-banner__title,
+.bx-im-folder-all-settings-banner__description {
+	max-width: 490px;
+}
+
+.bx-im-folder-all-settings-banner__title {
+	color: var(--ui-color-base-0);
+}
+
+.bx-im-folder-all-settings-banner__description {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+}
+
+.bx-im-folder-all-settings-banner__description-row {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-sm);
+}
+
+.bx-im-folder-all-settings-banner__description-icon {
+	flex: 0 0 auto;
+}
+
+.bx-im-folder-all-settings-banner__paragraph {
+	--ui-text-2xl-font-size: var(--ui-font-size-3xl);
+	--ui-text-2xl-line-height: var(--ui-font-line-height-2xs);
+
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+	color: var(--ui-color-base-white-fixed);
+}
+
+.bx-im-folder-all-settings-banner__buttons {
+	display: flex;
+	gap: var(--ui-space-inline-sm);
+}
+
+/* the illustration of the mockup sticks out past the right edge of the card */
+.bx-im-folder-all-settings-banner__image {
+	position: absolute;
+	top: 0;
+	right: -85px;
+	width: 400px;
+	height: 525px;
+	background: url("images/components/folder-panel/components/all-settings-banner/css/images/all-settings-banner.webp?no-inline") center / contain no-repeat;
+	pointer-events: none;
+}
+
+.bx-im-folder-all-settings-banner__close {
+	position: absolute;
+	top: var(--ui-space-inset-sm2);
+	right: var(--ui-space-inset-md);
+	display: flex;
+	padding: 0;
+	border: none;
+	background: transparent;
+	cursor: pointer;
+}
+
+.bx-im-folder-all-settings-banner__close[aria-disabled="true"] {
+	cursor: default;
+}
+
 .bx-im-folder-list__panel {
 	position: absolute;
 	top: 0;
@@ -177,6 +313,10 @@
 	background-color: var(--ui-color-bg-content-primary);
 	/* the nested chat list of the column next door paints at z-index 1 and stands later in the DOM */
 	z-index: 2;
+}
+
+.bx-im-messenger__layout_content.--with-player-bar .bx-im-folder-list__panel {
+	height: calc(100% - var(--im-messenger__player-bar_height));
 }
 
 /*
@@ -265,11 +405,70 @@
 	flex-direction: column;
 }
 
+/* The drop preview of the CLONE mode is a copy of the dragged row, and among rows of the same shape it
+   reads as a second folder rather than as a place. The extension offers no option to leave it out, so
+   the hook on its internal class is a compromise taken knowingly: a rename there puts the copy back. */
+.bx-im-folder-list__items .ui-draggable--drop-preview {
+	display: none;
+}
+
+.bx-im-folder-list__items.--drop-target,
+.bx-im-folder-list__items.--drop-zone {
+	border-radius: var(--ui-border-radius-sm);
+	outline: var(--ui-border-width-thin) dashed var(--ui-color-divider-accent);
+	outline-offset: 4px;
+}
+
+.bx-im-folder-list__items.--drop-target {
+	min-height: var(--ui-size-6xl);
+	margin-top: var(--ui-space-stack-md);
+	background-color: var(--ui-color-bg-content-secondary);
+}
+
+.bx-im-folder-list__drop-area {
+	position: relative;
+}
+
+.bx-im-folder-list__drop-hint {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0 var(--ui-space-inline-md);
+	color: var(--ui-color-base-3);
+	pointer-events: none;
+}
+
+.bx-im-folder-list-section {
+	display: flex;
+	flex-direction: column;
+}
+
+.bx-im-folder-list-section__title {
+	margin-top: var(--ui-space-stack-md);
+	color: var(--ui-color-base-2);
+}
+
+.bx-im-folder-list-section__note {
+	margin: var(--ui-space-stack-2xs) 0;
+	color: var(--ui-color-base-3);
+}
+
 .bx-im-folder-list__footer {
 	display: flex;
 	flex: 0 0 71px;
 	gap: 12px;
 	padding: 16px 24px;
+}
+
+.bx-im-folder-list-unsaved__container {
+	max-width: 352px;
+	padding: 12px 0;
+}
+
+.bx-im-folder-list-unsaved__text {
+	font: var(--im-font-size-xl)/21px var(--im-font-family-system);
 }
 
 .bx-im-folder-list-item__container {
@@ -313,8 +512,16 @@
 }
 
 .bx-im-folder-list-item__subtitle {
+	min-width: 0;
 	font: var(--im-font-size-sm)/17px var(--im-font-family-system);
 	color: var(--ui-color-base-4);
+}
+
+.bx-im-folder-list-item__meta {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
 }
 
 .bx-im-folder-list-item__menu-button {
@@ -332,34 +539,96 @@
 }
 
 .bx-im-messenger-folder-panel__item {
-	/* the ring of `.--focus-visible` is drawn inwards here: the tile fills the width of the strip, and
+	/* the ring of `.--focus-visible` is drawn inwards here: the item fills the width of the strip, and
 	   an outline outside of it would be cut off by the scrolling area */
 	--ui-focus-outline-offset: var(--ui-focus-outline-offset-inset);
 
 	position: relative;
+	width: 100%;
+	height: var(--im-folder-panel__item-height);
+	border-radius: var(--ui-border-radius-md);
+}
+
+/* the button that opens the folder fills the item, which keeps the height the plate counts by;
+   it stays unpositioned, so the counter and the mark inside it are placed against the item */
+.bx-im-messenger-folder-panel-item__button {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	width: 100%;
-	height: 68px;
+	height: 100%;
 	padding: 12px 6px;
 	gap: 4px;
 	font: inherit;
 	background: none;
 	border: none;
-	border-radius: var(--ui-border-radius-md);
+	border-radius: inherit;
 	cursor: pointer;
 	appearance: none;
 }
 
+/* the corner opposite the counter and the mark, so the button covers neither of them */
+.bx-im-messenger-folder-panel-item__menu-button {
+	--ui-icon-set__icon-size: 18px;
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary-alt-2);
+
+	display: flex;
+	position: absolute;
+	top: 0;
+	left: 0;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	background: none;
+	border: none;
+	border-radius: var(--ui-border-radius-xs);
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 100ms;
+	appearance: none;
+}
+
+/* the button stays a Tab stop at all times, so the keyboard focus shows it: on the folder next to it and
+   on the button itself. A focus left by a click of the mouse keeps it hidden */
+.bx-im-messenger-folder-panel-item__button:focus-visible ~ .bx-im-messenger-folder-panel-item__menu-button,
+.bx-im-messenger-folder-panel-item__menu-button:focus-visible {
+	opacity: 1;
+}
+
+@media (hover: hover) {
+	.bx-im-messenger-folder-panel__item:hover .bx-im-messenger-folder-panel-item__menu-button {
+		opacity: 1;
+	}
+}
+
+/* a screen with no pointer to hover has no button: a tap on the corner opens the folder */
+@media (hover: none) {
+	.bx-im-messenger-folder-panel-item__menu-button {
+		display: none;
+	}
+}
+
 .bx-im-messenger-folder-panel-item__counter {
-	/* the ring belongs to the counter itself: the filled preset carries a zero stroke, so the tile
+	/* the ring belongs to the counter itself: the filled preset carries a zero stroke, so the item
 	   hands the component the weight and the colour of the mock-up through its own variables */
 	--ui-design-filled-stroke-weight: 1px;
 	--ui-color-design-filled-stroke: var(--ui-color-base-8);
 
 	/* a flex line keeps the box the height of the badge: a block stands taller and drops it lower */
 	display: flex;
+	position: absolute;
+	top: 6px;
+	right: 6px;
+}
+
+/* the mark of a muted folder takes the place of the counter: a folder under the rule counts nothing,
+   so the corner is free exactly when the mark is needed, and the template draws one or the other */
+.bx-im-messenger-folder-panel-item__mute-mark {
+	--ui-icon-set__icon-size: 18px;
+	--ui-icon-set__icon-color: var(--ui-color-base-5);
+
 	position: absolute;
 	top: 6px;
 	right: 6px;
@@ -377,14 +646,32 @@
 }
 
 /* hover/active */
+/* the veil of the hover: `overlay` leaves the white of the strip alone and darkens only what is drawn
+   over it, so no grey plate appears in the empty places. `::before` because `::after` holds the outline
+   of the onboarding tour; always laid out, or leaving the card would have nothing left to fade out */
+.bx-im-messenger-folder-panel__item::before {
+	content: '';
+	position: absolute;
+	/* over the badge of unread messages too: the counter of the design system raises its own box to 1 */
+	z-index: 2;
+	inset: 0;
+	border-radius: inherit;
+	background-color: var(--ui-color-bg-state-hover-default-overlay);
+	opacity: var(--im-folder-panel__veil-opacity, 0);
+	mix-blend-mode: overlay;
+	transition: opacity var(--im-folder-panel__veil-duration, 100ms);
+	pointer-events: none;
+}
+
+.bx-im-messenger-folder-panel__item:hover {
+	--im-folder-panel__veil-opacity: 1;
+}
+
 .bx-im-messenger-folder-panel__item:hover .bx-im-messenger-folder-panel-item__title {
 	color: var(--ui-color-base-1);
 }
 
-.bx-im-messenger-folder-panel__item.--selected {
-	background-color: var(--ui-color-accent-soft-blue-2);
-}
-
+/* no background of the selection here: it is a plate of its own, so that it can travel between folders */
 .bx-im-messenger-folder-panel__item.--selected .bx-im-messenger-folder-panel-item__glyph {
 	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
 }
@@ -393,8 +680,30 @@
 	color: var(--ui-color-base-1);
 }
 
+/* the folder in hand: lifted off the panel, and its stacking context leaves the veil no white to blend
+   with - so the veil goes out in the same frame, before a single one of it can show flat grey */
+.bx-im-messenger-folder-panel__item.--dragged {
+	--im-folder-panel__veil-opacity: 0;
+	--im-folder-panel__veil-duration: 0s;
+
+	z-index: 1;
+	box-shadow: var(--ui-shadow-bottom-s);
+}
+
+/* the plate cannot leave its slot, so the active folder in hand carries the background itself */
+.bx-im-messenger-folder-panel__item.--selected.--dragged {
+	background-color: var(--ui-color-accent-soft-blue-2);
+}
+
+/* the folder the gesture has moved: out of the way of the pointer, so that the release of the hand
+   lands in the list under it and the click the browser then sends goes to their common ancestor
+   instead of this item - the panel has no click of its own there, and the folder stays unopened */
+.bx-im-messenger-folder-panel__item.--reordered {
+	pointer-events: none;
+}
+
 /* onboarding highlight: the frame of the design system needs a positioned host, and it is drawn
-   flush inside the item because the rail clips everything outside its own padding box */
+   flush inside the item because the panel clips everything outside its own padding box */
 .bx-im-messenger-folder-panel__item.ui-highlighter {
 	--ui-highlighter-radius: var(--ui-border-radius-md);
 
@@ -614,4 +923,59 @@
 	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
 	outline-offset: var(--ui-focus-outline-offset);
 	border-radius: var(--ui-border-radius-2xs);
+}
+
+.bx-im-sound-volume-onboarding-popup {
+	background: var(--ui-color-accent-soft-element-blue);
+}
+
+.bx-im-sound-volume-onboarding-popup.popup-window .popup-window-angly--arrow {
+	border-radius: 4px;
+	background: var(--ui-color-accent-soft-element-blue);
+}
+
+.bx-im-sound-volume-onboarding__container {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-inset-2xs);
+	padding: var(--ui-space-inset-2xs);
+	padding-right: var(--ui-space-inset-lg);
+}
+
+.bx-im-sound-volume-onboarding__title {
+	line-height: var(--ui-font-line-height-2xl);
+	font-weight: var(--ui-font-weight-medium);
+	font-size: var(--ui-font-size-2xl);
+	color: var(--ui-color-base-white-fixed);
+	letter-spacing: -0.1px;
+}
+
+.bx-im-sound-volume-onboarding__text {
+	line-height: var(--ui-font-line-height-sm);
+	font-weight: var(--ui-font-weight-normal);
+	font-size: var(--ui-font-size-lg);
+	color: var(--ui-color-base-7);
+	letter-spacing: -0.05px;
+}
+
+.bx-im-sound-volume-onboarding__action {
+	align-self: flex-start;
+	padding: 0;
+	border: none;
+	background: transparent;
+	line-height: var(--ui-font-line-height-sm);
+	font-weight: var(--ui-font-weight-medium);
+	font-size: var(--ui-font-size-lg);
+	color: var(--ui-color-base-white-fixed);
+	cursor: pointer;
+}
+
+.bx-im-sound-volume-onboarding__close {
+	position: absolute;
+	top: 2px;
+	right: 2px;
+	padding: 0;
+	border: none;
+	background: transparent;
+	cursor: pointer;
 }

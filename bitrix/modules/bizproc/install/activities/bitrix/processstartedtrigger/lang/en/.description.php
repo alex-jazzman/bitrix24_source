@@ -1,0 +1,3 @@
+<?php
+$MESS['BIZPROC_PROCESS_STARTED_TRIGGER_DESCRIPTION'] = 'Starts the workflow separately for each run of the tracked workflow. The run starts asynchronously, so the tracked workflow may have already finished by then. Frequent runs increase system load. When "All templates" is selected, any template created in the new editor is tracked. If users are selected in the "Started by" field, runs without a user, such as scheduled ones, are not counted. Workflows started by nodes of the "Workflow lifecycle" group and all their child workflows are not counted either.';
+$MESS['BIZPROC_PROCESS_STARTED_TRIGGER_TITLE'] = 'Workflow started';

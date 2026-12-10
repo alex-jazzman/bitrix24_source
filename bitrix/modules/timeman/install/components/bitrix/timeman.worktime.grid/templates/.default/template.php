@@ -163,10 +163,14 @@ endif; ?>
 	$navigation = $arResult['NAV_OBJECT'];
 	foreach ($arResult['HEADERS'] as $index => $item)
 	{
-		$arResult['HEADERS'][$index]['width'] = '110';
 		if ($index === 0)
 		{
-			$arResult['HEADERS'][$index]['width'] = '230';
+			unset($arResult['HEADERS'][$index]['width']);
+			$arResult['HEADERS'][$index]['resizeable'] = false;
+		}
+		else
+		{
+			$arResult['HEADERS'][$index]['width'] = '110';
 		}
 		if (in_array($item['id'], ['WORKED_DAYS', 'WORKED_HOURS', 'PERCENTAGE_OF_VIOLATIONS'], true))
 		{

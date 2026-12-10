@@ -32,6 +32,7 @@
 
 .bx-im-list-container-collab__search-input_container {
 	flex-grow: 1;
+	min-width: var(--im-messenger__search-input_min-width);
 	margin-right: 16px;
 }
 
@@ -116,7 +117,7 @@
 	position: absolute;
 	inset: -28px;
 	filter: blur(28px);
-	background-image: url("images/components/nested-container/components/collab-card/css/images/default-background.png");
+	background-image: url("data:image/webp;base64,UklGRnIDAABXRUJQVlA4IGYDAABQMgCdASqAAcAAPm02lkimNSymI3Ip2qANiWlu8YAsRF3zLau+Ka9AT6iv0/6ebu3nXO+gFlm/NfyDHfPXM5CycoYHzWK/PGxp0NUAdsgHgNKiHr08T8CjtQWDipeig56AYshn4nAerukb0CbAiM993/HUecHziZN7dr3NENSOuKWtidob2/WEAdvPUWpGMNTJxCkFwWrpCwywhDBhWckvu6TkXO//5NsJYaCw7j4QhCymRyeQhEjtkFE33UtPuuPyQz83tnnaG1WqVDClvFYB7Gbu6zK72zOeI6zayarKkrwNnfBxY7XFSz7fRm4nRuET9DRqg5Gk+GDc+PpYpvmjOwuU3L8UErxjqo4E2AJ++EA/VinHVqC3GvAv11Us0CkRctYmKI7OT04nd5+FKBmfQpaEChnp18WSPvtHcDx3kUZtNCUyaUPu1VO+OC8Jkh6z1tCIfOq+I8ap70n/atU2j2w8YN4sscVcAvFRzG9vwIUSoDjfmXDfa3m9pxah+/Kqs5Y4oJC2fePljT/CID0OVvOr/tYrFyh/jgAA/vj5G3RODgfP10Rs9ZWeq62g+hgEzm3tlqE7OuJSVU/bsGvVpbBSqu9m0rmXC2429G3cFknT9s9DnyxPdi4STfxhfY1Rqc7ubGEjWZ8OiJhDoUXYfbV4Zotq/1shFQfYJA/uvAw6G1TCfe+xQIxXwctqjT4GJbquDsRWoVlJlDSBuL1pfHb4P2O4WN6bInIia4tAB2JaphCO9oSOkq7hBtRtAfucU1+f9vCYAVBOszLdRN4hl6FjeKb9l1B7kR4khmR7kJL1zjY+oG5EQ6/aO9Wis6jo3j5JusFA49YnSeKUIprTUpi/5ycOc0KTh5fVL04Qwu8NAp96nwyalTLjLipuG5hAdOAIpwII2OlGpkl4vrWZJ1h9grVnUbYqN/kRgJb0eVx7gy/6827TD3aXy3MRHZTyyknMxMaVHOpjFg2AuVk2AO/h0BhXaolX/S0vHTKMAHuEIYhAoJ7m0zThbcAAkBcOWJ2eLsfIfslviUOzlEu3137tNl1tjN7HtOZQiY9T9fRwQ8MEaSV5xi8YHVU38dZj0psaw4y27rybOgAkBa4aKNrWyDjuuUXcLsxTUnQfNxt1IVwvig5B3JjarfNH8ncz4qkAAAA=");
 	background-size: cover;
 	background-position: center;
 	z-index: 1;
@@ -220,6 +221,7 @@
 	width: 24px;
 	height: 24px;
 }
+
 .bx-im-collab-card-promo-popup__container {
 	background-color: var(--ui-color-accent-soft-element-blue);
 }
@@ -240,7 +242,7 @@
 	flex-shrink: 0;
 	width: 98px;
 	height: 121px;
-	background-image: url("images/components/nested-container/components/collab-card/css/images/card-promo.png");
+	background-image: url("images/components/nested-container/components/collab-card/css/images/card-promo.webp");
 	background-size: contain;
 	background-repeat: no-repeat;
 }
@@ -258,6 +260,7 @@
 	color: var(--ui-color-base-0);
 	white-space: pre-line;
 }
+
 .bx-im-collab-card-new-tab__container {
 	position: absolute;
 	top: 8px;
@@ -312,7 +315,7 @@
 	flex-shrink: 0;
 	width: 98px;
 	height: 121px;
-	background-image: url("images/components/nested-container/components/header/css/images/create-chat-promo.png");
+	background-image: url("images/components/nested-container/components/header/css/images/create-chat-promo.webp");
 	background-size: contain;
 	background-repeat: no-repeat;
 }
@@ -330,6 +333,7 @@
 	color: var(--ui-color-base-0);
 	white-space: pre-line;
 }
+
 .bx-im-nested-list-collab-header__loader {
 	width: 100%;
 	height: 38px;

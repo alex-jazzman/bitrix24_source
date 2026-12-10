@@ -1,8 +1,10 @@
 import {Hint} from "./hint";
 import {Label} from "./label";
 import {Background} from "./background";
+import { TileButtonMixin } from './tile-button-mixin';
 
 const TileHintBackgroundCaption = {
+	mixins: [TileButtonMixin],
 	props: {
 		name: {
 			type: String,
@@ -65,7 +67,13 @@ const TileHintBackgroundCaption = {
 			},
 		},
 	template: `
-		<div @click="onClick()" :class="classConteiner">
+		<div
+			@click="onClick()"
+			@keydown="onTileKeydown"
+			v-bind="tileButtonAttributes"
+			:class="classConteiner"
+			class="salescenter-a11y-focusable"
+		>
 			<div :class="classContent">
 				<tile-hint-block
 					v-on:tile-hint-on-mouseenter="showSmsMessagePopupHint"

@@ -37,7 +37,6 @@ export class StylePanel extends Content
 		this.lsCache = new Cache.LocalStorageCache();
 		this.cache = new Cache.MemoryCache();
 		this.switcher = this.getSwitcher();
-		this.closeByEsc = false;
 
 		Dom.addClass(this.layout, 'landing-ui-panel-style');
 		Dom.addClass(this.overlay, 'landing-ui-panel-style-overlay');

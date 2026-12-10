@@ -13020,7 +13020,8 @@ this.BX.Location = this.BX.Location || {};
 				routeLayerIds
 			} = this.#options;
 			const {
-				layers
+				layers,
+				routeLayerTestRegistry
 			} = this.#host;
 			const clusterByMarkerId = new Map();
 			clusters.forEach(cluster => {
@@ -13043,6 +13044,7 @@ this.BX.Location = this.BX.Location || {};
 				const layer = layers.get(layerId);
 				if (layer instanceof Polyline) {
 					layer.setLatLngs(path);
+					routeLayerTestRegistry?.upsert(layerId, 'polyline', path);
 				}
 			});
 		}
@@ -13721,6 +13723,84 @@ this.BX.Location = this.BX.Location || {};
 		}
 	}
 
+	const ROOT_TEST_ID = 'check-in-route-layer-registry';
+	const LAYER_TEST_ID_PREFIX = 'check-in-route-layer-';
+	function routeLayerKind(id) {
+		if (typeof id !== 'string') {
+			return null;
+		}
+		if (/(?:^|-)route-(?:dash(?:-bg)?)-\d+$/.test(id) || /(?:^|-)route-live-bridge$/.test(id)) {
+			return 'gap';
+		}
+		if (/(?:^|-)route-(?:bg|main)-\d+$/.test(id) || /(?:^|-)route-live-(?:bg|main)$/.test(id)) {
+			return 'solid';
+		}
+		return null;
+	}
+	function hasDistinctPoints(points) {
+		if (!Array.isArray(points)) {
+			return false;
+		}
+		const coordinateKeys = new Set(points.map(point => {
+			const latitude = Array.isArray(point) ? point[0] : point?.lat;
+			const longitude = Array.isArray(point) ? point[1] : point?.lng;
+			return Number.isFinite(latitude) && Number.isFinite(longitude) ? `${latitude}:${longitude}` : null;
+		}).filter(Boolean));
+		return coordinateKeys.size > 1;
+	}
+	class RouteLayerTestRegistry {
+		constructor(container) {
+			this.container = container;
+			this.elements = new Map();
+			this.root = null;
+		}
+		upsert(id, type, points) {
+			const kind = routeLayerKind(id);
+			if (type !== 'polyline' || !kind) {
+				this.remove(id);
+				return;
+			}
+			let element = this.elements.get(id);
+			if (!element) {
+				element = document.createElement('div');
+				element.setAttribute('data-testid', `${LAYER_TEST_ID_PREFIX}${id}`);
+				element.setAttribute('data-route-layer-id', id);
+				this.#getRoot().append(element);
+				this.elements.set(id, element);
+			}
+			element.setAttribute('data-route-layer-kind', kind);
+			element.setAttribute('data-route-layer-has-distinct-points', String(hasDistinctPoints(points)));
+		}
+		remove(id) {
+			const element = this.elements.get(id);
+			if (!element) {
+				return;
+			}
+			element.remove();
+			this.elements.delete(id);
+		}
+		clear() {
+			this.elements.forEach(element => {
+				element.remove();
+			});
+			this.elements.clear();
+		}
+		destroy() {
+			this.clear();
+			this.root?.remove();
+			this.root = null;
+		}
+		#getRoot() {
+			if (!this.root) {
+				this.root = document.createElement('div');
+				this.root.hidden = true;
+				this.root.setAttribute('data-testid', ROOT_TEST_ID);
+				this.container.append(this.root);
+			}
+			return this.root;
+		}
+	}
+
 	// Smooth move of a placed marker (`animate: true`; `animateDuration` overrides). Deliberately shorter
 	// than the gap between position fixes: the marker walks and then waits rather than lagging behind reality.
 	// Hand-kept mirror of ANIMATION_CONFIG.easeTo in the MapLibre engine; engine-mirrored-constants.test.js guards it.
@@ -13765,6 +13845,7 @@ this.BX.Location = this.BX.Location || {};
 			this.mapInstance = null;
 			this.markers = new Map();
 			this.layers = new Map();
+			this.routeLayerTestRegistry = null;
 
 			// Accessed by ClusteringManager (convention-private: not part of the public API)
 			this.markerOriginalLatLngs = new Map();
@@ -13783,34 +13864,38 @@ this.BX.Location = this.BX.Location || {};
 				this.#applyThemeColors(props.colors);
 			}
 		}
+
+		/**
+		 * Pushes the host's resolved design tokens onto the page as CSS custom properties. This is the
+		 * only way the stylesheet can follow the app theme: a WebView has no AppTheme, so the literals
+		 * in check-in-map.css are light-theme fallbacks and these values are the real palette.
+		 */
 		#applyThemeColors(colors) {
 			const root = document.documentElement;
-			const {
-				primaryBg,
-				accent,
-				accentBg,
-				base3,
-				base7,
-				success
-			} = colors;
-			if (primaryBg) {
-				root.style.setProperty('--primary-bg-color', primaryBg);
-			}
-			if (accent) {
-				root.style.setProperty('--accent-color', accent);
-			}
-			if (accentBg) {
-				root.style.setProperty('--accent-bg-color', accentBg);
-			}
-			if (base3) {
-				root.style.setProperty('--base3-color', base3);
-			}
-			if (base7) {
-				root.style.setProperty('--base7-color', base7);
-			}
-			if (success) {
-				root.style.setProperty('--success-color', success);
-			}
+			const cssVariablesByColorKey = {
+				primaryBg: '--primary-bg-color',
+				accent: '--accent-color',
+				accentBg: '--accent-bg-color',
+				base3: '--base3-color',
+				base7: '--base7-color',
+				success: '--success-color',
+				checkInBlue: '--ci-blue',
+				checkInGreen: '--ci-green',
+				checkInGrey: '--ci-grey',
+				checkInAmber: '--ci-amber',
+				checkInWhite: '--ci-white',
+				checkInKant: '--ci-kant',
+				checkInGlyph: '--ci-glyph',
+				checkInSurface: '--ci-surface',
+				checkInSoftBlue1: '--ci-soft-blue-1',
+				checkInSoftBlue2: '--ci-soft-blue-2'
+			};
+			Object.entries(cssVariablesByColorKey).forEach(([colorKey, cssVariable]) => {
+				const value = colors[colorKey];
+				if (value) {
+					root.style.setProperty(cssVariable, value);
+				}
+			});
 		}
 		init(props = {}) {
 			this.processInitProps(props);
@@ -13822,6 +13907,7 @@ this.BX.Location = this.BX.Location || {};
 			if (this.colorScheme === 'dark') {
 				container.classList.add('theme-dark');
 			}
+			this.routeLayerTestRegistry = new RouteLayerTestRegistry(container);
 			this.mapInstance = createMap(container, {
 				center: this.mapCenter,
 				zoom: this.mapZoom,
@@ -13863,6 +13949,8 @@ this.BX.Location = this.BX.Location || {};
 			this.#cancelAllMarkerAnimations();
 			this.clearMarkers();
 			this.clearLayers();
+			this.routeLayerTestRegistry?.destroy();
+			this.routeLayerTestRegistry = null;
 			if (this.mapInstance) {
 				this.mapInstance.remove();
 				this.mapInstance = null;
@@ -13987,6 +14075,7 @@ this.BX.Location = this.BX.Location || {};
 				// tail can never be drawn ahead of the marker it belongs to. The points kept here stay the ones
 				// the caller sent - the tip is substituted only while a walk is running.
 				const followMarker = type === 'polyline' ? config.followMarker ?? null : null;
+				const drawnPoints = followMarker ? this.#pathWithFollowedTip(points, this.#markerPosition(followMarker)) : points;
 				if (followMarker) {
 					this.#layerFollowers.set(id, {
 						markerId: followMarker,
@@ -13999,12 +14088,13 @@ this.BX.Location = this.BX.Location || {};
 				// A growth carries no paint, so the line it grows is written in place rather than built anew:
 				// rebuilt from the vertices alone it would come back in the default stroke of the engine.
 				if (growth) {
-					this.layers.get(id).setLatLngs(followMarker ? this.#pathWithFollowedTip(points, this.#markerPosition(followMarker)) : points);
+					this.layers.get(id).setLatLngs(drawnPoints);
+					this.routeLayerTestRegistry?.upsert(id, type, drawnPoints);
 					return;
 				}
 				switch (type) {
 					case 'polyline':
-						layer = polyline(followMarker ? this.#pathWithFollowedTip(points, this.#markerPosition(followMarker)) : points, options);
+						layer = polyline(drawnPoints, options);
 						break;
 					case 'polygon':
 						layer = polygon(points, options);
@@ -14024,6 +14114,7 @@ this.BX.Location = this.BX.Location || {};
 				}
 				layer.addTo(this.mapInstance);
 				this.layers.set(id, layer);
+				this.routeLayerTestRegistry?.upsert(id, type, drawnPoints);
 			});
 		}
 		clearMarkers() {
@@ -14074,6 +14165,7 @@ this.BX.Location = this.BX.Location || {};
 				}
 				this.layers.delete(id);
 				this.#layerFollowers.delete(id);
+				this.routeLayerTestRegistry?.remove(id);
 			});
 		}
 		clearLayers() {
@@ -14084,6 +14176,7 @@ this.BX.Location = this.BX.Location || {};
 			});
 			this.layers.clear();
 			this.#layerFollowers.clear();
+			this.routeLayerTestRegistry?.clear();
 		}
 		fitBounds(bounds, options = {}) {
 			if (!this.mapInstance) {
@@ -14485,7 +14578,9 @@ this.BX.Location = this.BX.Location || {};
 				}
 				const layer = this.layers.get(layerId);
 				if (layer instanceof Polyline) {
-					layer.setLatLngs(this.#pathWithFollowedTip(follower.points, position));
+					const drawnPoints = this.#pathWithFollowedTip(follower.points, position);
+					layer.setLatLngs(drawnPoints);
+					this.routeLayerTestRegistry?.upsert(layerId, 'polyline', drawnPoints);
 				}
 			});
 		}
@@ -15248,6 +15343,7 @@ this.BX.Location = this.BX.Location || {};
 	exports.CheckInEngineRegistry = CheckInEngineRegistry;
 	exports.OSM = OSM;
 	exports.OSMFactory = OSMFactory;
+	exports.RouteLayerTestRegistry = RouteLayerTestRegistry;
 
 })(this.BX.Location.OSM = this.BX.Location.OSM || {}, BX, BX.Location.Core);
 //# sourceMappingURL=osm.bundle.js.map

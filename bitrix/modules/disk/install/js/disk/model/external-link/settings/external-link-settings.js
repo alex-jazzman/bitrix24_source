@@ -57,8 +57,7 @@
 			BX.bind(checkboxTimeLimit, 'click', this.handleStateTimeInputBlock.bind(this));
 			BX.bind(checkboxSetPassword, 'click', this.handleStatePasswordInputBlock.bind(this));
 			BX.bind(canEditPassword, 'click', this.handleStateCanEdit.bind(this));
-			BX.bind(buttonShowPassword, 'mousedown', this.handleStatePasswordInput.bind(this));
-			BX.bind(buttonShowPassword, 'mouseup', this.handleStatePasswordInput.bind(this));
+			BX.bind(buttonShowPassword, 'click', this.handleStatePasswordInput.bind(this));
 			BX.bind(accessType, 'click', this.showAccessTypePopup.bind(this));
 			BX.bind(inputPassword, 'bxchange', this.handlePasswordValue.bind(this));
 			BX.bind(inputDeathTime, 'bxchange', this.handleDeathTimeValue.bind(this));
@@ -210,19 +209,59 @@
 				return '';
 			}
 
+			var timestamp = parseInt(this.state.deathTimeTimestamp, 10);
+			if (!(timestamp > 0))
+			{
+				return this.state.deathTime;
+			}
+
 			return BX.date.format(
 				BX.date.convertBitrixFormat(BX.message('FORMAT_DATETIME')),
-				new Date(this.state.deathTime)
+				new Date(timestamp * 1000)
 			);
 		},
 
 		handleStatePasswordInput: function(event)
 		{
 			var inputPassword = this.getEntity(this.getContainer(), 'public-link-setting-popup-input-password');
+			if (!inputPassword)
+			{
+				return;
+			}
 
-			inputPassword.getAttribute('type') === 'password' ?
-				inputPassword.setAttribute('type', 'text') :
-				inputPassword.setAttribute('type', 'password')
+			inputPassword.setAttribute(
+				'type',
+				inputPassword.getAttribute('type') === 'password' ? 'text' : 'password'
+			);
+
+			// the field type is the only source of truth for the state of the button
+			var buttonShowPassword = this.getEntity(this.getContainer(), 'public-link-setting-popup-password-show');
+			if (buttonShowPassword)
+			{
+				buttonShowPassword.setAttribute(
+					'aria-pressed',
+					inputPassword.getAttribute('type') === 'text' ? 'true' : 'false'
+				);
+			}
+		},
+
+		/**
+		 * A reveal by the button holds until it is pressed again, which a keyboard needs and an
+		 * open panel affords: a panel that folds away or a block switched off takes the reveal with it.
+		 */
+		hidePassword: function()
+		{
+			var inputPassword = this.getEntity(this.getContainer(), 'public-link-setting-popup-input-password');
+			if (inputPassword)
+			{
+				inputPassword.setAttribute('type', 'password');
+			}
+
+			var buttonShowPassword = this.getEntity(this.getContainer(), 'public-link-setting-popup-password-show');
+			if (buttonShowPassword)
+			{
+				buttonShowPassword.setAttribute('aria-pressed', 'false');
+			}
 		},
 
 		handleStateTimeInputBlock: function(event)
@@ -240,6 +279,26 @@
 				settingNode.classList.add('disk-external-link-setting-popup-disabled');
 				this.newState.deathTimeTimestamp = null;
 				this.newState.hasDeathTime = false;
+			}
+
+			this.toggleBlockControls(settingNode, eventTarget.checked);
+		},
+
+		/**
+		 * The dimming class of a switched off block is nothing a keyboard or a screen reader can
+		 * see: its controls carry the same state natively and leave the tab order with it.
+		 */
+		toggleBlockControls: function(block, isEnabled)
+		{
+			if (!block)
+			{
+				return;
+			}
+
+			var controls = block.querySelectorAll('input, button');
+			for (var i = 0; i < controls.length; i++)
+			{
+				controls[i].disabled = !isEnabled;
 			}
 		},
 
@@ -263,14 +322,22 @@
 			{
 				settingNode.classList.add('disk-external-link-setting-popup-disabled');
 				this.newState.hasPassword = false;
+				this.hidePassword();
 			}
+
+			this.toggleBlockControls(settingNode, eventTarget.checked);
 		},
 
 		showAccessTypePopup: function (event)
 		{
 			var self = this;
 
-			var bindElement = BX.getEventTarget(event);
+			var bindElement = event.target.closest('[data-entity="public-link-setting-popup-dropdown"]');
+			if (!bindElement)
+			{
+				return;
+			}
+
 			var zIndex = null;
 			if (BX.getClass('BX.SidePanel.Instance') && BX.SidePanel.Instance.isOpen())
 			{
@@ -318,6 +385,7 @@
 					className: 'disk-detail-time-period',
 					offsetLeft: 50,
 					zIndex: zIndex,
+					focusTrap: true,
 					events: {
 						onPopupClose: function () {
 							var value = this.getEntity(this.getContainer(), 'public-link-setting-popup-input').value;
@@ -330,6 +398,22 @@
 			);
 
 			accessType.show();
+
+			// a menu with the same id is reused by BX.PopupMenu and the options of the second
+			// create() are dropped: the state is read from the popup itself
+			var popup = accessType.getPopupWindow();
+			this.setAccessTypeExpanded(popup.isShown());
+			popup.subscribe('onShow', this.setAccessTypeExpanded.bind(this, true));
+			popup.subscribe('onClose', this.setAccessTypeExpanded.bind(this, false));
+		},
+
+		setAccessTypeExpanded: function (isExpanded)
+		{
+			var bindElement = this.getEntity(this.getContainer(), 'public-link-setting-popup-dropdown');
+			if (bindElement)
+			{
+				bindElement.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+			}
 		}
 	};
 

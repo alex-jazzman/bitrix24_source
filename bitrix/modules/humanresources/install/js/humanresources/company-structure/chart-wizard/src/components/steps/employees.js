@@ -1,5 +1,5 @@
 import { getMemberRoles, memberRolesKeys } from 'humanresources.company-structure.api';
-import { MoveUserPopup } from 'humanresources.company-structure.structure-components';
+import { getCompactSearchTabOptions, MoveUserPopup } from 'humanresources.company-structure.structure-components';
 import {
 	EntityTypes,
 	getUserDataBySelectorItem,
@@ -201,6 +201,7 @@ export const Employees = {
 							this.toggleUsers(dialog, roleKey);
 						},
 					},
+					searchTabOptions: getCompactSearchTabOptions(),
 					height: 250,
 					width: 380,
 					entities: [

@@ -19,12 +19,28 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 	}
 
+	/**
+	 * MessageBox builds the buttons itself, so its options carry no dataset for them -
+	 * but the instances are public and ui.buttons can be labelled after the fact.
+	 */
+	const applyButtonTestIds = (confirm, testId) => {
+		if (!main_core.Type.isStringFilled(testId)) {
+			return;
+		}
+		confirm.getYesButton().setDataSet({
+			testid: `${testId}-confirm-btn`
+		});
+		confirm.getCancelButton().setDataSet({
+			testid: `${testId}-cancel-btn`
+		});
+	};
 	const showTwoButtonConfirm = params => {
 		const {
 			text = '',
 			firstButtonCaption = '',
 			secondButtonCaption = '',
 			title = '',
+			testId = '',
 			popupId = ''
 		} = params;
 		return new Promise(resolve => {
@@ -54,7 +70,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			if (main_core.Type.isStringFilled(secondButtonCaption)) {
 				options.cancelCaption = secondButtonCaption;
 			}
-			ChatConfirm.show(options);
+			const confirm = ChatConfirm.create(options);
+			applyButtonTestIds(confirm, testId);
+			confirm.show();
 		});
 	};
 	const showSingleButtonConfirm = params => {
@@ -120,6 +138,27 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	const isCollab$2 = dialogId => {
 		const chat = im_v2_application_core.Core.getStore().getters['chats/get'](dialogId, true);
 		return chat.type === im_v2_const.ChatType.collab;
+	};
+
+	const TEST_ID = 'im-confirm-clear-chat-history';
+
+	// Both actions are listed on purpose: an unknown one must not fall through to the text of the
+	// most destructive variant.
+	const TEXT_PHRASE_CODE_BY_ACTION = {
+		[im_v2_const.ActionByRole.deleteHistoryForSelf]: 'IM_LIB_CONFIRM_CLEAR_CHAT_HISTORY_FOR_ME_TEXT',
+		[im_v2_const.ActionByRole.deleteHistoryForAll]: 'IM_LIB_CONFIRM_CLEAR_CHAT_HISTORY_FOR_ALL_TEXT'
+	};
+	const showClearChatHistoryConfirm = action => {
+		const textPhraseCode = TEXT_PHRASE_CODE_BY_ACTION[action];
+		if (!textPhraseCode) {
+			return Promise.resolve(false);
+		}
+		return showTwoButtonConfirm({
+			title: main_core.Loc.getMessage('IM_LIB_CONFIRM_CLEAR_CHAT_HISTORY_TITLE'),
+			text: main_core.Loc.getMessage(textPhraseCode),
+			firstButtonCaption: main_core.Loc.getMessage('IM_LIB_CONFIRM_CLEAR_CHAT_HISTORY_TITLE_CONFIRM'),
+			testId: TEST_ID
+		});
 	};
 
 	const showLeaveChatConfirm = dialogId => {
@@ -223,6 +262,18 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			title: main_core.Loc.getMessage('IM_LIB_EXIT_DELETE_CHANNEL_POST_TITLE'),
 			text: main_core.Loc.getMessage('IM_LIB_EXIT_DELETE_CHANNEL_POST_TEXT'),
 			firstButtonCaption: main_core.Loc.getMessage('IM_LIB_EXIT_DELETE_CHANNEL_POST_TEXT_CONFIRM')
+		});
+	};
+
+	// AC-044: the message goes with its discussion, so the confirm names how many replies are lost.
+	// The count is the aggregate of the server (DTO-01) and reaches the text as it came.
+	const showDeleteMessageWithThreadConfirm = replyCount => {
+		return showTwoButtonConfirm({
+			title: main_core.Loc.getMessage('IM_LIB_CONFIRM_DELETE_MESSAGE_WITH_THREAD_TITLE'),
+			text: main_core.Loc.getMessagePlural('IM_LIB_CONFIRM_DELETE_MESSAGE_WITH_THREAD_TEXT', replyCount, {
+				'#COUNT#': replyCount
+			}) ?? '',
+			firstButtonCaption: main_core.Loc.getMessage('IM_LIB_CONFIRM_DELETE_MESSAGE_WITH_THREAD_CONFIRM')
 		});
 	};
 	const showDeleteEmptyMessageConfirm = () => {
@@ -14323,10 +14374,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		});
 	};
 
+	exports.showClearChatHistoryConfirm = showClearChatHistoryConfirm;
 	exports.showCloseWithActiveCallConfirm = showCloseWithActiveCallConfirm;
 	exports.showDeleteChannelPostConfirm = showDeleteChannelPostConfirm;
 	exports.showDeleteChatConfirm = showDeleteChatConfirm;
 	exports.showDeleteEmptyMessageConfirm = showDeleteEmptyMessageConfirm;
+	exports.showDeleteMessageWithThreadConfirm = showDeleteMessageWithThreadConfirm;
 	exports.showDeleteMessagesConfirm = showDeleteMessagesConfirm;
 	exports.showDesktopConfirm = showDesktopConfirm;
 	exports.showDesktopDeleteConfirm = showDesktopDeleteConfirm;

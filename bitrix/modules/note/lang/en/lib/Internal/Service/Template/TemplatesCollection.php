@@ -1,0 +1,2 @@
+<?php
+$MESS["NOTE_TEMPLATES_COLLECTION_NAME"] = "Templates";

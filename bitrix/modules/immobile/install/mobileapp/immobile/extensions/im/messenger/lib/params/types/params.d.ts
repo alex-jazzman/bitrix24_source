@@ -11,6 +11,21 @@ export type PlanLimits = {
 	},
 }
 
+declare type PinLimits = {
+	maxPinsPerChat: number,
+	maxPersonalPinsPerChat: number,
+}
+
+/**
+ * Limits of the fields of a personal record of the scenario library. Absent when the server does not
+ * send them: that is the ordinary state of an older portal and means "there is no limit", so the
+ * client must not put a number of its own in their place.
+ */
+declare type AiRequestTemplateLimits = {
+	titleLength: number,
+	instructionLength: number,
+}
+
 declare type ImFeatures = {
 	chatDepartments: boolean,
 	chatV2: boolean,
@@ -45,6 +60,7 @@ declare type ImFeatures = {
 	isAddToChatPopupAvailable: boolean,
 	isAiAssistantFeedbackAvailable: boolean,
 	isAiAssistantRegenerateAvailable: boolean,
+	isAiAssistantRegenerateSignalsReady: boolean,
 	collabPreviewSourceEnabled: boolean,
 	isCopilotDraftChatAvailable: boolean,
 	isAttachChatToProjectAvailable: boolean,
@@ -52,7 +68,18 @@ declare type ImFeatures = {
 	isMessageFormBlockAvailable: boolean,
 	isMessageFileAudioBlockAvailable: boolean,
 	isVideoNoteCaptionAvailable: boolean,
+	isScheduledMessagesAvailable: boolean,
+	isVideoNoteDownloadAvailable: boolean,
+	messageSearchAvailable: boolean,
 	isChatThreadsAvailable: boolean,
+	isFolderMuteAvailable: boolean,
+	isCheckInAvailable: boolean,
+	isFolderScopedPinsAvailable: boolean,
+	isPersonalPinAvailable: boolean,
+	isAiRequestTemplatesAvailable: boolean,
+	pinLimits: PinLimits,
+	isGuestOutgoingCallAvailable: boolean,
+	isGuestOutgoingPrivateCallAvailable: boolean,
 }
 
 declare type UserInfo = {
@@ -76,6 +103,7 @@ declare type MessengerFolderLimits = {
 	maxFolders?: number,
 	maxChatsPerFolder?: number,
 	maxTitleLength?: number,
+	maxPinnedChats?: number,
 }
 
 declare type PermissionsByUserType = {

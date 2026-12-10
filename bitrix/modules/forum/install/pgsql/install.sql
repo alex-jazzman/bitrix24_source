@@ -144,6 +144,7 @@ CREATE INDEX ix_b_forum_message_xml_id ON b_forum_message (xml_id);
 CREATE INDEX ix_b_forum_message_post_date_author_id ON b_forum_message (post_date, author_id);
 CREATE INDEX ix_b_forum_message_author_id_topic_id ON b_forum_message (author_id, topic_id);
 CREATE INDEX ix_b_forum_message_author_id_forum_id_id_approved_topic_id ON b_forum_message (author_id, forum_id, id, approved, topic_id);
+CREATE INDEX ix_b_forum_message_author_id_id ON b_forum_message (author_id, id);
 CREATE INDEX ix_b_forum_message_service_type ON b_forum_message (service_type);
 
 CREATE TABLE b_forum_file (

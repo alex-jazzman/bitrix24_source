@@ -11,6 +11,7 @@ import { resultServiceLoader } from './extension-loader';
 import { addObserverAction } from './action/add-observer-action.js';
 import { showCheckListAction } from './action/check-list/show-check-list-action';
 import { showCheckListItemsAction } from './action/check-list/show-check-list-items-action';
+import { highlightCheckListItemAction } from './action/check-list/highlight-check-list-item-action';
 import { changeDeadlineAction } from './action/change-deadline-action.js';
 import { completeTaskAction } from './action/complete-task-action.js';
 import { openGroupAction } from './action/open-group-action';
@@ -45,12 +46,13 @@ export class ChatActionService
 		openResultAction,
 		showCheckListAction,
 		showCheckListItemsAction,
+		highlightCheckListItemAction,
 		openTimeTrackingAction,
 	];
 
 	#actionDispatcher: ChatActionDispatcher;
 	#linkParser: ChatLinkParser;
-	#pendingActions: Map<number, Array<{ actionName: string, payload: Object }>> = new Map();
+	#pendingActions: Map<number, Array<{ actionName: string, payload: Object, fallbackUrl?: string }>> = new Map();
 	#activeProcesses: Map<string, Promise<void>> = new Map();
 	#activeTaskLoads: Map<number, Promise<?TaskModel>> = new Map();
 
@@ -143,7 +145,35 @@ export class ChatActionService
 
 		this.#pendingActions.delete(taskId);
 
-		const isCardMounted = this.#isCardMounted(taskId);
+		const isCardMounted = extraPayload.isCardMounted ?? this.#isCardMounted(taskId);
+		if (!isCardMounted)
+		{
+			await Promise.all(pendingActions.map(async ({ actionName, payload, fallbackUrl }) => {
+				const action = this.#actionDispatcher.get(actionName);
+				if (!action)
+				{
+					return;
+				}
+
+				try
+				{
+					await this.#executeOnOpenedCard(
+						action,
+						actionName,
+						payload,
+						taskId,
+						fallbackUrl,
+						extraPayload,
+					);
+				}
+				catch (error)
+				{
+					console.error('ChatActionService: Failed to execute pending action', actionName, error);
+				}
+			}));
+
+			return;
+		}
 
 		for (const { actionName, payload } of pendingActions)
 		{
@@ -170,7 +200,7 @@ export class ChatActionService
 			return;
 		}
 
-		this.#pendingActions.delete(taskId);
+		this.#discardPendingActions(taskId);
 	};
 
 	// the registry knows every card instance, including the ones mounted before this service was even loaded;
@@ -211,25 +241,16 @@ export class ChatActionService
 				return;
 			}
 
-			if (Core.getStore())
+			if (
+				Core.getStore()
+				&& !action.needsRefresh(payload)
+				&& action.isReady(payload)
+				&& action.isTooltipOnly(payload)
+			)
 			{
-				// a stale store must not pass for a removed entity, so the verdict waits for fresh data
-				if (action.needsRefresh(payload))
-				{
-					const refreshed = await action.refreshData(payload);
-					if (!refreshed)
-					{
-						return;
-					}
-				}
+				await action.execute(payload);
 
-				// warm store lets a refusal answer with a hint right away, without the preload below
-				if (action.isReady(payload) && action.isTooltipOnly(payload))
-				{
-					await action.execute(payload);
-
-					return;
-				}
+				return;
 			}
 
 			const taskId = Number(payload.taskId);
@@ -240,7 +261,7 @@ export class ChatActionService
 				// the card is registered before it loads, so wait for its data instead of reopening the card
 				if (!this.#isCardBootstrapped(taskId))
 				{
-					this.#addPendingAction(taskId, actionName, payload);
+					this.#addPendingAction(taskId, actionName, payload, link.url);
 
 					return;
 				}
@@ -248,7 +269,7 @@ export class ChatActionService
 				await this.#runDeduplicated(
 					actionName,
 					taskId,
-					(): Promise<void> => this.#executeOnOpenedCard(action, actionName, payload, taskId),
+					(): Promise<void> => this.#executeOnOpenedCard(action, actionName, payload, taskId, link.url),
 				);
 
 				return;
@@ -294,9 +315,44 @@ export class ChatActionService
 	}
 
 	// the card is already opened, so the action goes straight to it, without the card-opening handshake
-	async #executeOnOpenedCard(action: BaseAction, actionName: string, payload: Object, taskId: number): Promise<void>
+	async #executeOnOpenedCard(
+		action: BaseAction,
+		actionName: string,
+		payload: Object,
+		taskId: number,
+		fallbackUrl: ?string,
+		extraPayload: Object = {},
+	): Promise<void>
 	{
-		const actionPayload = await this.#buildActionPayload(action, payload, taskId);
+		const actionPayload = { ...await this.#buildActionPayload(action, payload, taskId), ...extraPayload };
+		if (action.needsRefresh(actionPayload))
+		{
+			if (!await action.refreshData(actionPayload))
+			{
+				return;
+			}
+
+			actionPayload.isCardMounted = this.#isCardMounted(taskId);
+			if (action.isReady(actionPayload) && action.isTooltipOnly(actionPayload))
+			{
+				await action.execute(actionPayload);
+
+				return;
+			}
+
+		}
+
+		if (!actionPayload.isCardMounted && action.redirectsToTaskWhenNotReady)
+		{
+			action.releaseTransientData(actionPayload);
+
+			if (Type.isStringFilled(fallbackUrl))
+			{
+				Page.redirect(fallbackUrl);
+			}
+
+			return;
+		}
 
 		await this.#actionDispatcher.execute(actionName, actionPayload);
 	}
@@ -310,6 +366,18 @@ export class ChatActionService
 	): Promise<void>
 	{
 		const actionPayload = await this.#buildActionPayload(action, payload, taskId);
+		const needsRefresh = action.needsRefresh(actionPayload);
+		if (needsRefresh && !await action.refreshData(actionPayload))
+		{
+			return;
+		}
+
+		if (needsRefresh && action.isReady(actionPayload) && action.isTooltipOnly(actionPayload))
+		{
+			await action.execute(actionPayload);
+
+			return;
+		}
 
 		const cardRequired = !actionPayload.isTaskDataReady || action.requiresCard(actionPayload);
 
@@ -317,17 +385,27 @@ export class ChatActionService
 		{
 			const event = new BaseEvent({ data: { taskId } });
 
-			await EventEmitter.emitAsync(EventName.ChatActionBeforeExecute, event);
+			try
+			{
+				await EventEmitter.emitAsync(EventName.ChatActionBeforeExecute, event);
+			}
+			catch (error)
+			{
+				action.releaseTransientData(actionPayload);
+
+				throw error;
+			}
 
 			if (event.isDefaultPrevented())
 			{
-				this.#addPendingAction(taskId, actionName, actionPayload);
+				this.#addPendingAction(taskId, actionName, actionPayload, fallbackUrl);
 
 				return;
 			}
 
 			if (action.redirectsToTaskWhenNotReady && !action.isReady(actionPayload))
 			{
+				action.releaseTransientData(actionPayload);
 				Page.redirect(fallbackUrl);
 
 				return;
@@ -478,13 +556,23 @@ export class ChatActionService
 		});
 	}
 
-	#addPendingAction(taskId: number, actionName: string, payload: Object): void
+	#addPendingAction(taskId: number, actionName: string, payload: Object, fallbackUrl?: string): void
 	{
 		const pendingActions = this.#pendingActions.get(taskId) ?? [];
 
-		pendingActions.push({ actionName, payload });
+		pendingActions.push({ actionName, payload, fallbackUrl });
 
 		this.#pendingActions.set(taskId, pendingActions);
+	}
+
+	#discardPendingActions(taskId: number): void
+	{
+		const pendingActions = this.#pendingActions.get(taskId);
+
+		this.#pendingActions.delete(taskId);
+		pendingActions?.forEach(({ actionName, payload }) => {
+			this.#actionDispatcher.get(actionName)?.releaseTransientData(payload);
+		});
 	}
 
 	#isCardOpened(taskId: number): boolean

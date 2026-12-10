@@ -158,7 +158,6 @@ export class IntegratorPage extends Page
 					return;
 				}
 
-				this.#inviteButton?.setState(ButtonState.WAITING);
 				this.#getConfirmPopup().show();
 			},
 		});
@@ -170,6 +169,7 @@ export class IntegratorPage extends Page
 	{
 		this.#confirmPopup ??= new IntegratorInviteConfirmPopup({
 			onConfirm: () => {
+				this.#inviteButton?.setState(ButtonState.WAITING);
 				this.#transport.sendAction(
 					{
 						action: 'intranet.v2.Integrator.Invitation.send',
@@ -191,14 +191,16 @@ export class IntegratorPage extends Page
 						INVITATION_TYPE: 'integrator',
 					},
 				).then((response) => {
+					this.#inviteButton?.setState(null);
+
 					if (!response)
 					{
 						return;
 					}
 
 					EventEmitter.emit(EventEmitter.GLOBAL_TARGET, 'BX.Intranet.Invitation:showSuccessPopup');
-					this.#inviteButton?.setState(null);
 				}).catch((reject) => {
+					this.#inviteButton?.setState(null);
 					top.console.error(reject);
 				});
 			},

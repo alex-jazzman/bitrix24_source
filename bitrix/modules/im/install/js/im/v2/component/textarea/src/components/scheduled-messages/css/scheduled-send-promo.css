@@ -1,0 +1,27 @@
+.bx-im-textarea-scheduled-send-promo {
+	background: var(--ui-color-accent-soft-element-blue);
+}
+
+.bx-im-textarea-scheduled-send-promo.popup-window .popup-window-angly--arrow {
+	border-radius: 4px;
+	background: var(--ui-color-accent-soft-element-blue);
+}
+
+.bx-im-textarea-scheduled-send-promo__content {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+}
+
+.bx-im-textarea-scheduled-send-promo__title {
+	color: var(--ui-color-base-white-fixed);
+}
+
+.bx-im-textarea-scheduled-send-promo__text {
+	color: var(--ui-color-base-7);
+}
+
+.bx-im-textarea-scheduled-send-promo__accept {
+	align-self: flex-start;
+	margin-top: var(--ui-space-stack-xs);
+}

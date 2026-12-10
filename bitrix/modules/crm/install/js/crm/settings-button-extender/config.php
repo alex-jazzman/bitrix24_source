@@ -31,6 +31,7 @@ return [
 		'crm.ai.name-service',
 		'crm.kanban.restriction',
 		'crm.kanban.sort',
+		'crm.toolbar-component',
 		'main.core',
 		'main.core.events',
 		'main.popup',

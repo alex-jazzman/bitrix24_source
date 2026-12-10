@@ -38,12 +38,66 @@
 /* region Agent Info Field */
 .bizproc-ai-agents-grid-agent-name {
 	color: var(--ui-color-accent-main-link);
+	cursor: pointer;
+	display: block;
+	min-width: 0;
+	width: fit-content;
+	max-width: 100%;
+	flex: 0 1 auto;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bizproc-ai-agents-grid-agent-name-container {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	width: fit-content;
+	max-width: 100%;
 	margin-bottom: 4px;
+}
+
+.bizproc-ai-agents-grid-agent-description-hint.ui-hint {
+	background: none;
+	border: none;
+	padding: 0;
+	font: inherit;
+	color: inherit;
+	text-align: inherit;
+	width: 16px;
+	height: 16px;
+	flex: 0 0 16px;
+	vertical-align: middle;
+}
+
+.bizproc-ai-agents-grid-agent-description-hint:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+	border-radius: 4px;
+}
+
+button.bizproc-ai-agents-grid-agent-name {
+	appearance: none;
+	border: 0;
+	padding: 0;
+	background: none;
+	font: inherit;
+	text-align: left;
+	min-width: 0;
+	width: fit-content;
+	cursor: pointer;
+}
+
+button.bizproc-ai-agents-grid-agent-name:focus-visible {
+	outline: var(--ui-border-width-thick) solid var(--ui-color-accent-main-link);
+	outline-offset: calc(-1 * var(--ui-border-width-thick));
 }
 
 .bizproc-ai-agents-grid-agent-description {
 	color: var(--ui-color-base-3);
 	margin-bottom: 4px;
+	cursor: pointer;
 }
 
 /* endregion */
@@ -439,6 +493,72 @@ html:not(.bx-firefox) .agent-grid-chat-link {
 
 /* endregion */
 
+/* region Upgrade Popup Changelog */
+/*
+ * The block enters a dialog that already stands, so the room around it is part of what unfolds:
+ * the vertical space is padding rather than margin, and the border box counts it inside the height
+ * the unfolding drives.
+ */
+.bizproc-ai-agents__upgrade-popup-changelog {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+	padding: var(--ui-space-stack-sm) 0;
+}
+
+/*
+ * Unfolding. The height it runs to is set by the script - the stylesheet cannot know it - and the
+ * class is taken off again at the end. The design system carries no token for a duration or a
+ * curve, hence the literals; motion the viewer asked not to see is never started, which the script
+ * decides before it adds this class.
+ */
+.bizproc-ai-agents__upgrade-popup-changelog.--expanding {
+	overflow: hidden;
+	transition: height 200ms ease-out;
+}
+
+/* What is inside keeps its own height: flex items would be squeezed into the height of the moment
+ * instead of being revealed by it. */
+.bizproc-ai-agents__upgrade-popup-changelog.--expanding > * {
+	flex-shrink: 0;
+}
+
+.bizproc-ai-agents__upgrade-popup-changelog-title {
+	color: var(--ui-color-base-1);
+}
+
+/*
+ * The height the list scrolls at is three stacks of the largest step of the spacing scale: it keeps
+ * a long list from pushing the dialog buttons past the edge of the window (AC-013). No design has
+ * set this threshold.
+ *
+ * The items are laid out as blocks and spaced by margin: a flex item loses its list marker.
+ */
+.bizproc-ai-agents__upgrade-popup-changelog-list {
+	max-height: calc(var(--ui-space-stack-8xl) * 3);
+	overflow-y: auto;
+
+	margin: 0;
+	padding-left: var(--ui-space-inset-md);
+	list-style: disc outside;
+}
+
+.bizproc-ai-agents__upgrade-popup-changelog-list:focus-visible {
+	outline: var(--ui-border-width-thick) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-space-inset-3xs);
+}
+
+.bizproc-ai-agents__upgrade-popup-changelog-item {
+	color: var(--ui-color-base-2);
+}
+
+.bizproc-ai-agents__upgrade-popup-changelog-item + .bizproc-ai-agents__upgrade-popup-changelog-item {
+	margin-top: var(--ui-space-stack-2xs);
+}
+
+/* endregion */
+
 /* region Change Owner Dialog */
 .bizproc-ai-agents__change-owner {
 	display: flex;
@@ -456,10 +576,42 @@ html:not(.bx-firefox) .agent-grid-chat-link {
 
 /* endregion */
 
+/* region Access Request Slider */
+
+.bizproc-ai-agents__access-request {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+	padding: var(--ui-space-inset-xl);
+}
+
+.bizproc-ai-agents__access-request-line {
+	color: var(--ui-color-base-1);
+}
+
+.bizproc-ai-agents__access-request-buttons {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	margin-top: var(--ui-space-stack-sm);
+}
+
+/* endregion */
+
 /* region Launch Control Field */
 
 .launch-control-field-date
 {
+	color: var(--ui-color-base-2);
+}
+
+.bizproc-ai-agents__access-control {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.launch-control-field-access-state {
 	color: var(--ui-color-base-2);
 }
 
@@ -551,6 +703,39 @@ html:not(.bx-firefox) .agent-grid-chat-link {
 
 .bizproc-ai-agents-grid-version-text {
 	color: var(--ui-color-base-2);
+}
+
+
+.bizproc-ai-agents-grid-version-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+}
+
+/*
+ * The padding is the width of the focus ring, so the ring drawn inside the box below runs around
+ * the arrow and not across it.
+ */
+.bizproc-ai-agents-grid-version-upgrade {
+	display: inline-flex;
+	padding: var(--ui-border-width-thick);
+	--ui-icon-set__icon-size: 18px;
+	--ui-icon-set__icon-color: var(--ui-color-accent-extra-orange);
+}
+
+.bizproc-ai-agents-grid-version-upgrade[role="button"] {
+	cursor: pointer;
+}
+
+/*
+ * The cell of the grid cuts off whatever leaves it (main: .main-grid-cell-content and its children
+ * are overflow: hidden), so the ring is drawn inside the box of the mark: an offset of its own
+ * width puts the outer edge of the ring onto the edge of the box and leaves nothing to cut off.
+ */
+.bizproc-ai-agents-grid-version-upgrade:focus-visible {
+	outline: var(--ui-border-width-thick) solid var(--ui-color-accent-main-link);
+	outline-offset: calc(-1 * var(--ui-border-width-thick));
 }
 
 /* endregion */

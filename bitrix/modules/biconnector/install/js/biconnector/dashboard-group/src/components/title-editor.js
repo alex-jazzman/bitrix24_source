@@ -15,6 +15,11 @@ export const TitleEditor: BitrixVueComponentProps = {
 			editMode: false,
 		};
 	},
+	inject: {
+		escapeLock: {
+			default: () => ({ lock: () => {}, unlock: () => {} }),
+		},
+	},
 	directives: {
 		hint,
 	},
@@ -75,14 +80,40 @@ export const TitleEditor: BitrixVueComponentProps = {
 		setEditMode()
 		{
 			this.editMode = true;
+			this.escapeLock.lock();
 			this.$nextTick(() => {
 				this.$refs.nameInput.focus();
 			});
 		},
-		setViewMode()
+		setViewMode({ byEscape = false } = {}): boolean
 		{
+			// The field removed by the keydown still sends its blur: the edit is left once.
+			if (!this.editMode)
+			{
+				return false;
+			}
+
 			this.editMode = false;
+			this.escapeLock.unlock({ byEscape });
 			this.$emit('onNameUpdate');
+
+			return true;
+		},
+		onNameKeyDown(event: KeyboardEvent)
+		{
+			// Enter and Esc of an input method finish its composition, not the editing of the name.
+			if ((event.key !== 'Enter' && event.key !== 'Escape') || event.isComposing)
+			{
+				return;
+			}
+
+			event.preventDefault();
+			if (this.setViewMode({ byEscape: event.key === 'Escape' }))
+			{
+				this.$nextTick(() => {
+					this.$refs.editButton?.focus();
+				});
+			}
 		},
 	},
 	emits: [
@@ -98,22 +129,30 @@ export const TitleEditor: BitrixVueComponentProps = {
 					v-if="editMode"
 					class="group-name-input"
 					data-testid="biconnector-dashboard-group-name-input"
-					@blur="setViewMode"
-					@keyup.enter="setViewMode"
+					:aria-label="$Bitrix.Loc.getMessage('BI_GROUP_NAME_INPUT_ARIA')"
+					@blur="setViewMode()"
+					@keydown="onNameKeyDown"
 					v-model="groupName"
 					ref="nameInput"
 					:placeholder="namePlaceholder"
 				>
 				<template v-else>
 					<div class="group-name" data-testid="biconnector-dashboard-group-name">{{displayedGroupName}}</div>
-					<BIcon
-						:name="set.EDIT_L"
-						:size="20"
-						color="var(--ui-color-base-4)"
-						:class="'group-name-edit-icon'"
+					<button
+						type="button"
+						class="group-name-edit-icon"
 						data-testid="biconnector-dashboard-group-name-edit"
+						:aria-label="$Bitrix.Loc.getMessage('BI_GROUP_NAME_EDIT_ARIA')"
+						ref="editButton"
 						@click="setEditMode"
-					></BIcon>
+					>
+						<BIcon
+							:name="set.EDIT_L"
+							:size="20"
+							color="var(--ui-color-base-4)"
+							aria-hidden="true"
+						></BIcon>
+					</button>
 				</template>
 			</template>
 			<template v-else>

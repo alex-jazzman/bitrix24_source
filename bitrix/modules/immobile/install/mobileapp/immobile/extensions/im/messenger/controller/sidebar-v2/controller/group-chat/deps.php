@@ -17,6 +17,7 @@ return [
 		'im:messenger/controller/sidebar-v2/tabs/links',
 		'im:messenger/controller/sidebar-v2/tabs/participants',
 		'im:messenger/controller/sidebar-v2/tabs/media',
+		'im:messenger/controller/sidebar-v2/tabs/thread',
 		'im:messenger/controller/sidebar-v2/const',
 		'im:messenger/controller/sidebar-v2/loc',
 		'im:messenger/controller/user-profile',

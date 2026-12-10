@@ -24,7 +24,7 @@ export const TOUR_STEPS: TourStep[] = Object.freeze([
 	Object.freeze({
 		target: SystemFolderCode.all,
 		titleCode: 'IM_MESSENGER_FOLDER_PANEL_TOUR_STEP_2_TITLE',
-		textCode: 'IM_MESSENGER_FOLDER_PANEL_TOUR_STEP_2_TEXT',
+		textCode: 'IM_MESSENGER_FOLDER_PANEL_TOUR_STEP_2_TEXT_MSGVER_1',
 		buttonCode: 'IM_MESSENGER_FOLDER_PANEL_TOUR_BUTTON_NEXT',
 		image: '--tasks',
 	}),

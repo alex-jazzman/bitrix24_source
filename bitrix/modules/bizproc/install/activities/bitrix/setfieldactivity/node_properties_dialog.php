@@ -246,7 +246,7 @@ $uniqueId = 'bpsfa_' . substr(md5(uniqid('', true)), 0, 8);
 					deleteCell.appendChild(BX.create('A', {
 						attrs: {
 							href: '#',
-							'data-counter': rowId,
+							'data-counter': String(rowId),
 							'class': this.formId + '_delete_link'
 						},
 						text: this.messages.deleteText

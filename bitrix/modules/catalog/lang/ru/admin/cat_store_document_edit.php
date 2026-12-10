@@ -59,4 +59,5 @@ $MESS['CAT_DOC_MAIN_TAB'] = "Общие поля";
 $MESS['CAT_DOC_MAIN_TAB_DESC'] = "Общие поля документа";
 $MESS['CAT_DOC_UF_TAB'] = "Пользовательские поля";
 $MESS['CAT_DOC_UF_TAB_DESC'] = "Пользовательские поля документа";
+$MESS['CAT_DOC_ROW_ACCESS_DENIED'] = 'Недостаточно прав';
 $MESS['CAT_DOC_UF_ADD'] = "Добавить пользовательское поле";

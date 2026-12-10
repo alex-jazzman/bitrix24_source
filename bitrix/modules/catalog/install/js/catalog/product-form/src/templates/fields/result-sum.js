@@ -174,6 +174,7 @@ Vue.component(config.templateFieldResultSum,
 					@focus="onFocus"
 					@blur="onBlur"
 					:disabled="!editable"
+					:aria-label="localize.CATALOG_FORM_RESULT"
 					data-name="sum"
 					:data-value="sum"
 			>

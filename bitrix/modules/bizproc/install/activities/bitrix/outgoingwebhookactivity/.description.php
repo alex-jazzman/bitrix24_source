@@ -17,7 +17,9 @@ use Bitrix\Bizproc\Activity\Enum\ActivityGroup;
 use Bitrix\Bizproc\Activity\Enum\ActivityType;
 use Bitrix\Bizproc\FieldType;
 use Bitrix\Bizproc\Internal\Config\OutgoingWebhookNodeFeature;
+use Bitrix\Main;
 use Bitrix\Main\Localization\Loc;
+use Bitrix\Rest;
 use Bitrix\Ui\Public\Enum\IconSet\Outline;
 
 $arActivityDescription = (new ActivityDescription(
@@ -26,7 +28,11 @@ $arActivityDescription = (new ActivityDescription(
 	type: [ ActivityType::NODE->value ],
 ))
 	->setClass('OutgoingWebHookActivity')
-	->setExcluded(!OutgoingWebhookNodeFeature::isEnabled())
+	->setExcluded(
+		!OutgoingWebhookNodeFeature::isEnabled()
+		|| !Main\Loader::includeModule('rest')
+		|| !Rest\Engine\Access::isAvailable()
+	)
 	->setJsClass('BizProcActivity')
 	->setGroups([ ActivityGroup::OTHER_OPERATIONS->value ])
 	->setColorIndex(ActivityColorIndex::GREY->value)
@@ -35,18 +41,6 @@ $arActivityDescription = (new ActivityDescription(
 		'ResponseBody' => [
 			'NAME' => Loc::getMessage('BPOWH_DESCR_RET_BODY') ?? '',
 			'TYPE' => FieldType::STRING,
-		],
-		'ResponseCode' => [
-			'NAME' => Loc::getMessage('BPOWH_DESCR_RET_CODE') ?? '',
-			'TYPE' => FieldType::INT,
-		],
-		'ResponseHeaders' => [
-			'NAME' => Loc::getMessage('BPOWH_DESCR_RET_HEADERS') ?? '',
-			'TYPE' => FieldType::STRING,
-		],
-		'IsTransportError' => [
-			'NAME' => Loc::getMessage('BPOWH_DESCR_RET_IS_TRANSPORT_ERROR') ?? '',
-			'TYPE' => FieldType::INT,
 		],
 		'ErrorMessage' => [
 			'NAME' => Loc::getMessage('BPOWH_DESCR_RET_ERROR') ?? '',
@@ -63,5 +57,19 @@ $arActivityDescription = (new ActivityDescription(
 			),
 		),
 	))
+	->setNodeFailureReporter()
 	->toArray()
 ;
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [
+		[
+			'id' => 'webhook_url',
+			'path' => ['Url'],
+			'field' => 'Url',
+			'emptyValue' => '',
+		],
+	],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

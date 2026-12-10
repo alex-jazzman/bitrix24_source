@@ -37,7 +37,7 @@ export const UserFieldDouble = {
 	methods: {
 		prepareValue(value: string | number): string
 		{
-			const numberValue = parseInt(String(value), 10);
+			const numberValue = Number.parseFloat(String(value));
 
 			if (Number.isNaN(numberValue))
 			{

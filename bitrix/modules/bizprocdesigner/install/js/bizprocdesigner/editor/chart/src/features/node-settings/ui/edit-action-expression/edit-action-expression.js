@@ -1,8 +1,8 @@
 import { Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
-import { MenuManager, type MenuItem } from 'main.popup';
+import { MenuManager } from 'main.popup';
 import { BIcon } from 'ui.icon-set.api.vue';
-import { ref, provide } from 'ui.vue3';
+import { ref, provide, toRefs } from 'ui.vue3';
 import { mapState, mapActions } from 'ui.vue3.pinia';
 
 import { diagramStore as useDiagramStore } from '../../../../entities/blocks';
@@ -10,7 +10,6 @@ import { ValueSelector } from '../../../../entities/common-node-settings';
 import {
 	useNodeSettingsStore,
 	isActionExpressionDocumentCorrect,
-	isReadableExpressionsAvailable,
 	getConnectedBlocksContextForConstruction,
 	resolveRuleCollection,
 	EVENT_NAMES,
@@ -52,10 +51,11 @@ export const EditActionExpression = {
 			required: true,
 		},
 		/**
-		 * The settings form of the action is mounted only once a section the user has reached shows it:
-		 * in the overview of every rule of a node mounting them all at once costs one request and one
-		 * property dialog per action (see NodeSettingsRulesLayout.isSectionLive). The selectors of the
-		 * action itself are rendered either way, so the row still says what the action is.
+		 * The settings form of a new action is mounted only once a section the user has reached shows it:
+		 * in the overview of every rule of a node mounting all empty forms at once costs one request and
+		 * one property dialog per action (see NodeSettingsRulesLayout.isSectionLive). Saved actions are
+		 * mounted immediately so their settings are restored in every rule. The selectors of the action
+		 * itself are rendered either way, so the row still says what the action is.
 		 */
 		isLive:
 		{
@@ -91,9 +91,11 @@ export const EditActionExpression = {
 	}
 	{
 		const { getMessage } = useLoc();
+		const { isLive, construction } = toRefs(props);
+
 		// A form that is not mounted is not loading either: the flag hides the auxiliary port selector
 		// while the form arrives, and a row without a form would keep it hidden for good.
-		const isActionFormLoading = ref(props.isLive && Boolean(props.construction?.expression?.actionId));
+		const isActionFormLoading = ref(isLive.value && Boolean(construction.value?.expression?.actionId));
 		provide('isActionFormLoading', isActionFormLoading);
 		// The form answers the pre-save check only from the moment it has subscribed to the submit
 		// event, and that is after it has loaded: until it says so, the row keeps answering itself.
@@ -131,7 +133,7 @@ export const EditActionExpression = {
 	},
 	created(): void
 	{
-		void this.ensureCapabilityCatalog();
+		void this.ensureCapabilityCatalog().catch((error) => console.error(error));
 		this.selectedGroupRef = this.deriveGroupFromAction(this.selectedActionId);
 	},
 	mounted(): void
@@ -141,12 +143,15 @@ export const EditActionExpression = {
 		// while the form of a collapsed row is off screen with its inline errors (isActionFormVisible).
 		this.onBeforeSubmitCallback = () => this.onBeforeSubmit();
 		EventEmitter.subscribe(EVENT_NAMES.BEFORE_SUBMIT_EVENT, this.onBeforeSubmitCallback);
+		this.closeMenusOnScroll = () => this.closeMenus();
+		EventEmitter.subscribe(EVENT_NAMES.SCROLL_EVENT, this.closeMenusOnScroll);
 
 		this.mountDocumentVeneer();
 	},
 	beforeUnmount(): void
 	{
 		EventEmitter.unsubscribe(EVENT_NAMES.BEFORE_SUBMIT_EVENT, this.onBeforeSubmitCallback);
+		EventEmitter.unsubscribe(EVENT_NAMES.SCROLL_EVENT, this.closeMenusOnScroll);
 
 		this.unmountDocumentVeneer();
 	},
@@ -457,17 +462,26 @@ export const EditActionExpression = {
 		 */
 		isActionFormVisible(): boolean
 		{
-			return this.isExpanded && this.isLive;
+			return this.isExpanded && (this.isLive || this.hasSavedActionSettings);
 		},
 		/**
-		 * True while the settings form of the action is mounted: from the first time the row showed it
-		 * until the value section itself goes away. A collapsed row keeps its form mounted and merely
-		 * hidden, because the form is where the input of the user lives (see the isActionFormVisible
-		 * watcher); a row that has never shown one mounts nothing and costs no request.
+		 * True when the action already has persisted activity data and its settings form can be shown
+		 * before the rule section becomes live.
+		 */
+		hasSavedActionSettings(): boolean
+		{
+			return Boolean(this.construction?.expression?.activityData);
+		},
+		/**
+		 * True while the settings form of the action is mounted: from the first time the row showed it,
+		 * or immediately for an action with saved activity data, until the value section itself goes away.
+		 * A collapsed row keeps its form mounted and merely hidden, because the form is where the input of
+		 * the user lives; a new action that has never shown its form costs no request.
 		 */
 		isActionFormMounted(): boolean
 		{
-			return this.isValueSectionShown && this.wasActionFormShown;
+			return this.isValueSectionShown
+				&& (this.wasActionFormShown || (this.hasSavedActionSettings && this.isLive && this.isExpanded));
 		},
 		/**
 		 * True from the first time the rule of this row was reached: the auxiliary port selector copies
@@ -509,6 +523,16 @@ export const EditActionExpression = {
 			'setRequiredFieldsCheck',
 			'reportRequiredFieldsBlock',
 		]),
+		closeMenus(): void
+		{
+			this.menu?.close();
+			this.areaMenu?.close();
+			this.objectMenu?.close();
+		},
+		onInternalScroll(): void
+		{
+			this.closeMenus();
+		},
 		/**
 		 * Pre-save check of the required fields of the action, for the row whose form leaves the user
 		 * without a reachable error: a collapsed row keeps its form mounted, so that form answers too,
@@ -831,6 +855,7 @@ export const EditActionExpression = {
 		getGroupTitle(groupId: string): string
 		{
 			const key = `BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_ACTION_GROUP_${groupId.toUpperCase()}`;
+
 			return this.getMessage(key) || groupId;
 		},
 		getMenuItems(): Array<Object>
@@ -875,6 +900,7 @@ export const EditActionExpression = {
 						disabled: true,
 					});
 				}
+
 				for (const { id, title } of groupEntries)
 				{
 					items.push(this.makeActionItem(id, title));
@@ -906,11 +932,12 @@ export const EditActionExpression = {
 		 */
 		onDocumentChange({ target }: Event): void
 		{
-			const document = target.value.trim();
+			const input = target;
+			const document = input.value.trim();
 
 			// The field is brought to the committed value by hand: with an already empty store a field of
 			// spaces would keep showing them, as an unchanged computed value gives Vue nothing to render.
-			target.value = document;
+			input.value = document;
 			this.selectedDocument = document;
 		},
 		/**
@@ -921,11 +948,6 @@ export const EditActionExpression = {
 		 */
 		mountDocumentVeneer(): void
 		{
-			if (!isReadableExpressionsAvailable())
-			{
-				return;
-			}
-
 			const input = this.$refs.documentInput;
 			if (input)
 			{
@@ -971,6 +993,7 @@ export const EditActionExpression = {
 				this.connectedBlocks,
 				// The document of an action is read by a workflow that is already running.
 				EVALUATION_STAGE.IN_STARTED_WORKFLOW,
+				this.connectedBlocksContext.sourceContext,
 			);
 
 			void selector
@@ -988,7 +1011,10 @@ export const EditActionExpression = {
 		},
 	},
 	template: `
-		<div class="editor-chart-node-settings-edit-action-expression-form">
+		<div
+			class="editor-chart-node-settings-edit-action-expression-form"
+			@scroll.capture="onInternalScroll"
+		>
 			<div class="editor-chart-node-settings-edit-action-expression-form__item">
 				<span class="editor-chart-node-settings-edit-action-expression-form__label">
 					{{ getMessage('BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_ACTION_EXPRESSION_NAME') }}
@@ -1076,25 +1102,20 @@ export const EditActionExpression = {
 				v-if="isValueSectionShown"
 				class="editor-chart-node-settings-edit-action-expression-form__item"
 			>
-				<div class="editor-chart-node-settings-edit-action-expression-form__label">
-					<span>
-						{{ getMessage('BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_EXPRESSION_VALUE') }}
-					</span>
+				<button
+					type="button"
+					class="editor-chart-node-settings-edit-action-expression-form__value-toggle"
+					:aria-expanded="isExpanded ? 'true' : 'false'"
+					:data-test-id="isExpanded ? $testId('actionCollapseBtn') : $testId('actionExpandBtn')"
+					@click="isExpanded = !isExpanded"
+				>
+					<span>{{ getMessage('BIZPROCDESIGNER_EDITOR_NODE_SETTINGS_EXPRESSION_VALUE') }}</span>
 					<BIcon
-						v-if="isExpanded"
-						name="minus-20"
-						color="#828b95"
-						:data-test-id="$testId('actionCollapseBtn')"
-						@click="isExpanded=false"
+						:name="isExpanded ? 'chevron-top-m' : 'chevron-down-m'"
+						:size="16"
+						aria-hidden="true"
 					/>
-					<BIcon
-						v-else
-						name="plus-20"
-						color="#828b95"
-						:data-test-id="$testId('actionExpandBtn')"
-						@click="isExpanded=true"
-					/>
-				</div>
+				</button>
 				<!-- v-if for the first showing, v-show from then on: the form is not built until the row
 				actually shows it (one request and one property dialog per action), and once built it is
 				only hidden, because the input of the user lives in its controls -->

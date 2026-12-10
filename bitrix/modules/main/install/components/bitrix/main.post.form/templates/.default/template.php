@@ -29,6 +29,18 @@ Main\UI\Extension::load([
 	'ai.copilot',
 ]);
 
+$invitationPopup = $arParams['INVITATION_POPUP'] ?? null;
+$invitationPopup = (
+	is_array($invitationPopup)
+	&& ($invitationPopup['source'] ?? null) === 'feed'
+	&& ($invitationPopup['variant'] ?? null) === 'link'
+) ? ['source' => 'feed', 'variant' => 'link'] : null;
+
+if ($invitationPopup !== null && Main\UI\Extension::getConfig('intranet.invitation-popup') !== null)
+{
+	Main\UI\Extension::load('intranet.invitation-popup');
+}
+
 Main\Page\Asset::getInstance()->addJs($templateFolder."/index.js");
 include_once(__DIR__."/functions.php");
 include_once(__DIR__."/message.php");
@@ -265,6 +277,7 @@ $visibleButtons = include(__DIR__.'/lhe.php');
 			preselectedItems: <?= CUtil::PhpToJSObject($arResult['DESTINATION']['ENTITIES_PRESELECTED']) ?>,
 			allowSearchEmailUsers: <?=($arResult['ALLOW_EMAIL_INVITATION'] ? 'true' : 'false')?>,
 			collabers: false,
+			invitationPopup: <?= Json::encode($invitationPopup) ?>,
 			allowToAll: <?=($arResult['ALLOW_TO_ALL'] ? 'true' : 'false')?>,
 			messages: {
 				allUsersTitle: '<?= CUtil::JSescape(ModuleManager::isModuleInstalled('intranet') ? Loc::getMessage('MPF_DESTINATION_3') : Loc::getMessage('MPF_DESTINATION_4')) ?>',

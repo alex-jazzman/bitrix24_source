@@ -14,6 +14,7 @@ import { FieldHintManager } from './field.hint.manager';
 import { Guide } from 'ui.tour';
 import { UI } from 'ui.notification';
 import 'ui.hint';
+import { announceTotal } from 'catalog.store-a11y';
 
 const GRID_TEMPLATE_ROW = 'template_0';
 const DEFAULT_PRECISION: number = 8;
@@ -60,6 +61,7 @@ export class Editor
 	productRowCreateHandler = this.handleProductRowCreate.bind(this);
 	showBarcodeSettingsPopupHandler = this.handleShowBarcodeSettingsPopup.bind(this);
 	showSettingsPopupHandler = this.handleShowSettingsPopup.bind(this);
+	settingsButtonKeyDownHandler = this.handleSettingsButtonKeyDown.bind(this);
 
 	onSaveHandler = this.handleOnSave.bind(this);
 	onEditorSubmit = this.handleEditorSubmit.bind(this);
@@ -75,6 +77,9 @@ export class Editor
 
 	changeProductFieldHandler = this.handleFieldChange.bind(this);
 	blurProductFieldHandler = this.handleFieldBlur.bind(this);
+	keyDownProductFieldHandler = this.handleFieldKeyDown.bind(this);
+	lastAnnouncedTotal = null;
+	totalAnnouncementTimer = null;
 	updateTotalDataDelayedHandler = Runtime.debounce(this.updateTotalDataDelayed, 100, this);
 
 	constructor(id)
@@ -105,6 +110,7 @@ export class Editor
 		this.#initSupportCustomRowActions();
 		this.subscribeDomEvents();
 		this.subscribeCustomEvents();
+		this.lastAnnouncedTotal = this.getTotalCostText();
 
 		this
 			.getContainer()
@@ -150,6 +156,11 @@ export class Editor
 					configButton,
 					'click',
 					this.showSettingsPopupHandler,
+				);
+				Event.bind(
+					configButton,
+					'keydown',
+					this.settingsButtonKeyDownHandler,
 				);
 			});
 
@@ -198,6 +209,11 @@ export class Editor
 					configButton,
 					'click',
 					this.showSettingsPopupHandler,
+				);
+				Event.unbind(
+					configButton,
+					'keydown',
+					this.settingsButtonKeyDownHandler,
 				);
 			});
 		}
@@ -1239,15 +1255,62 @@ export class Editor
 		}
 	}
 
-	handleFieldBlur(event)
+	getFieldCodeByEvent(event): ?string
 	{
 		const row = event.target.closest('tr');
-		const value = event.target.value;
 		let fieldCode = event.target.getAttribute('data-name');
-		if (!Type.isStringFilled(fieldCode))
+		if (!Type.isStringFilled(fieldCode) && row)
 		{
 			const cell = event.target.closest('td');
 			fieldCode = this.getFieldCodeByGridCell(row, cell);
+		}
+
+		return fieldCode;
+	}
+
+	isTotalAffectingField(fieldCode: ?string): boolean
+	{
+		return ['AMOUNT', 'PURCHASING_PRICE', 'BASE_PRICE'].includes(fieldCode);
+	}
+
+	handleFieldKeyDown(event: KeyboardEvent): void
+	{
+		if (event.key === 'Enter' && this.isTotalAffectingField(this.getFieldCodeByEvent(event)))
+		{
+			this.scheduleTotalAnnouncement();
+		}
+	}
+
+	scheduleTotalAnnouncement(): void
+	{
+		clearTimeout(this.totalAnnouncementTimer);
+		// the total is recalculated with a debounce: announce it once the recalculation has settled
+		this.totalAnnouncementTimer = setTimeout(() => {
+			const total = this.getTotalCostText();
+			if (total !== '' && total !== this.lastAnnouncedTotal)
+			{
+				this.lastAnnouncedTotal = total;
+				announceTotal(total);
+			}
+		}, 300);
+	}
+
+	getTotalCostText(): string
+	{
+		const container = BX(this.getSettingValue('totalBlockContainerId', null));
+		const total = container?.querySelector('[data-total="totalCost"]');
+		const cell = total?.closest('td') ?? total;
+
+		return (cell?.textContent ?? '').replaceAll(/\s+/g, ' ').trim();
+	}
+
+	handleFieldBlur(event)
+	{
+		const value = event.target.value;
+		const fieldCode = this.getFieldCodeByEvent(event);
+		if (this.isTotalAffectingField(fieldCode))
+		{
+			this.scheduleTotalAnnouncement();
 		}
 
 		if (this.isSalesOrdersDocument() && fieldCode === 'AMOUNT' && value <= 0)
@@ -1354,6 +1417,11 @@ export class Editor
 	handleShowSettingsPopup()
 	{
 		this.getSettingsPopup().show();
+	}
+
+	handleSettingsButtonKeyDown(event: KeyboardEvent): void
+	{
+		this.getSettingsPopup().handleButtonKeyDown(event);
 	}
 
 	destroySettingsPopup()

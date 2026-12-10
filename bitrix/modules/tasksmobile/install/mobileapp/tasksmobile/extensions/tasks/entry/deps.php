@@ -6,11 +6,11 @@ return [
 		'tasks:tasks.task.view-new', // @keep
 	],
 	'extensions' => [
+		'feature-flag',
 		'layout/ui/info-helper',
 		'loc',
 		'notify',
 		'require-lazy',
-		'rest/run-action-executor',
 		'settings/disabled-tools',
 		'statemanager/redux/store',
 		'tariff-plan-restriction',

@@ -1,11 +1,16 @@
+/* global $Keys */
 import { type Store } from 'ui.vue3.vuex';
 
 import { Core } from 'im.v2.application.core';
-import { UserStatus, SoundType, Settings } from 'im.v2.const';
+import { UserStatus, SoundType, SoundCategoryPreview, SoundTypeCategory, Settings } from 'im.v2.const';
 import { DesktopManager } from 'im.v2.lib.desktop';
 import { CallManager } from 'im.v2.lib.call';
 
 import { SoundPlayer } from './classes/sound-player';
+
+const MAX_LEVEL = 100;
+const SILENT_VOLUME = 0;
+const MAX_VOLUME = 1;
 
 export class SoundNotificationManager
 {
@@ -46,12 +51,18 @@ export class SoundNotificationManager
 			return;
 		}
 
-		if (!this.#isSoundEnabled() || this.#isUserDnd())
+		if (this.#isUserDnd())
 		{
 			return;
 		}
 
-		this.soundPlayer.playSingle(type);
+		const volume = this.#getVolume(type);
+		if (volume === SILENT_VOLUME)
+		{
+			return;
+		}
+
+		this.soundPlayer.playSingle(type, volume);
 	}
 
 	forcePlayOnce(type: $Keys<typeof SoundType>)
@@ -61,12 +72,13 @@ export class SoundNotificationManager
 			return;
 		}
 
-		if (!this.#isSoundEnabled())
+		const volume = this.#getVolume(type);
+		if (volume === SILENT_VOLUME)
 		{
 			return;
 		}
 
-		this.soundPlayer.playSingle(type);
+		this.soundPlayer.playSingle(type, volume);
 	}
 
 	playLoop(type: $Keys<typeof SoundType>, timeout: number = 5000, force = false)
@@ -81,24 +93,38 @@ export class SoundNotificationManager
 			return;
 		}
 
-		if (force)
-		{
-			this.soundPlayer.playLoop(type, timeout);
-
-			return;
-		}
-
-		if (this.#isUserDnd() || !this.#isSoundEnabled())
+		if (this.#isUserDnd() && !force)
 		{
 			return;
 		}
 
-		this.soundPlayer.playLoop(type, timeout);
+		const volume = this.#getVolume(type);
+		if (volume === SILENT_VOLUME)
+		{
+			return;
+		}
+
+		this.soundPlayer.playLoop(type, timeout, volume);
 	}
 
-	stop(type: $Keys<typeof SoundType>)
+	// A preview is a check the user asked for, not a notification: the context gates guard the
+	// notifications, so the preview passes them and keeps only the volume of its levels.
+	previewCategory(category: $Keys<typeof SoundCategoryPreview>)
 	{
-		this.soundPlayer.stop(type);
+		const type = SoundCategoryPreview[category];
+
+		const volume = this.#getVolume(type);
+		if (volume === SILENT_VOLUME)
+		{
+			return;
+		}
+
+		this.soundPlayer.playSingle(type, volume);
+	}
+
+	stop(type: $Keys<typeof SoundType>, skipBroadcast: boolean = false)
+	{
+		this.soundPlayer.stop(type, skipBroadcast);
 	}
 
 	#canPlayInContext(): boolean
@@ -118,8 +144,27 @@ export class SoundNotificationManager
 		return this.callManager.hasCurrentCall();
 	}
 
-	#isSoundEnabled(): boolean
+	#getVolume(type: $Keys<typeof SoundType>): number
 	{
-		return this.store.getters['application/settings/get'](Settings.notification.enableSound);
+		if (this.#isSoundMuted())
+		{
+			return SILENT_VOLUME;
+		}
+
+		const generalLevel = this.#getLevel(Settings.sound.general);
+		const categoryLevel = this.#getLevel(Settings.sound[SoundTypeCategory[type]]);
+		const volume = ((generalLevel / MAX_LEVEL) * (categoryLevel / MAX_LEVEL)) ** 2;
+
+		return Math.min(Math.max(volume, SILENT_VOLUME), MAX_VOLUME);
+	}
+
+	#isSoundMuted(): boolean
+	{
+		return this.store.getters['application/settings/get'](Settings.sound.muted) === true;
+	}
+
+	#getLevel(settingName: string): number
+	{
+		return this.store.getters['application/settings/get'](settingName);
 	}
 }

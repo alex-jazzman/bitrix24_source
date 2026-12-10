@@ -1,10 +1,13 @@
 import { Text } from 'main.core';
-import type { BaseEvent } from 'main.core.events';
+import { EventEmitter, type BaseEvent } from 'main.core.events';
 
 import { QueueManager } from 'pull.queuemanager';
 import type { ActionItem } from 'pull.queuemanager';
 
-import { Module } from 'tasks.v2.const';
+import { EventName, Module } from 'tasks.v2.const';
+import { idUtils } from 'tasks.v2.lib.id-utils';
+
+import { CheckListLinkPullHandler } from './check-list-link-pull-handler/check-list-link-pull-handler';
 import { CheckListPullHandler } from './check-list-pull-handler/check-list-pull-handler';
 import { ResultsPullHandler } from './results-pull-handler/results-pull-handler';
 import { ScrumPullHandler } from './scrum-pull-handler/scrum-pull-handler';
@@ -15,6 +18,25 @@ import type { BasePullHandler } from './handler/base-pull-handler';
 type Params = {
 	currentUserId: number,
 };
+
+type TemplatePullParams = {
+	TEMPLATE_ID?: number | string,
+	TEMPLATE_TITLE?: string,
+};
+
+type TaskPullParams = {
+	TASK_ID?: number | string,
+	FORKED_BY_TEMPLATE_ID?: number | string,
+};
+
+const TemplatePullCommand = Object.freeze({
+	Add: 'template_add',
+	Update: 'template_update',
+});
+
+const TaskPullCommand = Object.freeze({
+	Update: 'task_update',
+});
 
 export class PullManager
 {
@@ -28,6 +50,7 @@ export class PullManager
 		this.#params = params;
 
 		this.#handlers = new Set([
+			new CheckListLinkPullHandler(),
 			new CheckListPullHandler(),
 			new ResultsPullHandler(),
 			new ScrumPullHandler(),
@@ -71,10 +94,72 @@ export class PullManager
 	{
 		const { pullData: { command, params } } = baseEvent.data;
 
+		this.#handleTemplatePull(command, params);
+		this.#handleReplicationTaskPull(command, params);
+
 		for (const handler of this.#handlers)
 		{
 			handler.getMap()[command]?.(params);
 		}
+	}
+
+	#handleTemplatePull(command: string, params: TemplatePullParams): void
+	{
+		if (command !== TemplatePullCommand.Add && command !== TemplatePullCommand.Update)
+		{
+			return;
+		}
+
+		const templateId = Text.toInteger(params?.TEMPLATE_ID);
+		if (templateId <= 0)
+		{
+			return;
+		}
+
+		const eventData = {
+			source: 'pull',
+			command,
+			template: {
+				id: idUtils.boxTemplate(templateId),
+				title: params?.TEMPLATE_TITLE,
+			},
+		};
+
+		if (command === TemplatePullCommand.Add)
+		{
+			EventEmitter.emit(EventName.TemplateAdded, {
+				...eventData,
+				initialTemplate: null,
+			});
+		}
+		else
+		{
+			EventEmitter.emit(EventName.TemplateBeforeUpdate, {
+				...eventData,
+				fields: eventData.template,
+			});
+		}
+	}
+
+	#handleReplicationTaskPull(command: string, params: TaskPullParams): void
+	{
+		if (command !== TaskPullCommand.Update)
+		{
+			return;
+		}
+
+		const templateId = Text.toInteger(params?.FORKED_BY_TEMPLATE_ID);
+		if (templateId <= 0)
+		{
+			return;
+		}
+
+		EventEmitter.emit(EventName.ReplicationTaskUpdated, {
+			source: 'pull',
+			command,
+			taskId: Text.toInteger(params?.TASK_ID),
+			templateId,
+		});
 	}
 
 	#onPull(baseEvent: BaseEvent): void

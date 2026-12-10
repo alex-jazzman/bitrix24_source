@@ -4,9 +4,6 @@ this.BX.UI = this.BX.UI || {};
 (function (exports, main_core, main_core_events, main_popup) {
 	'use strict';
 
-	/**
-	 * @namespace {BX.UI}
-	 */
 	class GuideConditionColor {
 		static WARNING = '--condition-warning';
 		static ALERT = '--condition-alert';
@@ -60,8 +57,9 @@ this.BX.UI = this.BX.UI || {};
 			return this.target;
 		}
 		getTargetPos() {
-			if (main_core.Type.isDomNode(this.target)) {
-				return main_core.Dom.getPosition(this.target);
+			const target = this.getTarget();
+			if (main_core.Type.isDomNode(target)) {
+				return main_core.Dom.getPosition(target);
 			}
 		}
 		isTargetVisible() {
@@ -133,8 +131,6 @@ this.BX.UI = this.BX.UI || {};
 		constructor(options = {}) {
 			super(options);
 			options = main_core.Type.isPlainObject(options) ? options : {};
-
-			/** @var {Step[]}*/
 			this.steps = [];
 			if (Array.isArray(options.steps)) {
 				options.steps.forEach(step => {
@@ -172,6 +168,8 @@ this.BX.UI = this.BX.UI || {};
 			this.currentStepIndex = 0;
 			this.targetPos = null;
 			this.clickOnBackBtn = false;
+			this.targetClick = null;
+			this.timeoutIds = [];
 			this.helper = top.BX.Helper;
 			this.targetContainer = main_core.Type.isDomNode(options.targetContainer) ? options.targetContainer : null;
 			this.overlay = main_core.Type.isBoolean(options.overlay) ? options.overlay : true;
@@ -192,11 +190,6 @@ this.BX.UI = this.BX.UI || {};
 			}
 			main_core.Event.bind(window, "resize", this.handleResizeWindow.bind(this));
 		}
-
-		/**
-		 * @public
-		 * @returns {string}
-		 */
 		getId() {
 			return this.id;
 		}
@@ -205,11 +198,6 @@ this.BX.UI = this.BX.UI || {};
 				this.id = id;
 			}
 		}
-
-		/**
-		 * @public
-		 * @returns {Boolean}
-		 */
 		getAutoSave() {
 			return this.autoSave;
 		}
@@ -220,13 +208,9 @@ this.BX.UI = this.BX.UI || {};
 		}
 		save() {
 			const optionName = "view_date_" + this.getId();
-			main_core.userOptions.save("ui-tour", optionName, null, Math.floor(Date.now() / 1000));
-			main_core.userOptions.send(null);
+			BX.userOptions.save("ui-tour", optionName, null, Math.floor(Date.now() / 1000));
+			BX.userOptions.send(null);
 		}
-
-		/**
-		 * @public
-		 */
 		start() {
 			this.emit(this.constructor.getFullEventName("onStart"), {
 				guide: this
@@ -248,12 +232,9 @@ this.BX.UI = this.BX.UI || {};
 				main_core.Dom.addClass(this.getCurrentStep().getTarget(), "ui-tour-selector");
 			}
 		}
-
-		/**
-		 * @public
-		 */
 		close() {
 			if (this.currentStepIndex === this.steps.length && this.onEvents) return;
+			this.clearStepTimeouts();
 			this.closeStep();
 			this.emit(this.constructor.getFullEventName("onFinish"), {
 				guide: this
@@ -288,10 +269,6 @@ this.BX.UI = this.BX.UI || {};
 			this.layout.counterItems = [];
 			this.popup = null;
 		}
-
-		/**
-		 * @private
-		 */
 		showStep() {
 			this.adjustEvents();
 			main_core.Dom.removeClass(this.popup.getPopupContainer(), "popup-window-ui-tour-opacity");
@@ -299,8 +276,10 @@ this.BX.UI = this.BX.UI || {};
 				main_core.Dom.removeClass(this.layout.element, "ui-tour-overlay-element-opacity");
 			}
 			if (this.layout.backBtn) {
-				setTimeout(() => {
-					this.layout.backBtn.style.display = "block";
+				this.setStepTimeout(() => {
+					if (this.layout.backBtn) {
+						this.layout.backBtn.style.display = "block";
+					}
 				}, 200);
 			}
 			if (this.overlay) {
@@ -311,10 +290,6 @@ this.BX.UI = this.BX.UI || {};
 			}
 			this.setPopupData();
 		}
-
-		/**
-		 * @public
-		 */
 		showNextStep() {
 			if (this.currentStepIndex === this.steps.length || !this.canShowWithoutTarget && !this.getCurrentStep().isTargetVisible()) {
 				return;
@@ -337,38 +312,54 @@ this.BX.UI = this.BX.UI || {};
 				main_core.Dom.addClass(this.getCurrentStep().getTarget(), 'ui-tour-selector');
 			}
 		}
-		/**
-		 * @private
-		 */
 		adjustEvents() {
 			let currentStep = this.getCurrentStep();
 			currentStep.emit(currentStep.constructor.getFullEventName("onShow"), {
 				step: currentStep,
 				guide: this
 			});
-			if (currentStep.getTarget()) {
-				let close = this.close.bind(this);
+			this.unbindTargetClick();
+			const target = currentStep.getTarget();
+			if (target) {
 				const clickEvent = e => {
+					if (this.targetClick?.handler === clickEvent) {
+						this.unbindTargetClick();
+					}
 					if (e.isTrusted) {
-						close();
+						this.close();
 					}
 					main_core_events.EventEmitter.emit('UI.Tour.Guide:clickTarget', this);
-					main_core.Event.unbind(currentStep.getTarget(), 'click', clickEvent);
 				};
-				main_core.Event.bind(currentStep.getTarget(), 'click', clickEvent);
-				this.subscribe('UI.Tour.Guide:onFinish', () => {
-					main_core.Event.unbind(currentStep.getTarget(), 'click', close);
-				});
-				const targetPosWindow = main_core.Dom.getPosition(currentStep.getTarget());
+				main_core.Event.bind(target, 'click', clickEvent);
+				this.targetClick = {
+					node: target,
+					handler: clickEvent
+				};
+				const targetPosWindow = main_core.Dom.getPosition(target);
 				if (!this.isTargetVisible(targetPosWindow)) {
 					this.scrollToTarget(targetPosWindow);
 				}
 			}
 		}
-		/**
-		 * @private
-		 */
+		setStepTimeout(callback, delay) {
+			const timeoutId = window.setTimeout(() => {
+				this.timeoutIds = this.timeoutIds.filter(id => id !== timeoutId);
+				callback();
+			}, delay);
+			this.timeoutIds.push(timeoutId);
+		}
+		clearStepTimeouts() {
+			this.timeoutIds.forEach(timeoutId => window.clearTimeout(timeoutId));
+			this.timeoutIds = [];
+		}
+		unbindTargetClick() {
+			if (this.targetClick) {
+				main_core.Event.unbind(this.targetClick.node, 'click', this.targetClick.handler);
+				this.targetClick = null;
+			}
+		}
 		closeStep() {
+			this.unbindTargetClick();
 			const currentStep = this.getCurrentStep();
 			if (currentStep) {
 				currentStep.emit(currentStep.constructor.getFullEventName("onClose"), {
@@ -389,7 +380,11 @@ this.BX.UI = this.BX.UI || {};
 					offsetTop: 0
 				});
 				this.getPopup().setAngle(false);
-				this.getPopup().adjustPosition();
+				this.getPopup().adjustPosition({
+					forceTop: true,
+					forceLeft: true,
+					forceBindPosition: true
+				});
 				return;
 			}
 			let offsetLeft = 0;
@@ -426,13 +421,15 @@ this.BX.UI = this.BX.UI || {};
 					}
 				}
 			} else
-				// top || bottom
 				{
 					bindOptions.forceLeft = false;
 					bindOptions.forceTop = false;
+					if (this.getCurrentStep().getPosition() === 'top') {
+						bindOptions.position = 'top';
+					}
 					if (this.getCurrentStep().getRounded()) {
-						if (!this.onEvents) {
-							offsetTop = -(this.layout.element.getAttribute("r") - this.targetPos.height / 2 + 10);
+						if (!this.onEvents && this.layout.element) {
+							offsetTop = -(Number(this.layout.element.getAttribute("r")) - this.targetPos.height / 2 + 10);
 						}
 						angleOffset = 0;
 						offsetLeft = this.targetPos.width / 2;
@@ -442,8 +439,9 @@ this.BX.UI = this.BX.UI || {};
 						angleOffset = 0;
 					} else {
 						offsetLeft = 25;
-						if (!this.onEvents) {
-							offsetTop = -(this.layout.element.getAttribute("height") / 2 - this.targetPos.height / 2 + 10);
+						if (!this.onEvents && this.layout.element) {
+							const elementHeight = Number(this.layout.element.getAttribute("height"));
+							offsetTop = -(elementHeight / 2 - this.targetPos.height / 2 + 10);
 						} else {
 							offsetTop = 0;
 						}
@@ -463,10 +461,6 @@ this.BX.UI = this.BX.UI || {};
 			});
 			this.getPopup().adjustPosition(bindOptions);
 		}
-
-		/**
-		 * @private
-		 */
 		setOverlay() {
 			this.layout.overlay = main_core.Tag.render`
 			<svg class="ui-tour-overlay" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" preserveAspectRatio="none">
@@ -508,11 +502,6 @@ this.BX.UI = this.BX.UI || {};
 				this.setCoords(this.getCurrentStep().getTarget());
 			}
 		}
-
-		/**
-		 * @private
-		 * @param {Element} node
-		 */
 		setCoords(node) {
 			if (!node) {
 				if (this.layout.element) {
@@ -524,70 +513,49 @@ this.BX.UI = this.BX.UI || {};
 			if (this.layout.element) {
 				this.layout.element.style.display = "block";
 				if (this.getCurrentStep().getRounded()) {
-					this.layout.element.setAttribute('cx', this.targetPos.left + this.targetPos.width / 2);
-					this.layout.element.setAttribute('cy', this.targetPos.top + this.targetPos.height / 2);
-					this.layout.element.setAttribute('r', this.targetPos.width / 2 + this.getAreaPadding());
+					this.layout.element.setAttribute('cx', String(this.targetPos.left + this.targetPos.width / 2));
+					this.layout.element.setAttribute('cy', String(this.targetPos.top + this.targetPos.height / 2));
+					this.layout.element.setAttribute('r', String(this.targetPos.width / 2 + this.getAreaPadding()));
 				} else {
-					this.layout.element.setAttribute('x', this.targetPos.left - this.getAreaPadding());
-					this.layout.element.setAttribute('y', this.targetPos.top - this.getAreaPadding());
-					this.layout.element.setAttribute('width', this.targetPos.width + this.getAreaPadding() * 2);
-					this.layout.element.setAttribute('height', this.targetPos.height + this.getAreaPadding() * 2);
+					this.layout.element.setAttribute('x', String(this.targetPos.left - this.getAreaPadding()));
+					this.layout.element.setAttribute('y', String(this.targetPos.top - this.getAreaPadding()));
+					this.layout.element.setAttribute('width', String(this.targetPos.width + this.getAreaPadding() * 2));
+					this.layout.element.setAttribute('height', String(this.targetPos.height + this.getAreaPadding() * 2));
 				}
 			}
 		}
 		getAreaPadding() {
 			let padding = 15;
-			if (this.getCurrentStep().getAreaPadding() >= 0) {
-				padding = this.getCurrentStep().getAreaPadding();
+			const areaPadding = this.getCurrentStep().getAreaPadding();
+			if (areaPadding >= 0) {
+				padding = areaPadding;
 			}
 			return padding;
 		}
-
-		/**
-		 * @private
-		 */
 		increaseCurrentStepIndex() {
 			this.currentStepIndex++;
 			if (this.currentStepIndex + 1 === this.steps.length && !this.finalStep && !this.onEvents) {
-				setTimeout(() => {
+				this.setStepTimeout(() => {
 					this.layout.nextBtn.textContent = main_core.Loc.getMessage("JS_UI_TOUR_BUTTON_CLOSE");
 				}, 200);
 			}
 		}
-
-		/**
-		 * @private
-		 */
 		reduceCurrentStepIndex() {
 			if (this.currentStepIndex === 0) {
 				return;
 			}
 			if (this.currentStepIndex < this.steps.length && !this.finalStep) {
-				setTimeout(() => {
+				this.setStepTimeout(() => {
 					this.layout.nextBtn.textContent = main_core.Loc.getMessage("JS_UI_TOUR_BUTTON");
 				}, 200);
 			}
 			this.currentStepIndex--;
 		}
-
-		/**
-		 * @public
-		 */
 		getPopup() {
 			if (!this.popup) {
-				let bindElement = this.getCurrentStep() ? this.getCurrentStep().getTarget() : window;
+				const step = this.getCurrentStep();
+				let bindElement = step ? step.getTarget() : window;
 				let className = 'popup-window-ui-tour popup-window-ui-tour-opacity';
-				if (this.getCurrentStep().getCondition()) {
-					if (main_core.Type.isString(this.getCurrentStep().getCondition())) {
-						className = className + ' --condition-' + this.getCurrentStep().getCondition().toLowerCase();
-					}
-					if (main_core.Type.isObject(this.getCurrentStep().getCondition())) {
-						className = className + ' --condition-' + this.getCurrentStep().getCondition()?.color.toLowerCase();
-					}
-					if (this.getCurrentStep().getCondition()?.top !== false) {
-						className = className + ' --condition';
-					}
-				}
 				this.onEvents ? className = className + ' popup-window-ui-tour-animate' : null;
 				let buttons = [];
 				if (this.getCurrentStep() && this.getCurrentStep().getButtons().length > 0) {
@@ -628,46 +596,53 @@ this.BX.UI = this.BX.UI || {};
 							}
 						},
 						onPopupClose: popup => {
-							if (popup.destroyed === false && this.onEvents) main_core_events.EventEmitter.emit('UI.Tour.Guide:onPopupClose', this);
+							if (popup instanceof main_popup.Popup && !popup.isDestroyed() && this.onEvents) main_core_events.EventEmitter.emit('UI.Tour.Guide:onPopupClose', this);
 							this.close();
 						}
 					},
 					buttons
 				});
-				const conditionNodeTop = main_core.Tag.render`
-				<div class="ui-tour-popup-condition-top">
-					<div class="ui-tour-popup-condition-angle"></div>
-				</div>
-			`;
-				const conditionNodeBottom = main_core.Tag.render`
-				<div class="ui-tour-popup-condition-bottom"></div>
-			`;
-				if (main_core.Type.isString(this.getCurrentStep().getCondition())) {
-					main_core.Dom.append(conditionNodeTop, this.popup.getContentContainer());
-				}
-				if (main_core.Type.isObject(this.getCurrentStep().getCondition())) {
-					if (this.getCurrentStep().getCondition()?.top !== false) {
-						main_core.Dom.append(conditionNodeTop, this.popup.getContentContainer());
-					}
-				}
-				if (this.getCurrentStep().getCondition()?.bottom !== false) {
-					main_core.Dom.append(conditionNodeBottom, this.popup.getContentContainer());
-				}
+				this.setPopupCondition();
 			}
 			return this.popup;
 		}
-
-		/**
-		 * @private
-		 */
+		setPopupCondition() {
+			const container = this.popup.getPopupContainer();
+			[...container.classList].filter(className => className.startsWith('--condition')).forEach(className => main_core.Dom.removeClass(container, className));
+			container.querySelectorAll('.ui-tour-popup-condition-top, .ui-tour-popup-condition-bottom').forEach(node => main_core.Dom.remove(node));
+			const condition = this.getCurrentStep()?.getCondition();
+			if (!condition) {
+				return;
+			}
+			const color = main_core.Type.isString(condition) ? condition : condition.color;
+			if (main_core.Type.isStringFilled(color)) {
+				main_core.Dom.addClass(container, `--condition-${this.getConditionColorName(color)}`);
+			}
+			const top = main_core.Type.isString(condition) || condition.top !== false;
+			if (top) {
+				main_core.Dom.addClass(container, '--condition');
+				main_core.Dom.append(main_core.Tag.render`
+					<div class="ui-tour-popup-condition-top">
+						<div class="ui-tour-popup-condition-angle"></div>
+					</div>
+				`, this.popup.getContentContainer());
+			}
+			if (main_core.Type.isString(condition) || condition.bottom !== false) {
+				main_core.Dom.append(main_core.Tag.render`<div class="ui-tour-popup-condition-bottom"></div>`, this.popup.getContentContainer());
+			}
+		}
+		getConditionColorName(color) {
+			return color.toLowerCase().replace(/^--condition-/, '');
+		}
 		getContent() {
 			if (!this.layout.content) {
 				let iconNode = '';
-				if (this.getCurrentStep().getIconSrc()) {
+				const iconSrc = this.getCurrentStep()?.getIconSrc();
+				if (iconSrc) {
 					iconNode = main_core.Tag.render`
 					<div
 						class="ui-tour-popup-icon"
-						style="background-image: url(${encodeURI(this.getCurrentStep().getIconSrc())});"
+						style="background-image: url(${encodeURI(iconSrc)});"
 					></div>
 				`;
 				}
@@ -701,10 +676,6 @@ this.BX.UI = this.BX.UI || {};
 			}
 			return this.layout.content;
 		}
-
-		/**
-		 * @private
-		 */
 		setPopupData() {
 			main_core.Event.unbindAll(this.layout.link, 'click');
 			this.getTitle().innerHTML = this.getCurrentStep().getTitle();
@@ -722,7 +693,8 @@ this.BX.UI = this.BX.UI || {};
 			} else {
 				main_core.Dom.addClass(this.layout.link, "ui-tour-popup-link-hide");
 			}
-			this.getCurrentCounter().textContent = main_core.Loc.getMessage("JS_UI_TOUR_STEP_INDEX_TEXT").replace('#NUMBER#', this.currentStepIndex + 1).replace('#NUMBER_TOTAL#', this.steps.length);
+			this.getCurrentCounter().textContent = main_core.Loc.getMessage("JS_UI_TOUR_STEP_INDEX_TEXT").replace('#NUMBER#', String(this.currentStepIndex + 1)).replace('#NUMBER_TOTAL#', String(this.steps.length));
+			this.setPopupCondition();
 			for (let i = 0; i < this.steps.length; i++) {
 				if (this.layout.counterItems[i]) {
 					main_core.Dom.removeClass(this.layout.counterItems[i], 'ui-tour-popup-index-item-current');
@@ -736,33 +708,23 @@ this.BX.UI = this.BX.UI || {};
 			}
 			this.setPopupPosition();
 		}
-
-		/**
-		 * @public
-		 */
-		handleClickLink() {
-			event.preventDefault();
+		handleClickLink(event) {
+			event?.preventDefault();
 			if (!this.helper) {
 				this.helper = top.BX.Helper;
 			}
 			const article = this.getCurrentStep().getArticle();
 			const anchor = this.getCurrentStep().getArticleAnchor();
-
-			// eslint-disable-next-line sonarjs/no-nested-template-literals
 			const url = `redirect=detail&code=${article}${anchor ? `&anchor=${anchor}` : ''}`;
 			this.helper.show(url);
 		}
-		handleInfoHelperCodeClickLink() {
-			event.preventDefault();
+		handleInfoHelperCodeClickLink(event) {
+			event?.preventDefault();
 			if (main_core.Reflection.getClass('BX.UI.InfoHelper.show')) {
 				const helper = top.BX.UI.InfoHelper;
 				helper.show(this.getCurrentStep().getInfoHelperCode());
 			}
 		}
-
-		/**
-		 * @public
-		 */
 		getTitle() {
 			if (this.layout.title === null) {
 				this.layout.title = main_core.Tag.render`
@@ -771,10 +733,6 @@ this.BX.UI = this.BX.UI || {};
 			}
 			return this.layout.title;
 		}
-
-		/**
-		 * @public
-		 */
 		getText() {
 			if (this.layout.text === null) {
 				this.layout.text = main_core.Tag.render`
@@ -783,10 +741,6 @@ this.BX.UI = this.BX.UI || {};
 			}
 			return this.layout.text;
 		}
-
-		/**
-		 * @public
-		 */
 		getLink() {
 			if (!this.layout.link) {
 				const title = this.steps[this.currentStepIndex].getLinkTitle() ?? main_core.Loc.getMessage('JS_UI_TOUR_LINK');
@@ -798,24 +752,16 @@ this.BX.UI = this.BX.UI || {};
 			}
 			return this.layout.link;
 		}
-
-		/**
-		 * @public
-		 */
 		getCurrentCounter() {
 			if (this.layout.currentCounter === null) {
 				this.layout.currentCounter = main_core.Tag.render`
 				<span class="ui-tour-popup-counter">
-					${main_core.Loc.getMessage("JS_UI_TOUR_STEP_INDEX_TEXT").replace('#NUMBER#', this.currentStepIndex + 1).replace('#NUMBER_TOTAL#', this.steps.length)}
+					${main_core.Loc.getMessage("JS_UI_TOUR_STEP_INDEX_TEXT").replace('#NUMBER#', String(this.currentStepIndex + 1)).replace('#NUMBER_TOTAL#', String(this.steps.length))}
 				</span>
 			`;
 			}
 			return this.layout.currentCounter;
 		}
-
-		/**
-		 * @private
-		 */
 		getNextBtnCaption() {
 			if (this.simpleMode) {
 				return main_core.Loc.getMessage("JS_UI_TOUR_BUTTON_SIMPLE");
@@ -825,10 +771,6 @@ this.BX.UI = this.BX.UI || {};
 			}
 			return main_core.Loc.getMessage("JS_UI_TOUR_BUTTON");
 		}
-
-		/**
-		 * @private
-		 */
 		getBtnContainer() {
 			if (this.layout.btnContainer === null) {
 				this.layout.btnContainer = main_core.Tag.render`
@@ -868,17 +810,9 @@ this.BX.UI = this.BX.UI || {};
 			}
 			return this.layout.counter;
 		}
-
-		/**
-		 * @returns {Step}
-		 */
 		getCurrentStep() {
 			return this.steps[this.currentStepIndex];
 		}
-
-		/**
-		 * @returns {Step}
-		 */
 		getPreviousStep() {
 			if (this.steps[this.currentStepIndex - 1]) {
 				return this.steps[this.currentStepIndex - 1];
@@ -902,7 +836,7 @@ this.BX.UI = this.BX.UI || {};
 					this.close();
 				}
 			} else {
-				setTimeout(() => {
+				this.setStepTimeout(() => {
 					this.showStep();
 				}, 200);
 				if (main_core.Dom.hasClass(this.layout.backBtn, 'ui-tour-popup-btn-hidden')) {
@@ -919,7 +853,7 @@ this.BX.UI = this.BX.UI || {};
 				main_core.Dom.addClass(this.layout.backBtn, 'ui-tour-popup-btn-hidden');
 			}
 			this.clickOnBackBtn = true;
-			setTimeout(() => {
+			this.setStepTimeout(() => {
 				this.layout.backBtn.style.display = "none";
 				this.showStep();
 			}, 200);
@@ -928,16 +862,14 @@ this.BX.UI = this.BX.UI || {};
 			}
 		}
 		setFinalStep() {
-			this.layout.element.style.display = "none";
+			if (this.layout.element) {
+				this.layout.element.style.display = "none";
+			}
 			this.getPopup().destroy();
 			const finalPopup = this.getFinalPopup();
 			finalPopup.show();
 			main_core.Dom.addClass(finalPopup.getPopupContainer(), "popup-window-ui-tour-final-show");
 		}
-
-		/**
-		 * @public
-		 */
 		getFinalPopup() {
 			this.popup = new main_popup.Popup({
 				content: this.getFinalContent(),
@@ -990,41 +922,26 @@ this.BX.UI = this.BX.UI || {};
 			}
 			return buttons;
 		}
-
-		/**
-		 * @private
-		 */
 		isTargetVisible(node) {
 			const {
 				documentElement,
 				body
 			} = document;
-
-			// Dom.getPosition() gives document coordinates, so the page scroll is subtracted before the viewport check.
-			// The scroll math is copied from getPageScroll() of main.core (internal, not exported); keep it in sync.
 			const scrollTop = Math.max(window.pageYOffset || 0, documentElement ? documentElement.scrollTop : 0, body ? body.scrollTop : 0);
 			const scrollLeft = Math.max(window.pageXOffset || 0, documentElement ? documentElement.scrollLeft : 0, body ? body.scrollLeft : 0);
 			const viewportHeight = window.innerHeight || (documentElement ? documentElement.clientHeight : 0);
 			const viewportWidth = window.innerWidth || (documentElement ? documentElement.clientWidth : 0);
 			return node.top - scrollTop >= 0 && node.left - scrollLeft >= 0 && node.bottom - scrollTop <= viewportHeight && node.right - scrollLeft <= viewportWidth;
 		}
-
-		/**
-		 * @private
-		 */
 		scrollToTarget(target) {
 			window.scrollTo(0, target.y - this.getAreaPadding());
 		}
-
-		/**
-		 * @private
-		 */
 		static getFullEventName(shortName) {
 			return "UI.Tour.Guide:" + shortName;
 		}
 		showCursor() {
 			this.setCursorPos();
-			setTimeout(() => {
+			this.setStepTimeout(() => {
 				this.animateCursor();
 			}, 1000);
 		}
@@ -1073,14 +990,19 @@ this.BX.UI = this.BX.UI || {};
 		create(options) {
 			options = main_core.Type.isPlainObject(options) ? options : {};
 			const id = options.id;
-			if (!main_core.Type.isString(id) && id !== '') {
+			if (!main_core.Type.isStringFilled(id)) {
 				throw new Error("'id' parameter is required.");
 			}
 			if (this.get(id)) {
 				throw new Error("The tour instance with the same 'id' already exists.");
 			}
 			const guide = new Guide(options);
-			this.guides.set(guide, true);
+			this.guides.set(guide.getId(), guide);
+			guide.subscribe('UI.Tour.Guide:onFinish', () => {
+				if (this.get(guide.getId()) === guide) {
+					this.guides.delete(guide.getId());
+				}
+			});
 			return guide;
 		}
 		add(options) {
@@ -1095,37 +1017,20 @@ this.BX.UI = this.BX.UI || {};
 				guide.start();
 			}
 		}
-
-		/**
-		 * @public
-		 * @param {string} id
-		 * @returns {Guide|null}
-		 */
 		get(id) {
 			return this.guides.get(id);
 		}
-
-		/**
-		 * @public
-		 * @param {string} id
-		 */
 		remove(id) {
 			this.guides.delete(id);
+			this.autoStartQueue = this.autoStartQueue.filter(guide => guide.getId() !== id);
 		}
-
-		/**
-		 * @public
-		 * @returns {Guide|null}
-		 */
 		getCurrentGuide() {
 			return this.currentGuide;
 		}
-
-		/**
-		 * @private
-		 * @param {Guide} guide
-		 */
 		handleTourFinish(guide) {
+			if (guide !== this.currentGuide) {
+				return;
+			}
 			this.currentGuide = null;
 			this.remove(guide.getId());
 			const autoStartGuide = this.autoStartQueue.shift();

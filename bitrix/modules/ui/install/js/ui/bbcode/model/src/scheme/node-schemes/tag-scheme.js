@@ -8,7 +8,7 @@ import {
 	type BBCodeNodeName,
 } from './node-scheme';
 import { typeof BBCodeElementNode } from '../../nodes/element-node';
-import { BBCodeNode, type BBCodeContentNode } from '../../nodes/node';
+import { BBCodeNode, type BBCodeContentNode, propagateChildrenSymbol } from '../../nodes/node';
 
 export type BBCodeNodeOnParse = (node: BBCodeContentNode, scheme: BBCodeScheme) => void;
 
@@ -121,7 +121,7 @@ export class BBCodeTagScheme extends BBCodeNodeScheme
 			}
 		});
 
-		node.propagateChild(...bePropagated);
+		node[propagateChildrenSymbol](bePropagated);
 	}
 
 	setVoid(value: boolean)

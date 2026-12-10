@@ -20,7 +20,7 @@ return [
 		'im.v2.lib.draft',
 		'im.v2.lib.menu',
 		'im.v2.lib.notifier',
-		'im.v2.lib.unread-mode',
+		'im.v2.lib.recent',
 		'im.v2.lib.utils',
 		'im.v2.provider.service.recent',
 		'main.core',

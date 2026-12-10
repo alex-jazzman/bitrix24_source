@@ -5,7 +5,7 @@
 jn.define('im/messenger/controller/sidebar-v2/tabs/files/src/items/file', (require, exports, module) => {
 	const { Color, Indent } = require('tokens');
 	const { Text2, Text6, Text5 } = require('ui-system/typography/text');
-	const { resolveFileIcon } = require('assets/icons');
+	const { resolveFileIcon } = require('assets/icons/disk');
 	const { IconView } = require('ui-system/blocks/icon');
 	const { Moment } = require('utils/date');
 	const { shortTime, dayMonth } = require('utils/date/formats');
@@ -22,6 +22,8 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/files/src/items/file', (requi
 		/**
 		 * @param {object} props
 		 * @param {number} props.dialogId
+		 * @param {number} props.id id of the record of the tab
+		 * @param {number} props.chatId
 		 * @param {number} props.authorId
 		 * @param {number} props.messageId
 		 * @param {number} props.fileId
@@ -179,12 +181,17 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/files/src/items/file', (requi
 		};
 
 		showActionMenu = ({ ref: target }) => {
+			const { id, chatId, authorId } = this.props;
+
 			void fileActionMenu({
 				testId: this.getTestId(),
 				fileId: this.fileModel.id,
 				dialogId: this.dialogId,
 				messageId: this.messageId,
 				widgetNavigator: this.props.widgetNavigator,
+				id,
+				chatId,
+				authorId,
 			}).show(target);
 		};
 	}

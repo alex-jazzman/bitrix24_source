@@ -22,11 +22,16 @@ type PickerConstraints = {
 	} | null;
 	selectionMode: SelectionModeValue;
 	maxItems: number | null;
+	cloudSources?: PickerCloudSources | null;
 };
 
 type StageTypeValue = 'recent' | 'folder' | 'sources';
 
 type SelectionModeValue = 'single' | 'multiple';
+
+type PickerCloudSources = {
+	initialServiceId: string | null;
+};
 
 type NormalizedFilterValues = {
 	find: string;
@@ -52,6 +57,7 @@ type SessionCallbacks = {
 
 type PickerSelectionResult = {
 	items: PickerSelectionItem[];
+	cloudItems?: PickerCloudSelectionItem[];
 };
 
 type PickerSelectionItem = {
@@ -64,6 +70,14 @@ type PickerSelectionItem = {
 	sourceTitle: string;
 	parentFolderName: string;
 	editorFileType: string | null;
+};
+
+type PickerCloudSelectionItem = {
+	serviceId: string;
+	id: string;
+	name: string;
+	size: number;
+	extension: string | null;
 };
 
 type StandardFilter = {

@@ -221,6 +221,7 @@ this.BX = this.BX || {};
 	}
 	const ariaModalRoles = new Set(['alertdialog', 'dialog', 'window']);
 	var _focusTrap = new WeakMap();
+	var _dragSessionActive = new WeakMap();
 	var _hasDeclaredMovement = new WeakMap();
 	var _Popup_brand = new WeakSet();
 	let Popup = function (_EventEmitter) {
@@ -264,6 +265,7 @@ this.BX = this.BX || {};
 				callback() {},
 				eventName: ''
 			});
+			_classPrivateFieldInitSpec$1(_this, _dragSessionActive, false);
 			babelHelpers.defineProperty(_this, "dragged", false);
 			babelHelpers.defineProperty(_this, "dragPageX", 0);
 			babelHelpers.defineProperty(_this, "dragPageY", 0);
@@ -409,6 +411,7 @@ this.BX = this.BX || {};
 		}, {
 			key: "setBindElement",
 			value: function setBindElement(bindElement) {
+				const previousBindElement = this.bindElement;
 				if (bindElement === null) {
 					this.bindElement = null;
 				} else if (main_core.Type.isObject(bindElement)) {
@@ -421,6 +424,9 @@ this.BX = this.BX || {};
 							bottom: bindElement.pageY
 						};
 					}
+				}
+				if (this.bindElement !== previousBindElement) {
+					this.bindElementPos = null;
 				}
 			}
 		}, {
@@ -538,7 +544,7 @@ this.BX = this.BX || {};
 				}
 				this.angle = {
 					element: main_core.Tag.render`
-				<div class="${className} ${className}-${position}">
+				<div class="${className} ${className}-${position}" aria-hidden="true">
 					${this.angleArrowElement}
 				</div>
 			`,
@@ -1330,7 +1336,7 @@ this.BX = this.BX || {};
 		}, {
 			key: "close",
 			value: function close() {
-				if (this.isDestroyed() || !this.isShown()) {
+				if (this.isDestroyed() || !this.isShown() || _assertClassBrand$1(_Popup_brand, this, _isClosing).call(this)) {
 					return;
 				}
 				this.emit('onClose', new main_core_events.BaseEvent({
@@ -1470,6 +1476,7 @@ this.BX = this.BX || {};
 					_assertClassBrand$1(_Popup_brand, this, _enableTargetScroll).call(this);
 				}
 				this.destroyed = true;
+				_assertClassBrand$1(_Popup_brand, this, _finishDrag).call(this);
 				this.emit('onDestroy', new main_core_events.BaseEvent({
 					compatData: [this]
 				}));
@@ -1692,15 +1699,10 @@ this.BX = this.BX || {};
 					if (left < 0) {
 						left = 0;
 					}
-					let scrollWidth = 0;
-					let scrollHeight = 0;
-					if (this.isTargetDocumentBody()) {
-						scrollWidth = document.documentElement.scrollWidth;
-						scrollHeight = document.documentElement.scrollHeight;
-					} else {
-						scrollWidth = this.getTargetContainer().scrollWidth;
-						scrollHeight = this.getTargetContainer().scrollHeight;
-					}
+					const {
+						width: scrollWidth,
+						height: scrollHeight
+					} = this.getDragRestrictionSize();
 					const floatWidth = this.popupContainer.offsetWidth;
 					const floatHeight = this.popupContainer.offsetHeight;
 					if (left > scrollWidth - floatWidth) {
@@ -1715,6 +1717,29 @@ this.BX = this.BX || {};
 				}
 				this.popupContainer.style.left = `${left}px`;
 				this.popupContainer.style.top = `${top}px`;
+			}
+		}, {
+			key: "getDragRestrictionSize",
+			value: function getDragRestrictionSize() {
+				if (!this.isTargetDocumentBody()) {
+					return {
+						width: this.getTargetContainer().scrollWidth,
+						height: this.getTargetContainer().scrollHeight
+					};
+				}
+				if (this.isFixed()) {
+					const windowSize = this.getWindowSize();
+					const popupWidth = this.popupContainer.offsetWidth;
+					const popupHeight = this.popupContainer.offsetHeight;
+					return {
+						width: Math.max(windowSize.innerWidth, popupWidth),
+						height: Math.max(windowSize.innerHeight, popupHeight)
+					};
+				}
+				return {
+					width: document.documentElement.scrollWidth,
+					height: document.documentElement.scrollHeight
+				};
 			}
 		}, {
 			key: "handleDocumentMouseMove",
@@ -1738,16 +1763,7 @@ this.BX = this.BX || {};
 		}, {
 			key: "handleDocumentMouseUp",
 			value: function handleDocumentMouseUp(event) {
-				if (document.body.releaseCapture) {
-					document.body.releaseCapture();
-				}
-				main_core.Event.unbind(document, 'mousemove', this.handleDocumentMouseMove);
-				main_core.Event.unbind(document, 'mouseup', this.handleDocumentMouseUp);
-				document.body.ondrag = null;
-				document.body.onselectstart = null;
-				document.body.style.cursor = '';
-				document.body.style.MozUserSelect = '';
-				this.popupContainer.style.MozUserSelect = '';
+				_assertClassBrand$1(_Popup_brand, this, _finishDrag).call(this);
 				this.emit(`on${this.dragOptions.eventName}End`, new main_core_events.BaseEvent({
 					compatData: [this]
 				}));
@@ -1969,6 +1985,9 @@ this.BX = this.BX || {};
 			callback();
 		}
 	}
+	function _isClosing() {
+		return main_core.Type.isStringFilled(this.animationCloseClassName) && main_core.Dom.hasClass(this.getPopupContainer(), this.animationCloseClassName);
+	}
 	function _startDrag(event, options) {
 		const dragOptions = options || {};
 		if (main_core.Type.isStringFilled(dragOptions.cursor)) {
@@ -1983,6 +2002,7 @@ this.BX = this.BX || {};
 		this.dragPageX = event.pageX;
 		this.dragPageY = event.pageY;
 		this.dragged = false;
+		_classPrivateFieldSet$1(_dragSessionActive, this, true);
 		main_core.Event.bind(document, 'mousemove', this.handleDocumentMouseMove);
 		main_core.Event.bind(document, 'mouseup', this.handleDocumentMouseUp);
 		if (document.body.setCapture) {
@@ -1997,6 +2017,22 @@ this.BX = this.BX || {};
 			this.bringToFront();
 		}
 		event.preventDefault();
+	}
+	function _finishDrag() {
+		if (!_classPrivateFieldGet$1(_dragSessionActive, this)) {
+			return;
+		}
+		_classPrivateFieldSet$1(_dragSessionActive, this, false);
+		if (document.body.releaseCapture) {
+			document.body.releaseCapture();
+		}
+		main_core.Event.unbind(document, 'mousemove', this.handleDocumentMouseMove);
+		main_core.Event.unbind(document, 'mouseup', this.handleDocumentMouseUp);
+		document.body.ondrag = null;
+		document.body.onselectstart = null;
+		document.body.style.cursor = '';
+		document.body.style.MozUserSelect = '';
+		this.popupContainer.style.MozUserSelect = '';
 	}
 	babelHelpers.defineProperty(Popup, "options", {});
 	babelHelpers.defineProperty(Popup, "defaultOptions", {

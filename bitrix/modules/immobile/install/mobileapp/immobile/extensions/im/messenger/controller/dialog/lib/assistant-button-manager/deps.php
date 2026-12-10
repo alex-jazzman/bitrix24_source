@@ -2,6 +2,7 @@
 
 return [
 	'extensions' => [
+		'debug/prism',
 		'type',
 		'assets/icons',
 		'utils/url',
@@ -26,6 +27,7 @@ return [
 		'./src/button-managers/search-mode',
 		'./src/button-managers/agent',
 		'./src/button-managers/market',
+		'./src/button-managers/request-template',
 		'./src/button-managers/legacy',
 	],
 ];

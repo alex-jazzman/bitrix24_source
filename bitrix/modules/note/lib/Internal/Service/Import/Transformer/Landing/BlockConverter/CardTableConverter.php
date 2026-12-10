@@ -221,7 +221,7 @@ final class CardTableConverter implements Converter
 		}
 
 		// The one link rule of HtmlToMarkdown, same as inline links: a landing `#landing<id>`
-		// cross-page href reaches LandingSource::resolveBodyInternalLinks, which rewrites or
+		// cross-page href reaches BindingLinks::resolveBodyInternalLinks, which rewrites or
 		// downgrades it later, and a contact card - `tel:`/`mailto:` is what these cards are for -
 		// keeps its address in the text instead of a link the editor would strip to the label.
 		return HtmlToMarkdown::linkOrText($text, $href);

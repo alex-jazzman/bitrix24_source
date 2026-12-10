@@ -2,6 +2,7 @@
  * @module im/messenger/lib/state-manager/vuex-manager/mutation-manager
  */
 jn.define('im/messenger/lib/state-manager/vuex-manager/mutation-manager', (require, exports, module) => {
+	const { Type } = require('type');
 	const { MutationManager } = require('statemanager/vuex-manager');
 
 	const { MessengerMutationManagerEvent } = require('im/messenger/lib/state-manager/vuex-manager/const');
@@ -25,8 +26,11 @@ jn.define('im/messenger/lib/state-manager/vuex-manager/mutation-manager', (requi
 
 			if (this.checkPostCompleteByMutation(mutation))
 			{
-				logger.log('MessengerMutationManager: handlers are executed for', mutation);
-				// don't send state in the event, this overloads the app
+				logger.log(
+					'MessengerMutationManager: handlers are executed for',
+					mutation.type,
+					mutation.payload.actionUid,
+				);
 				this.postCompleteEvent(mutation);
 			}
 		}
@@ -38,21 +42,36 @@ jn.define('im/messenger/lib/state-manager/vuex-manager/mutation-manager', (requi
 		checkPostCompleteByMutation(mutation)
 		{
 			const availableMutationsName = ['messagesModel'];
-			if (availableMutationsName.some((modelName) => mutation?.type.includes(modelName)))
+			const isAwaitedModelMutation = availableMutationsName
+				.some((modelName) => mutation?.type?.includes(modelName))
+			;
+			if (!isAwaitedModelMutation)
 			{
-				return true;
+				return false;
 			}
 
-			return false;
+			const actionUid = mutation?.payload?.actionUid;
+
+			return Type.isStringFilled(actionUid);
 		}
 
 		/**
+		 * Sends only what the waiting side reads. Business data of the mutation stays in the store:
+		 * an oversized event is dropped by the native bus and the waiting side never resolves.
+		 *
 		 * @param {Object} mutation
 		 * @void
 		 */
 		postCompleteEvent(mutation)
 		{
-			this.#emitter.emit(MessengerMutationManagerEvent.handleComplete, [mutation]);
+			const completeEvent = {
+				type: mutation.type,
+				payload: {
+					actionUid: mutation.payload.actionUid,
+				},
+			};
+
+			this.#emitter.emit(MessengerMutationManagerEvent.handleComplete, [completeEvent]);
 		}
 	}
 

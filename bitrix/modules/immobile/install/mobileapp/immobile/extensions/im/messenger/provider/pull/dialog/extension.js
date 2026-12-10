@@ -17,6 +17,7 @@ jn.define('im/messenger/provider/pull/dialog', (require, exports, module) => {
 	const { getLoggerWithContext } = require('im/messenger/lib/logger');
 	const { MessengerParams } = require('im/messenger/lib/params');
 	const { Feature } = require('im/messenger/lib/feature');
+	const { ClearChatHistory } = require('im/messenger/lib/clear-history');
 	const { BasePullHandler } = require('im/messenger/provider/pull/base');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { ChatDeletionOrigin, ChatDeletionReason } = require('im/messenger/application/lib/chat-deletion-manager');
@@ -501,7 +502,7 @@ jn.define('im/messenger/provider/pull/dialog', (require, exports, module) => {
 			}
 			this.logger.info('handleChatDelete:', params, extra);
 
-			if ([DialogType.openChannel, DialogType.channel].includes(params.type))
+			if (this.#deletedChatHostsDiscussions(params))
 			{
 				void this.store.dispatch('commentModel/deleteChannelCounters', {
 					channelId: params.chatId,
@@ -634,8 +635,15 @@ jn.define('im/messenger/provider/pull/dialog', (require, exports, module) => {
 					dialogId,
 					status: params.status,
 					initiatorId: params.initiatorId,
+					messageId: params.messageId,
 				});
 
+				return;
+			}
+
+			const current = this.store.getters['dialoguesModel/getById'](dialogId)?.copilotGenerationState;
+			if (current?.messageId && params.messageId && current.messageId !== Number(params.messageId))
+			{
 				return;
 			}
 
@@ -675,12 +683,78 @@ jn.define('im/messenger/provider/pull/dialog', (require, exports, module) => {
 		}
 
 		/**
+		 * @param {ChatHistoryDeletedPullHandlerParams} params
+		 * @param {PullExtraParams} extra
+		 */
+		handleChatHistoryDeletedForSelf(params, extra)
+		{
+			this.#clearChatHistory(params, extra, 'handleChatHistoryDeletedForSelf')
+				.catch((error) => this.logger.error('handleChatHistoryDeletedForSelf.catch error:', error))
+			;
+		}
+
+		/**
+		 * @param {ChatHistoryDeletedPullHandlerParams} params
+		 * @param {PullExtraParams} extra
+		 */
+		handleChatHistoryDeletedForAll(params, extra)
+		{
+			this.#clearChatHistory(params, extra, 'handleChatHistoryDeletedForAll')
+				.catch((error) => this.logger.error('handleChatHistoryDeletedForAll.catch error:', error))
+			;
+		}
+
+		/**
+		 * @param {ChatHistoryDeletedPullHandlerParams} params
+		 * @param {PullExtraParams} extra
+		 * @param {string} handlerName
+		 */
+		async #clearChatHistory(params, extra, handlerName)
+		{
+			if (this.interceptEvent(extra))
+			{
+				return;
+			}
+
+			this.logger.info(`${handlerName}:`, params, extra);
+
+			const { dialogId, lastId, counter } = params;
+
+			await ClearChatHistory.clear(dialogId, lastId, counter);
+		}
+
+		/**
 		 * @param {DialogId} dialogId
 		 * @returns {?DialoguesModelState}
 		 */
 		#getDialogModel(dialogId)
 		{
 			return this.store.getters['dialoguesModel/getById'](dialogId);
+		}
+
+		/**
+		 * @desc Whether the deleted chat kept discussions whose counters must be dropped.
+		 * The chatDelete payload names the type but carries no canHaveThreads, so thread capability
+		 * comes from the dialogues model (ALG-04); the deletion manager runs after this handler,
+		 * so the model still holds the chat.
+		 *
+		 * @param {ChatDeletePullHandlerParams} params
+		 * @return {boolean}
+		 */
+		#deletedChatHostsDiscussions(params)
+		{
+			if ([DialogType.openChannel, DialogType.channel].includes(params.type))
+			{
+				return true;
+			}
+
+			const dialogModel = this.#getDialogModel(params.dialogId);
+			if (!Type.isPlainObject(dialogModel))
+			{
+				return false;
+			}
+
+			return DialogHelper.createByModel(dialogModel).isThreadCapableParent;
 		}
 	}
 

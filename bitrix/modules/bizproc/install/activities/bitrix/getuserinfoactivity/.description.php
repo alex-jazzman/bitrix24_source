@@ -5,25 +5,40 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 	die();
 }
 
+use Bitrix\Bizproc\Activity\ActivityDescription;
+use Bitrix\Bizproc\Activity\Enum\ActivityColorIndex;
+use Bitrix\Bizproc\Activity\Enum\ActivityGroup;
+use Bitrix\Bizproc\Activity\Enum\ActivityNodeType;
+use Bitrix\Bizproc\Activity\Enum\ActivityType;
 use Bitrix\Main\Localization\Loc;
+use Bitrix\Ui\Public\Enum\IconSet\Outline;
 
-$arActivityDescription = [
-	'NAME' => Loc::getMessage('BPGUIA_DESCR_NAME_1'),
-	'DESCRIPTION' => Loc::getMessage('BPGUIA_DESCR_DESCR_MSGVER_1'),
-	'TYPE' => ['activity', 'robot_activity'],
-	'CLASS' => 'GetUserInfoActivity',
-	'JSCLASS' => 'BizProcActivity',
-	'CATEGORY' => [
-		'ID' => 'other',
+$arActivityDescription = (new ActivityDescription(
+	name: Loc::getMessage('BPGUIA_DESCR_NAME_1') ?? '',
+	description: Loc::getMessage('BPGUIA_DESCR_DESCR_MSGVER_1') ?? '',
+	type: [
+		ActivityType::ACTIVITY->value,
+		ActivityType::ROBOT->value,
+		ActivityType::NODE->value,
 	],
-	'ROBOT_SETTINGS' => [
+))
+	->setCategory([
+		'ID' => 'other',
+	])
+	->setClass('GetUserInfoActivity')
+	->setJsClass(ActivityDescription::DEFAULT_ACTIVITY_JS_CLASS)
+	->setRobotSettings([
 		'CATEGORY' => 'employee',
 		'GROUP' => ['other'],
 		'SORT' => 3400,
 		'IS_SUPPORTING_ROBOT' => true,
-	],
-	'RETURN' => [],
-];
+	])
+	->setNodeType(ActivityNodeType::SIMPLE->value)
+	->setGroups([ActivityGroup::HR->value])
+	->setColorIndex(ActivityColorIndex::BLUE->value)
+	->setIcon(Outline::PERSON_SEARCH->name)
+	->toArray()
+;
 
 $userService = CBPRuntime::getRuntime()->getUserService();
 foreach ($userService->getUserBaseFields() as $key => $property)

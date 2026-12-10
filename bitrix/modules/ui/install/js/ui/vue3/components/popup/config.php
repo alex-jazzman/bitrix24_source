@@ -10,6 +10,7 @@ return [
 	'rel' => [
 		'main.core',
 		'main.popup',
+		'ui.vue3',
 	],
 	'skip_core' => false,
 ];

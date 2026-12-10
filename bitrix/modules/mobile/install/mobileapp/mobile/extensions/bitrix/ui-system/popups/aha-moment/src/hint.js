@@ -4,7 +4,7 @@
 jn.define('ui-system/popups/aha-moment/src/hint', (require, exports, module) => {
 	const { Color, Indent, Component } = require('tokens');
 	const { H4 } = require('ui-system/typography/heading');
-	const { Text4 } = require('ui-system/typography/text');
+	const { Text4, Text5 } = require('ui-system/typography/text');
 	const { IconView, Icon } = require('ui-system/blocks/icon');
 	const { Button, ButtonSize, ButtonDesign } = require('ui-system/form/buttons/button');
 	const { AhaMomentDirection } = require('ui-system/popups/aha-moment/src/direction-enum');
@@ -15,6 +15,13 @@ jn.define('ui-system/popups/aha-moment/src/hint', (require, exports, module) => 
 	const FIXED_IMAGE_WIDTH = 98;
 	const CLOSE_SIZE = 24;
 	const MAX_PROGRESS_DOTS = 10;
+	const EAR_ROWS = 30;
+	const EAR_TIP_WIDTH = 2;
+	// Frozen gptCoachPresentationV1 geometry; changes require a new native compatibility decision.
+	const GPT_COACH_WIDTH = 306;
+	const GPT_COACH_SCREEN_MARGIN = 16;
+	const GPT_COACH_RIGHT_OFFSET = 6;
+	const GPT_COACH_POINTER = AhaMomentDirection.BOTTOM.getSvgSize();
 
 	/**
 	 * Contract of the hint body, built by AhaMoment. Internal to the extension: consumers
@@ -25,6 +32,7 @@ jn.define('ui-system/popups/aha-moment/src/hint', (require, exports, module) => 
 	 *
 	 * @typedef {object} HintProps
 	 * @property {string} [testId]
+	 * @property {string} [preset] gptCoach opts into the GPT coach visual
 	 * @property {object} [targetParams] measured target: {position, x, y, width, height};
 	 *   position picks the direction, the rest centers the ear on the target
 	 * @property {string} [title]
@@ -62,6 +70,7 @@ jn.define('ui-system/popups/aha-moment/src/hint', (require, exports, module) => 
 			this.earRef = null;
 			this.state = {
 				popupRect: {},
+				isVisible: false,
 			};
 		}
 
@@ -136,6 +145,11 @@ jn.define('ui-system/popups/aha-moment/src/hint', (require, exports, module) => 
 
 		render()
 		{
+			if (this.props.preset === 'gptCoach')
+			{
+				return this.#renderGptCoach();
+			}
+
 			return this.#renderWrapper(
 				View(
 					{
@@ -161,6 +175,155 @@ jn.define('ui-system/popups/aha-moment/src/hint', (require, exports, module) => 
 				),
 			);
 		}
+
+		#getGptCoachWidth()
+		{
+			return Math.min(GPT_COACH_WIDTH, device.screen.width - GPT_COACH_SCREEN_MARGIN * 2);
+		}
+
+		#getGptCoachPointerLeft()
+		{
+			const width = this.#getGptCoachWidth();
+			const { x, width: targetWidth } = this.getTargetParams();
+			const popupLeft = Math.max(GPT_COACH_SCREEN_MARGIN, Math.min(
+				x + targetWidth + GPT_COACH_RIGHT_OFFSET - width,
+				device.screen.width - GPT_COACH_SCREEN_MARGIN - width,
+			));
+			const pointerLeft = x + targetWidth / 2 - popupLeft - GPT_COACH_POINTER.width / 2;
+
+			return Math.max(0, Math.min(pointerLeft, width - GPT_COACH_POINTER.width));
+		}
+
+		#handleGptCoachTitleRef = (ref) => {
+			this.props.onGptCoachContentRef?.('title', ref ?? null);
+		};
+
+		#handleGptCoachBodyRef = (ref) => {
+			this.props.onGptCoachContentRef?.('body', ref ?? null);
+		};
+
+		#renderGptCoach()
+		{
+			return View(
+				{
+					testId: this.#getTestId(),
+					ref: (ref) => {
+						this.ref = ref;
+					},
+					onLayout: this.#handleGptCoachLayout,
+					style: {
+						width: this.#getGptCoachWidth(),
+						paddingBottom: GPT_COACH_POINTER.height,
+					},
+				},
+				this.#renderGptCoachBubbleShadow(),
+				View(
+					{
+						testId: this.#getTestId('bubble'),
+						style: {
+							padding: Indent.XL.toNumber(),
+							borderRadius: Component.popupCorner.toNumber(),
+							backgroundColor: this.getBackgroundColor(),
+						},
+					},
+					Text4({
+						...(this.props.onGptCoachContentRef && { ref: this.#handleGptCoachTitleRef }),
+						testId: this.#getTestId('title'),
+						text: this.#getTitle(),
+						accent: true,
+						color: Color.baseWhiteFixed,
+						style: { marginRight: CLOSE_SIZE },
+					}),
+					Text5({
+						...(this.props.onGptCoachContentRef && { ref: this.#handleGptCoachBodyRef }),
+						testId: this.#getTestId('description'),
+						text: this.#getDescription(),
+						color: Color.baseWhiteFixed,
+						style: { marginTop: Indent.XS2.toNumber() },
+					}),
+					IconView({
+						testId: this.#getTestId('close'),
+						icon: Icon.CROSS,
+						color: Color.baseWhiteFixed,
+						size: CLOSE_SIZE,
+						onClick: this.props.onClose,
+						style: {
+							position: 'absolute',
+							top: Indent.S.toNumber(),
+							right: Indent.S.toNumber(),
+						},
+					}),
+				),
+				View(
+					{
+						style: {
+							position: 'absolute',
+							bottom: 0,
+							left: this.#getGptCoachPointerLeft(),
+							...GPT_COACH_POINTER,
+						},
+					},
+					this.#renderGptCoachShadow(Image({
+						testId: this.#getTestId('pointer'),
+						style: GPT_COACH_POINTER,
+						svg: {
+							content: AhaMomentDirection.BOTTOM.getSvg(this.getBackgroundColor()),
+						},
+					}), GPT_COACH_POINTER),
+				),
+			);
+		}
+
+		#renderGptCoachBubbleShadow()
+		{
+			const height = this.state.popupRect.height - GPT_COACH_POINTER.height;
+			if (!Number.isFinite(height) || height <= 0)
+			{
+				return null;
+			}
+
+			const size = { width: this.#getGptCoachWidth(), height };
+
+			return this.#renderGptCoachShadow(View({
+				style: {
+					...size,
+					borderRadius: Component.popupCorner.toNumber(),
+					backgroundColor: this.getBackgroundColor(),
+				},
+			}), { ...size, position: 'absolute', top: 0, left: 0 });
+		}
+
+		#renderGptCoachShadow(content, style)
+		{
+			const radius = Component.cardShadowBlur.toNumber();
+			const offsetX = Component.cardShadowX.toNumber();
+			const offsetY = Component.cardShadowY.toNumber();
+
+			return Shadow({
+				style,
+				clickable: false,
+				color: Color.cardShadowColor.toHex(),
+				radius,
+				offset: {
+					x: offsetX,
+					y: offsetY,
+				},
+				inset: {
+					top: radius - offsetY,
+					right: radius + offsetX,
+					bottom: radius + offsetY,
+					left: radius - offsetX,
+				},
+			}, content);
+		}
+
+		#handleGptCoachLayout = () => {
+			const popupRect = this.ref?.getAbsolutePosition();
+			if (popupRect && !isEqual(popupRect, this.state.popupRect))
+			{
+				this.setState({ popupRect });
+			}
+		};
 
 		#renderBody()
 		{
@@ -353,7 +516,7 @@ jn.define('ui-system/popups/aha-moment/src/hint', (require, exports, module) => 
 		{
 			const isTop = this.direction.isTop();
 			const style = {
-				opacity: 0,
+				opacity: this.#getOpacity(),
 				paddingTop: isTop ? this.svgSize.height : 0,
 				paddingBottom: isTop ? 0 : this.svgSize.height,
 			};
@@ -375,8 +538,23 @@ jn.define('ui-system/popups/aha-moment/src/hint', (require, exports, module) => 
 		}
 
 		handleOnLayout = () => {
-			const popupRect = this.ref.getAbsolutePosition();
+			void this.#measurePopup().then(this.#revealAt);
+		};
 
+		/**
+		 * @return {Promise<object|null>}
+		 */
+		#measurePopup()
+		{
+			if (typeof this.ref?.getAbsolutePositionAsync === 'function')
+			{
+				return this.ref.getAbsolutePositionAsync();
+			}
+
+			return Promise.resolve(this.ref?.getAbsolutePosition() ?? null);
+		}
+
+		#revealAt = (popupRect) => {
 			if (popupRect && !isEqual(popupRect, this.state.popupRect))
 			{
 				const duration = this.props.fadeInDuration ?? 10;
@@ -395,30 +573,56 @@ jn.define('ui-system/popups/aha-moment/src/hint', (require, exports, module) => 
 				this.setState(
 					{ popupRect },
 					() => {
-						animate();
+						void animate().then(() => this.setState({ isVisible: true }));
 					},
 				);
 			}
 		};
 
+		#getOpacity()
+		{
+			return this.state.isVisible ? 1 : 0;
+		}
+
 		#renderEar()
 		{
-			return Image({
-				ref: (ref) => {
-					this.earRef = ref;
+			return View(
+				{
+					ref: (ref) => {
+						this.earRef = ref;
+					},
+					style: {
+						position: 'absolute',
+						opacity: this.#getOpacity(),
+						alignItems: 'center',
+						justifyContent: this.direction.isTop() ? 'flex-end' : 'flex-start',
+						...this.svgSize,
+						...this.getEarPosition(),
+					},
 				},
-				style: {
-					position: 'absolute',
-					opacity: 0,
-					...this.svgSize,
-					...this.getEarPosition(),
-				},
-				resizeMode: 'contain',
-				tintColor: this.getBackgroundColor(),
-				svg: {
-					content: this.direction.getSvg(this.getBackgroundColor()),
-				},
-			});
+				...this.#renderEarRows(),
+			);
+		}
+
+		#renderEarRows()
+		{
+			const { width, height } = this.svgSize;
+			const rowHeight = height / EAR_ROWS;
+			const rows = [];
+
+			for (let row = 0; row < EAR_ROWS; row++)
+			{
+				const distanceFromBase = (row + 0.5) / EAR_ROWS;
+				rows.push(View({
+					style: {
+						width: Math.max(EAR_TIP_WIDTH, width * (1 - distanceFromBase)),
+						height: rowHeight,
+						backgroundColor: this.getBackgroundColor(),
+					},
+				}));
+			}
+
+			return this.direction.isTop() ? rows.reverse() : rows;
 		}
 
 		#renderCloseButton()

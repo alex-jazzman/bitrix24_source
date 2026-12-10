@@ -5,9 +5,11 @@ namespace Bitrix\BIConnector\Internal\Operation\Builder\Chart;
 use Bitrix\BIConnector\Access\ActionDictionary;
 use Bitrix\BIConnector\Integration\Superset\Integrator\IntegratorFactory;
 use Bitrix\BIConnector\Internal\Integration\AiAssistant\Chart\ChartParamsBuilder;
+use Bitrix\BIConnector\Internal\Integration\AiAssistant\Chart\ChartQueryContextBuilder;
 use Bitrix\BIConnector\Internal\Operation\Builder\Actor;
 use Bitrix\BIConnector\Internal\Operation\Builder\FailureCode;
 use Bitrix\BIConnector\Internal\Operation\Builder\Refusal;
+use Bitrix\BIConnector\Internal\Operation\Builder\SupersetIdentity;
 use Bitrix\Main\Result;
 
 /**
@@ -17,10 +19,12 @@ use Bitrix\Main\Result;
 final class CreateChartOperation
 {
 	private readonly ChartWriteGuard $guard;
+	private readonly SupersetIdentity $identity;
 
-	public function __construct(?ChartWriteGuard $guard = null)
+	public function __construct(?ChartWriteGuard $guard = null, ?SupersetIdentity $identity = null)
 	{
 		$this->guard = $guard ?? new ChartWriteGuard();
+		$this->identity = $identity ?? new SupersetIdentity();
 	}
 
 	/**
@@ -63,7 +67,25 @@ final class CreateChartOperation
 			return Refusal::error(FailureCode::InvalidArgument, $exception->getMessage());
 		}
 
-		$response = IntegratorFactory::getInstance()->createChart($payload);
+		$identityResult = $this->identity->forWrite($actor->userId);
+		if (!$identityResult->isSuccess())
+		{
+			return $identityResult;
+		}
+
+		$dataset = (new ChartDatasetGuard())->validate($config, $identityResult->getData()['user'], true);
+		if (!$dataset->isSuccess())
+		{
+			return $dataset;
+		}
+		$payload = ChartQueryContextBuilder::attach(
+			$payload,
+			trim((string)($config['temporalColumn'] ?? '')),
+			($dataset->getData()['temporalIsDttm'] ?? false) === true,
+		);
+
+		unset($payload['owners']);
+		$response = IntegratorFactory::getInstance()->createChart($payload, $identityResult->getData()['user']);
 		if ($response->hasErrors())
 		{
 			return ChartWriteGuard::unavailableBi(
@@ -88,6 +110,7 @@ final class CreateChartOperation
 			'id' => (int)($data['id'] ?? 0),
 			'name' => (string)($data['chart_name'] ?? $data['slice_name'] ?? $config['name'] ?? ''),
 			'viz_type' => (string)($data['viz_type'] ?? $payload['viz_type'] ?? ''),
+			'vizType' => ChartParamsBuilder::vizTypeAlias((string)($data['viz_type'] ?? $payload['viz_type'] ?? '')),
 			'dataset_id' => (int)($data['dataset_id'] ?? $data['datasource_id'] ?? $config['datasetId'] ?? 0),
 		]);
 	}

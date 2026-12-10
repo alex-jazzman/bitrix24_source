@@ -5,6 +5,7 @@ use Bitrix\Main\Localization\Loc;
 use Bitrix\Catalog;
 use Bitrix\Catalog\Access\ActionDictionary;
 use Bitrix\Catalog\Access\AccessController;
+use Bitrix\Catalog\Internal\Access\StoreDocumentAdminAccess;
 
 require_once($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/main/include/prolog_admin_before.php");
 require_once($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/catalog/prolog.php");
@@ -27,6 +28,8 @@ if (!AccessController::getCurrent()->check(ActionDictionary::ACTION_STORE_VIEW))
 {
 	$APPLICATION->AuthForm(Loc::getMessage('ACCESS_DENIED'));
 }
+
+$storeDocumentAccess = StoreDocumentAdminAccess::createForCurrentUser();
 
 if (
 	!$publicMode
@@ -271,13 +274,14 @@ if (!empty($arID) && is_array($arID))
 			unset($arFilter['PRODUCT']);
 		}
 		$query = Catalog\StoreDocumentTable::query()
-			->setFilter($arFilter)
+			->setFilter($storeDocumentAccess->applyVisibilityFilter($arFilter))
 			->setSelect(['ID']);
 		if ($filteredProduct > 0)
 		{
 			$query->withProduct($filteredProduct);
 		}
-		while($arResult = $query->fetch())
+		$documentsResult = $query->exec();
+		while ($arResult = $documentsResult->fetch())
 		{
 			$arID[] = $arResult['ID'];
 		}
@@ -285,7 +289,31 @@ if (!empty($arID) && is_array($arID))
 
 	$action = $lAdmin->GetAction();
 	$blockedList = array();
-	$arID = array_filter($arID);
+	$arID = array_values(array_unique(array_filter(
+		array_map('intval', $arID),
+		static fn(int $documentId): bool => $documentId > 0,
+	)));
+	$documentAction = match ($action)
+	{
+		'delete' => ActionDictionary::ACTION_STORE_DOCUMENT_DELETE,
+		'conduct' => ActionDictionary::ACTION_STORE_DOCUMENT_CONDUCT,
+		'cancellation' => ActionDictionary::ACTION_STORE_DOCUMENT_CANCEL,
+		'copy' => ActionDictionary::ACTION_STORE_DOCUMENT_MODIFY,
+		default => null,
+	};
+	$isVisibilityRestricting = $storeDocumentAccess->isVisibilityRestricting();
+	if ($documentAction !== null && $isVisibilityRestricting)
+	{
+		$visibleDocumentIds = $storeDocumentAccess->filterVisibleIds($arID);
+		foreach (array_diff($arID, $visibleDocumentIds) as $documentId)
+		{
+			$lAdmin->AddGroupError(
+				str_replace('#ID#', (string)(int)$documentId, Loc::getMessage('CAT_DOC_GROUP_ERR_ACCESS')),
+				(int)$documentId,
+			);
+		}
+		$arID = $visibleDocumentIds;
+	}
 	if (!empty($arID))
 	{
 		if (
@@ -308,6 +336,20 @@ if (!empty($arID) && is_array($arID))
 				$blockedList = $arID;
 			$arID = $filteredID;
 		}
+	}
+
+	if ($documentAction !== null && !empty($arID))
+	{
+		$documentAccessResult = $storeDocumentAccess->checkDocuments($documentAction, $arID);
+		foreach ($documentAccessResult['denied'] as $documentId)
+		{
+			$lAdmin->AddGroupError(
+				str_replace('#ID#', (string)(int)$documentId, Loc::getMessage('CAT_DOC_GROUP_ERR_ACCESS')),
+				(int)$documentId,
+			);
+		}
+		$allowedDocumentIds = array_fill_keys($documentAccessResult['allowed'], true);
+		$arID = array_filter($arID, static fn($documentId): bool => isset($allowedDocumentIds[$documentId]));
 	}
 
 	if (!empty($arID))
@@ -586,6 +628,7 @@ $arSelectFieldsMap = array_merge($arSelectFieldsMap, array_fill_keys($arSelectFi
 if (in_array('TOTAL', $arSelectFields))
 {
 	$arSelectFields[] = 'CURRENCY';
+	$arSelectFields[] = 'DOC_TYPE';
 }
 if (in_array('TITLE', $arSelectFields))
 {
@@ -614,7 +657,7 @@ if (isset($arFilter['PRODUCT']))
 }
 
 $dbResultList = $query = Catalog\StoreDocumentTable::query()
-	->setFilter($arFilter)
+	->setFilter($storeDocumentAccess->applyVisibilityFilter($arFilter))
 	->setOrder($docsOrder)
 	->setSelect($arSelectFields);
 if ($filteredProduct)
@@ -626,8 +669,22 @@ $dbResultList = new CAdminUiResult($dbResultList, $sTableID);
 $dbResultList->NavStart();
 $lAdmin->SetNavigationParams($dbResultList, array("BASE_LINK" => $selfFolderUrl."cat_store_document_list.php"));
 
+$pageDocuments = (static function () use ($dbResultList): Generator {
+	while ($pageDocument = $dbResultList->Fetch())
+	{
+		yield $pageDocument;
+	}
+})();
+$partialTotals = [];
+// Partial totals need the whole page; buffer it only when some stores are hidden.
+if ($arSelectFieldsMap['TOTAL'] && $storeDocumentAccess->isStoreFilterRestricting())
+{
+	$pageDocuments = iterator_to_array($pageDocuments, false);
+	$partialTotals = $storeDocumentAccess->getPartialTotals($pageDocuments);
+}
+
 $arUserID = [];
-while($arRes = $dbResultList->Fetch())
+foreach ($pageDocuments as $arRes)
 {
 	$arRes['ID'] = (int)$arRes['ID'];
 	if($arSelectFieldsMap['CREATED_BY'])
@@ -706,8 +763,9 @@ while($arRes = $dbResultList->Fetch())
 
 	if($arSelectFieldsMap['TOTAL'])
 	{
+		$total = array_key_exists($arRes['ID'], $partialTotals) ? $partialTotals[$arRes['ID']] : $arRes['TOTAL'];
 		$f_TOTAL = ($arRes['CURRENCY']) ? CCurrencyLang::CurrencyFormat(
-			doubleval($arRes['TOTAL']), $arRes['CURRENCY'], false) : '';
+			doubleval($total), $arRes['CURRENCY'], false) : '';
 
 		$row->AddViewField("TOTAL", $f_TOTAL);
 	}

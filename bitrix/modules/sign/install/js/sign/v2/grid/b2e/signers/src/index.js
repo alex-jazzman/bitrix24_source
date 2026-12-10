@@ -1,5 +1,6 @@
 import { Dom, Event, Loc, Type, Text, Tag, Uri } from 'main.core';
 import { type BaseEvent } from 'main.core.events';
+import { LiveAnnouncer } from 'ui.a11y';
 import { AvatarRound } from 'ui.avatar';
 import { MessageBox } from 'ui.dialogs.messagebox';
 
@@ -250,13 +251,53 @@ export class Signers
 	}
 
 	/**
+	 * Opens the document wizard for a group. The address, including the group context, is built
+	 * on the server: the client does not compose screen addresses.
+	 */
+	openWizard(url: string): void
+	{
+		this.#openSidePanel(url, WIZARD_PANEL_WIDTH);
+	}
+
+	/**
 	 * Opens the existing template send screen for a group. The address, including the group
 	 * context, is built on the server: the client does not compose screen addresses.
 	 */
 	openTemplateSend(url: string): void
 	{
+		this.#openSidePanel(url, TEMPLATE_SEND_PANEL_WIDTH);
+	}
+
+	/**
+	 * Hands the documents of a template out to the employees of a group, filled in and without a
+	 * signing. The popup comes with the extension of the feature and is loaded at the moment of the
+	 * action: the screen of the groups must not carry Vue and the selectors it brings along.
+	 */
+	async openHandOut(listId: number): Promise<void>
+	{
+		try
+		{
+			const { openHandOutPopup } = await BX.Runtime.loadExtension('sign.v2.b2e.hand-out');
+			if (!Type.isFunction(openHandOutPopup))
+			{
+				throw new TypeError('The popup of handing documents out is not available');
+			}
+
+			await openHandOutPopup({ signersListId: listId });
+		}
+		catch
+		{
+			const message = Loc.getMessage('SIGN_SIGNERS_GRID_HAND_OUT_HINT_FAIL');
+			window.top.BX.UI.Notification.Center.notify({ content: message });
+			// the balloon of the notification carries no live region, so the failure is spoken separately
+			LiveAnnouncer.announce(message, 'assertive');
+		}
+	}
+
+	#openSidePanel(url: string, width: number): void
+	{
 		BX.SidePanel.Instance.open(url, {
-			width: TEMPLATE_SEND_PANEL_WIDTH,
+			width,
 			cacheable: false,
 		});
 	}

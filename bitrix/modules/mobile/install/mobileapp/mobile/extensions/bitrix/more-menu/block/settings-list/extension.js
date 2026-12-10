@@ -4,12 +4,11 @@
 jn.define('more-menu/block/settings-list', (require, exports, module) => {
 	const { List } = require('more-menu/ui/list');
 	const { Loc } = require('loc');
-	const {
-		handleItemClick,
-		getUpdateSectionsWithCounters,
-	} = require('more-menu/utils');
+	const { getUpdateSectionsWithCounters } = require('more-menu/utils');
 	const { Icon } = require('assets/icons');
 	const { PureComponent } = require('layout/pure-component');
+	const { OtpCodeAvailability } = require('more-menu/block/settings-list/src/otp-code-availability');
+	const { SHOW_OTP_CODE_ITEM_ID, handleMenuItemClick } = require('more-menu/item-click');
 
 	const SectionId = {
 		MAIN: 'settings',
@@ -24,6 +23,7 @@ jn.define('more-menu/block/settings-list', (require, exports, module) => {
 		CHANGE_PORTAL: 'change_portal',
 		GO_TO_WEB: 'go_to_web',
 		LOGIN_ON_OTHER_DEVICE: 'login_on_other_device',
+		SHOW_OTP_CODE: SHOW_OTP_CODE_ITEM_ID,
 		LOGOUT: 'exit',
 	};
 
@@ -120,6 +120,12 @@ jn.define('more-menu/block/settings-list', (require, exports, module) => {
 					},
 				},
 				{
+					id: ItemId.SHOW_OTP_CODE,
+					imageName: Icon.KEY.getName(),
+					title: Loc.getMessage('MENU_SETTINGS_SECTION_SHOW_OTP_CODE'),
+					sort: 150,
+				},
+				{
 					id: ItemId.GO_TO_WEB,
 					imageName: Icon.GO_TO.getName(),
 					title: Loc.getMessage('MENU_SETTINGS_SECTION_GO_TO_WEB'),
@@ -159,10 +165,86 @@ jn.define('more-menu/block/settings-list', (require, exports, module) => {
 	];
 
 	/**
+	 * @param {object} [restrictions]
+	 * @param {boolean} [restrictions.canUseSecuritySettings]
+	 * @param {boolean} [restrictions.canUseTabPresetSettings]
+	 * @param {boolean} [restrictions.canUseNotificationSettings]
+	 * @param {boolean} [restrictions.canGoToWeb]
+	 * @param {boolean} [restrictions.canLoginOnOtherDevice]
+	 * @param {boolean} [canShowOtpCode]
+	 * @return {object[]}
+	 */
+	const getSettingsSections = ({
+		canUseSecuritySettings = false,
+		canUseTabPresetSettings = true,
+		canUseNotificationSettings = true,
+		canGoToWeb = true,
+		canLoginOnOtherDevice = false,
+	} = {}, canShowOtpCode = false) => {
+		const hideItems = {
+			[ItemId.SECURITY]: !canUseSecuritySettings,
+			[ItemId.PRESETS]: !canUseTabPresetSettings,
+			[ItemId.NOTIFICATIONS]: !canUseNotificationSettings,
+			[ItemId.GO_TO_WEB]: !canGoToWeb,
+			[ItemId.LOGIN_ON_OTHER_DEVICE]: !canLoginOnOtherDevice,
+			[ItemId.SHOW_OTP_CODE]: !canShowOtpCode,
+		};
+
+		return SETTINGS_SECTIONS.map((section) => ({
+			...section,
+			items: section?.items?.map((item) => ({
+				...item,
+				hidden: Boolean(hideItems[item?.id]),
+			})),
+		}));
+	};
+
+	/**
+	 * @param {object} [restrictions]
+	 * @param {boolean} [restrictions.canGoToWeb]
+	 * @return {object|null}
+	 */
+	const getGoToWebItem = (restrictions = {}) => {
+		const item = getSettingsSections(restrictions)
+			.flatMap((section) => section?.items ?? [])
+			.find(({ id }) => id === ItemId.GO_TO_WEB);
+
+		return item && !item.hidden ? item : null;
+	};
+
+	/**
 	 * @class SettingsList
 	 */
 	class SettingsList extends PureComponent
 	{
+		constructor(props)
+		{
+			super(props);
+
+			this.state = {
+				canShowOtpCode: OtpCodeAvailability.isAvailable(),
+			};
+
+			this.isComponentMounted = false;
+		}
+
+		componentDidMount()
+		{
+			this.isComponentMounted = true;
+
+			void OtpCodeAvailability.refresh().then((canShowOtpCode) => {
+				if (this.isComponentMounted)
+				{
+					this.setState({ canShowOtpCode });
+				}
+			});
+		}
+
+		componentWillUnmount()
+		{
+			this.isComponentMounted = false;
+		}
+
 		render()
 		{
 			const { counters, testId } = this.props;
@@ -170,41 +252,34 @@ jn.define('more-menu/block/settings-list', (require, exports, module) => {
 			return new List({
 				testId: testId || 'more-menu-settings-list',
 				structure: getUpdateSectionsWithCounters(this.prepareMenuItems(), counters),
-				onItemClick: handleItemClick,
+				onItemClick: handleMenuItemClick,
 				shouldShowSectionTitle: false,
 			});
 		}
 
 		/**
-		 * Builds a fresh sections structure with per-instance visibility applied.
-		 * Does not mutate the shared SETTINGS_SECTIONS singleton.
 		 * @return {object[]}
 		 */
 		prepareMenuItems()
 		{
-			const canUseSecuritySettings = this.props.canUseSecuritySettings ?? false;
-			const canUseTabPresetSettings = this.props.canUseTabPresetSettings ?? true;
-			const canUseNotificationSettings = this.props.canUseNotificationSettings ?? true;
-			const canGoToWeb = this.props.canGoToWeb ?? true;
-			const canLoginOnOtherDevice = this.props.canLoginOnOtherDevice ?? false;
+			const {
+				canUseSecuritySettings,
+				canUseTabPresetSettings,
+				canUseNotificationSettings,
+				canGoToWeb,
+				canLoginOnOtherDevice,
+			} = this.props;
+			const { canShowOtpCode } = this.state;
 
-			const hideItems = {
-				[ItemId.SECURITY]: !canUseSecuritySettings,
-				[ItemId.PRESETS]: !canUseTabPresetSettings,
-				[ItemId.NOTIFICATIONS]: !canUseNotificationSettings,
-				[ItemId.GO_TO_WEB]: !canGoToWeb,
-				[ItemId.LOGIN_ON_OTHER_DEVICE]: !canLoginOnOtherDevice,
-			};
-
-			return SETTINGS_SECTIONS.map((section) => ({
-				...section,
-				items: section?.items?.map((item) => ({
-					...item,
-					hidden: Boolean(hideItems[item?.id]),
-				})),
-			}));
+			return getSettingsSections({
+				canUseSecuritySettings,
+				canUseTabPresetSettings,
+				canUseNotificationSettings,
+				canGoToWeb,
+				canLoginOnOtherDevice,
+			}, canShowOtpCode);
 		}
 	}
 
-	module.exports = { SettingsList, SETTINGS_SECTIONS };
+	module.exports = { SettingsList, SETTINGS_SECTIONS, getSettingsSections, getGoToWebItem, OtpCodeAvailability };
 });

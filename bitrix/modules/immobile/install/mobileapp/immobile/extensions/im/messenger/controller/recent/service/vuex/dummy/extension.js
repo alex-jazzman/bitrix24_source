@@ -17,11 +17,13 @@ jn.define('im/messenger/controller/recent/service/vuex/dummy', (require, exports
 
 		subscribeEvents()
 		{
+			super.subscribeEvents();
 			this.logger.log('subscribeEvents');
 		}
 
 		unsubscribeEvents()
 		{
+			super.unsubscribeEvents();
 			this.logger.log('unsubscribeEvents');
 		}
 	}

@@ -12,6 +12,7 @@ type TagResult = {
 	content?: string;
 };
 
+// eslint-disable-next-line sonarjs/cognitive-complexity -- a single pass keeps the order of the parser side effects
 export default function parseTag(tag: string): TagResult
 {
 	const tagResult: TagResult = {

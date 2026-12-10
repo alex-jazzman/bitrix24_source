@@ -10,6 +10,7 @@ return [
 	'js' => 'dist/bp-entity-selector.bundle.js',
 	'rel' => [
 		'main.core',
+		'main.sidepanel',
 		'ui.entity-selector',
 	],
 	'skip_core' => false,

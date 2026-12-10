@@ -133,6 +133,7 @@ jn.define('im/messenger/controller/dialog/lib/web', (require, exports, module) =
 			if (this.isOpenlineDialog(dialogId, dialogTitleParams, userCode))
 			{
 				openDialogParams.DIALOG_TYPE = 'chat';
+				openDialogParams.BITRIX_GPT_BUTTON_HIDDEN = true;
 
 				return {
 					page_id: `im-${dialogId}`,
@@ -230,6 +231,7 @@ jn.define('im/messenger/controller/dialog/lib/web', (require, exports, module) =
 					const params = {
 						page_id: `im-${dialog.dialog_id}`,
 						data: {
+							BITRIX_GPT_BUTTON_HIDDEN: true,
 							PAGE_ID: `im-${dialog.dialog_id}`,
 							DIALOG_ENTITY: false,
 							USER_ID: MessengerParams.getUserId(),

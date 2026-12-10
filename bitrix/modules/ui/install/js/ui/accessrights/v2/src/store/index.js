@@ -48,7 +48,7 @@ export function createStore(
 		store,
 		resetState: () => {
 			userGroupsModel.clearState();
-			accessRightsModel.clearState();
+			accessRightsModel.clearStateKeepingView();
 			EventEmitter.emit('BX.UI.AccessRights.V2:onResetState', {
 				guid: appGuid,
 			});

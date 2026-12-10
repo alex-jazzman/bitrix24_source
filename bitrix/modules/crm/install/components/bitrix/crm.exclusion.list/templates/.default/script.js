@@ -32,7 +32,10 @@
 	ExclusionGrid.prototype.initSliderHandlers = function ()
 	{
 		var buttonAdd = BX('CRM_EXCLUSION_BUTTON_ADD');
-		BX.bind(buttonAdd, 'click', this.openHref.bind(this, buttonAdd.getAttribute('href')));
+		if (buttonAdd)
+		{
+			BX.bind(buttonAdd, 'click', this.openHref.bind(this, buttonAdd.getAttribute('href')));
+		}
 
 		top.BX.addCustomEvent(top,'BX.Crm.Exclusion.Import::loaded', this.reloadGrid.bind(this));
 	};

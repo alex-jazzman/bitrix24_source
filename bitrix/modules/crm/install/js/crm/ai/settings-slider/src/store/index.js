@@ -8,11 +8,12 @@ export default ({ entityTypeId, categoryId }) => ({
 	state: {
 		entityTypeId,
 		categoryId,
-		expandedScenarioCodes: [],
 		slider: createEmptySlider(),
 		isLoading: true,
 		isSaving: false,
 		errorCode: null,
+		loadErrorCode: null,
+		isLoadError: false,
 		service: new AutomationSliderService(entityTypeId, categoryId),
 	},
 	getters,

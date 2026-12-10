@@ -46,6 +46,9 @@ $MESS['CRM_AUTOMATED_SOLUTION_DETAILS_NEED_SAVE_POPUP_YES_CAPTION'] = 'Сохр�
 $MESS['CRM_AUTOMATED_SOLUTION_DETAILS_HUB_TYPES_PICK'] = 'Выбрать';
 $MESS['CRM_AUTOMATED_SOLUTION_DETAILS_ENABLE_VIBE'] = 'Главная страница';
 $MESS['CRM_AUTOMATED_SOLUTION_DETAILS_HUB_DESCRIPTION_PLACEHOLDER'] = 'Добавить описание';
+// Подсказка в пустом поле описания на экране создания: там поле открыто всегда, и текст ссылки
+// «Добавить описание» внутри поля не годится (как в паспорте СП, 12.10).
+$MESS['CRM_AUTOMATED_SOLUTION_DETAILS_HUB_DESCRIPTION_FIELD_PLACEHOLDER'] = 'Для чего это рабочее место и кто в нём работает';
 $MESS['CRM_AUTOMATED_SOLUTION_DETAILS_HUB_RECOVERY_FAILED'] = 'Не удалось загрузить сохранённые данные рабочего места. Попробуйте ещё раз';
 $MESS['CRM_AUTOMATED_SOLUTION_DETAILS_HUB_RECOVERY_LOADING'] = 'Загружаются сохранённые данные рабочего места';
 $MESS['CRM_AUTOMATED_SOLUTION_DETAILS_HUB_RECOVERY_RETRY'] = 'Попробовать ещё раз';

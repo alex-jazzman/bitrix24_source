@@ -7,6 +7,7 @@ $MESS["LANDING_TABLE_ERROR_LD_ACCESS_DENIED_ADD"] = "Page create access was deni
 $MESS["LANDING_TABLE_ERROR_LD_ACCESS_DENIED_DELETED"] = "Page delete access was denied.";
 $MESS["LANDING_TABLE_ERROR_LD_CANT_DELETE_MAIN"] = "Cannot delete the page that was selected in the site settings as a main page.";
 $MESS["LANDING_TABLE_ERROR_LD_IS_LOCK"] = "Page cannot be deleted";
+$MESS["LANDING_TABLE_ERROR_LD_SITE_CHANGE_ACCESS_DENIED"] = "You don't have permission to move this page to another site.";
 $MESS["LANDING_TABLE_ERROR_PAGE_FOLDER_NOT_EMPTY"] = "Folder is not empty";
 $MESS["LANDING_TABLE_ERROR_SITE_NOT_FOUND"] = "Site is not found.";
 $MESS["LANDING_TABLE_ERROR_SLASH_IS_NOT_ALLOWED"] = "The slash character cannot be used in a landing address.";

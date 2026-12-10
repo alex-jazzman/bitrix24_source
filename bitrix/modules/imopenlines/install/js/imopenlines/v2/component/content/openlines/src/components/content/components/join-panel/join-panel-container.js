@@ -56,7 +56,7 @@ export const JoinPanelContainer = {
 		},
 	},
 	template: `
-		<div class="bx-imol-textarea_join-panel-container">
+		<div class="bx-imol-textarea_join-panel-container" data-testid="openlines-join-panel-container">
 			<ChatControlPanel
 				v-if="(isNewSession && isOperator) || isQueueTypeAll"
 				:dialogId="dialogId"

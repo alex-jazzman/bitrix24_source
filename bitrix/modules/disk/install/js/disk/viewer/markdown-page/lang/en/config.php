@@ -1,0 +1,21 @@
+<?php
+$MESS['DISK_MARKDOWN_PAGE_DOCUMENT_REGION_ARIA'] = 'Document';
+$MESS['DISK_MARKDOWN_PAGE_DOWNLOAD'] = 'Download';
+$MESS['DISK_MARKDOWN_PAGE_EDITOR_LOADING_ARIA'] = 'Loading editor';
+$MESS['DISK_MARKDOWN_PAGE_EDIT_FAILED'] = 'Could not open editor. Refresh the page and try again.';
+$MESS['DISK_MARKDOWN_PAGE_ERROR_GENERIC'] = 'Could not display the document. Download the file to open it.';
+$MESS['DISK_MARKDOWN_PAGE_ERROR_SIZE_LIMIT'] = 'The file is too large to preview. Download it to open it.';
+$MESS['DISK_MARKDOWN_PAGE_ERROR_UNAVAILABLE'] = 'Markdown preview is currently unavailable. Download the file to open it.';
+$MESS['DISK_MARKDOWN_PAGE_LEAVE_DISCARD'] = 'Discard changes';
+$MESS['DISK_MARKDOWN_PAGE_LEAVE_STAY'] = 'Keep editing';
+$MESS['DISK_MARKDOWN_PAGE_LEAVE_TEXT'] = 'If you switch to view mode, your unsaved changes will be lost.';
+$MESS['DISK_MARKDOWN_PAGE_LEAVE_TITLE'] = 'Changes not saved';
+$MESS['DISK_MARKDOWN_PAGE_LOADING_ARIA'] = 'Loading document';
+$MESS['DISK_MARKDOWN_PAGE_NEW_VERSION'] = 'A new version of this file is available.';
+$MESS['DISK_MARKDOWN_PAGE_NEW_VERSION_RELOAD'] = 'Reload';
+$MESS['DISK_MARKDOWN_PAGE_SAVE_NETWORK_ERROR'] = 'No connection to server. Changes not saved.';
+$MESS['DISK_MARKDOWN_PAGE_PREVIEW_ERROR'] = 'Could not load preview. This does not affect saving your changes.';
+$MESS['DISK_MARKDOWN_PAGE_PREVIEW_LOADING_ARIA'] = 'Loading preview';
+$MESS['DISK_MARKDOWN_PAGE_PREVIEW_REGION_ARIA'] = 'Document preview';
+$MESS['DISK_MARKDOWN_PAGE_PREVIEW_SIZE_LIMIT'] = 'The document is too large to preview.';
+$MESS['DISK_MARKDOWN_PAGE_PREVIEW_TOO_LARGE'] = 'The document is too large to preview while editing.';

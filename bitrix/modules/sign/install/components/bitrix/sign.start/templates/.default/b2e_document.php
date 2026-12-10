@@ -59,6 +59,7 @@ $APPLICATION->IncludeComponent(
 			'CATEGORY_ID' => $component->getRequest('categoryId'),
 			'PAGE_URL_EDIT' => $arParams['PAGE_URL_EDIT'],
 			'VAR_DOC_ID' => 'docId',
+			'DOCUMENT_ENTITY_ID' => (int)($arParams['VAR_DOC_ID'] ?? 0),
 			'VAR_STEP_ID' => 'stepId',
 			'TEMPLATE_FOLDER_ID' => $folderId,
 			'IS_OPENED_AS_FOLDER' => $isOpenedAsFolder,

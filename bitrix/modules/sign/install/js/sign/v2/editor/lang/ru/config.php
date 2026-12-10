@@ -59,3 +59,4 @@ $MESS['SIGN_EDITOR_BLOCK_B2E_DOCUMENT_PLACEHOLDER'] = 'Документ: #PLACEH
 $MESS['SIGN_EDITOR_BLOCKS_COMPANY'] = 'Компания';
 $MESS['SIGN_EDITOR_SHOW_IN_MASTER'] = 'Нажмите, чтобы показывать шаг Редактор для всех ваших следующих документов';
 $MESS['SIGN_EDITOR_HIDE_IN_MASTER'] = 'Нажмите, чтобы пропускать шаг Редактор для всех ваших следующих документов';
+$MESS['SIGN_EDITOR_ERROR_STAMP_NOT_SAVED'] = 'Не удалось сохранить печать';

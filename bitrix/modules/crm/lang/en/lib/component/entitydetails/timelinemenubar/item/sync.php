@@ -1,2 +1,2 @@
 <?php
-$MESS['CRM_TIMELINE_SYNC_TITLE'] = 'Sync';
+$MESS["CRM_TIMELINE_SYNC_TITLE"] = 'Calls';

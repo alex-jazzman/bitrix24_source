@@ -1,0 +1,94 @@
+/* Takes a line of its own under the pill, edge to edge, down to the bottom of the screen. */
+.note-mobile-insert-grid {
+	flex: 0 0 auto;
+	order: 1;
+	box-sizing: border-box;
+	width: calc(100% + 24px);
+	margin: 0 -12px calc(0px - var(--note-mobile-edit-panel-inset, 8px) - env(safe-area-inset-bottom, 0px));
+	padding: 4px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+	overflow-y: auto;
+	border-radius: var(--ui-border-radius-xl, 16px) var(--ui-border-radius-xl, 16px) 0 0;
+	background: var(--ui-color-bg-content-primary);
+	box-shadow: var(--note-mobile-edit-panel-shadow);
+	pointer-events: auto;
+	user-select: none;
+}
+
+.note-mobile-insert-grid__section + .note-mobile-insert-grid__section {
+	margin-top: 8px;
+}
+
+.note-mobile-insert-grid__caption {
+	padding: 4px 4px 2px;
+	font-size: var(--ui-font-size-xs, 12px);
+	font-weight: var(--ui-font-weight-semi-bold, 600);
+	line-height: 16px;
+	color: var(--ui-color-base-3);
+}
+
+.note-mobile-insert-grid__items {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
+}
+
+/* A row of 48 with the outline of a button of the platform (ui.buttons, --style-outline). */
+.note-mobile-insert-grid__item {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	box-sizing: border-box;
+	min-width: 0;
+	height: 48px;
+	padding: 0 8px;
+	border: var(--ui-design-outline-stroke-weight, 1px) solid var(--ui-color-design-outline-stroke);
+	border-radius: var(--ui-border-radius-md, 10px);
+	background: var(--ui-color-bg-content-primary);
+	color: var(--ui-color-base-1);
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+	font-size: 14.5px;
+	line-height: 18px;
+	text-align: left;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.note-mobile-insert-grid__icon {
+	display: inline-flex;
+	flex: none;
+	width: 24px;
+	height: 24px;
+	color: var(--ui-color-base-3);
+}
+
+.note-mobile-insert-grid__item:active {
+	border-color: var(--ui-color-accent-main-primary);
+}
+
+.note-mobile-insert-grid__label {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.note-mobile-insert-grid__item:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -2px;
+}
+
+/* The block the "+" of the phone just put in, lit up for a moment. */
+.note-editor-inserted-flash {
+	animation: note-editor-inserted-flash 1.2s ease-out;
+}
+
+@keyframes note-editor-inserted-flash {
+	from {
+		background-color: color-mix(in srgb, var(--ui-color-accent-main-primary) 18%, transparent);
+	}
+
+	to {
+		background-color: transparent;
+	}
+}

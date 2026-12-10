@@ -8,6 +8,14 @@
 // would split a table row and drop the neighbouring cell (the table serializer never escapes it), so
 // the strict pattern below is what keeps such a token from ever being written.
 
+import {
+	buildOccurrenceIndex,
+	createRunIndexCache,
+	findIndexedOccurrence,
+	type LineIndex,
+	type RunIndexCache,
+} from '../marked-run-index';
+
 type DateTokenMatch = {
 	raw: string,
 	length: number,
@@ -28,11 +36,31 @@ const DATE_VALUE_RE: RegExp = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 const TOKEN_PREFIX = '[[date';
 
+const dateRuns: RunIndexCache<LineIndex> = createRunIndexCache(
+	(text: string) => buildOccurrenceIndex(text, TOKEN_PREFIX),
+);
+
+/**
+ * Remembers the text and token list the inline tokenizer is asked on, so the start() of the same step
+ * answers from the index of the run instead of scanning the rest of the text.
+ */
+export function rememberDateTokenRun(src: string, tokens: mixed): void
+{
+	dateRuns.remember(src, tokens);
+}
+
 /**
  * Index of the first `[[date` at or after `from`, or -1. Used as the inline tokenizer's start() hint.
  */
 export function findDateTokenStart(text: string, from: number = 0): number
 {
+	const run = from === 0 ? dateRuns.forStart(text) : null;
+	const found = run ? findIndexedOccurrence(text, run, TOKEN_PREFIX) : null;
+	if (found !== null && found !== undefined)
+	{
+		return found;
+	}
+
 	return text.indexOf(TOKEN_PREFIX, from);
 }
 

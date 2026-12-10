@@ -5,9 +5,9 @@ export type PublishMenuState = {
 };
 
 /**
- * The publish menu kept open from outside the button. The onboarding points at an item of the menu, and a
- * publication started from an item runs over the menu it was chosen in, so the holds are counted: while at
- * least one of them lasts, neither a click of the page nor the buttons of the tour take the menu away.
+ * The publish menu kept open from outside the button. A publication started from an item runs over the menu
+ * it was chosen in, so the holds are counted: while at least one of them lasts, a click of the page does not
+ * take the menu away.
  */
 export const usePublishMenuStore = defineStore('bizprocdesigner-editor-publish-menu', {
 	state: (): PublishMenuState => ({

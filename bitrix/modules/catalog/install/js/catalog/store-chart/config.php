@@ -18,9 +18,9 @@ return [
 	'js' => 'dist/store-chart.bundle.js',
 	'css' => 'dist/store-chart.bundle.css',
 	'rel' => [
-		'main.popup',
 		'currency.currency-core',
 		'main.core',
+		'main.popup',
 		'ui.design-tokens',
 		'ui.fonts.opensans',
 	],

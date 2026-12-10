@@ -25,6 +25,9 @@ jn.define('call/calls-card', (require, exports, module) => {
 
 			this.indicatorTimer = null;
 			this.viewPromise = null;
+			this.expandPromise = null;
+			this.expandCancelled = false;
+			this.closePromise = null;
 
 			this.expandHandler = this.expand.bind(this);
 			this.rollUpHandler = this.rollUp.bind(this);
@@ -41,6 +44,11 @@ jn.define('call/calls-card', (require, exports, module) => {
 
 		show(props)
 		{
+			if (this.closePromise)
+			{
+				return this.closePromise.then(() => this.show(props));
+			}
+
 			this.updateCardProps(props);
 
 			if (this.viewPromise)
@@ -52,7 +60,12 @@ jn.define('call/calls-card', (require, exports, module) => {
 				this.openWidgetLayer()
 					.then(() => {
 						this.rootWidget.showComponent(new CardContent({
-							ref: ref => this.cardContentRef = ref,
+							// resolve on mount so then-subscribers can rely on cardContentRef
+							ref: ref => {
+								this.cardContentRef = ref;
+								this.viewPromise = null;
+								resolve();
+							},
 							layoutWidget: this.rootWidget,
 
 							crmContactName: props.crmContactName,
@@ -74,7 +87,6 @@ jn.define('call/calls-card', (require, exports, module) => {
 							onRollUp: this.rollUpHandler,
 							isNumberHidden: props.isNumberHidden,
 						}));
-						this.viewPromise = null;
 					})
 					.catch(error => {
 						this.viewPromise = null;
@@ -137,7 +149,15 @@ jn.define('call/calls-card', (require, exports, module) => {
 
 		closeCardView()
 		{
-			return uicomponent.widgetLayer().close()
+			const widgetLayer = uicomponent.widgetLayer();
+			if (!widgetLayer || !this.rootWidget)
+			{
+				this.rootWidget = null;
+
+				return Promise.resolve();
+			}
+
+			return widgetLayer.close()
 				.then(() => {
 					this.rootWidget = null;
 				});
@@ -145,13 +165,35 @@ jn.define('call/calls-card', (require, exports, module) => {
 
 		close()
 		{
+			if (this.closePromise)
+			{
+				return this.closePromise;
+			}
+
+			if (this.expandPromise)
+			{
+				this.expandCancelled = true;
+				if (this.indicatorView)
+				{
+					this.closeIndicator();
+				}
+
+				this.closePromise = this.expandPromise
+					.then(() => this.closeCardView())
+					.finally(() => {
+						this.closePromise = null;
+					});
+
+				return this.closePromise;
+			}
+
 			if (this.indicatorView)
 			{
 				this.closeIndicator();
 			}
 			else
 			{
-				this.closeCardView();
+				return this.closeCardView();
 			}
 		}
 
@@ -165,12 +207,24 @@ jn.define('call/calls-card', (require, exports, module) => {
 
 		hideCardView()
 		{
-			return uicomponent.widgetLayer().hide();
+			const widgetLayer = uicomponent.widgetLayer();
+			if (!widgetLayer)
+			{
+				return Promise.resolve();
+			}
+
+			return widgetLayer.hide();
 		}
 
 		showCardView()
 		{
-			return uicomponent.widgetLayer().show();
+			const widgetLayer = uicomponent.widgetLayer();
+			if (!widgetLayer)
+			{
+				return Promise.resolve();
+			}
+
+			return widgetLayer.show();
 		}
 
 		showNumpad()
@@ -244,9 +298,61 @@ jn.define('call/calls-card', (require, exports, module) => {
 
 		expand()
 		{
-			device.setProximitySensorEnabled(true);
-			this.closeIndicator();
-			this.showCardView();
+			if (this.closePromise)
+			{
+				return this.closePromise;
+			}
+
+			if (this.expandPromise)
+			{
+				return this.expandPromise;
+			}
+
+			this.expandCancelled = false;
+			this.expandPromise = this.expandCardView()
+				.finally(() => {
+					this.expandPromise = null;
+				});
+
+			return this.expandPromise;
+		}
+
+		async expandCardView()
+		{
+			const rebuild = !uicomponent.widgetLayer() || !this.rootWidget;
+			try
+			{
+				if (rebuild)
+				{
+					this.rootWidget = null;
+					await this.show(this.props);
+				}
+				else
+				{
+					await this.showCardView();
+				}
+
+				if (this.expandCancelled)
+				{
+					return;
+				}
+
+				device.setProximitySensorEnabled(true);
+				if (this.indicatorView)
+				{
+					this.closeIndicator();
+				}
+
+				if (rebuild && this.cardContentRef && this.startTime)
+				{
+					this.cardContentRef.setStartTime(this.startTime);
+					this.cardContentRef.updateTimerData({ paused: this.paused, pauseTime: this.pauseTime });
+				}
+			}
+			catch (error)
+			{
+				CallUtil.error('CallsCard.expand: failed to restore card view', error);
+			}
 		}
 
 		cancelDelayedClosing()

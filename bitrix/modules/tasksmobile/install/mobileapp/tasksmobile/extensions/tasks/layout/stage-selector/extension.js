@@ -8,7 +8,7 @@ jn.define('tasks/layout/stage-selector', (require, exports, module) => {
 	const { StageSelectorField } = require('layout/ui/fields/stage-selector');
 	const { TasksStageSelectorItem } = require('tasks/stage-selector/item');
 	const { isOnline } = require('device/connection');
-	const { showOfflineToast, showSafeToast } = require('toast');
+	const { showErrorToast, showOfflineToast, showSafeToast } = require('toast');
 	const { Haptics } = require('haptics');
 	const {
 		fetchStages,
@@ -21,6 +21,31 @@ jn.define('tasks/layout/stage-selector', (require, exports, module) => {
 	const store = require('statemanager/redux/store');
 	const { DeadlineRestrictions } = require('tasks/deadline-picker/deadline-restrictions');
 	const { Icon } = require('assets/icons');
+
+	let completionActionPromise = null;
+	const getCompletionAction = () => {
+		if (completionActionPromise === null)
+		{
+			completionActionPromise = requireLazy('tasks:layout/action-menu/actions', false)
+				.then(({ ActionId, ActionMeta } = {}) => {
+					const completionAction = ActionMeta?.[ActionId?.COMPLETE];
+					if (typeof completionAction?.handleAction !== 'function')
+					{
+						throw new TypeError('Task completion action is unavailable');
+					}
+
+					return completionAction;
+				})
+				.catch((error) => {
+					completionActionPromise = null;
+
+					throw error;
+				})
+			;
+		}
+
+		return completionActionPromise;
+	};
 
 	/**
 	 * @class TasksStageSelector
@@ -314,12 +339,34 @@ jn.define('tasks/layout/stage-selector', (require, exports, module) => {
 
 			if (actionParams.selectedStatusId === 'FINISH')
 			{
-				Alert.confirm(
-					Loc.getMessage('TASKS_STAGE_SELECTOR_NOTIFY_SPRINT_FINISH_TITLE'),
-					Loc.getMessage('TASKS_STAGE_SELECTOR_NOTIFY_SPRINT_FINISH_TEXT'),
-				);
+				return getCompletionAction()
+					.catch((error) => {
+						try
+						{
+							showErrorToast({}, parentWidget);
+						}
+						catch (toastError)
+						{
+							console.error(toastError);
+						}
 
-				return Promise.reject();
+						return Promise.reject(error);
+					})
+					.then((completionAction) => completionAction.handleAction({
+						task: this.props.task,
+						taskId: this.taskId,
+						ownerId: this.props.ownerId,
+						layout: parentWidget,
+					}))
+					.then((outcome) => {
+						if (outcome?.action !== 'complete')
+						{
+							return Promise.reject();
+						}
+
+						return Promise.resolve();
+					})
+				;
 			}
 
 			const { deadline } = selectStageById(store.getState(), actionParams.selectedStageId) || {};

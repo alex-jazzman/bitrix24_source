@@ -1,0 +1,11 @@
+.bx-imol-message-multidialog-error__container {
+	padding: var(--im-message-base__padding_body);
+}
+
+.bx-imol-message-multidialog-error__keyboard {
+	margin: 2px 0 7px;
+}
+
+.bx-imol-message-multidialog-error__button.ui-btn {
+	max-width: 100%;
+}

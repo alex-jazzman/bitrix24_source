@@ -1,3 +1,4 @@
+import { Type } from 'main.core';
 import { DurationFormat } from 'main.date';
 
 import { TextSm } from 'ui.system.typography.vue';
@@ -14,11 +15,31 @@ import './deadline-after-popup.css';
 const unitDurations = DurationFormat.getUnitDurations();
 
 export const Presets = Object.freeze({
+	NO_DEADLINE: { id: 'none', duration: null, phrase: 'TASKS_V2_DEADLINE_AFTER_PRESET_NONE' },
+	CREATION_DAY: { id: '0', duration: 0, phrase: 'TASKS_V2_DEADLINE_AFTER_PRESET_CREATION_DAY' },
 	DAY_1: { id: '1d', multiplier: 1 },
 	DAYS_3: { id: '3d', multiplier: 3 },
-	WEEK: { id: '7d', multiplier: 7 },
-	WEEKS_2: { id: '14d', multiplier: 14 },
+	WEEK: { id: '7d', multiplier: 7, phrase: 'TASKS_V2_DEADLINE_A_WEEK' },
+	WEEKS_2: { id: '14d', multiplier: 14, phrase: 'TASKS_V2_DEADLINE_TWO_WEEKS' },
 });
+
+/**
+ * A repeat rule counts the deadline from the moment each task is created, so a regular
+ * template chooses between "no deadline" and "on the creation day". A plain template has
+ * no such moment and keeps the fixed durations.
+ */
+export function getPresets(hasRepeatRule: boolean): Object[]
+{
+	return hasRepeatRule
+		? [Presets.NO_DEADLINE, Presets.CREATION_DAY]
+		: [Presets.DAY_1, Presets.DAYS_3, Presets.WEEK, Presets.WEEKS_2];
+}
+
+/** Duration presets are counted in days of the template's own calendar, the rest are absolute. */
+export function getPresetDuration(preset: Object, dayDuration: number): ?number
+{
+	return Type.isNumber(preset.multiplier) ? dayDuration * preset.multiplier : preset.duration;
+}
 
 // @vue/component
 export const DeadlineAfterPopupContent = {
@@ -32,6 +53,19 @@ export const DeadlineAfterPopupContent = {
 		taskId: {
 			type: [Number, String],
 			required: true,
+		},
+		// Explicit seed for the custom duration. When undefined the value is read from the store task's
+		// deadlineAfter (deadline field usage); consumers that keep the value elsewhere (replication sheet)
+		// pass it directly so the popup shows the current value on reopen.
+		initialDuration: {
+			type: [Number, null],
+			default: undefined,
+		},
+		// The repeat sheet edits a rule that is not saved yet, so the caller states the mode
+		// instead of letting it be guessed from the stored template.
+		hasRepeatRule: {
+			type: Boolean,
+			default: false,
 		},
 		freeze: {
 			type: Function,
@@ -70,37 +104,24 @@ export const DeadlineAfterPopupContent = {
 		{
 			return taskService.getStoreTask(this.taskId);
 		},
-		presets(): Object
+		dayDuration(): number
 		{
-			const dayDuration = this.task?.matchesWorkTime ? calendar.workdayDuration : unitDurations.d;
-
-			return [
-				{
-					...Presets.DAY_1,
-					duration: dayDuration * Presets.DAY_1.multiplier,
-					title: new DurationFormat(unitDurations.d).format(),
-				},
-				{
-					...Presets.DAYS_3,
-					duration: dayDuration * Presets.DAYS_3.multiplier,
-					title: new DurationFormat(unitDurations.d * 3).format(),
-				},
-				{
-					...Presets.WEEK,
-					duration: dayDuration * Presets.WEEK.multiplier,
-					title: this.loc('TASKS_V2_DEADLINE_A_WEEK'),
-				},
-				{
-					...Presets.WEEKS_2,
-					duration: dayDuration * Presets.WEEKS_2.multiplier,
-					title: this.loc('TASKS_V2_DEADLINE_TWO_WEEKS'),
-				},
-			];
+			return this.task?.matchesWorkTime ? calendar.workdayDuration : unitDurations.d;
+		},
+		presets(): Object[]
+		{
+			return getPresets(this.hasRepeatRule).map((preset) => ({
+				...preset,
+				duration: getPresetDuration(preset, this.dayDuration),
+				title: preset.phrase
+					? this.loc(preset.phrase)
+					: new DurationFormat(unitDurations.d * preset.multiplier).format(),
+			}));
 		},
 	},
 	created(): void
 	{
-		this.deadlineAfter = this.task?.deadlineAfter;
+		this.deadlineAfter = this.initialDuration === undefined ? this.task?.deadlineAfter : this.initialDuration;
 	},
 	methods: {
 		applyPreset(preset: { id: string, duration: number }): void

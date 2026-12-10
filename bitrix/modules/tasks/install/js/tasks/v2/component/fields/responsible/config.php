@@ -28,6 +28,7 @@ return [
 		'tasks.v2.provider.service.task-service',
 		'ui.icon-set.api.vue',
 		'ui.icon-set.outline',
+		'ui.notification-manager',
 		'ui.switcher',
 		'ui.system.typography.vue',
 		'ui.vue3',

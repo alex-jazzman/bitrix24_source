@@ -15,6 +15,7 @@ export const TasksOpenerFullCard = {
 		taskId: {},
 		task: {},
 	},
+	emits: ['click'],
 	setup(): { task: TaskModel }
 	{
 		return {
@@ -34,6 +35,8 @@ export const TasksOpenerFullCard = {
 			target="_blank"
 			rel="noopener"
 			data-slider-ignore-autobinding="true"
+			data-testid="tasks-opener-full-card-link"
+			@click="$emit('click', $event)"
 		>
 			<BIcon
 				:name="Outline.GO_TO_L"

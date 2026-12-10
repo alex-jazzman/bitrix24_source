@@ -39,8 +39,16 @@
 }
 
 .bx-im-folder-list-item__subtitle {
+	min-width: 0;
 	font: var(--im-font-size-sm)/17px var(--im-font-family-system);
 	color: var(--ui-color-base-4);
+}
+
+.bx-im-folder-list-item__meta {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
 }
 
 .bx-im-folder-list-item__menu-button {

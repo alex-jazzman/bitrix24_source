@@ -1,5 +1,6 @@
 <?php
 use Bitrix\Main\Localization\Loc;
+use Bitrix\Disk\Internal\Ui\VisuallyHiddenText;
 
 if(!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true) die();
 /** @var array $arParams */
@@ -39,12 +40,13 @@ foreach($arResult['VERSIONS'] as $version)
 	$versionHref = $version['CAN_DOWNLOAD'] ? $version['DOWNLOAD_URL'] : 'javascript:void(0);';
 ?>
 <div id="disk-attach-<?=$version['ID'] . $arResult['UID']?>" class="feed-com-files diskuf-files-entity">
-	<div class="feed-com-files-title"><?= $title ?></div>
-	<div class="feed-com-files-cont">
-		<div class="feed-com-file-wrap">
+	<div class="feed-com-files-title" id="disk-uf-version-title-<?= $version['ID'] ?>-<?= $arResult['UID'] ?>"><?= $title ?></div>
+	<div class="feed-com-files-cont" role="list" aria-labelledby="disk-uf-version-title-<?= $version['ID'] ?>-<?= $arResult['UID'] ?>">
+		<div class="feed-com-file-wrap" role="listitem">
 				<span id="lock-anchor-created-<?= $version['ID'] ?>-<?= $component->getComponentId() ?>" bx-tooltip-user-id="<?=$tooltipUserId?>" class="feed-con-file-icon feed-file-icon-<?=htmlspecialcharsbx($version['EXTENSION'])?> js-disk-locked-document-tooltip">
 				<? if($version['IS_LOCKED']) { ?>
-					<div class="disk-locked-document-block-icon-small-file"></div>
+					<div class="disk-locked-document-block-icon-small-file" aria-hidden="true"></div>
+					<?= VisuallyHiddenText::render((string)Loc::getMessage('DISK_UF_VERSION_LOCKED_TEXT')) ?>
 				<? } ?>
 				</span>
 				<span class="feed-com-file-name-wrap">
@@ -95,7 +97,16 @@ foreach($arResult['VERSIONS'] as $version)
 						];
 
 					</script><?
-					?><span class="feed-con-file-changes-link feed-con-file-changes-link-more" onclick="return DiskActionFileMenu('<?= $version['ID'] . '-' . $version['GLOBAL_CONTENT_VERSION'] ?>', this, WDpreButtons_<?= $version['ID'] . '_' . $version['GLOBAL_CONTENT_VERSION'] ?>); return false;"><?= Loc::getMessage('DISK_UF_VERSION_MORE_ACTIONS') ?></span>
+					?><button
+						type="button"
+						class="feed-con-file-changes-link feed-con-file-changes-link-more"
+						aria-haspopup="menu"
+						aria-expanded="false"
+						aria-label="<?= htmlspecialcharsbx(Loc::getMessage(
+							'DISK_UF_VERSION_MORE_ACTIONS_LABEL',
+							['#FILE_NAME#' => $version['NAME']],
+						)) ?>"
+						onclick="return DiskActionFileMenu('<?= $version['ID'] . '-' . $version['GLOBAL_CONTENT_VERSION'] ?>', this, WDpreButtons_<?= $version['ID'] . '_' . $version['GLOBAL_CONTENT_VERSION'] ?>); return false;"><?= Loc::getMessage('DISK_UF_VERSION_MORE_ACTIONS') ?></button>
 				</span>
 			</div>
 	</div>

@@ -1,27 +1,36 @@
-import type { BaseEvent } from 'main.core.events';
+import { Dom } from 'main.core';
+import { type BaseEvent } from 'main.core.events';
 
-import { RichLoc } from 'ui.vue3.components.rich-loc';
-import { DatePicker, DatePickerEvent } from 'ui.date-picker';
 import { TextMd } from 'ui.system.typography.vue';
+import { BIcon, Outline } from 'ui.icon-set.api.vue';
+import { BInput, InputDesign, InputSize } from 'ui.system.input.vue';
+import { DatePicker, DatePickerEvent } from 'ui.date-picker';
+import { RichLoc } from 'ui.vue3.components.rich-loc';
 
-import { HoverPill } from 'tasks.v2.component.elements.hover-pill';
-import { calendar } from 'tasks.v2.lib.calendar';
+import { calendar, TimeStringConverter } from 'tasks.v2.lib.calendar';
 import { timezone } from 'tasks.v2.lib.timezone';
-
-import { TimeStringConverter } from '../../../lib';
 
 // @vue/component
 export const ReplicationStartTime = {
 	name: 'ReplicationStartTime',
 	components: {
-		RichLoc,
 		TextMd,
-		HoverPill,
+		BIcon,
+		BInput,
+		RichLoc,
 	},
 	inject: {
 		replicateParams: {},
 	},
 	emits: ['update'],
+	setup(): { Outline: typeof Outline, InputDesign: typeof InputDesign, InputSize: typeof InputSize }
+	{
+		return {
+			Outline,
+			InputDesign,
+			InputSize,
+		};
+	},
 	data(): { isPickerShown: boolean }
 	{
 		return {
@@ -44,7 +53,43 @@ export const ReplicationStartTime = {
 			return TimeStringConverter.format(this.startTs);
 		},
 	},
+	watch: {
+		isPickerShown(): void
+		{
+			void this.$nextTick(this.syncAria);
+		},
+	},
+	mounted(): void
+	{
+		this.syncAria();
+	},
 	methods: {
+		syncAria(): void
+		{
+			const trigger = this.$refs.time?.$el;
+			const input = trigger?.querySelector('input');
+			if (!trigger || !input)
+			{
+				return;
+			}
+
+			Dom.attr(trigger, 'role', 'button');
+			Dom.attr(trigger, 'aria-label', this.loc('TASKS_V2_REPLICATION_ROW_CREATE_TIME'));
+			Dom.attr(trigger, 'aria-haspopup', 'dialog');
+			Dom.attr(trigger, 'aria-expanded', String(this.isPickerShown));
+			Dom.attr(trigger, 'tabindex', '0');
+			Dom.attr(input, 'tabindex', '-1');
+		},
+		handleKeydown(event: KeyboardEvent): void
+		{
+			if (!['Enter', ' '].includes(event.key))
+			{
+				return;
+			}
+
+			event.preventDefault();
+			this.showPicker();
+		},
 		showPicker(): void
 		{
 			this.datePicker ??= new DatePicker({
@@ -74,27 +119,43 @@ export const ReplicationStartTime = {
 		},
 	},
 	template: `
-		<TextMd tag="div" className="tasks-field-replication-section">
-			<RichLoc
-				class="tasks-field-replication-row tasks-field-replication-secondary"
-				:text="loc('TASKS_V2_REPLICATION_CREATE_AT')"
-				placeholder="[time/]"
-			>
-				<template #time>
-					<HoverPill
-						textOnly
-						noOffset
-						:ariaLabel="loc('TASKS_V2_REPLICATION_START_TIME_ARIA_LABEL')"
-						:ariaHaspopup="'dialog'"
-						:ariaExpanded="isPickerShown"
-						data-testid="tasks-replication-start-time-btn"
-						ref="time"
-						@click="showPicker"
-					>
-						<span class="tasks-field-replication-link">{{ startTimeFormatted }}</span>
-					</HoverPill>
-				</template>
-			</RichLoc>
-		</TextMd>
+		<div class="tasks-field-replication-setting-row">
+			<div class="tasks-field-replication-setting-row-label">
+				<BIcon
+					class="tasks-field-replication-setting-row-icon"
+					:name="Outline.CLOCK"
+					:size="20"
+					aria-hidden="true"
+				/>
+				<TextMd tag="span" className="tasks-field-replication-setting-row-label-text">
+					{{ loc('TASKS_V2_REPLICATION_ROW_CREATE_TIME') }}
+				</TextMd>
+			</div>
+			<div class="tasks-field-replication-setting-row-value">
+				<RichLoc
+					class="tasks-field-replication-rich-value"
+					:text="loc('TASKS_V2_REPLICATION_TIME_AT')"
+					placeholder="[time/]"
+				>
+					<template #time>
+						<BInput
+							ref="time"
+							class="tasks-field-replication-value-select"
+							:modelValue="startTimeFormatted"
+							:design="InputDesign.Naked"
+							:size="InputSize.Md"
+							readonly
+							clickable
+							dropdown
+							:active="isPickerShown"
+							:ariaLabel="loc('TASKS_V2_REPLICATION_ROW_CREATE_TIME')"
+							data-testid="tasks-replication-start-time-btn"
+							@click="showPicker"
+							@keydown="handleKeydown"
+						/>
+					</template>
+				</RichLoc>
+			</div>
+		</div>
 	`,
 };

@@ -37,6 +37,8 @@ Extension::load([
 	'salescenter.app',
 	'ui.design-tokens',
 	'ui.fonts.opensans',
+	'ui.a11y',
+	'salescenter.a11y',
 ]);
 ?>
 

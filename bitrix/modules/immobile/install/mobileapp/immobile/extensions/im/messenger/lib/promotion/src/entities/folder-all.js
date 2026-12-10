@@ -12,6 +12,7 @@ jn.define('im/messenger/lib/promotion/src/entities/folder-all', (require, export
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { delay, withTimeout } = require('im/messenger/lib/utils');
 	const { OnboardingHint } = require('im/messenger/lib/promotion/src/hint/onboarding-hint');
+	const { backgroundCache } = require('im/messenger/lib/background-cache');
 
 	const logger = getLoggerWithContext('promotion', 'FolderAllPromotion');
 
@@ -43,12 +44,17 @@ jn.define('im/messenger/lib/promotion/src/entities/folder-all', (require, export
 	const TAB_SCROLL_DURATION = 400;
 	const TEST_ID = 'tab-all-onboarding-aha';
 	const PHRASE_CODE_PREFIX = 'IMMOBILE_MESSENGER_PROMO_FOLDER_ALL_ONBOARDING_STEP_';
+	// A released phrase keeps its code; reworded text gets a versioned one, so translations of the old
+	// wording are not silently reused. Only the codes listed here carry a version suffix.
+	const PHRASE_CODE_VERSIONS = {
+		'1_DESCRIPTION': '_MSGVER_1',
+	};
+	const phraseCode = (suffix) => `${PHRASE_CODE_PREFIX}${suffix}${PHRASE_CODE_VERSIONS[suffix] ?? ''}`;
 	const STEP_IMAGE_URLS = [
 		PromotionAsset.folderAllOnboardingFolderUrl,
 		PromotionAsset.folderAllOnboardingTasksUrl,
 		PromotionAsset.folderAllOnboardingSettingsUrl,
 	];
-
 	/**
 	 * Onboarding of the "All" tab: three steps of one hint, a single promo queue request for all of
 	 * them. The hint keeps the step in its own state, so moving between the steps only changes what
@@ -272,16 +278,20 @@ jn.define('im/messenger/lib/promotion/src/entities/folder-all', (require, export
 		 */
 		#getSteps()
 		{
-			return STEP_IMAGE_URLS.map((imageUrl, index) => {
+			const imageUrls = PromotionAsset.getFolderAllOnboardingUrls(
+				(uri) => backgroundCache.isImageReady(uri),
+			);
+
+			return imageUrls.map((imageUrl, index) => {
 				const step = index + 1;
 
 				return {
 					imageUrl,
 					targetRef: STEP_TARGET_REFS[index],
 					revealTarget: () => this.#revealTab(STEP_TAB_IDS[index]),
-					title: Loc.getMessage(`${PHRASE_CODE_PREFIX}${step}_TITLE`),
-					description: Loc.getMessage(`${PHRASE_CODE_PREFIX}${step}_DESCRIPTION`),
-					buttonText: Loc.getMessage(`${PHRASE_CODE_PREFIX}${step}_BUTTON`),
+					title: Loc.getMessage(phraseCode(`${step}_TITLE`)),
+					description: Loc.getMessage(phraseCode(`${step}_DESCRIPTION`)),
+					buttonText: Loc.getMessage(phraseCode(`${step}_BUTTON`)),
 				};
 			});
 		}

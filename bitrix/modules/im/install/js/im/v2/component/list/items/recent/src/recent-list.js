@@ -5,10 +5,11 @@ import { markRaw } from 'ui.vue3';
 import { BaseRecentList } from 'im.v2.component.list.items.base';
 import { ActiveCallList } from 'im.v2.component.list.items.elements.active-call-list';
 import { CreateChatStatus } from 'im.v2.component.list.items.elements.create-chat-status';
-import { EventType, RecentType } from 'im.v2.const';
+import { EventType } from 'im.v2.const';
 import { CreateChatManager } from 'im.v2.lib.create-chat';
 import { DraftManager } from 'im.v2.lib.draft';
 import { RecentMenu } from 'im.v2.lib.menu';
+import { RecentManager } from 'im.v2.lib.recent';
 import { type ImModelRecentItem, type ImModelCallItem } from 'im.v2.model';
 import { LegacyRecentService } from 'im.v2.provider.service.recent';
 
@@ -38,7 +39,11 @@ export const RecentList = {
 	computed: {
 		collection(): ImModelRecentItem[]
 		{
-			return this.$store.getters['recent/getSortedCollection']({ type: RecentType.default });
+			return this.getRecentService().getCollection();
+		},
+		pinnedIds(): Set<string>
+		{
+			return RecentManager.getPinnedIds(this.collection);
 		},
 		activeCalls(): ImModelCallItem[]
 		{
@@ -201,6 +206,7 @@ export const RecentList = {
 	template: `
 		<BaseRecentList
 			:collection="collection"
+			:pinnedIds="pinnedIds"
 			:showMainLoader="isLoading && !firstPageLoaded"
 			:showBottomLoader="isLoadingNextPage"
 			:contextMenuManager="contextMenuManager"

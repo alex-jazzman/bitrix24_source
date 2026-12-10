@@ -57,7 +57,7 @@ if (!defined('SKIP_SHOW_PANEL'))
 require($_SERVER["DOCUMENT_ROOT"]."/bitrix/header.php");
 IncludeModuleLangFile($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/im/install/public/desktop_app/router.php");
 
-$APPLICATION->SetTitle(GetMessage("IM_ROUTER_PAGE_TITLE"));
+$APPLICATION->SetTitle(GetMessage("IM_ROUTER_PAGE_TITLE_MSGVER_1"));
 $APPLICATION->IncludeComponent("bitrix:im.router", "", Array(), false, Array("HIDE_ICONS" => "Y"));
 
 require($_SERVER["DOCUMENT_ROOT"]."/bitrix/footer.php");

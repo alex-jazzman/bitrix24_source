@@ -82,6 +82,7 @@ jn.define('settings-v2/structure/helpers/item-create-helper', (require, exports,
 			icon,
 			prefilter,
 			controller,
+			disabled,
 		} = props;
 
 		assertDefined(['id', 'title', 'controller'], props, 'Toggle');
@@ -93,6 +94,7 @@ jn.define('settings-v2/structure/helpers/item-create-helper', (require, exports,
 			divider,
 			icon,
 			prefilter,
+			disabled,
 			type: SettingItemType.TOGGLE,
 			controller,
 		};

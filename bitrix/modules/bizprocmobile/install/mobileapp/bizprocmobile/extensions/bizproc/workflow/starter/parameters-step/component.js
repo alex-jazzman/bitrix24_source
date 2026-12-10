@@ -3,7 +3,7 @@
  */
 jn.define('bizproc/workflow/starter/parameters-step/component', (require, exports, module) => {
 	const { EventEmitter } = require('event-emitter');
-	const { NotifyManager } = require('notify-manager');
+	const { ajaxPublicErrorHandler } = require('error');
 	const { PureComponent } = require('layout/pure-component');
 	const { handleNetworkError } = require('bizproc/helper/network-error');
 	const { ParametersStepView } = require('bizproc/workflow/starter/parameters-step/view');
@@ -88,16 +88,18 @@ jn.define('bizproc/workflow/starter/parameters-step/component', (require, export
 				.then((response) => {
 					editorConfig = (response.data && response.data.editorConfig) || {};
 				})
-				.catch((response) => {
-					console.error(response.errors);
+				.catch(async (response) => {
+					hasErrors = true;
 
 					const isNetworkErrorHandled = handleNetworkError(response.errors, this.props.layoutWidget);
 					if (!isNetworkErrorHandled && Array.isArray(response.errors))
 					{
-						NotifyManager.showErrors(response.errors);
+						await ajaxPublicErrorHandler(response);
 					}
-
-					hasErrors = true;
+					else
+					{
+						console.error(response.errors);
+					}
 				})
 				.finally(() => {
 					this.isLoading = false;

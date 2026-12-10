@@ -38,6 +38,10 @@
 	--designer-bp-frame-grey-bg: rgba(242, 246, 247, 1);
 	--designer-bp-frame-grey-br: rgba(197, 207, 210, 1);
 
+	/* The minimap fills a background block without a color name of its own - a pool - with this
+	   token (bizprocdesigner.block-diagram). A frame of the editor comes grey, so a pool on the map is grey too. */
+	--ui-block-diagram-map-frame-color: var(--designer-bp-frame-grey-bg);
+
 	--designer-bp-frame-orange-bg: rgba(252, 248, 232, 1);
 	--designer-bp-frame-orange-br: rgba(232, 211, 123, 1);
 
@@ -76,4 +80,26 @@
 		#9D47FF 32%,
 		#FC83D3 43%,
 		rgba(0, 204, 204, 0) 83%;
+
+	/* The plate a floating control of the canvas row lies on: box-shadow-area-secondary (Figma).
+	   No --ui-shadow-* carries this density - the nearest, --ui-shadow-bottom-2xs, is half of it -
+	   and the legacy --ui-color-palette-* channel the buttons used to spell out is out of the air
+	   palette, so the shadow is declared here once for every plate of the row. */
+	--designer-bp-canvas-panel-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.13);
+
+	/* The palette of the icons of every empty state of the editor, and the surface their tints are
+	   mixed with. The mockup (figma node 170x170 icon frame) fills the icon with washed-out tints,
+	   #D2E3F3 to #D2EFF1: a ninth of each colour over the canvas lands on those two within a couple
+	   of units per channel, so the tints stay tokenised and opaque rather than transparent.
+	   The surface is a variable and not the canvas colour itself: a panel lighter than the canvas
+	   hands its own surface down, and the icon keeps the same distance from whatever it lies on.
+	   The mixing itself happens in empty-state-icon.css - a var() inside a custom property is
+	   substituted where that property is declared, so mixing here would freeze the surface at its
+	   :root value and a panel could no longer change it.
+	   The teal tint is the lighter of the two and opens the gradient, so the light end of every
+	   icon falls in its top left corner and the darker blue in the bottom right. */
+	--designer-bp-empty-state-icon-from: var(--ui-color-stage-bg-3);
+	--designer-bp-empty-state-icon-to: var(--ui-color-accent-main-primary);
+	--designer-bp-empty-state-icon-surface: var(--ui-color-designer-bp-background, #ecf0f2);
+	--designer-bp-empty-state-icon-strength: 11%;
 }

@@ -1,23 +1,7 @@
-import { ajax, Dom, Loc, Runtime, Tag, Text, Type } from 'main.core';
+import { ajax, Dom, Loc, Runtime, Tag, Type } from 'main.core';
 import { Alert } from 'ui.alerts';
 import { AirButtonStyle, Button, ButtonSize } from 'ui.buttons';
 import './css/style.css';
-
-type NoticeButton = {
-	label: string,
-	url: string,
-};
-
-type NoticeDecision = {
-	code: string,
-	title: string,
-	text: string,
-	buttons: NoticeButton[],
-};
-
-// The only decision code this alert draws: every other one belongs to a migration message, and a
-// mailbox that gets one is never offered Bitrix24 Mail here (ERR-008).
-const OFFER_CODE = 'err_1_offer';
 
 /** Where the stored state of the connection is read from: the mailbox itself is never asked. */
 const CONNECTION_COMPONENT = 'bitrix:mail.client.message.list';
@@ -51,8 +35,6 @@ export class ErrorBox
 	#wrapper;
 	#errorLink;
 	#mailboxId;
-	// Only what this alert reads of the show decision: the decision itself is the server's.
-	#migrationNotice: NoticeDecision | null;
 	#alert: Alert | null = null;
 
 	constructor(config)
@@ -61,7 +43,6 @@ export class ErrorBox
 			wrapper = [],
 			errorLink = '',
 			currentMailboxId = null,
-			migrationNotice = null,
 			mailboxConnected = true,
 		} = config;
 
@@ -72,7 +53,6 @@ export class ErrorBox
 
 		this.#wrapper = wrapper;
 		this.#errorLink = errorLink;
-		this.#migrationNotice = migrationNotice;
 
 		top.BX.addCustomEvent('MailClient:syncWasSuccessful', (data) => {
 			this.#onSyncEvent(data, true);
@@ -110,7 +90,7 @@ export class ErrorBox
 
 		// No close button: the alert leaves on its own once the mailbox syncs again (AC-032).
 		this.#alert = new Alert({
-			text: this.#getText(),
+			text: Loc.getMessage('MAIL_ERROR_BOX_MAILBOX_CONNECTION_ERROR'),
 			color: Alert.Color.DANGER,
 			icon: Alert.Icon.DANGER,
 			size: Alert.Size.MD,
@@ -118,7 +98,6 @@ export class ErrorBox
 			// the class the buttons take their colours from the branded background of the portal behind
 			// the section, and a plain button hovers in colours drawn for another surface.
 			customClass: 'ui-alert-mail-error-box --ui-context-content-light',
-			beforeMessageHtml: this.#renderTitle(),
 			afterMessageHtml: this.#renderActions(),
 		});
 
@@ -203,29 +182,6 @@ export class ErrorBox
 		}
 	}
 
-	/** The wording of the offer is the server's (ERR-1); without an offer the alert speaks for itself. */
-	#getText(): string
-	{
-		const offer = this.#getOffer();
-
-		return offer !== null && Type.isStringFilled(offer.text)
-			? Text.encode(offer.text)
-			: Loc.getMessage('MAIL_ERROR_BOX_MAILBOX_CONNECTION_ERROR')
-		;
-	}
-
-	#renderTitle(): HTMLElement | null
-	{
-		const offer = this.#getOffer();
-
-		if (offer === null || !Type.isStringFilled(offer.title))
-		{
-			return null;
-		}
-
-		return Tag.render`<span class="mail-error-box__title">${Text.encode(offer.title)}</span>`;
-	}
-
 	#renderActions(): HTMLElement
 	{
 		const actions = Tag.render`<div class="mail-error-box__actions"></div>`;
@@ -235,15 +191,11 @@ export class ErrorBox
 		return actions;
 	}
 
-	/**
-	 * The way to the mailbox settings is mandatory and comes first (AC-030); after it goes whatever
-	 * the server offered, and nothing at all when it offered nothing.
-	 */
+	/** The settings action belongs to the connection alert. */
 	#getButtons(): Button[]
 	{
 		// The settings of the mailbox are a page of this portal, and a page of the portal opens in place:
-		// a second tab of the same portal reads as "nothing happened". The offer beside it goes the same
-		// way, and two buttons of one alert must not part ways over it.
+
 		const settingsButton = new Button({
 			text: Loc.getMessage('MAIL_ERROR_BOX_SETTINGS_BUTTON'),
 			link: this.#errorLink,
@@ -254,44 +206,6 @@ export class ErrorBox
 			style: AirButtonStyle.FILLED,
 		});
 
-		return [settingsButton, ...this.#getOfferButtons()];
-	}
-
-	/**
-	 * The offer and its wording come from the decision (DTO-01, DTO-02): the alert chooses nothing.
-	 *
-	 * The alert answers no message and has no way to, so a button of the offer is drawn only when it
-	 * carries the address it leads to: one without it would be a button that does nothing at all.
-	 */
-	#getOfferButtons(): Button[]
-	{
-		const offer = this.#getOffer();
-
-		if (offer === null || !Type.isArray(offer.buttons))
-		{
-			return [];
-		}
-
-		return offer.buttons
-			.filter((button) => Type.isStringFilled(button?.label) && Type.isStringFilled(button?.url))
-			.map((button) => new Button({
-				text: button.label,
-				link: button.url,
-				dataset: { testid: 'mail-error-box-offer-btn' },
-				className: 'mail-error-box__action',
-				size: ButtonSize.SMALL,
-				useAirDesign: true,
-				// Outlined and not plain: the two are different offers, not an action and its refusal, and
-				// a plain button on the tinted card of the alert loses its edges and stops looking like one
-				style: AirButtonStyle.OUTLINE,
-			}))
-		;
-	}
-
-	#getOffer(): NoticeDecision | null
-	{
-		const decision = this.#migrationNotice;
-
-		return decision?.code === OFFER_CODE ? decision : null;
+		return [settingsButton];
 	}
 }

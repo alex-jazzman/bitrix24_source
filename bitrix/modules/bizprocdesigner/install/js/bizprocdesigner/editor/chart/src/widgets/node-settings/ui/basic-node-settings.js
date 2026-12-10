@@ -1,4 +1,4 @@
-import { useHistory } from 'ui.block-diagram';
+import { useHistory } from 'bizprocdesigner.block-diagram';
 import { mapState, mapWritableState, mapActions } from 'ui.vue3.pinia';
 import { Outline } from 'ui.icon-set.api.vue';
 
@@ -20,6 +20,7 @@ import {
 	UnreachableOutputsAlert,
 	BrokenLinksAlert,
 } from '../../../features/node-settings';
+import { TestRunNodeSection } from '../../../features/test-run';
 
 import { useFeature, useLoc } from '../../../shared/composables';
 import { type Block, type Port } from '../../../shared/types';
@@ -41,6 +42,7 @@ export const BasicNodeSettings = {
 		DataViewsSection,
 		UnreachableOutputsAlert,
 		BrokenLinksAlert,
+		TestRunNodeSection,
 	},
 	setup(): { getMessage: () => string; ruleIcon: string; makeSnapshot: () => void }
 	{
@@ -56,7 +58,7 @@ export const BasicNodeSettings = {
 	},
 	computed:
 	{
-		...mapState(useDiagramStore, ['connections']),
+		...mapState(useDiagramStore, ['scopeConnections']),
 		...mapState(useNodeSettingsStore, ['block', 'nodeSettings', 'ports']),
 		...mapWritableState(useNodeSettingsStore, ['selectedTabId']),
 		isDataViewsSectionShown(): boolean
@@ -92,11 +94,13 @@ export const BasicNodeSettings = {
 			'setCurrentRule',
 			'deleteRuleSettings',
 			'deletePort',
+			'withPortDeletionBatch',
 		]),
 		...mapActions(useDiagramStore, [
 			'saveDraftWithStatus',
 			'getBlockAncestorsByInputPortId',
 			'deleteConnectionByBlockIdAndPortId',
+			'controlOutputIdsOfInnerPort',
 		]),
 		/**
 		 * Caption of a rules row. The reserved container of a node without input ports is not a port
@@ -115,7 +119,8 @@ export const BasicNodeSettings = {
 			this.setCurrentRule(port);
 		},
 		// A plain output materialized from the canvas is bound to no rule, so the rule-to-output
-		// invariant alone reads it as an orphan. It survives while it still carries connections.
+		// invariant alone reads it as an orphan. It survives while it still carries connections, and
+		// inside a template block while the block leads out of it.
 		isConnectedOutputPort(portId: string): boolean
 		{
 			const port = this.ports.find((p) => p.id === portId);
@@ -124,27 +129,33 @@ export const BasicNodeSettings = {
 				return false;
 			}
 
-			return this.connections.some((connection) => {
+			const hasConnections = this.scopeConnections.some((connection) => {
 				return connection.sourceBlockId === this.block.id && connection.sourcePortId === portId;
 			});
+
+			return hasConnections || this.controlOutputIdsOfInnerPort(this.block.id, portId).length > 0;
 		},
 		async deleteRule(ruleId: string): Promise<void>
 		{
-			const prevConnectionsCount = this.connections.length;
+			const prevConnectionsCount = this.scopeConnections.length;
 			const prevPortsSignature = getPortsSignature(this.ports);
-			this.deletePort(ruleId);
-			const { outputPortsToDelete } = this.deleteRuleSettings(ruleId);
-			outputPortsToDelete.forEach((portId) => {
-				if (this.isConnectedOutputPort(portId))
-				{
-					return;
-				}
+			// The ports leave the canvas together and before the draft save below reads it: the request
+			// of that save is built synchronously (see withPortDeletionBatch).
+			this.withPortDeletionBatch(() => {
+				this.deletePort(ruleId);
+				const { outputPortsToDelete } = this.deleteRuleSettings(ruleId);
+				outputPortsToDelete.forEach((portId) => {
+					if (this.isConnectedOutputPort(portId))
+					{
+						return;
+					}
 
-				this.deletePort(portId);
-				this.deleteConnectionByBlockIdAndPortId(this.block.id, portId);
+					this.deletePort(portId);
+					this.deleteConnectionByBlockIdAndPortId(this.block.id, portId);
+				});
+				this.deleteConnectionByBlockIdAndPortId(this.block.id, ruleId);
 			});
-			this.deleteConnectionByBlockIdAndPortId(this.block.id, ruleId);
-			const isConnectionRemoved = this.connections.length < prevConnectionsCount;
+			const isConnectionRemoved = this.scopeConnections.length < prevConnectionsCount;
 			if (isConnectionRemoved)
 			{
 				await this.saveDraftWithStatus();
@@ -199,6 +210,7 @@ export const BasicNodeSettings = {
 					<BrokenLinksAlert section="relations"/>
 				</template>
 			</RelationsBlock>
+			<TestRunNodeSection v-if="block" :blockId="block.id"/>
 		</EditNodeSettingsForm>
 	`,
 };

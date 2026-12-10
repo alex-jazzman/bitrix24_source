@@ -9,10 +9,10 @@ return [
 	'js' => 'dist/notification-panel.bundle.js',
 	'rel' => [
 		'main.core',
-		'ui.icon-set.api.core',
 		'main.core.events',
 		'main.popup',
 		'ui.design-tokens',
+		'ui.icon-set.api.core',
 	],
 	'skip_core' => false,
 ];

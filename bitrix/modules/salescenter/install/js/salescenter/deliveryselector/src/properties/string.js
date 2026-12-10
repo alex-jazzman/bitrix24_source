@@ -4,6 +4,7 @@ export default {
 		initValue: {required: false},
 		settings: {required: false},
 		options: {required: false},
+		disabled: { required: false, type: Boolean, default: false },
 	},
 	created()
 	{
@@ -31,8 +32,23 @@ export default {
 	},
 	template: `
 		<div class="ui-ctl ui-ctl-w100">
-			<textarea v-if="isMultiline" @input="onInput" :name="name" class="ui-ctl-element salescenter-delivery-comment-textarea" rows="1">{{value}}</textarea>
-			<input v-else @input="onInput" type="text" :name="name" :value="value" class="ui-ctl-element ui-ctl-textbox" />
+			<textarea
+				v-if="isMultiline"
+				@input="onInput"
+				:name="name"
+				:disabled="disabled"
+				class="ui-ctl-element salescenter-delivery-comment-textarea"
+				rows="1"
+			>{{value}}</textarea>
+			<input
+				v-else
+				@input="onInput"
+				type="text"
+				:name="name"
+				:value="value"
+				:disabled="disabled"
+				class="ui-ctl-element ui-ctl-textbox"
+			/>
 		</div>					
 	`
 };

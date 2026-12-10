@@ -5,7 +5,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 (function (exports, main_core, main_core_events, ui_vue3, im_v2_application_core, im_v2_const, im_v2_lib_access, im_v2_lib_analytics, im_v2_lib_bulkActions, im_v2_lib_channel, im_v2_lib_feature, im_v2_lib_folder, im_v2_lib_localStorage, im_v2_lib_logger, im_v2_provider_service_chat, im_v2_provider_service_message) {
 	'use strict';
 
-	const TypesWithoutContext = new Set([im_v2_const.ChatType.comment]);
 	const LayoutsWithoutLastOpenedElement = new Set([im_v2_const.Layout.channel, im_v2_const.Layout.market, im_v2_const.Layout.taskComments]);
 	class LayoutManager {
 		static #instance;
@@ -44,6 +43,16 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			}
 			this.#sendAnalytics(config);
 			return im_v2_application_core.Core.getStore().dispatch('application/setLayout', config);
+		}
+
+		// Hands the panel of comments the post to load and the reply to scroll to. The panel is force-closed
+		// by every change of the layout, so the caller writes the layout of the channel first and only then
+		// asks for the context -- see `Opener.openChannelComments`.
+		openChannelComments(postId, contextId) {
+			this.#emitter.emit(im_v2_const.EventType.dialog.openComments, {
+				messageId: postId,
+				contextId
+			});
 		}
 		restoreOriginLayout(newEntityId) {
 			let originLayout = this.#originLayout ?? im_v2_lib_folder.FolderManager.getDefaultLayout() ?? {
@@ -126,14 +135,17 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			this.clearCurrentLayoutEntityId();
 			this.deleteLastOpenedElementById(dialogId);
 		}
+
+		// The context of a layout belongs to the chat that layout opened, and a feed of a discussion - a
+		// thread or the comments of a channel - is mounted over that same layout with a chat of its own.
+		// Asking for the type of the chat is not enough: it is the ownership of the message that decides,
+		// and a feed of a discussion takes the context of its own through a prop.
 		isChatContextAvailable(dialogId) {
-			if (!this.getLayout().contextId) {
-				return false;
-			}
 			const {
-				type
-			} = this.#getChat(dialogId);
-			return !TypesWithoutContext.has(type);
+				entityId,
+				contextId
+			} = this.getLayout();
+			return Boolean(contextId) && entityId === dialogId.toString();
 		}
 		destroy() {
 			this.#emitter.unsubscribe(im_v2_const.EventType.dialog.goToMessageContext, this.#onGoToMessageContext);
@@ -163,7 +175,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			return Object.values(im_v2_const.Layout).includes(layoutName);
 		}
 		isChatLayout(layoutName) {
-			const chatLayouts = new Set([im_v2_const.Layout.chat, im_v2_const.Layout.channel, im_v2_const.Layout.copilot, im_v2_const.Layout.openlines, im_v2_const.Layout.openlinesV2, im_v2_const.Layout.collab, im_v2_const.Layout.taskComments, im_v2_const.Layout.vibecodeApp, im_v2_const.Layout.folder, im_v2_const.Layout.folderAll]);
+			const chatLayouts = new Set([im_v2_const.Layout.chat, im_v2_const.Layout.channel, im_v2_const.Layout.copilot, im_v2_const.Layout.openlines, im_v2_const.Layout.openlinesV2, im_v2_const.Layout.collab, im_v2_const.Layout.taskComments, im_v2_const.Layout.meeting, im_v2_const.Layout.vibecodeApp, im_v2_const.Layout.folder, im_v2_const.Layout.folderAll]);
 			return chatLayouts.has(layoutName);
 		}
 		isChatFormLayout(layoutName) {
@@ -182,7 +194,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				dialogId,
 				messageId
 			} = event.getData();
-			if (this.getLayout().entityId === dialogId) {
+			this.#uncoverFeedOfMessageContext(dialogId);
+			if (this.#isChatOpen(dialogId)) {
 				return;
 			}
 			const sourceChat = im_v2_application_core.Core.getStore().getters['chats/get'](dialogId);
@@ -191,6 +204,23 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				return;
 			}
 			void this.#loadChatAndOpenMessageContext(dialogId, messageId);
+		}
+
+		/**
+		 * The panel of a thread has a second width, and at it the panel lies over the feed of its own
+		 * parent: a jump into that feed would land behind the panel and read as nothing happening. The
+		 * width is given back before the scrolling starts, and the thread stays open - the message and the
+		 * discussion it was reached from are meant to be seen side by side.
+		 *
+		 * Only the feed the panel covers is freed. A jump inside the thread itself - a quote of one reply
+		 * to another - is shown by the panel and keeps the width it is read at.
+		 */
+		#uncoverFeedOfMessageContext(dialogId) {
+			const store = im_v2_application_core.Core.getStore();
+			if (!store.getters['messages/comments/isThreadPanelExpandedForParent'](dialogId)) {
+				return;
+			}
+			void store.dispatch('messages/comments/setThreadPanelExpanded', false);
 		}
 		async #loadChatAndOpenMessageContext(dialogId, messageId) {
 			try {
@@ -210,7 +240,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			}
 			const ContextLayoutByChatType = {
 				[im_v2_const.ChatType.taskComments]: im_v2_const.Layout.taskComments,
-				[im_v2_const.ChatType.lines]: im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.openLinesV2) ? im_v2_const.Layout.openlinesV2 : im_v2_const.Layout.openlines
+				[im_v2_const.ChatType.lines]: im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.openLinesV2) ? im_v2_const.Layout.openlinesV2 : im_v2_const.Layout.openlines,
+				// A meeting chat has a section of its own only while the meetings folder stands in the strip;
+				// with it gated off the answer is null and the chat goes where every plain chat goes.
+				[im_v2_const.ChatType.calendar]: im_v2_lib_folder.FolderManager.getVisibleSystemFolderLayout(im_v2_const.SystemFolderCode.meeting)
 			};
 
 			// A chat of a special type opens in its own section; everything else opens where regular chats
@@ -261,6 +294,22 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				im_v2_lib_logger.Logger.error('LayoutManager: comment message context load failed', commentChatId, error);
 				return 0;
 			});
+		}
+
+		// the chat of the layout, or the comments open over its channel
+		#isChatOpen(dialogId) {
+			if (this.getLayout().entityId === dialogId) {
+				return true;
+			}
+			const {
+				getters
+			} = im_v2_application_core.Core.getStore();
+			const chat = getters['chats/get'](dialogId);
+			if (chat?.type !== im_v2_const.ChatType.comment) {
+				return false;
+			}
+			const postId = getters['messages/comments/getMessageIdByChatId'](chat.chatId);
+			return getters['messages/comments/areOpenedForChannelPost'](postId);
 		}
 		#onDesktopReload() {
 			this.saveCurrentLayout();
@@ -326,7 +375,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			return sameLayout && sameEntityId;
 		}
 		#handleLayoutChange() {
-			this.#closeChannelComments();
+			this.#closeOpenedComments();
 			this.#handleChatChange();
 		}
 		#handleChatChange() {
@@ -343,7 +392,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				entityId: dialogId,
 				contextId
 			} = config;
-			this.#closeChannelComments();
+			this.#closeOpenedComments();
 			if (contextId) {
 				this.#emitter.emit(im_v2_const.EventType.dialog.goToMessageContext, {
 					messageId: contextId,
@@ -354,14 +403,16 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		#clearBulkActionsCollection() {
 			im_v2_lib_bulkActions.BulkActionsManager.getInstance().clearCollection();
 		}
-		#closeChannelComments() {
+		#closeOpenedComments() {
 			const {
 				entityId: dialogId = ''
 			} = this.getLayout();
 			const isChannelOpened = im_v2_lib_channel.ChannelManager.isChannel(dialogId);
 			if (isChannelOpened) {
 				this.#emitter.emit(im_v2_const.EventType.dialog.closeComments);
+				return;
 			}
+			void im_v2_application_core.Core.getStore().dispatch('messages/comments/setThreadPanelClosed');
 		}
 		async #handleContextAccess(config) {
 			const {

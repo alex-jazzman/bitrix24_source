@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Disk = this.BX.Disk || {};
-(function (exports, main_core) {
+(function (exports, main_core, disk_viewer_markdownDocument) {
 	'use strict';
 
 	/**
@@ -11,21 +11,15 @@ this.BX.Disk = this.BX.Disk || {};
 	 *
 	 * Follows the standard viewer flow: loadData() fetches the rendered html through
 	 * the engine action, so a failure rejects into the controller's processError
-	 * (standard error block + download fallback). The html is injected via the
-	 * iframe srcdoc to keep the sandbox isolation of untrusted user content.
-	 *
-	 * Mermaid can't run in the no-scripts iframe, so the server returns diagram sources apart
-	 * from the html; we render them to SVG here (parent frame) and swap them into placeholders.
+	 * (standard error block + download fallback). The request, the Mermaid rendering and
+	 * the sandboxed frame are shared with the Markdown page (disk.viewer.markdown-document).
 	 */
 
-	// Must match MarkdownRenderService::MERMAID_PLACEHOLDER_PREFIX/SUFFIX on the server.
-	const MERMAID_PLACEHOLDER_PREFIX = '[[DISK_MERMAID_PLACEHOLDER::';
-	const MERMAID_PLACEHOLDER_SUFFIX = ']]';
 	class MarkdownItem extends BX.UI.Viewer.Item {
 		constructor(options) {
-			options = options || {};
-			super(options);
-			this.markdownUrl = options.markdownUrl || null;
+			const itemOptions = options || {};
+			super(itemOptions);
+			this.markdownUrl = itemOptions.markdownUrl || null;
 			this.html = null;
 		}
 		setPropertiesByNode(node) {
@@ -57,54 +51,11 @@ this.BX.Disk = this.BX.Disk || {};
 		}
 
 		// Rejects only when the document can't be fetched; diagram failures degrade in renderDiagrams().
-		async fetchAndRender() {
-			const response = await main_core.ajax.promise({
-				url: this.markdownUrl,
-				method: 'GET',
-				dataType: 'json'
-			});
-			if (!response || !response.data || !response.data.html) {
-				throw new Error('Empty markdown render response');
-			}
-			const diagrams = Array.isArray(response.data.diagrams) ? response.data.diagrams : [];
-			return this.renderDiagrams(response.data.html, diagrams);
+		fetchAndRender() {
+			return disk_viewer_markdownDocument.loadMarkdownDocument(this.markdownUrl);
 		}
-
-		// ui.mermaid (~4MB) is loaded lazily, only when the document actually contains diagrams.
-		async renderDiagrams(html, diagrams) {
-			if (diagrams.length === 0) {
-				return html;
-			}
-			let mermaid = null;
-			try {
-				({
-					mermaid
-				} = await main_core.Runtime.loadExtension('ui.mermaid'));
-				mermaid.initialize({
-					startOnLoad: false,
-					securityLevel: 'strict',
-					theme: 'default'
-				});
-			} catch {
-				// Extension unavailable: degrade to showing each diagram's source instead of a raw token.
-				return diagrams.reduce((acc, source, index) => substitute(acc, index, errorBlock(source)), html);
-			}
-			let result = html;
-			for (const [index, source] of diagrams.entries()) {
-				let replacement = errorBlock(source);
-				try {
-					// Sequential: mermaid keeps global render state, so diagrams render one at a time.
-					// eslint-disable-next-line no-await-in-loop
-					const {
-						svg
-					} = await mermaid.render(`disk-md-diagram-${index}`, source);
-					replacement = `<div class="disk-markdown-diagram">${svg}</div>`;
-				} catch {
-					// keep the source fallback assigned above
-				}
-				result = substitute(result, index, replacement);
-			}
-			return result;
+		renderDiagrams(html, diagrams) {
+			return disk_viewer_markdownDocument.renderDiagrams(html, diagrams);
 		}
 		render() {
 			this.contentNode = main_core.Tag.render`<div class="ui-viewer-item-document-content --markdown"></div>`;
@@ -114,32 +65,11 @@ this.BX.Disk = this.BX.Disk || {};
 			return this.contentNode;
 		}
 		renderFormatted() {
-			const iframe = main_core.Tag.render`
-			<iframe
-				class="disk-viewer-markdown-frame"
-				sandbox="allow-popups allow-popups-to-escape-sandbox"
-				referrerpolicy="no-referrer"
-			></iframe>
-		`;
-			iframe.srcdoc = this.html;
-			return iframe;
+			return disk_viewer_markdownDocument.createMarkdownFrame(this.html, this.getTitle());
 		}
-	}
-
-	// Function replacement (not a string) so `$&`, `$$` etc. in the svg/source aren't treated as
-	// special replacement patterns and reinjected into the html.
-	function substitute(html, index, replacement) {
-		const token = `${MERMAID_PLACEHOLDER_PREFIX}${index}${MERMAID_PLACEHOLDER_SUFFIX}`;
-		return html.replaceAll(token, () => replacement);
-	}
-	function errorBlock(source) {
-		return `<pre class="disk-markdown-diagram--error">${escapeHtml(source)}</pre>`;
-	}
-	function escapeHtml(text) {
-		return String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 	}
 
 	exports.MarkdownItem = MarkdownItem;
 
-})(this.BX.Disk.Viewer = this.BX.Disk.Viewer || {}, BX);
+})(this.BX.Disk.Viewer = this.BX.Disk.Viewer || {}, BX, BX.Disk.Viewer.MarkdownDocument);
 //# sourceMappingURL=disk.markdown-item.bundle.js.map

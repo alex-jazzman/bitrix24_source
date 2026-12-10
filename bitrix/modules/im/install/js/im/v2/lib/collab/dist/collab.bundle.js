@@ -55,6 +55,15 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		return candidate.chatId > best.chatId;
 	}
 
+	const showsNestedPreview = dialogId => {
+		if (!im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isCollabPreviewSourceEnabled)) {
+			return false;
+		}
+		const chat = im_v2_application_core.Core.getStore().getters['chats/get'](dialogId);
+		const shownChatId = im_v2_application_core.Core.getStore().getters['recent/getShownChatId'](dialogId);
+		return Boolean(chat?.chatId) && shownChatId > 0 && shownChatId !== chat.chatId;
+	};
+
 	const CollabManager = {
 		isCurrentUserGuest() {
 			const {
@@ -172,6 +181,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	exports.CollabManager = CollabManager;
 	exports.collectCollabTransitionCandidates = collectCollabTransitionCandidates;
 	exports.selectCollabTransitionTarget = selectCollabTransitionTarget;
+	exports.showsNestedPreview = showsNestedPreview;
 
 })(this.BX.Messenger.v2.Lib = this.BX.Messenger.v2.Lib || {}, BX, BX.Messenger.v2.Application, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Const, BX.Messenger.v2.Lib);
 //# sourceMappingURL=collab.bundle.js.map

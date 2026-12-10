@@ -2,21 +2,60 @@ import { Loc, Type } from 'main.core';
 import { DateTimeFormat } from 'main.date';
 import { AirButtonStyle, ButtonSize } from 'ui.buttons';
 import { MessageBox } from 'ui.dialogs.messagebox';
+import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import { AlertDesign } from 'ui.system.alert';
 import { Alert } from 'ui.system.alert.vue';
+import { Text2Xs } from 'ui.system.typography.vue';
 import { Button as UiButton } from 'ui.vue3.components.button';
 import { mapActions, mapState } from 'ui.vue3.pinia';
 
-import { diagramStore as useDiagramStore } from '../../../../entities/blocks';
+import { diagramStore as useDiagramStore, VersionDiffMark } from '../../../../entities/blocks';
 import { useVersionHistoryStore } from '../../../../entities/blocks/stores/version-history';
+import { useCommonNodeSettingsStore } from '../../../../entities/common-node-settings';
+import { useNodeSettingsStore } from '../../../../entities/node-settings';
+import { announce } from '../../../../shared/a11y';
 
-// No design for the bars exists yet, so the layout stays a single flex row
-// instead of a stylesheet that would be rewritten together with the first UX iteration.
-const BAR_LAYOUT_STYLE = 'display: flex; align-items: center; gap: 12px; flex-wrap: wrap;';
+import './version-view-bar.css';
+
+export const VERSION_VIEW_BAR_LEGEND_COLLAPSED_KEY = 'bizprocdesigner.editor.versionViewBar.legendCollapsed';
+
+const ICON_SIZE = 16;
 
 function loc(phraseCode: string, replacements: ?Object): string
 {
 	return Loc.getMessage(phraseCode, replacements) ?? '';
+}
+
+// Storage may be blocked (private mode); the legend then simply starts expanded.
+function readLegendCollapsed(): boolean
+{
+	try
+	{
+		return localStorage.getItem(VERSION_VIEW_BAR_LEGEND_COLLAPSED_KEY) === '1';
+	}
+	catch
+	{
+		return false;
+	}
+}
+
+function writeLegendCollapsed(isCollapsed: boolean): void
+{
+	try
+	{
+		if (isCollapsed)
+		{
+			localStorage.setItem(VERSION_VIEW_BAR_LEGEND_COLLAPSED_KEY, '1');
+		}
+		else
+		{
+			localStorage.removeItem(VERSION_VIEW_BAR_LEGEND_COLLAPSED_KEY);
+		}
+	}
+	catch
+	{
+		// storage unavailable: the choice lasts until reload
+	}
 }
 
 export function showVersionRestoreDialog(versionNumber: ?number, onConfirm: () => void): void
@@ -41,7 +80,10 @@ export const VersionViewBar = {
 	name: 'VersionViewBar',
 	components: {
 		Alert,
+		BIcon,
+		Text2Xs,
 		UiButton,
+		VersionDiffMark,
 	},
 	setup(): Object
 	{
@@ -49,12 +91,32 @@ export const VersionViewBar = {
 			AirButtonStyle,
 			AlertDesign,
 			ButtonSize,
-			BAR_LAYOUT_STYLE,
+			ICON_SIZE,
+		};
+	},
+	data(): Object
+	{
+		return {
+			isLegendCollapsed: readLegendCollapsed(),
 		};
 	},
 	computed: {
-		...mapState(useDiagramStore, ['isRestoreInProgress', 'canRestoreVersion']),
-		...mapState(useVersionHistoryStore, ['selectedVersion', 'selectedAuthorName']),
+		...mapState(useDiagramStore, ['isRestoreInProgress', 'isVersionViewTransitionInProgress', 'canRestoreVersion']),
+		...mapState(useVersionHistoryStore, [
+			'selectedVersion',
+			'selectedAuthorName',
+			'hasDifferences',
+			'isDifferencesLoaded',
+			'diffSummary',
+		]),
+		...mapState(useCommonNodeSettingsStore, { isCommonNodeSettingsOpen: 'isVisible' }),
+		...mapState(useNodeSettingsStore, { isComplexNodeSettingsOpen: 'isShown' }),
+		// The bar overlaps the header of the node settings panel, so it stays one line high while
+		// the panel is open; the stored collapsed choice is left as is.
+		isLegendAvailable(): boolean
+		{
+			return this.hasDifferences && !this.isCommonNodeSettingsOpen && !this.isComplexNodeSettingsOpen;
+		},
 		versionNumber(): ?number
 		{
 			return this.selectedVersion?.versionNumber ?? null;
@@ -90,6 +152,32 @@ export const VersionViewBar = {
 				: loc('BIZPROCDESIGNER_EDITOR_VERSION_HISTORY_NO_DATA')
 			;
 		},
+		legendToggleText(): string
+		{
+			return this.isLegendCollapsed
+				? loc('BIZPROCDESIGNER_EDITOR_VERSION_DIFF_LEGEND_EXPAND')
+				: loc('BIZPROCDESIGNER_EDITOR_VERSION_DIFF_LEGEND_COLLAPSE')
+			;
+		},
+		legendToggleIcon(): string
+		{
+			return this.isLegendCollapsed ? Outline.CHEVRON_DOWN_S : Outline.CHEVRON_TOP_S;
+		},
+	},
+	watch: {
+		isDifferencesLoaded: {
+			handler(isDifferencesLoaded: boolean): void
+			{
+				if (isDifferencesLoaded)
+				{
+					announce(loc('BIZPROCDESIGNER_EDITOR_VERSION_DIFF_ANNOUNCE', {
+						'#NEW#': this.diffSummary.newCount,
+						'#CHANGED#': this.diffSummary.changedCount,
+					}));
+				}
+			},
+			immediate: true,
+		},
 	},
 	mounted(): void
 	{
@@ -119,6 +207,11 @@ export const VersionViewBar = {
 		{
 			void this.exitVersionView();
 		},
+		toggleLegend(): void
+		{
+			this.isLegendCollapsed = !this.isLegendCollapsed;
+			writeLegendCollapsed(this.isLegendCollapsed);
+		},
 	},
 	template: `
 		<Alert
@@ -127,7 +220,7 @@ export const VersionViewBar = {
 			:design="AlertDesign.tinted"
 			data-testid="bizprocdesigner-editor-version-view-bar"
 		>
-			<div :style="BAR_LAYOUT_STYLE">
+			<div class="bizprocdesigner-editor-version-view-bar">
 				<span>{{ title }}</span>
 				<span>{{ meta }}</span>
 				<UiButton
@@ -142,10 +235,35 @@ export const VersionViewBar = {
 					:text="loc('BIZPROCDESIGNER_EDITOR_VERSION_VIEW_BAR_BACK')"
 					:style="AirButtonStyle.PLAIN"
 					:size="ButtonSize.EXTRA_SMALL"
-					:disabled="isRestoreInProgress"
+					:disabled="isRestoreInProgress || isVersionViewTransitionInProgress"
 					:dataset="{ testid: 'bizprocdesigner-editor-version-view-bar-back' }"
 					@click="handleBack"
 				/>
+				<button
+					v-if="isLegendAvailable"
+					type="button"
+					class="bizprocdesigner-editor-version-view-bar__legend-toggle"
+					:aria-expanded="!isLegendCollapsed"
+					data-testid="bizprocdesigner-editor-version-view-bar-legend-toggle"
+					@click="toggleLegend"
+				>
+					<Text2Xs>{{ legendToggleText }}</Text2Xs>
+					<BIcon :name="legendToggleIcon" :size="ICON_SIZE"/>
+				</button>
+			</div>
+			<div
+				v-if="isLegendAvailable && !isLegendCollapsed"
+				class="bizprocdesigner-editor-version-view-bar__legend"
+				data-testid="bizprocdesigner-editor-version-view-bar-legend"
+			>
+				<span class="bizprocdesigner-editor-version-view-bar__legend-item">
+					<VersionDiffMark category="new"/>
+					<span>{{ loc('BIZPROCDESIGNER_EDITOR_VERSION_DIFF_LEGEND_NEW') }}</span>
+				</span>
+				<span class="bizprocdesigner-editor-version-view-bar__legend-item">
+					<VersionDiffMark category="changed"/>
+					<span>{{ loc('BIZPROCDESIGNER_EDITOR_VERSION_DIFF_LEGEND_CHANGED') }}</span>
+				</span>
 			</div>
 		</Alert>
 	`,

@@ -13,11 +13,12 @@ import {
 } from 'im.v2.const';
 import { Analytics } from 'im.v2.lib.analytics';
 import { Feature, FeatureManager } from 'im.v2.lib.feature';
-import { PlaybackPauseReason, PlaybackRate, PlaybackService, type PlaybackTrack } from 'im.v2.lib.playback';
+import { PlaybackRate, type PlaybackTrack } from 'im.v2.lib.playback';
 import { Utils } from 'im.v2.lib.utils';
 
 import { Playlist, type PlaylistTrack } from '../classes/playlist';
-import { buildPlaybackTrack, buildPlaybackView, type PlaybackView } from '../lib/playback-mapping';
+import { ServicePlaybackView } from '../classes/service-playback-view';
+import { buildPlaybackTrack, type PlaybackView } from '../lib/playback-mapping';
 import { PlayerControlButton } from './elements/control-button/control-button';
 import { PlayerRateButton } from './elements/rate-button/rate-button';
 import { getRandomWaveformIndex, Timeline } from './elements/timeline/timeline';
@@ -30,7 +31,6 @@ type PlaybackCommands = {
 	toggle: () => void,
 	changeRate: () => void,
 	seek: (progress: number) => void,
-	playNext: () => void,
 };
 
 // @vue/component
@@ -123,17 +123,13 @@ export const AudioPlayer = {
 		{
 			return FeatureManager.isFeatureAvailable(Feature.isBackgroundAudioPlaybackAvailable);
 		},
-		playbackService(): PlaybackService
-		{
-			return PlaybackService.getInstance();
-		},
 		dialogId(): string
 		{
 			return this.$store.getters['chats/getByChatId'](this.file.chatId)?.dialogId ?? '';
 		},
 		playback(): PlaybackView
 		{
-			return this.isServicePlaybackEnabled ? this.servicePlayback : this.legacyPlayback;
+			return this.isServicePlaybackEnabled ? this.serviceView.getView(this.timeTotal) : this.legacyPlayback;
 		},
 		playbackCommands(): PlaybackCommands
 		{
@@ -141,9 +137,8 @@ export const AudioPlayer = {
 			{
 				return {
 					toggle: this.toggleServicePlayback,
-					changeRate: this.changeServiceRate,
+					changeRate: () => this.serviceView.changeRate(),
 					seek: this.seekServicePlayback,
-					playNext: this.startServicePlayback,
 				};
 			}
 
@@ -151,26 +146,16 @@ export const AudioPlayer = {
 				toggle: this.toggleLegacyPlayback,
 				changeRate: this.changeLegacyRate,
 				seek: this.seekLegacyPlayback,
-				playNext: this.play,
 			};
-		},
-		servicePlayback(): PlaybackView
-		{
-			return buildPlaybackView(this.playbackService, this.file.id, this.timeTotal);
-		},
-		isCurrentRecordOfThisSurface(): boolean
-		{
-			return this.playbackService.isCurrentFile(this.file.id)
-				&& this.playbackService.getSnapshot()?.scope === this.playlistScope;
 		},
 		waveformIndex(): number
 		{
-			if (!this.isServicePlaybackEnabled || !this.playbackService.isCurrentFile(this.file.id))
+			if (!this.isServicePlaybackEnabled || !this.serviceView.isCurrent())
 			{
 				return this.ownWaveformIndex;
 			}
 
-			return this.playbackService.getSnapshot()?.waveformIndex ?? this.ownWaveformIndex;
+			return this.serviceView.getSnapshot()?.waveformIndex ?? this.ownWaveformIndex;
 		},
 		legacyPlayback(): PlaybackView
 		{
@@ -228,6 +213,16 @@ export const AudioPlayer = {
 	{
 		this.currentRate = PlaybackRate.get();
 		this.ownWaveformIndex = getRandomWaveformIndex();
+		if (this.isServicePlaybackEnabled)
+		{
+			this.serviceView = new ServicePlaybackView({
+				getAddress: () => ({ messageId: this.messageId, fileId: this.file.id }),
+				getScope: () => this.playlistScope,
+				emitter: this.getEmitter(),
+				buildTrack: () => this.getPlaybackTrack(),
+				scrollIntoView: () => this.scrollIntoView(),
+			});
+		}
 
 		Playlist.getInstance(this.playlistScope).register(this.playlistTrack());
 		this.subscribeToEvents();
@@ -251,29 +246,27 @@ export const AudioPlayer = {
 	{
 		subscribeToEvents()
 		{
-			this.getEmitter().subscribe(EventType.player.playNext, this.onPlayNext);
-
 			if (this.isServicePlaybackEnabled)
 			{
-				EventEmitter.subscribe(EventType.playback.onTrackEnded, this.onTrackEnded);
+				this.serviceView.attach();
 
 				return;
 			}
 
+			this.getEmitter().subscribe(EventType.player.playNext, this.onPlayNext);
 			this.getEmitter().subscribe(EventType.audioPlayer.pause, this.onPause);
 			EventEmitter.subscribe(EventType.player.rateChange, this.onRateChange);
 		},
 		unsubscribeFromEvents()
 		{
-			this.getEmitter().unsubscribe(EventType.player.playNext, this.onPlayNext);
-
 			if (this.isServicePlaybackEnabled)
 			{
-				EventEmitter.unsubscribe(EventType.playback.onTrackEnded, this.onTrackEnded);
+				this.serviceView.detach();
 
 				return;
 			}
 
+			this.getEmitter().unsubscribe(EventType.player.playNext, this.onPlayNext);
 			this.getEmitter().unsubscribe(EventType.audioPlayer.pause, this.onPause);
 			EventEmitter.unsubscribe(EventType.player.rateChange, this.onRateChange);
 		},
@@ -284,42 +277,13 @@ export const AudioPlayer = {
 				return;
 			}
 
-			if (this.playback.isPlaying)
-			{
-				this.playbackService.pause(PlaybackPauseReason.manual);
-
-				return;
-			}
-
-			this.startServicePlayback();
-		},
-		startServicePlayback()
-		{
-			if (this.isCurrentRecordOfThisSurface && this.playbackService.canResume())
-			{
-				this.playbackService.resume();
-
-				return;
-			}
-
-			this.playbackService.play(this.getPlaybackTrack());
-		},
-		changeServiceRate()
-		{
-			const { rate } = this.playbackService.getState();
-
-			this.playbackService.setRate(PlaybackRate.getNext(rate));
+			this.serviceView.toggle();
 		},
 		seekServicePlayback(progress: number)
 		{
 			const position = this.playback.timeTotal / 100 * progress;
 
-			if (!this.isCurrentRecordOfThisSurface)
-			{
-				this.startServicePlayback();
-			}
-
-			this.playbackService.seek(position);
+			this.serviceView.seek(position);
 		},
 		getPlaybackTrack(): PlaybackTrack
 		{
@@ -449,22 +413,12 @@ export const AudioPlayer = {
 				return;
 			}
 
-			this.$refs.body?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-			this.playbackCommands.playNext();
+			this.scrollIntoView();
+			this.play();
 		},
-		onTrackEnded(event: BaseEvent)
+		scrollIntoView()
 		{
-			const { fileId, scope } = event.getData();
-
-			if (fileId !== this.file.id || scope !== this.playlistScope)
-			{
-				return;
-			}
-
-			Playlist.getInstance(scope).onFileEnded({
-				file: this.file,
-				context: { emitter: this.getEmitter() },
-			});
+			this.$refs.body?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 		},
 		source(): HTMLAudioElement
 		{

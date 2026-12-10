@@ -12,7 +12,7 @@ if ($GLOBALS['USER']->CanDoOperation('edit_php'))
 }
 
 $site_template = false;
-$site = ($_REQUEST["site"] <> ''? $_REQUEST["site"] : ($_REQUEST["src_site"] <> ''? $_REQUEST["src_site"] : false));
+$site = (!empty($_REQUEST["site"]) ? $_REQUEST["site"] : (!empty($_REQUEST["src_site"]) ? $_REQUEST["src_site"] : false));
 if($site !== false)
 {
 	$rsSiteTemplates = CSite::GetTemplateList($site);
@@ -79,7 +79,7 @@ else
 		"PARENT" => "PARAMS",
 	);
 
-	if ($arCurrentValues["AREA_FILE_SHOW"] == "sect")
+	if (isset($arCurrentValues["AREA_FILE_SHOW"]) && $arCurrentValues["AREA_FILE_SHOW"] == "sect")
 	{
 		$arComponentParameters["PARAMETERS"]["AREA_FILE_RECURSIVE"] = array(
 			"NAME" => GetMessage("MAIN_INCLUDE_AREA_FILE_RECURSIVE"), 

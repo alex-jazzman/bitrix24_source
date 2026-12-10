@@ -5,46 +5,58 @@ declare(strict_types=1);
 namespace Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Service;
 
 use Bitrix\Bizproc\Api\Enum\Template\WorkflowTemplateType;
+use Bitrix\Bizproc\Workflow\Template\AgentOwnedMetadata;
+use Bitrix\Bizproc\Workflow\Template\Converter\NodesToTemplate;
 use Bitrix\Bizproc\Workflow\Template\EO_WorkflowTemplateDraft;
-use Bitrix\Bizproc\Workflow\Template\Entity\EO_WorkflowTemplate;
 use Bitrix\Bizproc\Workflow\Template\Entity\WorkflowTemplateTable;
 use Bitrix\Bizproc\Workflow\Template\WorkflowTemplateDraftTable;
 use Bitrix\BizprocDesigner\Internal\Config\Feature;
 use Bitrix\BizprocDesigner\Internal\Entity\DocumentDescription;
 use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Entity\AgentTemplate;
+use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Entity\PoolSnapshot;
 use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Entity\WorkflowTemplateIdentifier;
 use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Enum\RequestSource;
+use Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Validator\PoolBlockMatcher;
 use Bitrix\BizprocDesigner\Internal\Service\Container;
 use Bitrix\Main\ArgumentException;
 use Bitrix\Main\DI\Exception\CircularDependencyException;
 use Bitrix\Main\DI\Exception\ServiceNotFoundException;
 use Bitrix\Main\ObjectNotFoundException;
 use Bitrix\Main\ObjectPropertyException;
+use Bitrix\Main\ORM\Query\Query;
 use Bitrix\Main\SystemException;
 use Psr\Container\NotFoundExceptionInterface;
 
 final class AgentWorkflowResolverService
 {
+	/** Scalar header of the template row: what resolving an identifier and the effective metadata need. */
+	private const HEADER_COLUMNS = ['ID', 'MODULE_ID', 'ENTITY', 'DOCUMENT_TYPE', 'NAME', 'DESCRIPTION', 'MODIFIED'];
+
+	/** Content of the template row: the graph, its definitions and the autostart mode. */
+	private const CONTENT_COLUMNS = ['TEMPLATE', 'PARAMETERS', 'VARIABLES', 'CONSTANTS', 'AUTO_EXECUTE'];
+
 	private readonly AiAssistantWorkflowTemplateConverterService $converterService;
 
 	/**
-	 * @var array<int, EO_WorkflowTemplate|null> request-scoped memo of the bound template row. One reverse call
-	 *      reads it twice - once to resolve the identifier, once to build the enforcement baseline - and the
-	 *      published row cannot change in between (push only ever writes a draft).
+	 * Request-scoped memos of the bound template row, both keyed by template id and read under one contour filter
+	 * ({@see self::contourQuery()}); null records that the contour has no such row.
+	 *
+	 * The header ({@see self::HEADER_COLUMNS}) is read by {@see self::resolveByTemplateId()} and
+	 * {@see self::getEffectiveMetadata()}, so an operation that needs the header alone never unpacks the blobs. The
+	 * content ({@see self::CONTENT_COLUMNS}) is read lazily by the first reader of the graph, the constants or the
+	 * activity names - with or without a resolve - once per request: every reader then assembles the enforcement
+	 * baseline from one and the same version, and the published row cannot change in between (push only ever writes
+	 * a draft). {@see self::forgetTemplate()} drops both.
+	 *
+	 * @var array<int, array<string, mixed>|null>
 	 */
-	private array $templateById = [];
+	private array $templateHeaderById = [];
 
-	/**
-	 * @var array<int, array> request-scoped memo of the TEMPLATE_DATA blob of a draft. One reverse push reads it
-	 *      three times - for the constants the declaration ceiling is measured against
-	 *      ({@see self::getDraftConstants()}), for the graph the agent was handed
-	 *      ({@see self::getDraftOrTemplateData()}) and for the meta fields the write carries over
-	 *      ({@see AgentDraftService::saveAndPush()}) - and all three readings happen before that push writes
-	 *      anything. Unlike the published row above, a draft IS what a push writes, so the writer drops the entry
-	 *      afterwards ({@see self::forgetDraftTemplateData()}) and a second push of the same process reads the blob
-	 *      it left - as does the read-back the push answers with.
-	 */
-	private array $draftTemplateDataById = [];
+	/** @var array<int, array<string, mixed>|null> {@see self::$templateHeaderById} */
+	private array $templateContentById = [];
+
+	/** @var array<int, array{TEMPLATE_DATA: array, STATUS: int}> */
+	private array $draftRowById = [];
 
 	public function __construct(
 		?AiAssistantWorkflowTemplateConverterService $converterService = null,
@@ -61,8 +73,8 @@ final class AgentWorkflowResolverService
 	 */
 	public function resolveByTemplateId(int $templateId, ?int $userId = null): ?WorkflowTemplateIdentifier
 	{
-		$template = $this->getTemplate($templateId);
-		if ($template === null)
+		$header = $this->getTemplateHeader($templateId);
+		if ($header === null)
 		{
 			return null;
 		}
@@ -73,14 +85,14 @@ final class AgentWorkflowResolverService
 
 		return new WorkflowTemplateIdentifier(
 			documentDescription: new DocumentDescription(
-				module: $template->getModuleId(),
-				entityType: $template->getEntity(),
-				documentType: $template->getDocumentType(),
+				module: $header['MODULE_ID'],
+				entityType: $header['ENTITY'],
+				documentType: $header['DOCUMENT_TYPE'],
 			),
-			templateId: $template->getId(),
+			templateId: (int)$header['ID'],
 			draftId: $draft?->getId(),
-			name: $template->getName(),
-			modified: $template->getModified(),
+			name: $header['NAME'],
+			modified: $header['MODIFIED'],
 		);
 	}
 
@@ -145,7 +157,7 @@ final class AgentWorkflowResolverService
 	 */
 	public function getPublishedAgentTemplate(int $templateId): ?AgentTemplate
 	{
-		$templateData = $this->getTemplate($templateId)?->getTemplate();
+		$templateData = $this->getTemplateContent($templateId)['TEMPLATE'] ?? null;
 		if (!$templateData)
 		{
 			return null;
@@ -165,7 +177,226 @@ final class AgentWorkflowResolverService
 	}
 
 	/**
-	 * Constants the published bound template declares, keyed by code. Read from the same memoised row
+	 * Every activity name the published bound template carries, at any depth of its tree, keyed as written.
+	 *
+	 * Read from the RAW published row rather than from the agent projection of {@see self::getPublishedAgentTemplate()}:
+	 * a complex node runs its sub-actions as children of its own, the runtime resolves a reference to one of them
+	 * by name ({@see \CBPWorkflow::getActivityByName()}), and the projection carries no name for such a child at
+	 * all - its rules hold `{activityCode, settings}` and nothing more. The shipped system agents address exactly
+	 * such a child, so without this reading an expression the server itself wrote reads as a block that does not
+	 * exist ({@see \Bitrix\BizprocDesigner\Internal\Integration\AiAssistant\Validator\ValidationContext::$baselinePublishedNames}).
+	 *
+	 * Walked by the same rule as the by-name lookup of the runtime: depth-first, a node before its children. Empty
+	 * when the template has no published version.
+	 *
+	 * @return array<string, true>
+	 *
+	 * @throws ArgumentException
+	 * @throws ObjectPropertyException
+	 * @throws SystemException
+	 */
+	public function getPublishedTemplateActivityNames(int $templateId): array
+	{
+		$templateData = $this->getTemplateContent($templateId)['TEMPLATE'] ?? null;
+
+		$names = [];
+		if (is_array($templateData))
+		{
+			self::collectActivityNames($templateData, $names);
+		}
+
+		return $names;
+	}
+
+	/**
+	 * @param array<array-key, mixed> $activities
+	 * @param array<string, true> $names
+	 */
+	private static function collectActivityNames(array $activities, array &$names): void
+	{
+		foreach ($activities as $activity)
+		{
+			if (!is_array($activity))
+			{
+				continue;
+			}
+
+			$name = is_scalar($activity['Name'] ?? null) ? (string)$activity['Name'] : '';
+			if ($name !== '')
+			{
+				$names[$name] = true;
+			}
+
+			if (is_array($activity['Children'] ?? null))
+			{
+				self::collectActivityNames($activity['Children'], $names);
+			}
+		}
+	}
+
+	/**
+	 * Identity and saved geometry of every block of the bound graph, keyed by block id (AGT-ALG-01). The graph
+	 * is the very one {@see self::getAgentTemplate()} answers a read with - the bound draft when the identifier
+	 * carries one, the published version otherwise - through the same request memo, so the sizes a write keeps
+	 * belong to the revision the agent was handed and never to another one.
+	 *
+	 * The preset is the saved field verbatim, without the Document-based recovery the reverse projection applies
+	 * to a node saved before that field existed: a size is kept only when the block is provably the same one,
+	 * and such a node is simply rebuilt from the catalog.
+	 *
+	 * @return array<string, array{
+	 *     type: string,
+	 *     presetId: string|null,
+	 *     dimensions: array{width: int|null, height: int|null}
+	 * }>
+	 *
+	 * @throws ArgumentException
+	 * @throws ObjectPropertyException
+	 * @throws SystemException
+	 */
+	public function getBoundBlocks(WorkflowTemplateIdentifier $identifier): array
+	{
+		$children = $this->getDraftOrTemplateData($identifier)[0][NodesToTemplate::ELEMENT_CHILDREN] ?? null;
+		if (!is_array($children))
+		{
+			return [];
+		}
+
+		$boundBlocks = [];
+		foreach ($children as $child)
+		{
+			if (!is_array($child))
+			{
+				continue;
+			}
+
+			$id = $child[NodesToTemplate::ELEMENT_NAME] ?? null;
+			$type = $child[NodesToTemplate::ELEMENT_TYPE] ?? null;
+			if (!is_string($id) || $id === '' || !is_string($type))
+			{
+				continue;
+			}
+
+			$node = $child[AiAssistantWorkflowTemplateConverterService::NODE_ELEMENT] ?? null;
+			$dimensions = is_array($node) ? ($node['dimensions'] ?? null) : null;
+			$presetId = $child[AiAssistantWorkflowTemplateConverterService::PRESET_ID_ELEMENT] ?? null;
+
+			$boundBlocks[$id] = [
+				'type' => $type,
+				'presetId' => is_string($presetId) && $presetId !== '' ? $presetId : null,
+				'dimensions' => [
+					'width' => self::readDimension($dimensions, 'width'),
+					'height' => self::readDimension($dimensions, 'height'),
+				],
+			];
+		}
+
+		return $boundBlocks;
+	}
+
+	/**
+	 * Snapshot of every pool of the bound graph, keyed by its child `Name`, so an agent write carries the saved
+	 * pool over instead of building it from what the agent sent. The graph is the same one
+	 * {@see self::getBoundBlocks()} reads - the bound draft, otherwise the published version - through the same
+	 * request memo.
+	 *
+	 * A pool is a top-level child {@see PoolBlockMatcher::isSavedPool()} accepts, the very predicate the read shows
+	 * the lanes of a pool by: a child saved under any other spelling of the class or with a plain node has lost its
+	 * pool node already and has nothing to restore, so it is written the way it was saved.
+	 *
+	 * @return array<string, PoolSnapshot>
+	 *
+	 * @throws ArgumentException
+	 * @throws ObjectPropertyException
+	 * @throws SystemException
+	 */
+	public function getBoundPools(WorkflowTemplateIdentifier $identifier): array
+	{
+		$children = $this->getDraftOrTemplateData($identifier)[0][NodesToTemplate::ELEMENT_CHILDREN] ?? null;
+		if (!is_array($children))
+		{
+			return [];
+		}
+
+		$poolChildren = [];
+		$savedPositions = [];
+		foreach ($children as $child)
+		{
+			if (!is_array($child))
+			{
+				continue;
+			}
+
+			$id = $child[NodesToTemplate::ELEMENT_NAME] ?? null;
+			if (!is_string($id) || $id === '')
+			{
+				continue;
+			}
+
+			if (PoolBlockMatcher::isSavedPool($child))
+			{
+				$poolChildren[$id] = $child;
+			}
+
+			$position = self::readSavedPosition($child);
+			if ($position !== null)
+			{
+				$savedPositions[$id] = $position;
+			}
+		}
+
+		$pools = [];
+		foreach ($poolChildren as $id => $child)
+		{
+			$node = $child[AiAssistantWorkflowTemplateConverterService::NODE_ELEMENT] ?? null;
+			$activity = $child;
+			unset($activity[AiAssistantWorkflowTemplateConverterService::NODE_ELEMENT]);
+
+			$block = is_array($node) ? $node : [];
+			$laneMemberIds = (new PoolSnapshot((string)$id, $block, $activity, []))->laneMemberIds();
+			$memberPositions = array_intersect_key($savedPositions, array_flip($laneMemberIds));
+
+			$pools[$id] = new PoolSnapshot((string)$id, $block, $activity, $memberPositions);
+		}
+
+		return $pools;
+	}
+
+	/**
+	 * @return array{x: int, y: int}|null
+	 */
+	private static function readSavedPosition(array $child): ?array
+	{
+		$node = $child[AiAssistantWorkflowTemplateConverterService::NODE_ELEMENT] ?? null;
+		$position = is_array($node) ? ($node['position'] ?? null) : null;
+		if (
+			!is_array($position)
+			|| !is_numeric($position['x'] ?? null)
+			|| !is_numeric($position['y'] ?? null)
+		)
+		{
+			return null;
+		}
+
+		return [
+			'x' => (int)$position['x'],
+			'y' => (int)$position['y'],
+		];
+	}
+
+	/**
+	 * A saved dimension of a bound block, under the same "unset is not zero" rule as
+	 * {@see \Bitrix\BizprocDesigner\Internal\Entity\Block::readDimension()}.
+	 */
+	private static function readDimension(mixed $dimensions, string $key): ?int
+	{
+		$value = is_array($dimensions) ? ($dimensions[$key] ?? null) : null;
+
+		return $value === null ? null : (int)$value;
+	}
+
+	/**
+	 * Constants the published bound template declares, keyed by code. Read from the same memoised content
 	 * {@see self::getPublishedAgentTemplate} uses, so the enforcement baseline of a request is assembled from one
 	 * and the same published version. Never the draft: the draft would let the graph under validation vouch for
 	 * itself. Empty when there is no published template.
@@ -178,9 +409,39 @@ final class AgentWorkflowResolverService
 	 */
 	public function getPublishedTemplateConstants(int $templateId): array
 	{
-		$constants = $this->getTemplate($templateId)?->getConstants();
+		$content = $this->getTemplateContent($templateId);
 
-		return is_array($constants) ? $constants : [];
+		return is_array($content['CONSTANTS'] ?? null) ? $content['CONSTANTS'] : [];
+	}
+
+	/**
+	 * Fields of the published row the draft inherits; the reader is {@see AgentDraftService::prepareFields()}.
+	 *
+	 * Served from the memoised content ({@see self::getTemplateContent()}): after any reader of the graph, the
+	 * constants or the activity names no query is made, and as the first reader it pays the one read of the content.
+	 * The graph, the agent-owned metadata and the settings of the row are not handed out.
+	 *
+	 * @return array{PARAMETERS: array, VARIABLES: array, CONSTANTS: array, AUTO_EXECUTE: int}|array{} empty outside
+	 *         the contour
+	 *
+	 * @throws ArgumentException
+	 * @throws ObjectPropertyException
+	 * @throws SystemException
+	 */
+	public function getPublishedTemplateFields(int $templateId): array
+	{
+		$content = $this->getTemplateContent($templateId);
+		if ($content === null)
+		{
+			return [];
+		}
+
+		return [
+			'PARAMETERS' => $content['PARAMETERS'],
+			'VARIABLES' => $content['VARIABLES'],
+			'CONSTANTS' => $content['CONSTANTS'],
+			'AUTO_EXECUTE' => $content['AUTO_EXECUTE'],
+		];
 	}
 
 	/**
@@ -205,7 +466,7 @@ final class AgentWorkflowResolverService
 	}
 
 	/**
-	 * TEMPLATE_DATA of a draft, as stored, memoised for the request ({@see self::$draftTemplateDataById}). Empty
+	 * TEMPLATE_DATA of a draft, as stored, memoised for the request ({@see self::$draftRowById}). Empty
 	 * for a draft that does not exist, so a caller reading a field off it needs no state of its own.
 	 *
 	 * @return array<string, mixed>
@@ -216,34 +477,94 @@ final class AgentWorkflowResolverService
 	 */
 	public function getDraftTemplateData(int $draftId): array
 	{
+		return $this->getDraftRow($draftId)['TEMPLATE_DATA'] ?? [];
+	}
+
+	/**
+	 * @return array{NAME: string, DESCRIPTION: string}
+	 *
+	 * @throws ArgumentException
+	 * @throws ObjectPropertyException
+	 * @throws SystemException
+	 */
+	public function getEffectiveMetadata(WorkflowTemplateIdentifier $identifier): array
+	{
+		$draftId = (int)($identifier->draftId ?? 0);
+		$draftRow = $this->getDraftRow($draftId);
+		$draftData = $draftRow['TEMPLATE_DATA'] ?? [];
+		$isRestored = WorkflowTemplateDraftTable::hasRestoredMetadata($draftRow ?: null);
+
+		$header = $this->getTemplateHeader((int)($identifier->templateId ?? 0));
+		$published = [
+			AgentOwnedMetadata::FIELD_NAME => (string)($header['NAME'] ?? ''),
+			AgentOwnedMetadata::FIELD_DESCRIPTION => (string)($header['DESCRIPTION'] ?? ''),
+		];
+
+		$metadata = [];
+		foreach ($published as $field => $publishedValue)
+		{
+			$followsDraft = isset($draftData[$field])
+				&& ($header === null || AgentOwnedMetadata::isFieldOwned($draftData, $field, $isRestored))
+			;
+
+			$metadata[$field] = $followsDraft ? (string)$draftData[$field] : $publishedValue;
+		}
+
+		return $metadata;
+	}
+
+	/**
+	 * Drops both memoised parts of the row of one template, read within this request - the header and the content.
+	 *
+	 * Needed by exactly one caller - the publication: it writes the live row and then assembles its
+	 * answer from a fresh read. The resolver is a singleton of the container, so without this the
+	 * answer would carry the `modified` the template had BEFORE the write.
+	 */
+	public function forgetTemplate(int $templateId): void
+	{
+		unset($this->templateHeaderById[$templateId], $this->templateContentById[$templateId]);
+	}
+
+	public function forgetDraftTemplateData(int $draftId): void
+	{
+		unset($this->draftRowById[$draftId]);
+	}
+
+	/**
+	 * @return array{TEMPLATE_DATA: array, STATUS: int}|array{} empty for a draft that does not exist, so a
+	 *         caller reading a field off it needs no state of its own
+	 *
+	 * @throws ArgumentException
+	 * @throws ObjectPropertyException
+	 * @throws SystemException
+	 */
+	private function getDraftRow(int $draftId): array
+	{
 		if ($draftId <= 0)
 		{
 			return [];
 		}
 
-		if (!array_key_exists($draftId, $this->draftTemplateDataById))
+		if (!array_key_exists($draftId, $this->draftRowById))
 		{
 			$draft = WorkflowTemplateDraftTable::query()
 				->where('ID', $draftId)
-				->setSelect(['TEMPLATE_DATA'])
+				->setSelect(['TEMPLATE_DATA', 'STATUS'])
 				->setLimit(1)
 				->fetchObject()
 			;
 
 			$templateData = $draft?->getTemplateData();
-			$this->draftTemplateDataById[$draftId] = is_array($templateData) ? $templateData : [];
+			$this->draftRowById[$draftId] = $draft === null
+				? []
+				: [
+					'TEMPLATE_DATA' => is_array($templateData) ? $templateData : [],
+					'STATUS' => (int)$draft->getStatus(),
+				]
+			;
 		}
 
-		return $this->draftTemplateDataById[$draftId];
-	}
-
-	/**
-	 * Drops the memoised blob of one draft. Called by the writer of that draft, so the next reader of the request
-	 * sees what was written and not what the write was assembled from.
-	 */
-	public function forgetDraftTemplateData(int $draftId): void
-	{
-		unset($this->draftTemplateDataById[$draftId]);
+		return $this->draftRowById[$draftId];
 	}
 
 	/**
@@ -266,40 +587,87 @@ final class AgentWorkflowResolverService
 			}
 		}
 
-		return $this->getTemplate((int)$identifier->templateId)?->getTemplate();
+		return $this->getTemplateContent((int)$identifier->templateId)['TEMPLATE'] ?? null;
 	}
 
 	/**
 	 * The row of a node template, admitting non-system node templates only - that filter is what makes an
-	 * identifier of this service mean "a template of the contour".
+	 * identifier of this service mean "a template of the contour". The single source of that condition for the
+	 * header and the content alike.
+	 */
+	private function contourQuery(int $templateId): Query
+	{
+		return WorkflowTemplateTable::query()
+			->where('ID', $templateId)
+			->where('TYPE', WorkflowTemplateType::Nodes->value)
+			->whereNull('SYSTEM_CODE')
+			->setLimit(1)
+		;
+	}
+
+	/**
+	 * Scalar header of the contour row ({@see self::HEADER_COLUMNS}), memoised for the request.
 	 *
-	 * The complete row is read once and memoised for the request: the resolver first needs its scalar header,
-	 * while validation later reads the graph and constants from that same version without a second query.
+	 * @return array<string, mixed>|null as {@see Query::fetch()} answers; null when the contour has no such row
 	 *
 	 * @throws ArgumentException
 	 * @throws ObjectPropertyException
 	 * @throws SystemException
 	 */
-	private function getTemplate(int $templateId): ?EO_WorkflowTemplate
+	private function getTemplateHeader(int $templateId): ?array
 	{
 		if ($templateId <= 0)
 		{
 			return null;
 		}
 
-		if (!array_key_exists($templateId, $this->templateById))
+		if (!array_key_exists($templateId, $this->templateHeaderById))
 		{
-			$this->templateById[$templateId] = WorkflowTemplateTable::query()
-				->where('ID', $templateId)
-				->where('TYPE', WorkflowTemplateType::Nodes->value)
-				->whereNull('SYSTEM_CODE')
-				->setSelect(['*'])
-				->setLimit(1)
-				->fetchObject()
+			$row = $this->contourQuery($templateId)
+				->setSelect(self::HEADER_COLUMNS)
+				->fetch()
 			;
+
+			$this->templateHeaderById[$templateId] = is_array($row) ? $row : null;
 		}
 
-		return $this->templateById[$templateId];
+		return $this->templateHeaderById[$templateId];
+	}
+
+	/**
+	 * Content of the contour row ({@see self::CONTENT_COLUMNS}), memoised for the request. Needs no header: a reader
+	 * that comes without a resolve pays exactly one query.
+	 *
+	 * @return array<string, mixed>|null the blobs unpacked, AUTO_EXECUTE an integer; null when the contour has no
+	 *         such row
+	 *
+	 * @throws ArgumentException
+	 * @throws ObjectPropertyException
+	 * @throws SystemException
+	 */
+	private function getTemplateContent(int $templateId): ?array
+	{
+		if ($templateId <= 0)
+		{
+			return null;
+		}
+
+		if (!array_key_exists($templateId, $this->templateContentById))
+		{
+			$row = $this->contourQuery($templateId)
+				->setSelect(self::CONTENT_COLUMNS)
+				->fetch()
+			;
+
+			if (is_array($row))
+			{
+				$row['AUTO_EXECUTE'] = (int)$row['AUTO_EXECUTE'];
+			}
+
+			$this->templateContentById[$templateId] = is_array($row) ? $row : null;
+		}
+
+		return $this->templateContentById[$templateId];
 	}
 
 	/**

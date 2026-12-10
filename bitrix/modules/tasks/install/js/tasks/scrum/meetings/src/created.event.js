@@ -1,7 +1,7 @@
-import {Loc, Tag, Event, Text} from 'main.core';
-import {EventEmitter} from 'main.core.events';
+import { Dom, Event, Loc, Tag, Text, Type } from 'main.core';
+import { EventEmitter } from 'main.core.events';
 
-import {Culture} from './culture';
+import { Culture } from './culture';
 
 export type CreatedEventType = {
 	id: number,
@@ -34,38 +34,53 @@ export class CreatedEvent extends EventEmitter
 
 		const colorBorder = this.convertHexToRGBA(event.color, 0.5);
 		const colorBackground = this.convertHexToRGBA(event.color, 0.15);
+		const idPrefix = `tasks-scrum-meetings-event-${event.id}-${Text.getRandom()}`;
+		const eventNameId = `${idPrefix}-name`;
+		const eventTimeId = `${idPrefix}-time`;
+		const eventRepetitionId = `${idPrefix}-repetition`;
 
 		this.node = Tag.render`
-			<div
+			<button
+				type="button"
 				class="tasks-scrum__widget-meetings--timetable-content"
 				style="background: ${colorBackground}; --meetings-border-color: ${colorBorder};"
+				aria-labelledby="${eventNameId} ${eventTimeId}"
+				data-testid="scrum-meetings-event-${event.id}"
 			>
 				<div class="tasks-scrum__widget-meetings--timetable-navigation">
-					<div class="tasks-scrum__widget-meetings--timetable-time">
+					<div class="tasks-scrum__widget-meetings--timetable-time" id="${eventTimeId}">
 						${this.getFormattedTime(event.from, event.to)}
 					</div>
 					${this.renderVideoCallButton()}
 				</div>
-				<div class="tasks-scrum__widget-meetings--timetable-name">${Text.encode(event.name)}</div>
-				${event.repeatable ? this.renderRepetition() : ''}
-			</div>
+				<div class="tasks-scrum__widget-meetings--timetable-name" id="${eventNameId}">
+					${Text.encode(event.name)}
+				</div>
+				${event.repeatable ? this.renderRepetition(eventRepetitionId) : ''}
+			</button>
 		`;
+		if (event.repeatable)
+		{
+			Dom.attr(this.node, 'aria-describedby', eventRepetitionId);
+		}
 
-		Event.bind(this.node, 'click', this.openViewCalendarSidePanel.bind(this, event));
+		Event.bind(this.node, 'click', this.requestCalendarEventOpen.bind(this, event));
 
 		return this.node;
 	}
 
-	openViewCalendarSidePanel(event: CreatedEventType)
+	requestCalendarEventOpen(event: CreatedEventType, clickEvent: MouseEvent)
 	{
-		new window.top.BX.Calendar.SliderLoader(
-			event.id,
-			{
-				entryDateFrom: new Date(event.from * 1000)
-			}
-		).show();
+		const actionNode = clickEvent.currentTarget;
+		if (!Type.isElementNode(actionNode) || !actionNode.isConnected)
+		{
+			return;
+		}
 
-		this.emit('showView');
+		this.emit('showView', {
+			event,
+			actionNode,
+		});
 	}
 
 	renderVideoCallButton(): ?HTMLElement
@@ -84,11 +99,14 @@ export class CreatedEvent extends EventEmitter
 		`;
 	}
 
-	renderRepetition(): ?HTMLElement
+	renderRepetition(repetitionId: string): ?HTMLElement
 	{
 		return Tag.render`
-			<div class="tasks-scrum__widget-meetings--timetable-repetition">
-				<i class="tasks-scrum__widget-meetings--timetable-repetition-icon"></i>
+			<div class="tasks-scrum__widget-meetings--timetable-repetition" id="${repetitionId}">
+				<i
+					class="tasks-scrum__widget-meetings--timetable-repetition-icon"
+					aria-hidden="true"
+				></i>
 				<span>${Loc.getMessage('TSM_REPETITION_TITLE')}</span>
 			</div>
 		`;

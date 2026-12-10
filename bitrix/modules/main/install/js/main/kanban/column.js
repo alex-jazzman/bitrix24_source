@@ -987,6 +987,11 @@ BX.Kanban.Column.prototype =
 
 		this.getTitleTextBox().disabled = true;
 		this.getContainer().classList.remove("main-kanban-column-edit-mode");
+
+		if (titleChanged)
+		{
+			this.addTitleHint(this.layout.nameInner);
+		}
 	},
 
 	cleanAnimate: function()
@@ -1940,7 +1945,6 @@ BX.Kanban.Column.prototype =
 		}
 
 		const hintObject = element.closest('.main-kanban-column-title-info');
-		delete hintObject.dataset.hintInit;
 		delete hintObject.dataset.hint;
 		delete hintObject.dataset.hintNoIcon;
 
@@ -1948,7 +1952,20 @@ BX.Kanban.Column.prototype =
 		{
 			hintObject.dataset.hint = element.textContent;
 			hintObject.dataset.hintNoIcon = '';
-			BX.UI.Hint.initNode(hintObject);
+			if (!hintObject.dataset.kanbanTitleHintInit)
+			{
+				hintObject.dataset.kanbanTitleHintInit = 'y';
+				hintObject.dataset.hintInit = 'y';
+				BX.bind(hintObject, 'mouseenter', () => {
+					const text = hintObject.dataset.hint;
+					if (text && text.trim() !== '')
+					{
+						const html = BX.util.htmlspecialchars(text).trim().replaceAll(/\r?\n/g, '<br>');
+						BX.UI.Hint.show(hintObject, html, false, true);
+					}
+				});
+				BX.bind(hintObject, 'mouseleave', () => BX.UI.Hint.hide(hintObject));
+			}
 		}
 	},
 };
@@ -2098,7 +2115,7 @@ BX.Kanban.Pagination.prototype = {
 
 		BX.bind(bodyContainer, "scroll", BX.throttle(adjust, 150));
 		BX.bind(window, "scroll", BX.throttle(adjust, 150));
-		BX.addCustomEvent("Kanban.Grid:onFirstRender", adjust);
+		BX.addCustomEvent(column.getGrid(), "Kanban.Grid:onFirstRender", adjust);
 	},
 
 	adjust: function()
@@ -2122,7 +2139,11 @@ BX.Kanban.Pagination.prototype = {
 			this.getTopButton().style.top = this.getColumn().getBody().offsetTop + "px";
 		}
 
-		jsDD.refreshDestArea();
+		// Drag start refreshes all targets; idle pagination does not need their coordinates.
+		if (!jsDD.bDisableDestRefresh && (jsDD.bStarted || jsDD.bPreStarted))
+		{
+			jsDD.refreshDestArea();
+		}
 
 		var loader = this.getLoader();
 

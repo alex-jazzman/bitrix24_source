@@ -2,6 +2,8 @@
 declare namespace BX.Call.Lib {
 	const SyncTabBannerLauncher: {
 		startOnSyncPage: () => void;
-		cancel: () => void;
+		cancel: typeof handleMessengerClose;
 	};
+
+	const handleMessengerClose: () => void;
 }

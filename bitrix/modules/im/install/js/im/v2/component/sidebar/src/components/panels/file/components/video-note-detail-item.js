@@ -100,6 +100,12 @@ export const VideoNoteDetailItem = {
 		{
 			return Type.isStringFilled(this.file.urlPreview);
 		},
+		// The length of a note is not what the download policy takes away, and a restricted one comes
+		// without urlDownload, so the metadata is read from the address to show the file.
+		durationSourceUrl(): string
+		{
+			return this.file.urlShow || this.file.urlDownload;
+		},
 		// The metadata request is the whole cost of the duration, and the list of the tab is not
 		// virtualised: a source handed to the browser right away is a request for every row of the page.
 		// So it waits for the row to be seen and leaves once the value is in — the source has nothing
@@ -109,7 +115,7 @@ export const VideoNoteDetailItem = {
 			return this.isRowSeen
 				&& this.videoDuration === 0
 				&& !this.isProcessing
-				&& Type.isStringFilled(this.file.urlDownload);
+				&& Type.isStringFilled(this.durationSourceUrl);
 		},
 		fileSize(): string
 		{
@@ -252,6 +258,7 @@ export const VideoNoteDetailItem = {
 	template: `
 		<div
 			class="bx-im-sidebar-file-video-note-detail-item__container bx-im-sidebar-file-video-note-detail-item__scope"
+			data-testid="im-sidebar-video-note-item-row"
 		>
 			<!-- The menu button is a sibling of the activatable element, not its child: a focusable
 			     descendant of role="button" is presentational by ARIA (axe nested-interactive). -->
@@ -312,7 +319,7 @@ export const VideoNoteDetailItem = {
 				<video
 					v-if="hasDurationSource"
 					ref="durationSource"
-					:src="file.urlDownload"
+					:src="durationSourceUrl"
 					class="bx-im-sidebar-file-video-note-detail-item__duration-source"
 					preload="metadata"
 					@durationchange="onVideoMetadata"

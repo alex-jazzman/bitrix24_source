@@ -42,3 +42,14 @@ declare type RecentUpdateParams = {
 		sections: RecentConfigSections,
 	},
 };
+
+declare type ChatPinParams = {
+	chatId: number,
+	dialogId: DialogId,
+	// direction of the operation, applied to the pin set of folderId
+	active: boolean,
+	// the folder whose pin set moved; absent when no pin set changed
+	folderId?: number,
+	// the new value of the general pin flag; absent when the flag did not change
+	globalPinned?: boolean,
+};

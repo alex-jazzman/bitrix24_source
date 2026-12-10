@@ -82,8 +82,8 @@
 
 .biconnector-share-registry-author:focus-visible,
 .biconnector-share-registry-user:focus-visible {
-	outline: 2px solid var(--ui-color-accent-main-primary);
-	outline-offset: 1px;
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
 }
 
 .biconnector-share-registry-author__avatar,
@@ -145,4 +145,11 @@
 
 .biconnector-share-registry-author:hover .biconnector-share-registry-author__remove {
 	opacity: 1;
+}
+
+@media (forced-colors: active) {
+	.biconnector-share-registry-author:focus-visible,
+	.biconnector-share-registry-user:focus-visible {
+		outline-color: Highlight;
+	}
 }

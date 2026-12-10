@@ -1,0 +1,60 @@
+/* The block scrolls with the list around it and not on its own: the scrolling area of the list is
+   the stop of the Tab walk, and the block is not one. */
+.call-sync-calls-empty-state {
+	--call-sync-calls-empty-state-image-width: 146px;
+	--call-sync-calls-empty-state-image-height: 136px;
+
+	display: grid;
+	flex: 1 0 auto;
+	/* Safe centring: on a low column the content falls back to the top edge instead of sliding out of
+	   reach above it. */
+	align-content: safe center;
+	box-sizing: border-box;
+	padding: var(--ui-space-inset-lg);
+}
+
+/* The ring is inset: the page container clips its overflow, so an outset one would be cut off at
+   the edge of the column. */
+.call-sync-calls-empty-state:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: -2px;
+}
+
+.call-sync-calls-empty-state__content {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+}
+
+.call-sync-calls-empty-state__image {
+	width: var(--call-sync-calls-empty-state-image-width);
+	height: var(--call-sync-calls-empty-state-image-height);
+	background-image: url('./images/empty-state.webp');
+	background-image: image-set(
+		url('./images/empty-state.webp') 1x,
+		url('./images/empty-state@2x.webp') 2x
+	);
+	background-repeat: no-repeat;
+	background-position: center;
+	background-size:
+		var(--call-sync-calls-empty-state-image-width)
+		var(--call-sync-calls-empty-state-image-height);
+}
+
+.call-sync-calls-empty-state__title {
+	margin: var(--ui-space-stack-sm2) 0 0;
+	color: var(--ui-color-base-2);
+	font-size: var(--ui-font-size-md);
+	font-weight: var(--ui-font-weight-medium);
+	line-height: var(--ui-font-line-height-md);
+}
+
+.call-sync-calls-empty-state__description {
+	max-width: 300px;
+	margin: var(--ui-space-stack-xs) 0 0;
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-md);
+	font-weight: var(--ui-font-weight-normal);
+	line-height: var(--ui-font-line-height-md);
+}

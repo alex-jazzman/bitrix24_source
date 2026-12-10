@@ -164,6 +164,7 @@ class StoreCatalogListBlockV3 extends \Bitrix\Landing\LandingBlock
 		// actions for edit mode
 		$editMode = Landing\Landing::getEditMode();
 		$this->params['EDIT_MODE'] = $editMode;
+		$this->params['LOAD_ON_SCROLL'] = $editMode ? 'N' : 'Y';
 		$setStatus404 = $editMode ? 'N' : 'Y';
 		$setTitle = $editMode || ($sectionId == $this->params['SECTION_ID']) ? 'N' : 'Y';
 		$siteId = null;

@@ -1,0 +1,157 @@
+.biconnector-row-rules-popup {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+}
+
+.biconnector-row-rules-popup__notice {
+	padding: var(--ui-space-inset-sm);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-background-warning);
+	font-family: var(--ui-font-family-system);
+	font-size: var(--ui-font-size-sm);
+	color: var(--ui-color-base-1);
+}
+
+.biconnector-row-rules-popup__read-only {
+	display: block;
+	margin-top: var(--ui-space-stack-xs);
+}
+
+.biconnector-row-rules-form {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+	font-family: var(--ui-font-family-system);
+	font-size: var(--ui-font-size-sm);
+	color: var(--ui-color-base-1);
+}
+
+.biconnector-row-rules-form__field {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.biconnector-row-rules-form__label {
+	padding: 0;
+	color: var(--ui-color-base-3);
+}
+
+.biconnector-row-rules-form__field.--invalid .ui-tag-selector-outer-container,
+.biconnector-row-rules-form__field.--invalid .biconnector-row-rules-form__description {
+	border-color: var(--ui-color-text-alert);
+}
+
+.biconnector-row-rules-form__options {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--ui-space-inline-md);
+}
+
+.biconnector-row-rules-form__option {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+}
+
+.biconnector-row-rules-form__description {
+	box-sizing: border-box;
+	width: 100%;
+	padding: var(--ui-space-inset-xs);
+	border: 1px solid var(--ui-color-divider-default);
+	border-radius: var(--ui-border-radius-sm);
+	font: inherit;
+	resize: vertical;
+}
+
+.biconnector-row-rules-form__error {
+	color: var(--ui-color-text-alert);
+}
+
+.biconnector-row-rules-form__load-error {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--ui-space-stack-xs);
+}
+
+.biconnector-row-rules-form__footer {
+	display: flex;
+	justify-content: flex-start;
+}
+
+.biconnector-row-rules-form__hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+.biconnector-row-rules-form-dialog .ui-selector-tab-labels {
+	display: none;
+}
+
+/* The chosen table and column come from the server: until they do, the form is covered rather than shown empty. */
+.biconnector-row-rules-form__loader {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	background: var(--ui-color-bg-content-primary);
+}
+
+.biconnector-row-rules-values {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	font-family: var(--ui-font-family-system);
+	font-size: var(--ui-font-size-sm);
+	color: var(--ui-color-base-1);
+}
+
+.biconnector-row-rules-values__label {
+	color: var(--ui-color-base-3);
+}
+
+.biconnector-row-rules-values.--invalid .ui-tag-selector-outer-container {
+	border-color: var(--ui-color-text-alert);
+}
+
+.biconnector-row-rules-values .ui-tag-selector-tag.--invalid {
+	outline: 1px solid var(--ui-color-text-alert);
+}
+
+.biconnector-row-rules-values__error {
+	color: var(--ui-color-text-alert);
+}
+
+.biconnector-row-rules-delete-confirm {
+	/* The message box pads text content only; a node gets the same side padding as the title. */
+	padding: 0 var(--padding-outter, 25px);
+}
+
+.biconnector-row-rules-delete-confirm__text {
+	margin: 0 0 var(--ui-space-stack-sm);
+}
+
+.biconnector-row-rules-delete-confirm__places {
+	max-height: 240px;
+	margin: 0;
+	padding-left: var(--ui-space-inset-lg);
+	overflow-y: auto;
+}
+
+.biconnector-row-rules-delete-confirm__place.--last {
+	font-weight: var(--ui-font-weight-semi-bold);
+	color: var(--ui-color-text-alert);
+}

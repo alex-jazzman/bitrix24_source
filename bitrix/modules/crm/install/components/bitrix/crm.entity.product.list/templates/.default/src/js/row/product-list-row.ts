@@ -49,6 +49,9 @@ export const MODE_SET = 'SET';
 
 const enableImageInputCache: Map<string, boolean> = new Map();
 
+const STORE_STATE_MISSING = 'missing';
+const STORE_STATE_INACTIVE = 'inactive';
+
 export class Row extends SettingsHolder
 {
 	public static readonly CATALOG_PRICE_CHANGING_DISABLED = 'CATALOG_PRICE_CHANGING_DISABLED';
@@ -113,6 +116,11 @@ export class Row extends SettingsHolder
 	private readonly handleStoreFieldClear = Runtime.debounce((): void => {
 		this.initHandlersForSelectors();
 	}, 500, this);
+
+	// The selector lays the name input out anew on clear, while the row keeps its missing store.
+	private readonly handleStoreSelectorClearLayout = (): void => {
+		this.applyMissingStorePlaceholder();
+	};
 
 	private readonly cache = new Cache.MemoryCache<HTMLElement | null>();
 
@@ -357,6 +365,12 @@ export class Row extends SettingsHolder
 				'onClear',
 				this.handleStoreFieldClear
 			);
+
+			EventEmitter.unsubscribe(
+				this.storeSelector,
+				'onClear',
+				this.handleStoreSelectorClearLayout,
+			);
 		}
 
 		EventEmitter.unsubscribe(
@@ -593,6 +607,12 @@ export class Row extends SettingsHolder
 			this.handleStoreFieldClear
 		);
 
+		EventEmitter.subscribe(
+			this.storeSelector,
+			'onClear',
+			this.handleStoreSelectorClearLayout,
+		);
+
 		if (this.isRestrictedStoreInfo() && this.storeSelector.searchInput)
 		{
 			this.storeSelector.searchInput.disable(
@@ -613,6 +633,7 @@ export class Row extends SettingsHolder
 			if (this.needStoreSelectorInput())
 			{
 				this.storeSelector.renderTo(storeWrapper);
+				this.applyMissingStorePlaceholder();
 
 				if (this.isReserveBlocked())
 				{
@@ -640,6 +661,20 @@ export class Row extends SettingsHolder
 			node: storeAvaiableNode,
 			inventoryManagementMode: this.getInventoryManagementMode(),
 		});
+	}
+
+	private applyMissingStorePlaceholder(): void
+	{
+		const nameInput = this.storeSelector.searchInput?.getNameInput();
+		if (!this.isMissingStore() || !Type.isElementNode(nameInput))
+		{
+			return;
+		}
+
+		// The placeholder alone does not name the field for assistive technologies.
+		const missingStoreText = Loc.getMessage('CRM_ENTITY_PL_STORE_NOT_EXISTS_PLACEHOLDER') ?? '';
+		nameInput.placeholder = missingStoreText;
+		nameInput.title = missingStoreText;
 	}
 
 	private applyStoreSelectorTweaks(onWrapperClick: () => void): void
@@ -1300,6 +1335,7 @@ export class Row extends SettingsHolder
 			Boolean(storeId)
 			&& this.getModel().isCatalogExisted()
 			&& !this.isRestrictedStoreInfo()
+			&& !this.isMissingStore()
 			&& !this.getModel().isService()
 		;
 
@@ -1932,12 +1968,43 @@ export class Row extends SettingsHolder
 		{
 			return false;
 		}
-		else if (this.getModel().isSimple() || this.getModel().isService())
+		else if (
+			this.getModel().isSimple()
+			|| this.getModel().isService()
+			|| this.getStoreState() !== null
+		)
 		{
 			return false;
 		}
 
 		return !this.getAllowedStores().includes(storeId);
+	}
+
+	/**
+	 * State of a row store that is not offered for selection: 'missing' or 'inactive'; null otherwise.
+	 */
+	private getStoreState(): string | null
+	{
+		const storeId = this.getField('STORE_ID')?.toString();
+		if (!Type.isStringFilled(storeId))
+		{
+			return null;
+		}
+
+		const storeStates = this.editor.getSettingValue('storeStates', {});
+		if (!Type.isPlainObject(storeStates))
+		{
+			return null;
+		}
+
+		const state = storeStates[storeId];
+
+		return state === STORE_STATE_MISSING || state === STORE_STATE_INACTIVE ? state : null;
+	}
+
+	private isMissingStore(): boolean
+	{
+		return this.getStoreState() === STORE_STATE_MISSING;
 	}
 
 	private getAllowedStores(): any[]

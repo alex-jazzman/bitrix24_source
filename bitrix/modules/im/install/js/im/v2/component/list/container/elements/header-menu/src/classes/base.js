@@ -12,7 +12,7 @@ const MenuSectionCode = {
 
 export class BaseRecentHeaderMenu extends BaseMenu
 {
-	context: { unreadMode: boolean, parentChatId: number };
+	context: { parentChatId: number };
 
 	static events = {
 		onToggleUnreadMode: 'onToggleUnreadMode',
@@ -55,35 +55,21 @@ export class BaseRecentHeaderMenu extends BaseMenu
 
 	getUnreadModeItem(): MenuItemOptions
 	{
-		const menuItem = {
+		return {
 			title: Loc.getMessage('IM_LIB_MENU_OPEN_UNREAD_MODE'),
-			isSelected: this.context.unreadMode,
+			isSelected: false,
+			counter: {
+				value: this.getUnreadCounter(),
+			},
 			onClick: () => this.onSelectUnreadMode(),
 		};
-
-		if (!this.context.unreadMode)
-		{
-			menuItem.counter = {
-				value: this.getUnreadCounter(),
-			};
-		}
-
-		return menuItem;
 	}
 
 	getDefaultModeItem(): MenuItemOptions
 	{
 		return {
 			title: Loc.getMessage('IM_LIB_MENU_OPEN_ALL_MODE'),
-			isSelected: !this.context.unreadMode,
-			onClick: () => {
-				if (!this.context.unreadMode)
-				{
-					return;
-				}
-
-				this.emit(BaseRecentHeaderMenu.events.onToggleUnreadMode);
-			},
+			isSelected: true,
 		};
 	}
 

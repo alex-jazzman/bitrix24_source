@@ -39,9 +39,19 @@
 				this.initBusinessConnectComponents();
 			}
 
+			if (this.isSberB2b())
+			{
+				this.initSberB2b();
+			}
+
 			this.initExpertMenu();
 			this.showBlockByAuth();
 			this.bindEvents();
+
+			if (this.isSberB2b() && this.auth.ERROR)
+			{
+				this.showSberB2bConnectionError(this.refreshSberB2bProfileAction.bind(this));
+			}
 
 			var adminSidePanel = top.BX.adminSidePanel || BX.adminSidePanel;
 			if (adminSidePanel)
@@ -84,6 +94,13 @@
 				offsetLeft: 20,
 				closeByEsc: true,
 				items: [],
+				events: {
+					onShow: () => this.setSettingsMenuExpanded(true),
+					onClose: () => {
+						this.setSettingsMenuExpanded(false);
+						this.restoreSettingsMenuFocus();
+					},
+				},
 			});
 
 			this.settingsMenu.addMenuItem({
@@ -234,7 +251,7 @@
 			{
 				this.hideAlert();
 				this.displayBlock('data-bx-salescenter-action', 'edit');
-				BX.removeClass(BX('bx-salescenter-business-connect-button'), 'ui-btn-disabled');
+				this.setBusinessConnectButtonDisabled(false);
 			}
 			else
 			{
@@ -244,7 +261,27 @@
 				}
 
 				this.displayBlock('data-bx-salescenter-action', 'fill');
-				BX.addClass(BX('bx-salescenter-business-connect-button'), 'ui-btn-disabled');
+				this.setBusinessConnectButtonDisabled(true);
+			}
+		},
+
+		setBusinessConnectButtonDisabled(isDisabled)
+		{
+			const button = BX('bx-salescenter-business-connect-button');
+			if (!button)
+			{
+				return;
+			}
+
+			if (isDisabled)
+			{
+				BX.addClass(button, 'ui-btn-disabled');
+				button.setAttribute('aria-disabled', 'true');
+			}
+			else
+			{
+				BX.removeClass(button, 'ui-btn-disabled');
+				button.removeAttribute('aria-disabled');
 			}
 		},
 
@@ -264,6 +301,25 @@
 		removeLogoutMenuItem()
 		{
 			this.settingsMenu.removeMenuItem('logoutMenuItem');
+		},
+
+		setSettingsMenuExpanded(isExpanded)
+		{
+			if (this.settingsMenuNode)
+			{
+				this.settingsMenuNode.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+			}
+		},
+
+		restoreSettingsMenuFocus()
+		{
+			var active = document.activeElement;
+			var popupContainer = this.settingsMenu.getPopupWindow().getPopupContainer();
+			var isFocusLost = !active || active === document.body || (popupContainer && popupContainer.contains(active));
+			if (isFocusLost && this.settingsMenuNode)
+			{
+				this.settingsMenuNode.focus();
+			}
 		},
 
 		showExpertSettingsMenu(e)
@@ -478,6 +534,11 @@
 				confirmationTitle = BX.Loc.getMessage('SALESCENTER_SP_TBANK_BUSINESS_LOGOUT_CONFIRMATION_TITLE');
 				confirmationText = BX.Loc.getMessage('SALESCENTER_SP_TBANK_BUSINESS_LOGOUT_CONFIRMATION_TEXT');
 			}
+			else if (this.isSberB2b())
+			{
+				confirmationTitle = BX.Loc.getMessage('SALESCENTER_SP_CONNECT_SBERB2B_LOGOUT_TITLE');
+				confirmationText = BX.Loc.getMessage('SALESCENTER_SP_CONNECT_SBERB2B_LOGOUT_TEXT');
+			}
 
 			BX.UI.Dialogs.MessageBox.confirm(
 				confirmationText,
@@ -496,6 +557,20 @@
 					).then(
 						function (response)
 						{
+							if (this.isSberB2b())
+							{
+								this.auth.HAS_AUTH = false;
+								this.auth.PROFILE = false;
+								this.auth.REAUTH_REQUIRED = false;
+								this.auth.ERROR = false;
+								this.hideSberB2bAuthError();
+								this.syncSberB2bFormAfterDisconnect();
+								this.refreshSberB2bAuthUrl();
+								this.showSberB2bBlocks();
+
+								return;
+							}
+
 							this.toggleLogoutBlock();
 						}.bind(this),
 						function (response)
@@ -512,12 +587,17 @@
 
 		checkAuthStatusAction: function(eventData)
 		{
+			// Closing the sign-in popup without a result event is a cancellation, not an error.
 			if (!eventData)
 			{
 				return;
 			}
 
-			eventData.reload = false;
+			if (eventData)
+			{
+				eventData.reload = false;
+			}
+
 			this.checkedAuthStatus = true;
 
 			const data = {
@@ -542,10 +622,24 @@
 			).then(
 				function(response)
 				{
+					if (this.isSberB2b())
+					{
+						this.onSberB2bAuthStatus(response.data);
+
+						return;
+					}
+
 					this.toggleAuthBlock(response.data.profile);
 				}.bind(this),
 				function (response)
 				{
+					if (this.isSberB2b())
+					{
+						this.onSberB2bAuthStatus(null, response.errors);
+
+						return;
+					}
+
 					this.showErrorPopup(response.errors);
 				}.bind(this)
 			);
@@ -605,6 +699,9 @@
 				{
 					this.uiNodes.link.removeAttribute('href');
 				}
+
+				// The link is named by its text only; until the text is filled it stays out of the tab order.
+				this.uiNodes.link.style.display = this.uiNodes.link.textContent.trim() === '' ? 'none' : '';
 			}
 		},
 
@@ -648,6 +745,13 @@
 
 		showBlockByAuth: function()
 		{
+			if (this.isSberB2b())
+			{
+				this.showSberB2bBlocks();
+
+				return;
+			}
+
 			if (this.auth.HAS_AUTH)
 			{
 				this.setProfileData(this.auth.PROFILE);
@@ -679,6 +783,422 @@
 					}
 				}
 			}
+		},
+
+		sberB2bAccountFieldName: 'SBERB2B_ACCOUNT',
+
+		isSberB2b()
+		{
+			return Boolean(this.auth) && this.auth.TYPE === 'sberb2b';
+		},
+
+		initSberB2b()
+		{
+			this.sberB2bNodes = {
+				authButton: BX('bx-salescenter-sberb2b-auth-button'),
+				authError: BX('bx-salescenter-sberb2b-auth-error'),
+				reauth: BX('bx-salescenter-sberb2b-reauth'),
+				reauthDisconnectButton: BX('bx-salescenter-sberb2b-reauth-disconnect-button'),
+				accountError: BX('bx-salescenter-sberb2b-account-error'),
+				companyName: BX('bx-salescenter-sberb2b-company-name'),
+				companyDetails: BX('bx-salescenter-sberb2b-company-details'),
+				accountContainer: BX('bx-salescenter-sberb2b-account-container'),
+				accountList: BX('bx-salescenter-sberb2b-account'),
+				accountEmpty: BX('bx-salescenter-sberb2b-account-empty'),
+			};
+
+			BX.bind(this.sberB2bNodes.authButton, 'click', this.openSberB2bPopup.bind(this));
+			BX.bind(this.sberB2bNodes.reauthDisconnectButton, 'click', this.logoutAction.bind(this));
+			BX.bind(this.sberB2bNodes.accountList, 'change', () => {
+				this.refreshSberB2bAccountTiles();
+				this.hideSberB2bAccountError();
+			});
+			BX.bind(this.sberB2bNodes.accountList, 'focusin', (event) => {
+				const tile = this.getSberB2bAccountTile(event.target);
+				if (tile && event.target.matches(':focus-visible'))
+				{
+					BX.addClass(tile, '--focused');
+				}
+			});
+			BX.bind(this.sberB2bNodes.accountList, 'focusout', (event) => {
+				const tile = this.getSberB2bAccountTile(event.target);
+				if (tile)
+				{
+					BX.removeClass(tile, '--focused');
+				}
+			});
+		},
+
+		openSberB2bPopup()
+		{
+			this.hideSberB2bAuthError();
+			this.checkedAuthStatus = false;
+			this.openPopup();
+		},
+
+		onSberB2bAuthStatus(data, errors = [])
+		{
+			// The popup has returned and spent the one-time key of the sign-in link.
+			this.refreshSberB2bAuthUrl();
+
+			if (data && data.hasAuth && data.profile)
+			{
+				this.auth.HAS_AUTH = true;
+				this.auth.PROFILE = data.profile;
+				this.auth.REAUTH_REQUIRED = false;
+				this.auth.ERROR = false;
+				this.activateSberB2bPaySystem();
+				this.showSberB2bBlocks();
+
+				return;
+			}
+
+			// The sign-in result came without the organization profile: the connection is not completed,
+			// the previous state of the slider stays.
+			this.showSberB2bBlocks();
+
+			const message = errors.length > 0
+				? errors.map((error) => error.message).join(' ')
+				: BX.Loc.getMessage('SALESCENTER_SP_CONNECT_SBERB2B_AUTH_ERROR')
+			;
+			this.showSberB2bAuthError(message);
+		},
+
+		syncSberB2bFormAfterDisconnect()
+		{
+			// The disconnect switches the pay system off on the server; the hidden form must not keep the old state,
+			// otherwise a new sign-in would not be seen as a change to save.
+			const activeInput = BX('ACTIVE');
+			if (this.paySystemId > 0 && activeInput && this.slider)
+			{
+				activeInput.checked = false;
+				this.formData = this.getAllFormDataJson(this.getSliderDocument(this.slider));
+			}
+		},
+
+		activateSberB2bPaySystem()
+		{
+			// The disconnect switches the pay system off; a new sign-in from its settings switches it on again.
+			const activeInput = BX('ACTIVE');
+			if (this.paySystemId > 0 && activeInput && !activeInput.checked)
+			{
+				activeInput.checked = true;
+				this.change();
+			}
+		},
+
+		refreshSberB2bAuthUrl()
+		{
+			BX.ajax.runComponentAction(
+				'bitrix:salescenter.paysystem',
+				'getSberB2bAuthUrl',
+				{
+					mode: 'ajax',
+				},
+			).then((response) => {
+				if (response.data && BX.type.isNotEmptyString(response.data.authUrl))
+				{
+					this.auth.URL = response.data.authUrl;
+				}
+			}, () => {});
+		},
+
+		showSberB2bAuthError(message)
+		{
+			const errorNode = this.sberB2bNodes.authError;
+			errorNode.querySelector('.ui-alert-message').textContent = message;
+			BX.Dom.style(errorNode, 'display', 'block');
+		},
+
+		hideSberB2bAuthError()
+		{
+			BX.Dom.style(this.sberB2bNodes.authError, 'display', 'none');
+		},
+
+		showSberB2bAccountError(message)
+		{
+			const errorNode = this.sberB2bNodes.accountError;
+			errorNode.querySelector('.ui-alert-message').textContent = message;
+			BX.Dom.style(errorNode, 'display', 'block');
+			BX.Dom.attr(this.sberB2bNodes.accountList, 'aria-invalid', 'true');
+		},
+
+		hideSberB2bAccountError()
+		{
+			const errorNode = this.sberB2bNodes.accountError;
+			// The hidden alert is still referenced by aria-describedby, so the stale text must not remain.
+			errorNode.querySelector('.ui-alert-message').textContent = '';
+			BX.Dom.style(errorNode, 'display', 'none');
+			BX.Dom.attr(this.sberB2bNodes.accountList, 'aria-invalid', null);
+		},
+
+		showSberB2bConnectionError(retryCallback)
+		{
+			BX.UI.Notification.Center.notify({
+				content: BX.Loc.getMessage('SALESCENTER_SP_CONNECT_SBERB2B_CONNECTION_ERROR'),
+				autoHide: false,
+				actions: [
+					{
+						title: BX.Loc.getMessage('SALESCENTER_SP_CONNECT_SBERB2B_RETRY'),
+						events: {
+							click: (event, balloon) => {
+								balloon.close();
+								retryCallback();
+							},
+						},
+					},
+				],
+			});
+		},
+
+		isSberB2bValidationError(errors)
+		{
+			const accountErrorCodes = ['SBERB2B_BAD_ACCOUNT', 'SBERB2B_ACCOUNT_REQUIRED'];
+
+			return errors.some((error) => accountErrorCodes.includes(error.code));
+		},
+
+		showSberB2bAuthBlock(isReauthRequired)
+		{
+			const nodes = this.sberB2bNodes;
+
+			BX.Dom.style(nodes.reauth, 'display', isReauthRequired ? 'block' : 'none');
+			BX.Dom.style(nodes.reauthDisconnectButton, 'display', isReauthRequired ? '' : 'none');
+			nodes.authButton.textContent = isReauthRequired
+				? BX.Loc.getMessage('SALESCENTER_SP_CONNECT_SBERB2B_REAUTH_BUTTON')
+				: BX.Loc.getMessage('SALESCENTER_SP_CONNECT_SBERB2B_AUTH_BUTTON')
+			;
+
+			// Hidden form fields are still submitted: the account list must not outlive the profile block.
+			BX.Dom.clean(nodes.accountList);
+			this.showBlock(['auth']);
+			BX.addClass(BX(this.buttonPanelId), 'ui-button-panel-wrapper-hide');
+		},
+
+		showSberB2bBlocks()
+		{
+			const profile = this.auth.HAS_AUTH ? this.auth.PROFILE : null;
+			const buttonPanelNode = BX(this.buttonPanelId);
+
+			if (this.auth.HAS_AUTH && this.auth.REAUTH_REQUIRED)
+			{
+				this.showSberB2bAuthBlock(true);
+
+				return;
+			}
+
+			if (!profile)
+			{
+				this.showSberB2bAuthBlock(false);
+
+				return;
+			}
+
+			this.renderSberB2bProfile(profile);
+			this.showBlock(['profile', 'settings', 'form']);
+
+			// The account is saved together with the pay system, so a new one needs an account to choose from.
+			// An existing pay system shows the panel by the form change handler, as for any other handler.
+			if (this.paySystemId <= 0)
+			{
+				const hasAccounts = BX.type.isArray(profile.ACCOUNTS) && profile.ACCOUNTS.length > 0;
+				if (hasAccounts)
+				{
+					BX.removeClass(buttonPanelNode, 'ui-button-panel-wrapper-hide');
+				}
+				else
+				{
+					BX.addClass(buttonPanelNode, 'ui-button-panel-wrapper-hide');
+				}
+			}
+		},
+
+		getSberB2bConnectedAccount(profile)
+		{
+			const selectedAccount = profile.SELECTED_ACCOUNT || '';
+			const accounts = BX.type.isArray(profile.ACCOUNTS) ? profile.ACCOUNTS : [];
+			const isAvailable = accounts.some((account) => account.NUMBER === selectedAccount);
+
+			return isAvailable ? selectedAccount : '';
+		},
+
+		renderSberB2bProfile(profile)
+		{
+			const nodes = this.sberB2bNodes;
+			const accounts = BX.type.isArray(profile.ACCOUNTS) ? profile.ACCOUNTS : [];
+			const connectedAccount = this.getSberB2bConnectedAccount(profile);
+
+			nodes.companyName.textContent = profile.TITLE || '';
+			nodes.companyName.setAttribute('title', profile.TITLE || '');
+			nodes.companyDetails.textContent = this.getSberB2bCompanyDetails(profile);
+
+			// The only account of the organization is preselected for a new pay system: there is nothing else to choose.
+			// An existing pay system is not preselected: the slider snapshots the rendered form as unchanged,
+			// so a preselected account could not be saved there.
+			const checkedAccount = this.paySystemId <= 0 && connectedAccount === '' && accounts.length === 1
+				? String(accounts[0].NUMBER)
+				: connectedAccount
+			;
+
+			BX.Dom.clean(nodes.accountList);
+			accounts.forEach((account) => {
+				const isChecked = account.NUMBER === checkedAccount;
+				nodes.accountList.appendChild(this.createSberB2bAccountTile(account, isChecked));
+			});
+
+			const hasAccounts = accounts.length > 0;
+			if (hasAccounts)
+			{
+				// Tells the save action that the list was shown: an unchecked list must not pass as "no change".
+				nodes.accountList.appendChild(BX.create('input', {
+					attrs: { type: 'hidden', name: 'SBERB2B_ACCOUNT_LIST', value: 'Y' },
+				}));
+			}
+			BX.Dom.style(nodes.accountContainer, 'display', hasAccounts ? '' : 'none');
+			BX.Dom.style(nodes.accountEmpty, 'display', hasAccounts ? 'none' : 'flex');
+		},
+
+		getSberB2bCompanyDetails(profile)
+		{
+			if (profile.INN && profile.KPP)
+			{
+				return BX.Loc.getMessage('SALESCENTER_SP_CONNECT_SBERB2B_DETAILS_INN_KPP', {
+					'#INN#': profile.INN,
+					'#KPP#': profile.KPP,
+				});
+			}
+
+			if (profile.INN)
+			{
+				return BX.Loc.getMessage('SALESCENTER_SP_CONNECT_SBERB2B_DETAILS_INN', { '#INN#': profile.INN });
+			}
+
+			return '';
+		},
+
+		createSberB2bAccountTile(account, isChecked)
+		{
+			const bankName = BX.Loc.getMessage('SALESCENTER_SP_CONNECT_SBERB2B_BANK_NAME');
+			const inputAttrs = {
+				type: 'radio',
+				name: this.sberB2bAccountFieldName,
+				value: account.NUMBER,
+			};
+			if (isChecked)
+			{
+				inputAttrs.checked = 'checked';
+			}
+
+			if (account.BIC)
+			{
+				inputAttrs['aria-label'] = BX.Loc.getMessage('SALESCENTER_SP_CONNECT_SBERB2B_ACCOUNT_TILE_ARIA', {
+					'#BANK#': bankName,
+					'#BIC#': account.BIC,
+					'#NUMBER#': account.NUMBER,
+				});
+			}
+
+			const lines = [
+				this.createSberB2bAccountTileLine('SALESCENTER_SP_CONNECT_SBERB2B_ACCOUNT_BIC', '#BIC#', account.BIC),
+				this.createSberB2bAccountTileLine(
+					'SALESCENTER_SP_CONNECT_SBERB2B_ACCOUNT_NUMBER',
+					'#NUMBER#',
+					account.NUMBER,
+				),
+				this.createSberB2bAccountTileLine(
+					'SALESCENTER_SP_CONNECT_SBERB2B_ACCOUNT_CORR',
+					'#CORR#',
+					account.CORR_NUMBER,
+				),
+			].filter(Boolean);
+
+			return BX.create('label', {
+				props: {
+					className: isChecked
+						? 'salescenter-paysystem-sberb2b-account-tile --selected'
+						: 'salescenter-paysystem-sberb2b-account-tile',
+				},
+				children: [
+					BX.create('input', {
+						props: { className: 'salescenter-paysystem-sberb2b-account-tile__input' },
+						attrs: inputAttrs,
+					}),
+					BX.create('span', {
+						props: { className: 'salescenter-paysystem-sberb2b-account-tile__radio' },
+						attrs: { 'aria-hidden': 'true' },
+					}),
+					BX.create('div', {
+						props: { className: 'salescenter-paysystem-sberb2b-account-tile__info' },
+						children: [
+							BX.create('div', {
+								props: { className: 'salescenter-paysystem-sberb2b-account-tile__title' },
+								text: bankName,
+							}),
+							...lines,
+						],
+					}),
+				],
+			});
+		},
+
+		createSberB2bAccountTileLine(messageCode, placeholder, value)
+		{
+			if (!value)
+			{
+				return null;
+			}
+
+			return BX.create('div', {
+				props: { className: 'salescenter-paysystem-sberb2b-account-tile__line' },
+				text: BX.Loc.getMessage(messageCode, { [placeholder]: value }),
+			});
+		},
+
+		getSberB2bAccountTile(node)
+		{
+			const isAccountInput = BX.type.isDomNode(node) && node.name === this.sberB2bAccountFieldName;
+
+			return isAccountInput ? node.closest('.salescenter-paysystem-sberb2b-account-tile') : null;
+		},
+
+		refreshSberB2bAccountTiles()
+		{
+			const inputs = this.sberB2bNodes.accountList.querySelectorAll(
+				'.salescenter-paysystem-sberb2b-account-tile__input',
+			);
+			inputs.forEach((input) => {
+				const tile = this.getSberB2bAccountTile(input);
+				if (input.checked)
+				{
+					BX.addClass(tile, '--selected');
+				}
+				else
+				{
+					BX.removeClass(tile, '--selected');
+				}
+			});
+		},
+
+		refreshSberB2bProfileAction()
+		{
+			BX.ajax.runComponentAction(
+				'bitrix:salescenter.paysystem',
+				'refreshSberB2bProfile',
+				{
+					mode: 'ajax',
+				},
+			).then(
+				(response) => {
+					this.auth.HAS_AUTH = Boolean(response.data.hasAuth);
+					this.auth.PROFILE = response.data.profile || false;
+					this.auth.REAUTH_REQUIRED = Boolean(response.data.reauthRequired);
+					this.auth.ERROR = false;
+					this.showSberB2bBlocks();
+				},
+				() => {
+					this.showSberB2bConnectionError(this.refreshSberB2bProfileAction.bind(this));
+				},
+			);
 		},
 
 		openSlider: function()
@@ -786,7 +1306,17 @@
 				}.bind(this),
 				function (response) {
 					BX.removeClass(this.buttonSaveNode, 'ui-btn-wait');
-					this.showError(response.errors);
+
+					const errors = response.errors || [];
+					if (this.isSberB2b() && this.isSberB2bValidationError(errors))
+					{
+						this.showSberB2bAccountError(errors.map((error) => error.message).join(' '));
+						this.sberB2bNodes.accountError.scrollIntoView({ block: 'center' });
+
+						return;
+					}
+
+					this.showError(errors);
 
 					if (response.data.hasOwnProperty('ID'))
 					{
@@ -930,7 +1460,9 @@
 			}
 
 			psMode = innerDoc.getElementById('PS_MODE');
-			if (psMode)
+			// for the order document handler the mode is a document template chosen in this form,
+			// so its selector and the "add template" button stay visible
+			if (psMode && !psMode.closest('tr').querySelector('.bx-button-add-template'))
 			{
 				psMode.closest('tr').style.display = 'none';
 			}
@@ -1422,7 +1954,7 @@
 						paySystemFormLinkText = this.settingsFormLinkNameCodeMap[handlerClassName]['EXIST'];
 					}
 
-					BX('salescenter-settings-paysystem-form-link').text = paySystemFormLinkText;
+					BX('salescenter-settings-paysystem-form-link').textContent = paySystemFormLinkText;
 				}
 
 				if (
@@ -1506,7 +2038,7 @@
 					paySystemFormLinkText = this.settingsFormLinkNameCodeMap[handlerClassName]['NEW'];
 				}
 
-				BX('salescenter-settings-paysystem-form-link').text = paySystemFormLinkText;
+				BX('salescenter-settings-paysystem-form-link').textContent = paySystemFormLinkText;
 			}
 		}
 	};
@@ -1748,6 +2280,9 @@
 					className: 'ui-ctl ui-ctl-checkbox ui-ctl-w100'
 				},
 				html: field.input
+			});
+			label.querySelectorAll('input[type="checkbox"]').forEach(function (checkbox) {
+				checkbox.classList.add('salescenter-a11y-focusable');
 			});
 			label.appendChild(BX.create('div', {
 				props: {

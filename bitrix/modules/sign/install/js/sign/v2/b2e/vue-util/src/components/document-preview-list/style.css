@@ -64,3 +64,10 @@
 .sign-b2e-regional-settings_apply_for_all_list .sign-b2e_document_preview_container {
 	height: 46px;
 }
+
+.sign-b2e-regional-settings_apply_for_all_list .sign-b2e_document_preview_container.--loading:not(:has(img)) {
+	aspect-ratio: auto;
+	width: 36px;
+	height: 44px;
+	margin-left: 12px;
+}

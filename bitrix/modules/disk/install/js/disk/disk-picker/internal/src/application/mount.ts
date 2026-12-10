@@ -1,14 +1,18 @@
-import { Loc } from 'main.core';
+import { Loc, Type } from 'main.core';
 import { BitrixVue } from 'ui.vue3';
 import { createPinia, disposePinia, getActivePinia, setActivePinia } from 'ui.vue3.pinia';
 
+import { disposeCloudAuth } from '../feature/cloud-auth/cloud-auth';
 import { loadInitialStage } from '../feature/load-initial-stage/load-initial-stage';
+import { loadCloudSources, openCloudService } from '../feature/open-cloud/open-cloud';
 import { resetRowActivation } from '../feature/row-activation/row-activation';
 import { resetSelectLimitNotice } from '../feature/toggle-selection/toggle-selection';
 import { ObjectTypeFilter } from '../const/picker';
 import { type NormalizedFilterValues } from '../const/types';
+import { FilterKeyboardBridge } from '../infrastructure/filter/filter-keyboard-bridge';
 import { MainUiFilterAdapter } from '../infrastructure/filter/main-ui-filter-adapter';
 import { resetPreviews } from '../lib/preview-load-queue/preview-load-queue';
+import { useCloudStore } from '../model/cloud/cloud';
 import { clearFolderPages } from '../model/item/folder-page-cache';
 import { useSessionStore } from '../model/session/session';
 import { type PickerConstraints, type SessionCallbacks } from '../model/session/types';
@@ -47,19 +51,31 @@ export function mountPickerApp(container: HTMLElement, props: { [key: string]: a
 	app.use(pinia);
 	setActivePinia(pinia);
 	app.mixin(locMixin);
-	app.mount(container);
+	const root = app.mount(container) as { getFilterHost?: () => HTMLElement | null };
+	const getFilterHost = (): HTMLElement | null => root.getFilterHost?.() ?? null;
 
 	let filterAdapter: MainUiFilterAdapter | null = null;
+	let filterBridge: FilterKeyboardBridge | null = null;
+
+	// Selection ids of drive files and a running sign-in belong to one opening.
+	const resetCloud = (): void => {
+		disposeCloudAuth();
+		useCloudStore().reset();
+	};
 
 	return {
 		unmount(): void
 		{
+			// The disposed Pinia drops the drive state; only the sign-in watch outlives it.
+			disposeCloudAuth();
 			clearFolderPages();
 			resetPreviews();
 			resetRowActivation();
 			resetSelectLimitNotice();
 			filterAdapter?.dispose();
 			filterAdapter = null;
+			filterBridge?.dispose();
+			filterBridge = null;
 			app.unmount();
 			disposePinia(pinia);
 			if (getActivePinia() === pinia)
@@ -72,6 +88,7 @@ export function mountPickerApp(container: HTMLElement, props: { [key: string]: a
 			setActivePinia(pinia);
 			clearFolderPages();
 			resetPreviews();
+			resetCloud();
 
 			const adapter = new MainUiFilterAdapter(options.filterId, pinia, options.callbacks, options.restoredFilter);
 			filterAdapter = adapter;
@@ -94,22 +111,45 @@ export function mountPickerApp(container: HTMLElement, props: { [key: string]: a
 
 			adapter.subscribe();
 
+			// A repeated start without notifyClosing must not leave a second bridge listening.
+			filterBridge?.dispose();
+			filterBridge = new FilterKeyboardBridge({
+				filterId: options.filterId,
+				getFilterHost,
+				isSearchOpen: () => useSessionStore(pinia).searchOpen,
+			});
+			filterBridge.subscribe();
+
 			void loadInitialStage({
 				constraints: options.constraints,
 				restoredFilter: options.restoredFilter,
 				notify: options.callbacks.notify,
 				onContextInvalid: options.callbacks.onContextInvalid,
 			});
+
+			// Drives load beside the Disk start; a start on a drive opens the main feed on it.
+			const cloudSources = options.constraints.cloudSources ?? null;
+			if (cloudSources !== null)
+			{
+				void loadCloudSources();
+				if (Type.isStringFilled(cloudSources.initialServiceId))
+				{
+					void openCloudService(cloudSources.initialServiceId);
+				}
+			}
 		},
 		notifyClosing(): void
 		{
 			setActivePinia(pinia);
+			resetCloud();
 			clearFolderPages();
 			resetPreviews();
 			resetRowActivation();
 			resetSelectLimitNotice();
 			filterAdapter?.dispose();
 			filterAdapter = null;
+			filterBridge?.dispose();
+			filterBridge = null;
 			const session = useSessionStore();
 			session.setNavigationPending(false);
 			session.setLoading(false);

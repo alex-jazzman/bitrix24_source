@@ -21,6 +21,12 @@ export const SLIDER_IGNORE_AUTOBINDING_ATTRIBUTE = 'data-slider-ignore-autobindi
  */
 export const TRANSPARENT_GIF_SRC = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
+/**
+ * The update tag of TextEditor.setText(): the update loads the text rather than inserts content into it,
+ * so what the text holds is kept as it is -- a heading deeper than heading.maxLevel, for one.
+ */
+export const SET_TEXT_TAG = 'set-text';
+
 export const NewLineMode: Record<string, NewLineModeType> = {
 	LINE_BREAK: 'line-break',
 	PARAGRAPH: 'paragraph',

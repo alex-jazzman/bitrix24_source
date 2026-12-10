@@ -310,13 +310,6 @@
                                 "type": "text",
                                 "multiple": false,
                                 "mandatory": false
-                            },
-                            {
-                                "code": "CreatedAt",
-                                "name": "###BIZPROC_NODES_BITRIX_AI_PROJECT_PULSE_FIELD_CREATED_AT###",
-                                "type": "datetime",
-                                "multiple": false,
-                                "mandatory": false
                             }
                         ],
                         "Title": "###BIZPROC_NODES_BITRIX_AI_PROJECT_PULSE_TITLE_18###"
@@ -1296,17 +1289,12 @@
                         "Author": "{=Workflow:TemplateActivatedBy}",
                         "FieldValue": {
                             "AiResult": "{=A7300_0001_0001_0001:aiResult}",
-                            "CreatedAt": "{=System:Now}",
                             "ProjectId": "{=Constant:Project}"
                         },
                         "Fields": {
                             "AiResult": {
                                 "Value": "{=A7300_0001_0001_0001:aiResult}",
                                 "FieldName": "AiResult"
-                            },
-                            "CreatedAt": {
-                                "Value": "{=System:Now}",
-                                "FieldName": "CreatedAt"
                             },
                             "ProjectId": {
                                 "Value": "{=Constant:Project}",
@@ -1414,19 +1402,13 @@
                         "ReturnMode": "single",
                         "ReturnFields": [],
                         "ReturnFieldsByStorageCode": [
-                            "AiResult",
-                            "CreatedAt"
+                            "AiResult"
                         ],
                         "OutputFields": {
                             "AiResult": {
                                 "Name": "AiResult",
                                 "FieldName": "AiResult",
                                 "Type": "string"
-                            },
-                            "CreatedAt": {
-                                "Name": "CreatedAt",
-                                "FieldName": "CreatedAt",
-                                "Type": "datetime"
                             }
                         },
                         "Title": "###BIZPROC_NODES_BITRIX_AI_PROJECT_PULSE_TITLE_16###",

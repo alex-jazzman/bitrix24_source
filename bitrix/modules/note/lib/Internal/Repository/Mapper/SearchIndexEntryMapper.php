@@ -14,11 +14,12 @@ final class SearchIndexEntryMapper
 		return new SearchIndexEntry(
 			(int)($row['DOCUMENT_ID'] ?? 0),
 			Emoji::decode((string)($row['BODY'] ?? '')),
+			isset($row['TITLE']) ? Emoji::decode((string)$row['TITLE']) : null,
 		);
 	}
 
 	/**
-	 * @return array{DOCUMENT_ID: int, BODY: string}
+	 * @return array{DOCUMENT_ID: int, BODY: string, TITLE: ?string}
 	 */
 	public static function convertToOrm(SearchIndexEntry $entity): array
 	{
@@ -29,6 +30,7 @@ final class SearchIndexEntryMapper
 		return [
 			'DOCUMENT_ID' => $entity->getDocumentId(),
 			'BODY' => Emoji::encode($entity->getBody()),
+			'TITLE' => $entity->getTitle() === null ? null : Emoji::encode($entity->getTitle()),
 		];
 	}
 }

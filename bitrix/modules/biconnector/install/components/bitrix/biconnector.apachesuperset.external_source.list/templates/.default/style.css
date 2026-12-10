@@ -1,4 +1,5 @@
 .biconnector-grid-username-cell {
+	box-sizing: content-box;
 	display: inline-flex;
 	align-items: center;
 	vertical-align: middle;
@@ -7,7 +8,12 @@
 	padding: 3px 12px 3px 3px;
 	margin-top: -4px;
 	white-space: nowrap;
+	border: 0;
 	border-radius: 14px;
+	background: transparent;
+	font: inherit;
+	color: inherit;
+	text-align: inherit;
 	transition: 0.1s linear all;
 	cursor: pointer;
 }
@@ -66,7 +72,7 @@
 }
 
 .biconnector-grid-cell-comment{
-	color: #828B95;
+	color: var(--ui-color-gray-80);
 }
 
 .ui-page-slider-wrapper{
@@ -125,6 +131,16 @@
 	color: #555555;
 }
 
+/* The light blue of the banner gives its text 3.5:1 on its background, the dark blue of the palette 6:1. */
+.biconnector-source-tracking-alert .ui-alert-message {
+	color: var(--ui-color-blue-90);
+}
+
+/* The grey of the chip «Нет» gives its text 2.97:1 on its background, the dark grey of the palette 6:1. */
+#biconnector-external-source-grid .ui-chip.--tinted-no-accent {
+	--text-color: var(--ui-color-base-2);
+}
+
 #biconnector_superset_external_source_grid_table .main-grid-row-head {
 	background-color: var(--ui-color-bg-vibrant-default);
 }
@@ -136,4 +152,30 @@
 #ui-page-slider-content .ui-page-slider-workarea
 {
 	margin-top: var(--ui-space-stack-xs);
+}
+
+/* The names of connections are buttons that look the way their links did. */
+.source-title-wrapper .biconnector-grid-name-link-button {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	color: var(--ui-color-link-primary-base);
+	text-align: inherit;
+	cursor: pointer;
+}
+
+.source-title-wrapper .biconnector-grid-name-link-button:hover {
+	text-decoration: underline;
+}
+
+/* At 200 % of a 1280 px window an author chip wraps its name instead of cutting it. */
+@media (max-width: 640px) {
+	.biconnector-grid-username-cell,
+	.biconnector-grid-username-cell .biconnector-grid-username {
+		height: auto;
+		overflow: visible;
+		white-space: normal;
+	}
 }

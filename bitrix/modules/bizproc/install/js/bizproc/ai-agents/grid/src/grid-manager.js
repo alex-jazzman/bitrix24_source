@@ -1,35 +1,54 @@
-import { Dom, Extension, Loc, Type } from 'main.core';
+import { Dom, Event, Extension, Loc, Text, Type, Uri } from 'main.core';
 import { type BaseEvent, EventEmitter } from 'main.core.events';
 import { LiveAnnouncer } from 'ui.a11y';
+import { SetupTemplate } from 'bizproc.setup-template';
 
 import { ActionFactory } from './action/action-factory';
+import { gridApi as Api } from './api';
 import { ACTION_TYPE, FILTER_SEARCH_CONTAINER_ID_SUFFIX, TEMPLATE_SETUP_EVENT_NAME } from './constants';
+import { setAgentNameInteractive } from './field/agent-name-control';
 import { TariffLimit } from './handler/error/tariff-limit';
 import { TemplateSetupHandler } from './handler/template-setup-handler';
 import { FilterHint } from './onboarding/filter-hint';
-import type { ExtensionSettings, runActionConfig, SetFilterType, SetSortType } from './types';
+import { type ExtensionSettings, type runActionConfig, type SetFilterType, type SetSortType } from './types';
 
 const SCENARIO_CREATE_SOURCE = 'SCENARIO';
 const GRID_UPDATED_EVENT = 'Grid::updated';
 const FILTER_APPLY_TIMEOUT = 10000;
+const NAME_SELECTOR = '[data-test-id="bizproc-ai-agents-grid-agent-title"]';
+const LAUNCH_SELECTOR = '[data-test-id="bizproc-ai-agents-grid-action-start-button"]';
+const GRID_ROW_SELECTOR = 'tr.main-grid-row[data-id]';
+
+// The copy whose wizard of settings opens right after the list is rendered. The name mirrors the
+// parameter the component reads on the server (AgentAccessRequestNotification::SETUP_LINK_PARAMETER):
+// the client only has to take it out of the address once it is served.
+const SETUP_TEMPLATE_PARAMETER = 'agentSetupId';
+
+// Published by the wizard of settings after the owner changed the composition of members of a copy
+// (the extension bizproc.setup-template owns the name).
+const SETUP_TEMPLATE_MEMBERS_CHANGED_EVENT = 'Bizproc.SetupTemplate:membersChanged';
 
 export class GridManager
 {
 	static instances: Array<GridManager> = [];
 	#settings: ExtensionSettings | null = null;
-	#grid: BX.Main.grid;
 	#gridId: string;
 	#isExistingRunsWarningSpent: boolean = false;
 	#filterHint: FilterHint | null = null;
+	#observedContainer: ?HTMLElement = null;
+	#gridObserver: ?MutationObserver = null;
+	#syncScheduled: boolean = false;
+	#plainNameBlurHandlers: WeakMap<HTMLElement, () => void> = new WeakMap();
+	#isSetupTemplateServed: boolean = false;
 
 	constructor(gridId: string)
 	{
 		this.#gridId = gridId;
-		this.#grid = BX.Main.gridManager.getById(gridId)?.instance;
 		this.#settings = Extension.getSettings('bizproc.ai-agents.grid');
 
 		this.#subscribeToEvents();
 		this.retryFilterHintOnLoad();
+		this.#scheduleAgentTitleSync();
 	}
 
 	static getInstance(gridId: string): GridManager
@@ -66,15 +85,15 @@ export class GridManager
 		}
 	}
 
-	getGrid(): BX.Main.grid
+	getGrid(): ?BX.Main.grid
 	{
-		return this.#grid;
+		return BX.Main.gridManager.getById(this.#gridId)?.instance;
 	}
 
 	runAction(actionConfig: runActionConfig): void
 	{
 		if (
-			!this.#isDeleteAction(actionConfig)
+			!this.#isTariffIndependentAction(actionConfig)
 			&& !this.#isRestartOnScenarioWithBasicTariff(actionConfig)
 			&& !this.validateAiAgentsAvailableByTariff()
 		)
@@ -89,17 +108,18 @@ export class GridManager
 
 		if (action)
 		{
-			action.setGrid(this.#grid);
+			action.setGrid(this.getGrid());
 			action.setActionParams(actionConfig.params);
 			action.execute();
 		}
 	}
 
-	#isDeleteAction(actionConfig: runActionConfig): boolean
+	#isTariffIndependentAction(actionConfig: runActionConfig): boolean
 	{
 		return (
 			actionConfig.actionId === ACTION_TYPE.DELETE
 			|| actionConfig.actionId === ACTION_TYPE.GROUP_DELETE
+			|| actionConfig.actionId === ACTION_TYPE.LEAVE_AGENT
 		);
 	}
 
@@ -114,16 +134,233 @@ export class GridManager
 
 	reload()
 	{
-		this.#grid?.reload();
+		this.getGrid()?.reload();
+	}
+
+	async reloadAfterLaunchDenied(rowId: string, restoreFocus: boolean): Promise<void>
+	{
+		const previousTarget = document.activeElement;
+		const updated = this.#waitForGridUpdate();
+		this.reload();
+		const isConfirmed = await updated;
+		if (previousTarget && !previousTarget.isConnected)
+		{
+			this.#plainNameBlurHandlers.get(previousTarget)?.();
+		}
+
+		const activeTarget = document.activeElement;
+		if (
+			!isConfirmed
+			|| !restoreFocus
+			|| (previousTarget && previousTarget !== document.body && previousTarget.isConnected)
+			|| (activeTarget && activeTarget !== document.body && activeTarget.isConnected)
+		)
+		{
+			return;
+		}
+
+		const container = this.#observeGridContainer();
+		const row = [...(container?.querySelectorAll(GRID_ROW_SELECTOR) ?? [])]
+			.find((candidate) => candidate.dataset.id === rowId)
+		;
+		if (!row)
+		{
+			return;
+		}
+
+		this.#syncAgentTitleLaunchControl(row);
+		const name = row.querySelector(NAME_SELECTOR);
+		if (name?.isConnected)
+		{
+			this.#focusPlainAgentName(name);
+		}
 	}
 
 	#subscribeToEvents()
 	{
 		EventEmitter.subscribe(
 			TEMPLATE_SETUP_EVENT_NAME.SUCCESS,
-			(event: BaseEvent) => new TemplateSetupHandler(this.#grid).handle(event),
+			(event: BaseEvent) => new TemplateSetupHandler(this.getGrid()).handle(event),
+		);
+		EventEmitter.subscribe(
+			SETUP_TEMPLATE_MEMBERS_CHANGED_EVENT,
+			(event: BaseEvent) => new TemplateSetupHandler(this.getGrid()).handle(event),
+		);
+		EventEmitter.subscribe(GRID_UPDATED_EVENT, (event: BaseEvent) => {
+			const payload = event.getCompatData() ?? event.getData();
+			const grid = Type.isArray(payload) ? payload[0] : payload;
+			if (grid?.getId?.() === this.#gridId)
+			{
+				this.syncAgentTitleLaunchControls();
+			}
+		});
+	}
+
+	syncAgentTitleLaunchControls(): void
+	{
+		const container = this.#observeGridContainer();
+		if (!container)
+		{
+			return;
+		}
+
+		container.querySelectorAll(GRID_ROW_SELECTOR).forEach((row) => {
+			this.#syncAgentTitleLaunchControl(row);
+		});
+		this.#gridObserver?.takeRecords();
+	}
+
+	syncAgentTitleLaunchControl(fieldNode: HTMLElement): void
+	{
+		const container = this.#observeGridContainer();
+		const row = fieldNode.closest(GRID_ROW_SELECTOR);
+		if (!container || !row || !container.contains(row))
+		{
+			return;
+		}
+
+		this.#syncAgentTitleLaunchControl(row);
+	}
+
+	#syncAgentTitleLaunchControl(row: HTMLElement): void
+	{
+		const name = row.querySelector(NAME_SELECTOR);
+		if (!name)
+		{
+			return;
+		}
+
+		const launch = row.querySelector(LAUNCH_SELECTOR);
+		const interactive = this.#isLaunchAvailable(launch);
+		const hadFocus = document.activeElement === name;
+		if (
+			!interactive
+			&& hadFocus
+			&& launch
+			&& launch.dataset.bizprocLaunchWaiting === 'true'
+			&& Dom.isShownRecursive(launch)
+			&& launch.tabIndex >= 0
+		)
+		{
+			launch.focus();
+		}
+
+		if (name.tagName !== (interactive ? 'BUTTON' : 'DIV'))
+		{
+			this.#plainNameBlurHandlers.get(name)?.();
+		}
+
+		const updatedName = setAgentNameInteractive(name, interactive);
+		if (hadFocus && updatedName !== name && document.activeElement !== launch)
+		{
+			if (interactive)
+			{
+				updatedName.focus();
+			}
+			else
+			{
+				this.#focusPlainAgentName(updatedName);
+			}
+		}
+	}
+
+	#focusPlainAgentName(name: HTMLElement): void
+	{
+		Dom.attr(name, 'tabindex', '-1');
+		const clearTemporaryTabIndex = (): void => {
+			Event.unbind(name, 'blur', clearTemporaryTabIndex);
+			Dom.attr(name, 'tabindex', null);
+			this.#plainNameBlurHandlers.delete(name);
+		};
+		this.#plainNameBlurHandlers.set(name, clearTemporaryTabIndex);
+		Event.bind(name, 'blur', clearTemporaryTabIndex);
+		name.focus();
+		if (document.activeElement !== name)
+		{
+			clearTemporaryTabIndex();
+		}
+	}
+
+	#isLaunchAvailable(launch: ?HTMLElement): boolean
+	{
+		return Boolean(
+			launch
+			&& launch.isConnected
+			&& Dom.isShownRecursive(launch)
+			&& !launch.hasAttribute('disabled')
+			&& !Dom.hasClass(launch, 'ui-btn-disabled')
+			&& launch.getAttribute('aria-disabled') !== 'true'
+			&& launch.dataset.bizprocLaunchWaiting !== 'true',
 		);
 	}
+
+	#scheduleAgentTitleSync(): void
+	{
+		if (this.#syncScheduled)
+		{
+			return;
+		}
+
+		this.#syncScheduled = true;
+		requestAnimationFrame(() => {
+			this.#syncScheduled = false;
+			this.syncAgentTitleLaunchControls();
+		});
+	}
+
+	#observeGridContainer(): ?HTMLElement
+	{
+		const container = document.getElementById(this.#gridId);
+		if (container === this.#observedContainer)
+		{
+			return container;
+		}
+
+		this.#gridObserver?.disconnect();
+		if (this.#observedContainer)
+		{
+			Event.unbind(this.#observedContainer, 'click', this.#onAgentTitleClick);
+		}
+		this.#observedContainer = container;
+		if (!container)
+		{
+			return null;
+		}
+
+		Event.bind(container, 'click', this.#onAgentTitleClick);
+		this.#gridObserver = new MutationObserver(() => this.#scheduleAgentTitleSync());
+		this.#gridObserver.observe(container, {
+			childList: true,
+			subtree: true,
+			attributes: true,
+			attributeFilter: [
+				'class', 'style', 'hidden', 'aria-hidden', 'disabled', 'aria-disabled',
+				'data-bizproc-launch-waiting',
+			],
+		});
+
+		return container;
+	}
+
+	#onAgentTitleClick = (event: MouseEvent): void => {
+		const name = event.target.closest(NAME_SELECTOR);
+		if (!name || name.tagName !== 'BUTTON')
+		{
+			return;
+		}
+
+		const row = name.closest(GRID_ROW_SELECTOR);
+		if (!row || !this.#observedContainer?.contains(row))
+		{
+			return;
+		}
+
+		const launch = row.querySelector(LAUNCH_SELECTOR);
+		if (this.#isLaunchAvailable(launch))
+		{
+			launch.click();
+		}
+	};
 
 	/**
 	 * Whether the personal right to see the existing-runs warning is already spent. The flag comes
@@ -138,6 +375,55 @@ export class GridManager
 	markExistingRunsWarningSpent(): void
 	{
 		this.#isExistingRunsWarningSpent = true;
+	}
+
+	/**
+	 * Opens the wizard of settings of the copy the address of the page names (C4). The owner arrives
+	 * here from the link of a notification about a request for access, so the agent is named in the
+	 * address and the wizard is the same one the launch of a copy opens.
+	 *
+	 * The parameter is served once: it leaves the address before the answer arrives, so a reload of
+	 * the page does not open the wizard again, and a second call asks the server for nothing.
+	 *
+	 * A refusal - the member of the composition has no right to the wizard, the copy is gone - is
+	 * reported by the shared handler of the request and leaves the list exactly as it was.
+	 */
+	async openSetupTemplate(templateId: number): Promise<void>
+	{
+		const copyId = Text.toInteger(templateId);
+
+		if (copyId <= 0 || this.#isSetupTemplateServed)
+		{
+			return;
+		}
+
+		this.#isSetupTemplateServed = true;
+		this.#dropSetupTemplateParameter();
+
+		const setupTemplateData = await Api.fetchSetupData(copyId);
+
+		if (!Type.isObjectLike(setupTemplateData))
+		{
+			return;
+		}
+
+		// instanceId is the session of setup the copy waits in, and a copy that already went through
+		// its setup waits in none - it arrives empty. The wizard opens all the same: the owner comes
+		// here to see the agent, and the form of the wizard is complete without that session.
+		SetupTemplate.showSidePanel(setupTemplateData);
+	}
+
+	#dropSetupTemplateParameter(): void
+	{
+		const uri = new Uri(window.location.href);
+
+		if (!Type.isStringFilled(uri.getQueryParam(SETUP_TEMPLATE_PARAMETER)))
+		{
+			return;
+		}
+
+		uri.removeQueryParam(SETUP_TEMPLATE_PARAMETER);
+		window.history.replaceState({}, document.title, uri.toString());
 	}
 
 	/**

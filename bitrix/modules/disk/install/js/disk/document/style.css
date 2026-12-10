@@ -4,8 +4,8 @@
 }
 
 .bx-disk-document-edit-confirm-title {
-	border-bottom: 1px solid #dfe1e1;
-	color: #555656;
+	border-bottom: 1px solid var(--ui-color-raw-border-dee, #dfe1e1);
+	color: var(--ui-color-raw-text-555, #555656);
 	font-size: 17px;
 	font-weight: bold;
 	text-align: center;
@@ -14,7 +14,7 @@
 
 .bx-disk-document-edit-confirm-text-wrap {
 	font-size: 13px;
-	border-bottom: 1px solid #dfe1e1;
+	border-bottom: 1px solid var(--ui-color-raw-border-dee, #dfe1e1);
 	padding: 15px 7px;
 }
 
@@ -46,14 +46,14 @@
 }
 
 .bx-disk-document-edit-name-input {
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	border: 1px solid;
-	border-color: #B9BCBE #BDC1C3 #C1C5C8;
+	border-color: var(--ui-color-raw-border-bbb, #B9BCBE) var(--ui-color-raw-border-bcc, #BDC1C3) var(--ui-color-raw-border-ccc, #C1C5C8);
 	border-radius: 2px;
 	-webkit-box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15) inset;
 	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15) inset;
 	display:inline-block;
-	color: #78797a;
+	color: var(--ui-color-raw-text-777, #78797a);
 	height: 26px;
 	font-size: 15px;
 	padding: 3px 9px;
@@ -62,7 +62,7 @@
 
 .bx-disk-document-edit-confirm-extension {
 	display: inline-block;
-	color: #78797a;
+	color: var(--ui-color-raw-text-777, #78797a);
 	font-size: 15px;
 	margin-left: 6px;
 	vertical-align: middle;

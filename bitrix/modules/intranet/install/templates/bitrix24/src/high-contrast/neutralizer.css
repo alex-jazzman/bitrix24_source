@@ -1,0 +1,61 @@
+/* Browser colors are adjusted here; component colors come from the token palette. */
+:root.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast * {
+	-webkit-text-fill-color: currentColor !important;
+}
+
+/* A caret exists only in editable content; scoping it there keeps var() out of the universal rule. */
+:root.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast :is(input, textarea, [contenteditable], [contenteditable] *) {
+	caret-color: var(--ui-color-text-primary) !important;
+}
+
+:root.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast ::placeholder {
+	color: var(--ui-color-text-primary) !important;
+	opacity: 1 !important;
+}
+
+:root.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast body {
+	--air-theme-bg-image: none;
+	--air-theme-bg-image-blurred: none;
+	--air-theme-background: var(--ui-color-base-6);
+	--air-theme-background-blurred: var(--ui-color-bg-content-primary);
+	--air-theme-bg-color: var(--ui-color-bg-content-primary);
+	--air-shell-background: var(--ui-color-bg-content-primary);
+}
+
+:root.--ui-context-high-contrast .air-footer {
+	color: var(--ui-color-text-primary);
+}
+
+:root.--ui-context-high-contrast .air-footer__link:hover,
+:root.--ui-context-high-contrast .air-footer__link:active {
+	color: var(--ui-color-text-primary);
+	text-decoration: underline;
+}
+
+:root.--ui-context-high-contrast body.--ui-context-content-light {
+	--ui-color-focus-outline: var(--ui-color-text-primary);
+}
+
+:root.--ui-context-high-contrast .feed-post-block {
+	background-color: var(--ui-color-bg-content-primary);
+}
+
+:root.--ui-context-high-contrast #menu-items-block.--ui-context-content-light {
+	--leftmenu-bg-overlayed: var(--ui-color-bg-content-primary);
+}
+
+:root.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast body.ui-page-slider-wrapper {
+	background: var(--ui-color-base-6) !important;
+}
+
+:root.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast .air-header {
+	--topbar-bg: transparent;
+}
+
+:root.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast .side-panel-content-container {
+	background: var(--ui-color-base-6) !important;
+}
+
+:root.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast.--ui-context-high-contrast .theme-video-container {
+	display: none !important;
+}

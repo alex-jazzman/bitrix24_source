@@ -8,6 +8,7 @@ require_once $_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/main/include/prolog_befo
 require_once $_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/main/interface/init_admin.php";
 
 \Bitrix\Main\Loader::includeModule('bizproc');
+\Bitrix\Main\Loader::includeModule('bizprocdesigner');
 IncludeModuleLangFile(__FILE__);
 
 \Bitrix\Main\Loader::includeModule('ui');
@@ -45,6 +46,11 @@ if (!defined('MODULE_ID') && !defined('ENTITY') && isset($_REQUEST['dts']))
 	}
 }
 
+if (!defined('MODULE_ID') || !defined('ENTITY'))
+{
+	CMain::FinalActions();
+}
+
 $popupWindow = new CJSPopup(GetMessage("BIZPROC_AS_TITLE_1"));
 
 $popupWindow->ShowTitlebar(GetMessage("BIZPROC_AS_TITLE_1"));
@@ -59,16 +65,148 @@ $currentSiteId = $_REQUEST['current_site_id'];
 
 $popupWindow->StartDescription("bx-edit-settings");
 
-$canWrite = CBPDocument::CanUserOperateDocumentType(
-		CBPCanUserOperateOperation::CreateWorkflow,
-		$GLOBALS["USER"]->GetID(),
-		$documentType
-	);
-
-if(!$canWrite)
+if (!\Bitrix\Main\Loader::includeModule('bizprocdesigner'))
 {
+	echo '<div data-bizprocdesigner-settings-access-denied hidden></div>';
 	$popupWindow->ShowError(GetMessage("ACCESS_DENIED"));
 	CMain::FinalActions();
+}
+
+$pageAccess = new \Bitrix\BizprocDesigner\Internal\Service\Activity\ActivitySettingsPageAccess();
+$isViewRequest = $pageAccess->isViewRequest($_POST);
+$settingsOptions = is_array($_POST['options'] ?? null) ? $_POST['options'] : [];
+$templateId = (int)($settingsOptions['templateId'] ?? 0);
+$draftId = (int)($settingsOptions['draftId'] ?? 0);
+$userId = (int)\Bitrix\Main\Engine\CurrentUser::get()->getId();
+$canWrite = false;
+$denyAccess = static function () use ($popupWindow): void {
+	echo '<div data-bizprocdesigner-settings-access-denied hidden></div>';
+	$popupWindow->ShowError(GetMessage('ACCESS_DENIED'));
+	CMain::FinalActions();
+};
+
+if ($isViewRequest)
+{
+	$canWrite = $pageAccess->canOpen($_POST, $documentType, $userId);
+}
+elseif ($draftId !== 0 || array_key_exists('authoringDocumentType', $settingsOptions))
+{
+	$authoringDocumentType = $settingsOptions['authoringDocumentType'] ?? [];
+	if (is_array($authoringDocumentType))
+	{
+		try
+		{
+			$accessResult = (new \Bitrix\BizprocDesigner\Internal\Service\Activity\SettingsAccess())->authorize(
+				$templateId, $userId, $authoringDocumentType, $draftId,
+			);
+			$canWrite = $accessResult->isSuccess();
+			if ($canWrite)
+			{
+				$accessData = $accessResult->getData();
+				$draftId = (int)$accessData['draftId'];
+				$contextActivityType = is_string($activityType) ? $activityType : '';
+				$hasHostContext = array_key_exists('complexActivityName', $settingsOptions);
+				if ($documentType !== $accessData['documentType'] || $hasHostContext)
+				{
+					$workflowTemplate = $_POST['arWorkflowTemplate'] ?? [];
+					$node = CBPWorkflowTemplateLoader::FindActivityByName($workflowTemplate, $activityName);
+					$complexActivityService = \Bitrix\Bizproc\Internal\Service\Container::instance()
+						->getComplexActivityService()
+					;
+					$publishedDocumentType = $complexActivityService->getPublishedDocumentTypeForNode(
+						$activityType, $node['Properties'] ?? [],
+					);
+
+					if ($hasHostContext)
+					{
+						$publishedDocumentType = null;
+						$hostName = $settingsOptions['complexActivityName'] ?? null;
+						$host = is_string($hostName) && $hostName !== ''
+							? CBPWorkflowTemplateLoader::FindActivityByName($workflowTemplate, $hostName)
+							: null;
+						if (is_array($host) && is_string($host['Type'] ?? null))
+						{
+							$fixedHostDocumentType = $complexActivityService->getPublishedDocumentTypeForNode(
+								$host['Type'], $host['Properties'] ?? [],
+							);
+							$hostDocumentType = $fixedHostDocumentType ?? $accessData['documentType'];
+							$hostDescription = $complexActivityService->getActivityDescriptionByCode($host['Type']);
+							$hostProperties = $hostDescription?->get('PROPERTIES');
+							$baseAction = is_array($hostProperties) ? ($hostProperties['BaseSettingsAction'] ?? '') : '';
+							$baseSettingsAllowed = is_string($baseAction) && $pageAccess->isBaseSettingsActionAllowed(
+								$baseAction, $activityType, $hostDocumentType, $documentType,
+							);
+
+							$nestedActionAllowed = false;
+							foreach ($complexActivityService->getCorrespondingNodeActionActivityByName(
+								$host['Type'], $hostDocumentType,
+							) as $action)
+							{
+								if (
+									strcasecmp($action->getClass(), $activityType) === 0
+									&& $pageAccess->isNestedActionDocumentTypeAllowed(
+										$fixedHostDocumentType,
+										$accessData['documentType'],
+										$documentType,
+										$action->getNodeActionSettingsDto()?->handlesDocument ?? false,
+									)
+								)
+								{
+									$nestedActionAllowed = true;
+
+									break;
+								}
+							}
+
+							if ($baseSettingsAllowed || $nestedActionAllowed)
+							{
+								$publishedDocumentType = $documentType;
+								$contextActivityType = $host['Type'];
+							}
+						}
+					}
+
+					$canWrite = $publishedDocumentType === $documentType;
+				}
+
+				$canWrite = $canWrite && CBPDocument::CanUserOperateDocumentType(
+					CBPCanUserOperateOperation::CreateWorkflow,
+					$userId,
+					$documentType,
+					[
+						'WorkflowTemplateId' => $templateId,
+						'ActivityType' => $contextActivityType,
+					],
+				);
+			}
+		}
+		catch (\Throwable)
+		{
+			$canWrite = false;
+		}
+	}
+}
+else
+{
+	$canWrite = CBPDocument::CanUserOperateDocumentType(
+		CBPCanUserOperateOperation::CreateWorkflow,
+		$userId,
+		$documentType,
+		[
+			'WorkflowTemplateId' => $templateId,
+			'ActivityType' => is_string($activityType) ? $activityType : '',
+		],
+	);
+}
+
+if (!$canWrite)
+{
+	$denyAccess();
+}
+
+if (!empty($_POST["save"]) && !$pageAccess->canSave($_POST))
+{
+	$denyAccess();
 }
 
 $runtime = CBPRuntime::GetRuntime();
@@ -105,6 +243,8 @@ $arWorkflowVariables = $_POST['arWorkflowVariables'];
 $arWorkflowConstants = $_POST['arWorkflowConstants'];
 
 $hideEditorComment = ($_POST['options']['hideEditorComment'] ?? '') === 'Y';
+// Asked for by a caller that edits the activity title of its own, outside this form.
+$hideTitle = ($_POST['options']['hideTitle'] ?? '') === 'Y';
 
 $arErrors = [];
 $bShowId = false;
@@ -168,7 +308,10 @@ if (!empty($_POST["save"]) && check_bitrix_sessid())
 			$arCurrentActivity["Properties"] = [];
 		}
 
-		$arCurrentActivity["Properties"]["Title"] = $currentRequest["title"];
+		if (!$hideTitle)
+		{
+			$arCurrentActivity["Properties"]["Title"] = $currentRequest["title"];
+		}
 		if (!$hideEditorComment)
 		{
 			$arCurrentActivity["Properties"]["EditorComment"] = $currentRequest["activity_editor_comment"];
@@ -200,6 +343,22 @@ echo PHPToHiddens($arWorkflowParameters, 'arWorkflowParameters');
 echo PHPToHiddens($arWorkflowVariables, 'arWorkflowVariables');
 echo PHPToHiddens($arWorkflowConstants, 'arWorkflowConstants');
 
+if ($templateId > 0 && $canWrite && !$isViewRequest)
+{
+	echo '<input type="hidden" name="options[templateId]" value="' . $templateId . '">';
+	echo '<input type="hidden" name="options[draftId]" value="' . $draftId . '">';
+	if (isset($hostName) && is_string($hostName))
+	{
+		echo '<input type="hidden" name="options[complexActivityName]" value="'
+			. htmlspecialcharsbx($hostName) . '">';
+	}
+	foreach ($authoringDocumentType ?? [] as $index => $part)
+	{
+		echo '<input type="hidden" name="options[authoringDocumentType][' . (int)$index
+			. ']" value="' . htmlspecialcharsbx($part) . '">';
+	}
+}
+
 CBPDocument::AddShowParameterInit(MODULE_ID, "all", $document_type, ENTITY);
 $arCurrentActivity = &CBPWorkflowTemplateLoader::FindActivityByName($arWorkflowTemplate, $activityName);
 ?>
@@ -223,7 +382,7 @@ $arCurrentActivity = &CBPWorkflowTemplateLoader::FindActivityByName($arWorkflowT
 $brokenLinks = [];
 if (!empty($_POST["postback"]))
 {
-	$activityTitle = $_POST["title"];
+	$activityTitle = $_POST["title"] ?? '';
 	$editorComment = $_POST["activity_editor_comment"];
 	$activity_id = $_POST["activity_id"];
 }
@@ -233,8 +392,23 @@ else
 	$editorComment = $arCurrentActivity["Properties"]["EditorComment"] ?? '';
 	$activity_id = $activityName;
 
+	$templateBlockInputs = [];
+	try
+	{
+		$encodedBlockInputs = $_POST['templateBlockInputs'] ?? '[]';
+		if (is_string($encodedBlockInputs))
+		{
+			$templateBlockInputs = \Bitrix\Main\Web\Json::decode($encodedBlockInputs);
+		}
+	}
+	catch (\Bitrix\Main\ArgumentException)
+	{
+		// Invalid hints do not affect the activity settings or access checks.
+	}
+
 	$analyzer =
 		(new \Bitrix\Bizproc\Public\Service\Template\ActivityUsageAnalyzer($arWorkflowTemplate))
+			->setTemplateBlockInputs($templateBlockInputs)
 			->setParameters($arWorkflowParameters ?? [])
 			->setVariables($arWorkflowVariables ?? [])
 			->setConstants($arWorkflowConstants ?? [])
@@ -282,6 +456,7 @@ function ShowBrokenLinkDetail(element)
 			<span class="ui-alert-close-btn" onclick="HideShowId('bp_act_set_broken_link')"></span>
 		</div>
 	<?php endif ?>
+<?php if (!$hideTitle): ?>
 <tr>
 	<td align="right" width="25%"><?= GetMessage("BIZPROC_AS_ACT_TITLE_MSGVER_1") ?></td>
 	<td width="75%">
@@ -302,6 +477,7 @@ function ShowBrokenLinkDetail(element)
 		</table>
 	</td>
 </tr>
+<?php endif ?>
 <tr <?php if(!$bShowId):?> style="display:none"<?php endif ?> id="id_activity_name">
 	<td align="right" width="25%"><?= GetMessage("BP_ACT_SET_ID_ROW_1") ?></td>
 	<td width="75%"><input type="text" name="activity_id" value="<?= htmlspecialcharsbx($activity_id) ?>" size="50"></td>
@@ -500,12 +676,14 @@ setTimeout(() => {
 	});
 </script>
 
+<?php if (!$isViewRequest): ?>
 <input type="hidden" name="save" value="Y" />
+<?php endif; ?>
 <input type="hidden" name="postback" value="Y" />
 <?php
 $popupWindow->EndContent();
 $popupWindow->StartButtons();
-$popupWindow->ShowStandardButtons();
+$popupWindow->ShowStandardButtons($isViewRequest ? ['close'] : ['save', 'cancel']);
 $popupWindow->EndButtons();
 
 // Task 722886: the admin ajax epilog flushes deferred head blocks into the popup response.

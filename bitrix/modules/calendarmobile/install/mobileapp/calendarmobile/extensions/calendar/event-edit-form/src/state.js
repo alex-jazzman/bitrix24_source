@@ -160,6 +160,7 @@ jn.define('calendar/event-edit-form/state', (require, exports, module) => {
 		 * @param {string} [props.description]
 		 * @param {boolean} [props.editAttendeesMode]
 		 * @param {string} [props.eventType]
+		 * @param {boolean} [props.guestLinkAvailable]
 		 */
 		initNewForm(props)
 		{
@@ -196,6 +197,7 @@ jn.define('calendar/event-edit-form/state', (require, exports, module) => {
 			this.firstWeekday = props.firstWeekday;
 			this.recursionMode = props.recursionMode;
 			this.eventType = props.eventType ?? null;
+			this.guestLinkAvailable = props.guestLinkAvailable ?? false;
 			this.todayButtonClick = false;
 			this.originalDateFrom = null;
 		}

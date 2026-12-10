@@ -52,7 +52,11 @@ export const SearchResultsEmptyLabel = {
 	template: `
 		<div class="editor-chart-search-results-empty-label">
 			<h2>{{ getMessage('BIZPROCDESIGNER_EDITOR_EMPTY_SEARCH_TITLE') }}</h2>
-			<p>{{ before }} <a href="#" @click="onFeedbackLinkClick">{{ link }}</a> {{ after }}</p>
+			<p>{{ before }} <a
+				href="#"
+				:aria-label="getMessage('BIZPROCDESIGNER_EDITOR_CATALOG_FEEDBACK_LINK_ARIA')"
+				@click="onFeedbackLinkClick"
+			>{{ link }}</a> {{ after }}</p>
 		</div>
 	`,
 };

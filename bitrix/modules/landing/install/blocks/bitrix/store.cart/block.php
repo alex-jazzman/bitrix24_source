@@ -8,10 +8,6 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
  * @var \CMain $APPLICATION
  * @var StoreCartBlock $classBlock
  */
-
-$iblockId = $classBlock->get('IBLOCK_ID') ?? '';
-$skuIblockId = $classBlock->get('SKU_IBLOCK_ID') ?? '';
-$detailUrl = '#system_catalogitem/#ELEMENT_CODE#/';
 ?>
 <section class="landing-block g-pt-100 g-pb-100">
 	<div class="container g-font-size-13">
@@ -30,8 +26,8 @@ $detailUrl = '#system_catalogitem/#ELEMENT_CODE#/';
 					'DELAY',
 				),
 				'ADDITIONAL_PICT_PROP' => array(
-					$iblockId => 'MORE_PHOTO',
-					$skuIblockId => 'MORE_PHOTO',
+					'={$classBlock->get("IBLOCK_ID")}' => 'MORE_PHOTO',
+					'={$classBlock->get("SKU_IBLOCK_ID")}' => 'MORE_PHOTO',
 				),
 				'AJAX_MODE' => 'N',
 				'AJAX_OPTION_JUMP' => 'N',
@@ -59,7 +55,7 @@ $detailUrl = '#system_catalogitem/#ELEMENT_CODE#/';
 				'SHOW_FILTER' => 'N',
 				'TOTAL_BLOCK_DISPLAY' => ['top', 'bottom'],
 				'CONTEXT_SITE_ID' => $classBlock->get('SITE_ID'),
-				'DETAIL_URL' => $detailUrl
+				'DETAIL_URL' => '#system_catalogitem/#ELEMENT_CODE#/'
 			),
 		 	false
 		);?>

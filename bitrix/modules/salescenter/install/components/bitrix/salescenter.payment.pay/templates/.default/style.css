@@ -144,11 +144,15 @@
 .order-pay-method-text-block {
 	padding-left: 10px;
 	flex: 1;
+	min-width: 0;
 }
 
 .order-pay-method-text {
 	font: 15px/17px "Roboto", "Helvetica Neue", Helvetica, Arial, sans-serif;
 	color: #121212;
+	padding-right: 10px;
+	word-wrap: break-word;
+	overflow-wrap: break-word;
 }
 
 .bx-dark .order-pay-method-text { color: #fff; }
@@ -167,6 +171,7 @@
 	color: #fff;
 	border: none !important;
 	line-height: normal !important;
+	flex-shrink: 0;
 }
 
 .btn.order-payment-method-item-button,

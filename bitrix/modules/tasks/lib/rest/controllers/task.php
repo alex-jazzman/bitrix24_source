@@ -23,6 +23,7 @@ use Bitrix\Tasks\Access\ActionDictionary;
 use Bitrix\Tasks\Access\TaskAccessController;
 use Bitrix\Tasks\CheckList\Internals\CheckList;
 use Bitrix\Tasks\CheckList\Task\TaskCheckListFacade;
+use Bitrix\Tasks\Control\Exception\TaskStageValidationException;
 use Bitrix\Tasks\FileUploader\TaskController;
 use Bitrix\Tasks\Helper;
 use Bitrix\Tasks\Integration\Bitrix24;
@@ -77,7 +78,33 @@ use TasksTaskListComponent;
  */
 final class Task extends Base
 {
+	/**
+	 * Legacy params that switch off access control are meant for trusted in-process callers
+	 * ({@see CTaskItem::add()}, {@see CTaskItem::checkAccessIfRequired()},
+	 * {@see \Bitrix\Tasks\Provider\Query\TaskQuery::needAccessCheck()}).
+	 * `SPAWNED_BY_WORKFLOW` marks a trusted workflow update in the legacy layer. None of these
+	 * parameters must be honored when they come from a client request.
+	 */
+	private const ACCESS_CONTROL_PARAMS = [
+		'CHECK_ACCESS',
+		'SKIP_ACCESS_CONTROL',
+		'MAKE_ACCESS_FILTER',
+		'SPAWNED_BY_WORKFLOW',
+	];
+
+	/**
+	 * Legacy param naming the user the rights are checked for ({@see CTasks::GetByID()}). A client must
+	 * not pick that user: the value it sent is dropped in every case, and the request user is written in
+	 * its place whenever the request carries one. Without a request user the key is left out, and the
+	 * legacy default reads the very same global $USER ({@see \Bitrix\Tasks\Util\User::getId()}) — so the
+	 * subject never comes from the request body either way.
+	 */
+	private const PERMISSION_SUBJECT_PARAM = 'USER_ID';
+
 	private ?TaskDurationPresenter $taskDurationPresenter = null;
+
+	/** @var string[] */
+	private array $newAttachmentIds = [];
 
 	public function configureActions(): array
 	{
@@ -156,6 +183,8 @@ final class Task extends Base
 	 */
 	public function getAction(CTaskItem $task, array $select = [], array $params = []): array
 	{
+		$params = $this->sanitizeParams($params);
+
 		$requestedSelect = $select;
 		if (!empty($select))
 		{
@@ -303,6 +332,8 @@ final class Task extends Base
 	 */
 	public function addAction(array $fields, array $params = []): ?array
 	{
+		$params = $this->sanitizeParams($params);
+		$this->newAttachmentIds = [];
 		$fields = $this->filterFields($fields);
 		$fields = $this->formatDateFieldsForInput($fields);
 		$fields = $this->processFiles(0, $fields);
@@ -330,6 +361,13 @@ final class Task extends Base
 			{
 				$errors = unserialize($exception->getMessage(), ['allowed_classes' => false]);
 				$error = $errors[0];
+				if (in_array($error['id'], [
+					TaskStageValidationException::ERROR_NOT_FOUND,
+					TaskStageValidationException::ERROR_DIFFERENT_STAGES,
+				], true))
+				{
+					Disk::deleteUnattachedFiles($this->newAttachmentIds, $this->getCurrentUser()->getId());
+				}
 				$this->addError(new Error($error['text'], $error['id']));
 			}
 			else
@@ -348,6 +386,8 @@ final class Task extends Base
 	 */
 	public function updateAction(CTaskItem $task, array $fields, array $params = []): ?array
 	{
+		$params = $this->sanitizeParams($params);
+
 		$fields = $this->filterFields($fields);
 		$fields = $this->formatDateFieldsForInput($fields);
 		$fields = $this->processFiles($task->getId(), $fields);
@@ -407,6 +447,8 @@ final class Task extends Base
 	 */
 	public function deleteAction(CTaskItem $task, array $params = []): ?array
 	{
+		$params = $this->sanitizeParams($params);
+
 		try
 		{
 			$params = $this->addAnalyticsDataToParams($params, Analytics\Event::TaskDelete);
@@ -437,6 +479,8 @@ final class Task extends Base
 		bool $__calculateTotalCount = true
 	): ?Engine\Response\DataType\Page
 	{
+		$params = $this->sanitizeParams($params);
+
 		if (!$this->checkOrderKeys($order))
 		{
 			$this->addError(new Error(Main\Localization\Loc::getMessage('TASKS_FAILED_WRONG_ORDER_FIELD')));
@@ -686,6 +730,8 @@ final class Task extends Base
 	 */
 	public function delegateAction(CTaskItem $task, $userId, array $params = []): ?array
 	{
+		$params = $this->sanitizeParams($params);
+
 		try
 		{
 			$task->delegate((int)$userId, $params);
@@ -710,6 +756,8 @@ final class Task extends Base
 	 */
 	public function startAction(CTaskItem $task, array $params = []): ?array
 	{
+		$params = $this->sanitizeParams($params);
+
 		try
 		{
 			$task->startExecution($params);
@@ -730,6 +778,8 @@ final class Task extends Base
 	 */
 	public function takeAction(CTaskItem $task, array $params = []): ?array
 	{
+		$params = $this->sanitizeParams($params);
+
 		try
 		{
 			$task->takeExecution($params);
@@ -790,6 +840,8 @@ final class Task extends Base
 	 */
 	public function pauseAction(CTaskItem $task, array $params = []): ?array
 	{
+		$params = $this->sanitizeParams($params);
+
 		try
 		{
 			$task->pauseExecution($params);
@@ -836,6 +888,8 @@ final class Task extends Base
 	 */
 	public function completeAction(CTaskItem $task, array $params = []): ?array
 	{
+		$params = $this->sanitizeParams($params);
+
 		try
 		{
 			$taskId = $task->getId();
@@ -875,6 +929,8 @@ final class Task extends Base
 	 */
 	public function deferAction(CTaskItem $task, array $params = []): ?array
 	{
+		$params = $this->sanitizeParams($params);
+
 		try
 		{
 			$task->defer($params);
@@ -894,6 +950,8 @@ final class Task extends Base
 	 */
 	public function renewAction(CTaskItem $task, array $params = []): ?array
 	{
+		$params = $this->sanitizeParams($params);
+
 		try
 		{
 			$task->renew($params);
@@ -914,6 +972,8 @@ final class Task extends Base
 	 */
 	public function approveAction(CTaskItem $task, array $params = []): ?array
 	{
+		$params = $this->sanitizeParams($params);
+
 		try
 		{
 			$task->approve($params);
@@ -933,6 +993,8 @@ final class Task extends Base
 	 */
 	public function disapproveAction(CTaskItem $task, array $params = []): ?array
 	{
+		$params = $this->sanitizeParams($params);
+
 		try
 		{
 			$task->disapprove($params);
@@ -1142,13 +1204,18 @@ final class Task extends Base
 	/**
 	 * @restMethod tasks.task.getGridRows
 	 */
-	public function getGridRowsAction(array $taskIds = [], array $navigation = [], array $arParams = []): ?array
+	public function getGridRowsAction(array $taskIds = [], array $navigation = [], array $arParams = [], array $context = []): ?array
 	{
+		// USER_ID of the component params names the owner of the requested list, not the subject of a
+		// rights check: the list of another user is a regular view, and the component checks the rights
+		// of the caller anyway. So the switches go and the owner stays.
+		$arParams = $this->dropAccessControlParams($arParams);
+
 		try
 		{
 			/** @var TasksTaskListComponent $componentClassName */
 			$componentClassName = CBitrixComponent::includeComponentClass('bitrix:tasks.task.list');
-			return $componentClassName::getGridRows($taskIds, $arParams);
+			return $componentClassName::getGridRows($taskIds, $arParams, $context);
 		}
 		catch (Exception $exception)
 		{
@@ -1160,13 +1227,15 @@ final class Task extends Base
 	/**
 	 * @restMethod tasks.task.getNearTasks
 	 */
-	public function getNearTasksAction(array $taskIds, array $navigation, array $arParams = []): ?array
+	public function getNearTasksAction(array $taskIds, array $navigation, array $arParams = [], array $context = []): ?array
 	{
+		$arParams = $this->dropAccessControlParams($arParams);
+
 		try
 		{
 			/** @var TasksTaskListComponent $componentClassName */
 			$componentClassName = CBitrixComponent::includeComponentClass('bitrix:tasks.task.list');
-			return $componentClassName::getNearTasks($taskIds, $navigation, $arParams);
+			return $componentClassName::getNearTasks($taskIds, $navigation, $arParams, $context);
 		}
 		catch (Exception $exception)
 		{
@@ -1196,6 +1265,54 @@ final class Task extends Base
 		}
 
 		return $fields;
+	}
+
+	/**
+	 * Normalizes client-supplied params before they reach the legacy layer: the access-control switches
+	 * go out through {@see self::dropAccessControlParams()}, and the user the rights are checked for is
+	 * taken from the request context instead of the request body — see
+	 * {@see self::PERMISSION_SUBJECT_PARAM} on what the subject is when the request carries no user.
+	 * Call it on the raw request params, before the controller adds its own service keys.
+	 */
+	private function sanitizeParams(array $params): array
+	{
+		$params = $this->dropAccessControlParams($params);
+
+		foreach (array_keys($params) as $key)
+		{
+			if (mb_strtoupper((string)$key) === self::PERMISSION_SUBJECT_PARAM)
+			{
+				unset($params[$key]);
+			}
+		}
+
+		// A zero names nobody yet still counts as a named subject for the legacy layer, so it is not
+		// written: with the key absent the legacy default reads the same empty $USER.
+		$currentUserId = (int)$this->getCurrentUser()?->getId();
+		if ($currentUserId > 0)
+		{
+			$params[self::PERMISSION_SUBJECT_PARAM] = $currentUserId;
+		}
+
+		return $params;
+	}
+
+	/**
+	 * The narrow half of {@see self::sanitizeParams()}: drops the switches and leaves the rest of the
+	 * params as the client sent them, the subject included. Use it where the params carry the owner of
+	 * the requested view rather than the subject of a rights check.
+	 */
+	private function dropAccessControlParams(array $params): array
+	{
+		foreach (array_keys($params) as $key)
+		{
+			if (in_array(mb_strtoupper((string)$key), self::ACCESS_CONTROL_PARAMS, true))
+			{
+				unset($params[$key]);
+			}
+		}
+
+		return $params;
 	}
 
 	private function addAnalyticsDataToParams(array $params, Analytics\Event $event): array
@@ -1396,7 +1513,9 @@ final class Task extends Base
 			$addingResult = Disk::addFile($fileId);
 			if ($addingResult->isSuccess())
 			{
-				$fields[$filesUfCode][] = $addingResult->getData()['ATTACHMENT_ID'];
+				$attachmentId = $addingResult->getData()['ATTACHMENT_ID'];
+				$fields[$filesUfCode][] = $attachmentId;
+				$this->newAttachmentIds[] = $attachmentId;
 			}
 		}
 		$pendingFiles->makePersistent();

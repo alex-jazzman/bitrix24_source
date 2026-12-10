@@ -9,7 +9,7 @@
 	font: inherit;
 	font-size: 15px;
 	line-height: 20px;
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 	background: none;
 	border: 0;
 	padding: 0 0 12px;
@@ -21,4 +21,9 @@
 	border-bottom-color: var(--ui-color-accent-main-primary);
 	color: var(--ui-color-base-0);
 	font-weight: var(--ui-font-weight-medium);
+}
+
+.editor-chart-data-inspector-toggle .ui-chip-text,
+.editor-chart-data-inspector-toggle:hover .ui-chip-text {
+	color: var(--ui-color-accent-main-link);
 }

@@ -2,6 +2,7 @@ import { type JsonObject } from 'main.core';
 
 export type RunActionConfig = {
 	data?: JsonObject,
+	getParameters?: JsonObject,
 	analyticsLabel?: JsonObject
 };
 

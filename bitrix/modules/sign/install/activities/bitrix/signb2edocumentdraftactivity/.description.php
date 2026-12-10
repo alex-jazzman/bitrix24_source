@@ -74,3 +74,16 @@ $arActivityDescription = (new ActivityDescription(
 	->setLocked($locked)
 	->toArray()
 ;
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [
+		[
+			'id' => 'responsible',
+			'path' => ['responsible'],
+			'field' => 'responsible',
+			'emptyValue' => [],
+		],
+	],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

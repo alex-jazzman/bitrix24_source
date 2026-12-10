@@ -13,10 +13,24 @@ export interface FolderModelState {
 	title: string;
 	description: string | null;
 	sort: number;
-	visible: boolean;
+	hiddenBySystem: boolean;
+	hiddenByUser: boolean;
+	canHide: boolean;
+	isMuted: boolean;
 	chatIds: Array<number>;
 	recentSection: string | null;
 	sourceFolders: Array<string>;
+}
+
+/**
+ * What a folder is made of, as one pair: the name of the recent list and the frame of nesting.
+ * `parentChatId` 0 holds the root list alone, a number holds the chats of that parent, `null`
+ * holds every level. A plain system folder is one such pair, the composite folder is the pairs
+ * of its members, a personal folder is none - it is described by a list of chats.
+ */
+export interface FolderDefinitionState {
+	recentSection: string;
+	parentChatId: number | null;
 }
 
 /**
@@ -45,7 +59,10 @@ export interface FolderRestDto {
 	type: FolderType;
 	code: FolderCode;
 	title: string;
-	visible: boolean;
+	hiddenBySystem: boolean;
+	hiddenByUser: boolean;
+	canHide: boolean;
+	isMuted: boolean;
 	definition: FolderRestDefinitionDto;
 }
 

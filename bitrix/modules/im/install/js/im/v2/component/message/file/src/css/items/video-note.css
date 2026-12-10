@@ -21,13 +21,27 @@
 .bx-im-video-note__status_container {
 	position: absolute;
 	bottom: 0;
-	left: 202px;
+	right: 0;
 }
 
 .bx-im-video-note__comments-panel {
 	position: absolute;
-	right: -11px;
+	right: 0;
 	bottom: 28px;
+}
+
+/*
+ * Own messages keep the pill on the free side of the circle.
+ */
+.bx-im-message-base__wrap.--self .bx-im-video-note__comments-panel {
+	right: auto;
+	left: 0;
+}
+
+/* A left-aligned chat draws own messages like everyone else's, and the pill returns with them */
+.bx-im-content-chat__container.--left-align .bx-im-message-base__wrap.--self .bx-im-video-note__comments-panel {
+	right: 0;
+	left: auto;
 }
 
 /* External reaction list */

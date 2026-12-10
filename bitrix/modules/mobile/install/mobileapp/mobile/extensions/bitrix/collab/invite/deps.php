@@ -5,6 +5,7 @@ return [
 		'analytics',
 		'asset-manager',
 		'assets/icons',
+		'debug/prism',
 		'error',
 		'feature',
 		'feature-flag',
@@ -45,7 +46,6 @@ return [
 		'utils/test',
 		'utils/type',
 		'utils/enums/base',
-		'im:messenger/controller/selector/member',
 	],
 	'bundle' => [
 		'./src/analytics',

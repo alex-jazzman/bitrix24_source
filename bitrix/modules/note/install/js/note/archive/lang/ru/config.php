@@ -18,3 +18,6 @@ $MESS['NOTE_ARCHIVE_PAGE_ERROR_GENERIC'] = 'Не удалось выполнит
 $MESS['NOTE_ARCHIVE_BULK_CANCEL'] = 'Отмена';
 $MESS['NOTE_ARCHIVE_BULK_DELETE_TITLE'] = 'Удалить статьи?';
 $MESS['NOTE_ARCHIVE_BULK_DELETE_ACTION'] = 'Удалить';
+$MESS['NOTE_ARCHIVE_BULK_RESTORE_ACTION'] = 'Да, восстановить';
+$MESS['NOTE_ARCHIVE_BULK_RESTORE_TITLE'] = 'Восстановить статьи?';
+$MESS['NOTE_ARCHIVE_BULK_WITH_NESTED'] = 'Вместе с вложенными статьями';

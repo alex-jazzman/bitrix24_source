@@ -1,5 +1,4 @@
 import {Type} from 'main.core';
-import 'main.polyfill.intersectionobserver';
 
 const LazyLoad = {
 	observer: null,
@@ -18,6 +17,7 @@ const LazyLoad = {
 
 	initObserver: function()
 	{
+		// eslint-disable-next-line @bitrix24/bitrix24-rules/no-io-without-polyfill -- Native in all build targets.
 		this.observer = new IntersectionObserver(this.onIntersection.bind(this), {
 			rootMargin: '20% 0% 20% 0%',
 			threshold: 0.10

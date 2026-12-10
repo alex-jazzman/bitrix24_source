@@ -128,7 +128,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			this.#restClient = BX.rest;
 		}
 		async #initStorage() {
-			const builder = ui_vue3_vuex.Builder.init().addModel(im_v2_model.ApplicationModel.create()).addModel(im_v2_model.MessagesModel.create()).addModel(im_v2_model.ChatsModel.create()).addModel(im_v2_model.FilesModel.create()).addModel(im_v2_model.UsersModel.create()).addModel(im_v2_model.RecentModel.create()).addModel(im_v2_model.CountersModel.create()).addModel(im_v2_model.NotificationsModel.create()).addModel(im_v2_model.SidebarModel.create()).addModel(im_v2_model.MarketModel.create()).addModel(im_v2_model.CopilotModel.create()).addModel(im_v2_model.StickersModel.create()).addModel(im_v2_model.AiAssistantModel.create()).addModel(im_v2_model.AiTaskModel.create()).addModel(im_v2_model.CommandsModel.create());
+			// Vuex devtools holds on to every app the store is installed into, and the store outlives them all
+			const store = ui_vue3_vuex.createStore({
+				devtools: ui_vue3.BitrixVue.developerMode
+			});
+			// not Builder.init(store): it checks the store against an undeclared global Vuex and throws
+			const builder = new ui_vue3_vuex.Builder(store).addModel(im_v2_model.ApplicationModel.create()).addModel(im_v2_model.MessagesModel.create()).addModel(im_v2_model.ChatsModel.create()).addModel(im_v2_model.FilesModel.create()).addModel(im_v2_model.UsersModel.create()).addModel(im_v2_model.RecentModel.create()).addModel(im_v2_model.CountersModel.create()).addModel(im_v2_model.NotificationsModel.create()).addModel(im_v2_model.SidebarModel.create()).addModel(im_v2_model.MarketModel.create()).addModel(im_v2_model.CopilotModel.create()).addModel(im_v2_model.StickersModel.create()).addModel(im_v2_model.AiAssistantModel.create()).addModel(im_v2_model.AiTaskModel.create()).addModel(im_v2_model.CommandsModel.create()).addModel(im_v2_model.ScheduledMessagesModel.create());
 			if (imopenlines_v2_lib_launchResources.OpenLinesLaunchResources) {
 				imopenlines_v2_lib_launchResources.OpenLinesLaunchResources.models.forEach(model => {
 					builder.addModel(model.create());
@@ -148,11 +153,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			this.#pullClient.subscribe(new im_v2_provider_pull.NotifierPullHandler());
 			this.#pullClient.subscribe(new im_v2_provider_pull.OnlinePullHandler());
 			this.#pullClient.subscribe(new im_v2_provider_pull.CounterPullHandler());
-			this.#pullClient.subscribe(new im_v2_provider_pull.RecentUnreadPullHandler());
 			this.#pullClient.subscribe(new im_v2_provider_pull.FolderPullHandler());
 			this.#pullClient.subscribe(new im_v2_provider_pull.AnchorPullHandler());
 			this.#pullClient.subscribe(new im_v2_provider_pull.SidebarPullHandler());
 			this.#pullClient.subscribe(new im_v2_provider_pull.StickersPullHandler());
+			this.#pullClient.subscribe(new im_v2_provider_pull.ScheduledMessagePullHandler());
 			if (imopenlines_v2_lib_launchResources.OpenLinesLaunchResources) {
 				imopenlines_v2_lib_launchResources.OpenLinesLaunchResources.pullHandlers.forEach(Handler => {
 					this.#pullClient.subscribe(new Handler());

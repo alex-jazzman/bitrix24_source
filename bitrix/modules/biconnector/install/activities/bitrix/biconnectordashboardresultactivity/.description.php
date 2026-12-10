@@ -47,6 +47,10 @@ $arActivityDescription = (new ActivityDescription(
 			'NAME' => Loc::getMessage('BPBDC_DESCR_RESULT_PINNED_CONTEXT'),
 			'TYPE' => FieldType::STRING,
 		],
+		'BI_DASHBOARD_RESULT_PERIOD_TEXT' => [
+			'NAME' => Loc::getMessage('BPBDC_DESCR_RESULT_PERIOD_TEXT'),
+			'TYPE' => FieldType::STRING,
+		],
 		// Declared and never filled: the activity is offered in the designer catalogue, so a template
 		// of somebody else may already reference it, and unpublishing it breaks that expression silently.
 		'BI_DASHBOARD_RESULT_FILE' => [

@@ -16,6 +16,7 @@ jn.define('im/messenger/model/recent/model', (require, exports, module) => {
 		NavigationTabId,
 		ROOT_PARENT_CHAT_ID,
 		SUBTREE_MAX_DEPTH,
+		MessageStatus,
 	} = require('im/messenger/const');
 	const { DateFormatter } = require('im/messenger/lib/date-formatter');
 	const { Feature } = require('im/messenger/lib/feature');
@@ -56,6 +57,13 @@ jn.define('im/messenger/model/recent/model', (require, exports, module) => {
 	const RecentSectionValues = new Set([
 		...Object.values(RecentTab),
 		...Object.values(RecentSectionCode),
+	]);
+
+	// The read statuses of the last message a known row takes from the server: an error status is a local
+	// state of sending and never comes from there.
+	const ServerMessageStatusValues = new Set([
+		MessageStatus.received,
+		MessageStatus.delivered,
 	]);
 
 	/** @type {RecentMessengerModel} */
@@ -238,6 +246,12 @@ jn.define('im/messenger/model/recent/model', (require, exports, module) => {
 
 			/**
 			 * @function recentModel/getFirstPageByIdCollection
+			 * @param {Iterable<string>} idCollection
+			 * @param {?function(MessengerStore<RecentMessengerModel>['rootGetters']):
+			 *   function(RecentModelState, RecentModelState): number} [sortFunction]
+			 *   the sorter of the list this page is built for. The items are sorted before they are cut
+			 *   to the size of a page, so the sorter decides what reaches the page at all. Nothing passed
+			 *   keeps the pinned-first sorter of the general flag.
 			 * @return {Array<RecentModelState>}
 			 */
 			getFirstPageByIdCollection: (state, getters, rootState, rootGetters) => (idCollection, sortFunction) => {
@@ -751,6 +765,53 @@ jn.define('im/messenger/model/recent/model', (require, exports, module) => {
 			},
 
 			/**
+			 * The short form of the same first page: it carries identifiers and nothing else, so it
+			 * replaces the set of the section and writes nothing into the collection - a row is not
+			 * invented out of an identifier. The set is the intersection with the collection: a row the
+			 * client has never met is brought by the sync, and until then there is nothing to show for it.
+			 *
+			 * The filter fork of `setFirstPageByRecentSection` is repeated here. A filter keeps the full page
+			 * in the request, but it can be applied while the short form is in flight: then the set already
+			 * holds the filtered pages, and the late unfiltered page is added to it instead of replacing it.
+			 *
+			 * @function recentModel/setFirstPageShapeByRecentSection
+			 * @param {MessengerStore<RecentMessengerModel>} store
+			 * @param {RecentModelActionParams['recentModel/setFirstPageShapeByRecentSection']} payload
+			 */
+			setFirstPageShapeByRecentSection: (store, payload) => {
+				const { recentSection, itemIds, tabId } = payload;
+				if (!recentSection)
+				{
+					logger.error('RecentModel.setFirstPageShapeByRecentSection unknown recentSection:', recentSection);
+
+					return;
+				}
+
+				const actionName = 'setFirstPageShapeByRecentSection';
+				const parentChatId = payload.parentChatId ?? ROOT_PARENT_CHAT_ID;
+				const knownIds = (Type.isArray(itemIds) ? itemIds : [])
+					.map((itemId) => String(itemId))
+					.filter((itemId) => Object.hasOwn(store.state.collection, itemId))
+				;
+
+				const navTab = tabId ?? NavigationTabByRecentTab[recentSection];
+				const hasActiveFilter = navTab
+					&& store.rootGetters['recentModel/recentFilteredModel/hasSelectedFilter'](navTab, parentChatId);
+				const commitName = hasActiveFilter ? 'setNestedIdCollection' : 'storeNestedIdCollection';
+
+				store.commit(commitName, {
+					actionName,
+					data: {
+						recentSection,
+						itemIds: knownIds,
+						parentChatId,
+					},
+				});
+
+				propagateToTopLevelIfNeeded(store, recentSection, knownIds, parentChatId, actionName);
+			},
+
+			/**
 			 * @function recentModel/setByRecentSection
 			 * @param {MessengerStore<RecentMessengerModel>} store
 			 * @param {RecentModelActionParams['recentModel/setByRecentSection']} payload
@@ -907,6 +968,71 @@ jn.define('im/messenger/model/recent/model', (require, exports, module) => {
 				}
 
 				await store.dispatch('set', [...new Set(allItems)]);
+			},
+
+			/**
+			 * The membership half of setByRecentConfigTabsBatch: the buckets are seeded by the sections
+			 * of a row and the row itself is not written. A short row carries no message, so the write
+			 * would wipe the preview of the last message of every row on the page.
+			 *
+			 * Only a row the collection already holds is taken: a row is not invented out of an
+			 * identifier, the same rule as in setFirstPageShapeByRecentSection. The ids are grouped by
+			 * bucket, so a page costs one commit per section and not one per row.
+			 *
+			 * @function recentModel/setSectionMembership
+			 * @param {MessengerStore<RecentMessengerModel>} store
+			 * @param {RecentModelActionParams['recentModel/setSectionMembership']} payload
+			 */
+			setSectionMembership: (store, payload) => {
+				const { items } = payload;
+				if (!Type.isArrayFilled(items))
+				{
+					return;
+				}
+
+				const actionName = 'setSectionMembership';
+				const idsByBucket = new Map();
+
+				for (const entry of items)
+				{
+					const dialogId = String(entry.dialogId);
+					if (!Type.isArrayFilled(entry.sections) || !Object.hasOwn(store.state.collection, dialogId))
+					{
+						continue;
+					}
+
+					const parentChatId = entry.parentChatId ?? ROOT_PARENT_CHAT_ID;
+					entry.sections.forEach((recentSection) => {
+						if (!RecentSectionValues.has(recentSection))
+						{
+							logger.error('RecentModel.setSectionMembership invalid section:', recentSection);
+
+							return;
+						}
+
+						const bucketKey = `${parentChatId}:${recentSection}`;
+						if (!idsByBucket.has(bucketKey))
+						{
+							idsByBucket.set(bucketKey, { recentSection, parentChatId, itemIds: [] });
+						}
+
+						idsByBucket.get(bucketKey).itemIds.push(dialogId);
+					});
+				}
+
+				for (const { recentSection, parentChatId, itemIds } of idsByBucket.values())
+				{
+					store.commit('setNestedIdCollection', {
+						actionName,
+						data: {
+							recentSection,
+							itemIds,
+							parentChatId,
+						},
+					});
+
+					propagateToTopLevelIfNeeded(store, recentSection, itemIds, parentChatId, actionName);
+				}
 			},
 
 			/**
@@ -1230,6 +1356,41 @@ jn.define('im/messenger/model/recent/model', (require, exports, module) => {
 					},
 				});
 			},
+
+			/**
+			 * Writes the read status of the last message into the known rows whose `message` or `ownMessage`
+			 * has the id of the fact. Goes straight to the mutation: `update` runs a partial message through
+			 * normalize, which moves the dates of the row to "now" and drops its subtitle icon.
+			 * Creates no rows and commits nothing when no status changes.
+			 *
+			 * @function recentModel/updateMessageStatus
+			 * @param {MessengerStore<RecentMessengerModel>} store
+			 * @param {RecentModelActionParams['recentModel/updateMessageStatus']} payload
+			 */
+			updateMessageStatus: (store, payload) => {
+				const { collection } = store.state;
+				const recentItemList = [];
+
+				groupMessageStatusByRow(collection, payload).forEach((statusByMessageId, id) => {
+					const fields = buildMessageStatusFields(collection[id], statusByMessageId);
+					if (fields)
+					{
+						recentItemList.push({ fields: { id, ...fields } });
+					}
+				});
+
+				if (recentItemList.length === 0)
+				{
+					return;
+				}
+
+				store.commit('update', {
+					actionName: 'update',
+					data: {
+						recentItemList,
+					},
+				});
+			},
 		},
 		mutations: {
 			/**
@@ -1517,6 +1678,113 @@ jn.define('im/messenger/model/recent/model', (require, exports, module) => {
 	}
 
 	/**
+	 * Keeps the facts of the rows the collection holds, with a positive message id and a status of the server.
+	 * A later fact on the same message of a row overrides an earlier one.
+	 * @param {Record<string, RecentModelState>} collection
+	 * @param {RecentModelActionParams['recentModel/updateMessageStatus']} facts
+	 * @returns {Map<string, Map<number, string>>} statuses by message id, by the id of the row
+	 */
+	function groupMessageStatusByRow(collection, facts)
+	{
+		const statusByRow = new Map();
+		if (!Type.isArray(facts))
+		{
+			return statusByRow;
+		}
+
+		facts.forEach((fact) => {
+			if (!Type.isPlainObject(fact))
+			{
+				return;
+			}
+
+			const id = String(fact.id);
+			const messageId = Number(fact.messageId);
+			if (
+				!Type.isPlainObject(collection[id])
+				|| !Number.isInteger(messageId)
+				|| messageId <= 0
+				|| !ServerMessageStatusValues.has(fact.status)
+			)
+			{
+				return;
+			}
+
+			if (!statusByRow.has(id))
+			{
+				statusByRow.set(id, new Map());
+			}
+			statusByRow.get(id).set(messageId, fact.status);
+		});
+
+		return statusByRow;
+	}
+
+	/**
+	 * The server marks a message as read once and for good: `received` of the message whose `delivered` the row
+	 * already shows is a stale answer, collected before the read pull of the same message and applied after it.
+	 * A new message id, an error and a message being sent under its uuid are no downgrade.
+	 * @param {object|null|undefined} currentMessage
+	 * @param {{id: unknown, status: unknown}|null|undefined} incomingMessage
+	 * @returns {boolean}
+	 */
+	function isMessageStatusDowngrade(currentMessage, incomingMessage)
+	{
+		if (!Type.isPlainObject(currentMessage) || !Type.isPlainObject(incomingMessage))
+		{
+			return false;
+		}
+
+		const currentId = Number(currentMessage.id);
+
+		return currentId > 0
+			&& Number(incomingMessage.id) === currentId
+			&& currentMessage.status === MessageStatus.delivered
+			&& incomingMessage.status === MessageStatus.received
+		;
+	}
+
+	/**
+	 * The fields of the mutation `update` that change the status of `message` and `ownMessage` of the row.
+	 * The mutation merges `message` into the current one, `ownMessage` is replaced, so it goes whole.
+	 * A fact that downgrades the status of the same message gives no field.
+	 * @param {RecentModelState} recentItem
+	 * @param {Map<number, string>} statusByMessageId
+	 * @returns {Partial<RecentModelState>|null} null when no status changes
+	 */
+	function buildMessageStatusFields(recentItem, statusByMessageId)
+	{
+		const fields = {};
+
+		const { message } = recentItem;
+		const messageStatus = statusByMessageId.get(Number(message?.id));
+		if (
+			!Type.isUndefined(messageStatus)
+			&& message.status !== messageStatus
+			&& !isMessageStatusDowngrade(message, { id: message.id, status: messageStatus })
+		)
+		{
+			fields.message = { status: messageStatus };
+		}
+
+		const { ownMessage } = recentItem;
+		const ownMessageStatus = Type.isPlainObject(ownMessage)
+			? statusByMessageId.get(Number(ownMessage.id))
+			: undefined
+		;
+		if (
+			!Type.isUndefined(ownMessageStatus)
+			&& ownMessage.status !== ownMessageStatus
+			&& !isMessageStatusDowngrade(ownMessage, { id: ownMessage.id, status: ownMessageStatus })
+		)
+		{
+			fields.ownMessage = { ...ownMessage, status: ownMessageStatus };
+		}
+
+		return Object.keys(fields).length > 0 ? fields : null;
+	}
+
+	/**
 	 * @param {object} state
 	 * @param {string} recentSection
 	 * @param {number} [parentChatId]
@@ -1637,8 +1905,24 @@ jn.define('im/messenger/model/recent/model', (require, exports, module) => {
 					return;
 				}
 
+				// The read status of the same message only rises: `message` is merged into the current one by
+				// the mutation, so it goes without its status; `ownMessage` is replaced whole, so it takes the current.
+				let fields = recentItem;
+				if (isMessageStatusDowngrade(existingItem.message, fields.message))
+				{
+					const message = { ...fields.message };
+					delete message.status;
+					fields = { ...fields, message };
+				}
+
+				if (isMessageStatusDowngrade(existingItem.ownMessage, fields.ownMessage))
+				{
+					const ownMessage = { ...fields.ownMessage, status: existingItem.ownMessage.status };
+					fields = { ...fields, ownMessage };
+				}
+
 				existingItems.push({
-					fields: recentItem,
+					fields,
 				});
 			}
 			else
@@ -1668,6 +1952,53 @@ jn.define('im/messenger/model/recent/model', (require, exports, module) => {
 		}
 
 		return compareByAggregatedActivityDate(a, b, rootGetters);
+	};
+
+	/**
+	 * @desc Whether a row is pinned in the given folder. The set of a folder is keyed by chatId while
+	 * a row is addressed by dialogId, so the key is resolved through the dialog - the O(1) direction
+	 * of the pair. A row with no chat of its own keeps chatId 0 and is no member of a folder.
+	 *
+	 * The resolution is done here and not by the predicate the recent services share: that one lives
+	 * in the controller layer, and a model may not depend on it.
+	 * @param {number} folderId
+	 * @param {MessengerStore<RecentMessengerModel>['rootGetters']} rootGetters
+	 * @returns {(recentItem: RecentModelState) => boolean}
+	 */
+	const folderPinPredicate = (folderId) => (rootGetters) => (recentItem) => {
+		const chatId = rootGetters['dialoguesModel/getById'](recentItem.id)?.chatId;
+		if (!Type.isNumber(chatId) || chatId === 0)
+		{
+			return false;
+		}
+
+		return rootGetters['folderPinModel/isPinned'](folderId, chatId);
+	};
+
+	/**
+	 * @desc Pinned first by the set of the given folder, then by the very comparison the default
+	 * sorter ends with, so a page ordered by either of them agrees with the other on everything but
+	 * the pin. Whether a list has a folder-scoped source of the pin at all is decided by the caller:
+	 * a list without one passes no sorter and keeps sortByAggregatedActivityDateWithPinned.
+	 *
+	 * The predicate is resolved once per ordering, not per comparison.
+	 * @param {number} folderId
+	 * @param {MessengerStore<RecentMessengerModel>['rootGetters']} rootGetters
+	 * @returns {(a: RecentModelState, b: RecentModelState) => number}
+	 */
+	const sortByAggregatedActivityDateWithFolderPin = (folderId) => (rootGetters) => {
+		const isPinned = folderPinPredicate(folderId)(rootGetters);
+
+		return (a, b) => {
+			const aPinned = isPinned(a);
+			const bPinned = isPinned(b);
+			if (aPinned !== bPinned)
+			{
+				return aPinned ? -1 : 1;
+			}
+
+			return compareByAggregatedActivityDate(a, b, rootGetters);
+		};
 	};
 
 	/**
@@ -1783,6 +2114,7 @@ jn.define('im/messenger/model/recent/model', (require, exports, module) => {
 	module.exports = {
 		recentModel,
 		sortByAggregatedActivityDateWithPinned,
+		sortByAggregatedActivityDateWithFolderPin,
 		getLastActivityDate,
 	};
 });

@@ -7,6 +7,7 @@ import { EVENT_NAMES, generateNextOutputPortId, useNodeSettingsStore } from '../
 import { useLoc } from '../../../../shared/composables';
 import { PORT_TYPES } from '../../../../shared/constants';
 import { type Port } from '../../../../shared/types';
+import { parsePortTitle } from '../../../../shared/utils';
 
 import './style.css';
 
@@ -54,16 +55,48 @@ export const EditOutputExpression = {
 
 		return { getMessage };
 	},
-	data(): { isPopupShown: boolean; allOutputPorts: Array<Port>; }
+	data(): { isPopupShown: boolean; pendingPorts: Array<Port>; hiddenPortIds: Array<string>; }
 	{
 		return {
 			isPopupShown: false,
-			allOutputPorts: [],
+			// Outputs offered by this list alone, not ports of the node yet: the first output suggested to an
+			// empty list and the new relation outputs. The save makes ports of the ones a rule points at.
+			pendingPorts: [],
+			// Ports of the node the user removed from this list; the node keeps them.
+			hiddenPortIds: [],
 		};
 	},
 	computed:
 	{
-		...mapState(useNodeSettingsStore, ['nodeSettings', 'ports', 'currentRule']),
+		...mapState(useNodeSettingsStore, ['nodeSettings', 'ports', 'currentRule', 'reservedOutputPorts']),
+		/**
+		 * The outputs of the list, read off the ports of the node as they are now: an output another
+		 * construction has just added, or one a connection has just brought to life, is offered at once
+		 * and is never offered as a second output with the same caption.
+		 */
+		allOutputPorts(): Array<Object>
+		{
+			const nodePorts = (this.ports ?? []).reduce((acc, port) => {
+				if (port.type === PORT_TYPES.output || port.type === PORT_TYPES.outputRelation)
+				{
+					acc.push({
+						portId: port.id,
+						title: port.title,
+						type: port.type,
+					});
+				}
+
+				return acc;
+			}, []);
+			// A pending output is gone from the list only once it has become a port itself: the same id and
+			// the same kind. A port of another kind under its id is another output.
+			const nodePortKeys = new Set(nodePorts.map((port) => `${port.type}:${port.portId}`));
+			const pendingPorts = this.pendingPorts.filter((port) => !nodePortKeys.has(`${port.type}:${port.portId}`));
+
+			return [...nodePorts, ...pendingPorts]
+				.filter((port) => !this.hiddenPortIds.includes(port.portId))
+			;
+		},
 		/** Rule this output works on: the one of its own row, or the single rule the panel shows. */
 		targetRulePort(): Object | null
 		{
@@ -105,22 +138,48 @@ export const EditOutputExpression = {
 			};
 		},
 		// The id of an output has one generator. The dropdown keeps its own copy of the ports (portId
-		// instead of id), so the generator gets the very list the local numbering was counted off.
+		// instead of id), so the generator gets that list plus the output ports of the node: the ones
+		// removed from this list stay ports of the node and keep their ids taken. The unsaved outputs
+		// of the other lists of the panel hold their ids in the store reserve; the one of the same kind
+		// and caption is the output this list offers too, so it is offered under the same id.
 		portId(): string
 		{
-			return generateNextOutputPortId(
-				this.allOutputPorts.map((port: Port) => ({ ...port, id: port.portId })),
-			);
+			const nodeOutputPorts = (this.ports ?? []).filter((port: Port) => {
+				return port.type === PORT_TYPES.output || port.type === PORT_TYPES.outputRelation;
+			});
+			const takenPorts = [
+				...nodeOutputPorts,
+				...this.allOutputPorts.map((port: Port) => ({ ...port, id: port.portId })),
+			];
+			const reservedPorts = this.reservedOutputPorts ?? [];
+			const sharedPort = reservedPorts.find((reserved) => {
+				return reserved.type === this.portType
+					&& reserved.title === this.portTitle
+					&& !takenPorts.some((port: Port) => port.id === reserved.id)
+				;
+			});
+			if (sharedPort)
+			{
+				return sharedPort.id;
+			}
+
+			return generateNextOutputPortId([...takenPorts, ...reservedPorts]);
 		},
+		// One above the highest caption of the kind, the outputs removed from this list included: they
+		// stay outputs of the node, and a caption must not name two of them.
 		portTitle(): string
 		{
-			const lastPort = this.filteredPorts[this.filteredPorts.length - 1];
 			const label = this.portType === PORT_TYPES.output
 				? OUTPUT_LABELS.rule
 				: OUTPUT_LABELS.relation;
-			const num = (lastPort?.title.split(label)[1]) ?? 0;
+			const numbers = [...(this.ports ?? []), ...this.pendingPorts]
+				.filter((port) => port.type === this.portType)
+				.map((port) => parsePortTitle(port.title))
+				.filter((parsed) => parsed?.label === label && Number.isFinite(parsed.id))
+				.map((parsed) => parsed.id)
+			;
 
-			return `${label}${Number(num) + 1}`;
+			return `${label}${Math.max(0, ...numbers) + 1}`;
 		},
 		portType(): string
 		{
@@ -162,9 +221,21 @@ export const EditOutputExpression = {
 		{
 			EventEmitter.unsubscribe(EVENT_NAMES.SCROLL_EVENT, this.closePopupOnScroll);
 		}
+
+		// The unsaved outputs of this list leave with it, and so do the ids they held.
+		if (this.pendingPorts?.length > 0)
+		{
+			this.releaseOutputPortIds(this.pendingPorts.map((port) => port.portId));
+		}
 	},
 	methods: {
-		...mapActions(useNodeSettingsStore, ['changeRuleExpression']),
+		...mapActions(useNodeSettingsStore, [
+			'changeRuleExpression',
+			'addNewRuleOutputPort',
+			'dropUnboundDraftOutputPorts',
+			'reserveOutputPortId',
+			'releaseOutputPortIds',
+		]),
 		/**
 		 * Everything the dropdown needs, paid once the rule is reached: an editor is mounted for every
 		 * output of every rule of the overview, so doing this on creation made opening the tab copy the
@@ -184,21 +255,10 @@ export const EditOutputExpression = {
 				this.isPopupShown = false;
 			};
 			EventEmitter.subscribe(EVENT_NAMES.SCROLL_EVENT, this.closePopupOnScroll);
-			this.allOutputPorts = this.ports.reduce((acc, port) => {
-				if (port.type === PORT_TYPES.output || port.type === PORT_TYPES.outputRelation)
-				{
-					acc.push({
-						portId: port.id,
-						title: port.title,
-						type: port.type,
-					});
-				}
-
-				return acc;
-			}, []) ?? [];
+			// An empty list suggests the first output; it becomes a port only once a saved rule points at it.
 			if (this.filteredPorts.length === 0)
 			{
-				this.addNewPort();
+				this.addPendingPort();
 			}
 		},
 		onDropdownClick(): void
@@ -213,25 +273,56 @@ export const EditOutputExpression = {
 			this.selectedPort = port;
 			this.isPopupShown = false;
 		},
+		addPendingPort(): void
+		{
+			const portId = this.portId;
+			const title = this.portTitle;
+			const type = this.portType;
+			this.pendingPorts.push({ portId, title, type });
+			this.reserveOutputPortId(portId, type, title);
+		},
+		/**
+		 * "+": a new output of a rule is a port of the node at once (see addNewRuleOutputPort), so the
+		 * other constructions offer it and count past it; the output the list suggested by itself goes
+		 * along and is not swallowed by the new one. A new relation output stays in this list until the
+		 * save, as before.
+		 */
 		addNewPort(): void
 		{
-			this.allOutputPorts.push({
-				portId: this.portId,
-				title: this.portTitle,
-				type: this.portType,
-			});
+			if (this.portType === PORT_TYPES.output)
+			{
+				this.addNewRuleOutputPort(this.pendingPorts.map((port) => ({
+					id: port.portId,
+					title: port.title,
+					type: port.type,
+				})));
+
+				return;
+			}
+
+			this.addPendingPort();
 		},
 		deletePort(portId: string): void
 		{
-			this.allOutputPorts = this.allOutputPorts.filter((port) => {
-				return port.portId !== portId;
-			});
 			if (portId === this.selectedPort.portId)
 			{
 				this.selectedPort = {
 					portId: null,
 					title: null,
 				};
+			}
+
+			if (this.pendingPorts.some((port) => port.portId === portId))
+			{
+				this.pendingPorts = this.pendingPorts.filter((port) => port.portId !== portId);
+				this.releaseOutputPortIds([portId]);
+			}
+			// An output added by "+" that nothing leads to any longer goes away with its row; any other
+			// output of the node only leaves this list.
+			this.dropUnboundDraftOutputPorts([portId]);
+			if ((this.ports ?? []).some((port) => port.id === portId))
+			{
+				this.hiddenPortIds.push(portId);
 			}
 		},
 		async tryToScrollBottom(): void

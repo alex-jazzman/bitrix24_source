@@ -25,6 +25,8 @@ jn.define('settings-v2/const', (require, exports, module) => {
 		NOTIFICATIONS_MODULE: 'notificationsModule',
 		NOTIFICATIONS_PUSH: 'notificationsPush',
 		NOTIFICATIONS_COUNTER: 'notificationsCounter',
+		NOTIFICATIONS_SCHEDULE: 'notificationsSchedule',
+		DIAGNOSTIC_LOG: 'diagnosticLog',
 	};
 
 	/**
@@ -47,6 +49,7 @@ jn.define('settings-v2/const', (require, exports, module) => {
 		REACTION_SELECTOR: 'reaction-selector',
 		CACHE_INTERVAL: 'cache-interval',
 		CACHE_BANNER: 'cache-banner',
+		DEVICE_STORAGE_BAR: 'device-storage-bar',
 		CACHE_INFO_BUTTON: 'cache-info-button',
 		BANNER: 'banner',
 		IMAGE: 'image',

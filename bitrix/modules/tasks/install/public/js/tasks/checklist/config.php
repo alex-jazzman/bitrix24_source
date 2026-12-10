@@ -9,6 +9,7 @@ return [
 	'js' => '/bitrix/js/tasks/checklist/dist/check-list-item.bundle.js',
 	'rel' => [
 		'ui.design-tokens',
+		'ui.a11y',
 		'main.core.events',
 		'main.core',
 	],

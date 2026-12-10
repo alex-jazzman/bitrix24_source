@@ -17,9 +17,22 @@ type GetUserReportsOptions = {
 	recordId?: number | null;
 };
 
+type GetReportOptions = {
+	reportId: number;
+	// A hint the server checks against the stored row; it restores the owner itself when none is named.
+	userId?: number;
+};
+
 type SaveDailyReportOptions = {
 	recordId: number;
 	reportText: string;
+};
+
+type GetManualCheckInCountOptions = {
+	// Both are left out to count the check-ins of the viewer for today.
+	userId?: number;
+	// Unix seconds of any moment of the day the check-ins are counted for.
+	timestamp?: number;
 };
 
 type RecordReportTypeValue = 'REPORT' | 'AI_REPORT' | 'ROBOT_REPORT';
@@ -96,16 +109,25 @@ type FullReportToSend = RecordReportPresentationFlags & {
 	toUsers?: ReportUser[] | null;
 };
 
+// The two halves the report card is opened with: the report itself and the settings it reads.
+type FullReportWithSettings = {
+	item: NormalizedReport;
+	settings: ReportSettings;
+};
+
 export {
 	DateFilter,
 	GetDailyReportOptions,
+	GetReportOptions,
 	GetUserReportsOptions,
 	SaveDailyReportOptions,
+	GetManualCheckInCountOptions,
 	RawReportPayload,
 	NormalizedReport,
 	DailyReport,
 	ReportUser,
 	FullReportToSend,
+	FullReportWithSettings,
 	RecordReportTypeValue,
 	RecordReportPresentationFlags,
 	ReportSettings,

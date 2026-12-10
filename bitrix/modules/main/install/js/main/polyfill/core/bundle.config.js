@@ -8,11 +8,7 @@ module.exports = {
 			'./lib/alert-message.js',
 		],
 	},
-	plugins: {
-		resolve: true,
-	},
 	namespaceFunction: null,
 	protected: true,
 	adjustConfigPhp: false,
-	browserslist: true,
 };

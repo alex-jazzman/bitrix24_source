@@ -1,0 +1,269 @@
+.note-public-tab
+{
+	/* The illustration of the card and the room the text keeps clear of it are one measure. */
+	--note-public-tab-illustration-size: 110px;
+	--note-public-tab-field-width: 300px;
+
+	display: flex;
+	flex-direction: column;
+	min-height: 120px;
+}
+
+.note-public-tab__load-error
+{
+	padding: var(--ui-space-stack-lg) var(--ui-space-inline-xl);
+	color: var(--ui-color-accent-main-alert);
+}
+
+.note-public-tab__body
+{
+	display: flex;
+	flex-direction: column;
+}
+
+/* The window is white all through, so a card painted with a surface colour of its own would be
+   white on white. The card is drawn by its outline instead, and the tiers inside it are parted by
+   the same line. */
+.note-public-tab__card
+{
+	display: flex;
+	flex-direction: column;
+	border: 1px solid var(--ui-color-divider-default);
+	border-radius: var(--ui-border-radius-lg);
+}
+
+.note-public-tab__toggle-section
+{
+	padding: var(--ui-space-inset-md2);
+	border-bottom: 1px solid var(--ui-color-divider-default);
+}
+
+.note-public-tab__toggle-row
+{
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+}
+
+.note-public-tab__toggle-label
+{
+	color: var(--ui-color-base-1);
+}
+
+.note-public-tab__card-body
+{
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-lg);
+	padding: var(--ui-space-inset-md2);
+	/* The illustration hangs in the corner of this tier, and with the link off the tier is shorter
+	   than the picture: the top offset twice over is what keeps the whole of it on the card. */
+	min-height: calc(var(--note-public-tab-illustration-size) + 2 * var(--ui-space-inline-lg));
+	box-sizing: border-box;
+}
+
+/* A fork of the assets of disk, not a shared file: disk redrawing its own illustration leaves
+   this copy behind and nothing in the build will say so. */
+.note-public-tab__card-body::before
+{
+	content: '';
+	position: absolute;
+	inset: 0;
+	/* The 1x file of disk is 85px wide and the illustration here is drawn at 110px, so on an
+	   ordinary screen `image-set` picked the smaller file and stretched it. The 170px one is the
+	   base instead: it is downscaled everywhere rather than blown up. */
+	background-image: url('./assets/public-img-2x.webp');
+	background-repeat: no-repeat;
+	background-size: var(--note-public-tab-illustration-size);
+	background-position: right var(--ui-space-inline-lg) top var(--ui-space-inline-lg);
+}
+
+/* The illustration lies under the whole tier, so everything written on it has to be lifted off. */
+.note-public-tab__card-body > *
+{
+	position: relative;
+}
+
+/* base-3 gives 3.45:1 on the card at 14px, below the 4.5:1 WCAG AA floor for body text. base-2 is
+   the palette's secondary-text step and is themed for both light and dark, as in the members tab. */
+.note-public-tab__lead
+{
+	color: var(--ui-color-base-2);
+	padding-right: calc(var(--note-public-tab-illustration-size) + var(--ui-space-inline-2xl));
+}
+
+/* The fields stand in a column of their own by the left edge of the card: stretched across the
+   window their clear and copy keys end up half a screen away from what they act on. */
+.note-public-tab__fields
+{
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+	box-sizing: border-box;
+	align-self: flex-start;
+	width: max-content;
+}
+
+.note-public-tab__field
+{
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	width: var(--note-public-tab-field-width);
+}
+
+/* A row that carries keys beside the field is as wide as the field and those keys together. */
+.note-public-tab__field.--with-action
+{
+	width: auto;
+}
+
+/* The label of the field sits above the input, so the bottom edge of the row is the input itself —
+   that is what the key beside it is lined up with. */
+.note-public-tab__field-row
+{
+	display: flex;
+	align-items: flex-end;
+	gap: var(--ui-space-inline-xs);
+}
+
+.note-public-tab__field-input
+{
+	flex: 0 0 auto;
+	width: var(--note-public-tab-field-width);
+}
+
+/* The icons of a field that the tab turns into keyboard buttons - the calendar that opens the
+   choice and the cross that clears it - are the glyph itself: ui.icon-set paints it by masking a
+   colour, and a mask clips everything the element draws, an outline included. The glyph moves down
+   onto a pseudo-element, where the mask clips nothing but the glyph, and the node the keyboard
+   stops on is left free to carry a ring of its own. */
+.note-public-tab .ui-system-input-icon,
+.note-public-tab .ui-system-input-cross
+{
+	position: relative;
+	-webkit-mask-image: none;
+	background: none;
+}
+
+.note-public-tab .ui-system-input-icon::before,
+.note-public-tab .ui-system-input-cross::before
+{
+	content: '';
+	position: absolute;
+	inset: 0;
+	-webkit-mask-image: var(--ui-icon-set__icon-path);
+	-webkit-mask-repeat: no-repeat;
+	-webkit-mask-position: center;
+	-webkit-mask-size: contain;
+	background: var(--ui-icon-set__icon-color, var(--ui-icon-set__icon-base-color));
+}
+
+/* The ring is the one ui.system.input draws for the buttons of its own, so every stop of the
+   window looks alike under the keyboard. */
+.note-public-tab .ui-system-input-icon:focus-visible,
+.note-public-tab .ui-system-input-cross:focus-visible
+{
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-2xs);
+}
+
+.note-public-tab__generate-btn:focus-visible
+{
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+	border-radius: var(--ui-border-radius-2xs);
+}
+
+/* Generation is a bare key beside the field, not a filled button: the field already carries its own
+   actions, and a second painted rectangle beside them reads as a third input. */
+.note-public-tab__generate-btn
+{
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	width: var(--ui-size-3xl);
+	height: var(--ui-size-3xl);
+	padding: 0;
+	border: none;
+	background: none;
+	cursor: pointer;
+	--ui-icon-set__icon-size: 24px;
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+}
+
+.note-public-tab__generate-btn:hover
+{
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+}
+
+/* Copying is an action of the link and not of the window, so the button stands in the tab under the
+   card, on the edge the reading ends on. */
+.note-public-tab__copy-row
+{
+	display: flex;
+	justify-content: flex-end;
+	margin-top: var(--ui-space-stack-2xl);
+	padding-bottom: var(--ui-space-stack-xs);
+}
+
+/* Text meant for a screen reader only: the live region under the fields and the name of the spinner. */
+.note-public-tab__visually-hidden
+{
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+}
+
+/* The width at which the window itself stops fitting: its 700px and the gutter the dialog keeps
+   from the edges of the viewport. Below it the column of fields is wider than what is left. */
+@media (max-width: 724px)
+{
+	.note-public-tab__card-body::before
+	{
+		display: none;
+	}
+
+	.note-public-tab__lead
+	{
+		padding-right: 0;
+	}
+
+	.note-public-tab__fields,
+	.note-public-tab__field,
+	.note-public-tab__field.--with-action
+	{
+		width: 100%;
+	}
+
+	/* The field gives up the fixed width and takes whatever the keys beside it leave on the row. */
+	.note-public-tab__field-input
+	{
+		flex: 1 1 auto;
+		width: auto;
+		min-width: 0;
+	}
+
+	.note-public-tab__copy-row > *
+	{
+		width: 100%;
+	}
+}
+
+/*
+ * `BInput` draws the visibility toggle for every password field, but an empty one has nothing to
+ * reveal: the mask in the placeholder is not the password, and an eye that does nothing reads as a
+ * broken control. It comes back with the first character typed.
+ */
+.note-public-tab__field-input.--empty-password .ui-system-input-action-btn {
+	display: none;
+}

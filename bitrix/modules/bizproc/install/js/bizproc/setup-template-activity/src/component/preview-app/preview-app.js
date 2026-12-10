@@ -41,17 +41,13 @@ export const PreviewApp = {
 		{
 			return this.blocks
 				.reduce((acc: { [string]: any }, block) => {
-					const items = block.items
-						.reduce((accItems, item) => {
-							if (item.itemType === ITEM_TYPES.CONSTANT)
-							{
-								accItems[item.id] = item.default ?? '';
-
-								return accItems;
-							}
-
-							return accItems;
-						}, {});
+					const items = {};
+					block.items.forEach((item) => {
+						if (item.itemType === ITEM_TYPES.CONSTANT)
+						{
+							items[item.id] = item.default ?? '';
+						}
+					});
 
 					return { ...acc, ...items };
 				}, {});

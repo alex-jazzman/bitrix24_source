@@ -675,14 +675,16 @@
 		}
 		handleImopenlinesWidgetUserRegisterSuccess(data) {
 			this.widget.restClient.setAuthId(data.hash);
+			const previousChatId = this.controller.application.getChatId();
 			let previousData = [];
-			if (typeof this.store.state.messages.collection[this.controller.application.getChatId()] !== 'undefined') {
-				previousData = this.store.state.messages.collection[this.controller.application.getChatId()];
+			if (typeof this.store.state.messages.collection[previousChatId] !== 'undefined') {
+				previousData = this.store.state.messages.collection[previousChatId];
 			}
 			this.store.commit('messages/initCollection', {
 				chatId: data.chatId,
 				messages: previousData
 			});
+			this.migratePendingFiles(previousChatId, data.chatId);
 			this.store.commit('dialogues/initCollection', {
 				dialogId: data.dialogId,
 				fields: {
@@ -699,10 +701,12 @@
 		}
 		handleImopenlinesWidgetChatCreateSuccess(data) {
 			this.widget.restClient.setAuthId(data.hash);
+			const previousChatId = this.controller.application.getChatId();
 			this.store.commit('messages/initCollection', {
 				chatId: data.chatId,
 				messages: []
 			});
+			this.migratePendingFiles(previousChatId, data.chatId);
 			this.store.commit('dialogues/initCollection', {
 				dialogId: data.dialogId,
 				fields: {
@@ -716,6 +720,24 @@
 					dialogId: 'chat' + data.chatId
 				}
 			});
+		}
+
+		// Files added before the chat was created (first message with a file) live under a
+		// temporary chatId. Move them to the real chatId, otherwise the message under the new
+		// chatId cannot find its file and renders a "File is deleted" placeholder.
+		migratePendingFiles(previousChatId, chatId) {
+			if (previousChatId === chatId) {
+				return;
+			}
+			if (typeof this.store.state.files.collection[previousChatId] === 'undefined') {
+				return;
+			}
+			const previousFiles = this.store.state.files.collection[previousChatId].map(file => Object.assign({}, file, {
+				chatId
+			}));
+			if (previousFiles.length > 0) {
+				this.store.dispatch('files/set', previousFiles);
+			}
 		}
 		handleImopenlinesWidgetUserGetSuccess(data) {
 			this.store.commit('widget/user', {
@@ -2412,9 +2434,10 @@
 			});
 		}
 		generateUuidV4() {
-			return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-				const r = Math.random() * 16 | 0;
-				return (c === 'x' ? r : r & 0x3 | 0x8).toString(16);
+			return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+				var r = Math.random() * 16 | 0,
+					v = c == 'x' ? r : r & 0x3 | 0x8;
+				return v.toString(16);
 			});
 		}
 		sendMessageToServer(message) {
@@ -2618,7 +2641,7 @@
 		addMessageWithFile(event) {
 			const message = event.getData();
 			if (!this.getDiskFolderId()) {
-				this.requestDiskFolderId(message.chatId).then(() => {
+				this.requestDiskFolderId(this.getChatId()).then(() => {
 					this.addMessageWithFile(event);
 				}).catch(error => {
 					im_lib_logger.Logger.error('addMessageWithFile error', error);

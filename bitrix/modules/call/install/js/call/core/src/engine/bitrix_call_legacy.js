@@ -1,19 +1,27 @@
 import {Type} from 'main.core';
 
 import {AbstractCall} from './abstract_call';
-import { EndpointDirection, UserState, Quality, UserMnemonic, CallEvent, CallState, CallType, Provider } from './types';
+import { EndpointDirection, UserState, Quality, UserMnemonic, CallEvent, CallState, CallType, Provider, createReactionEnvelope, parseReactionEnvelope } from './types';
 import { getLegacy } from './engine-registry';
 import { CALL_STATE, MediaStreamsKinds } from '../call_api.js';
 import { CallLegacy } from '../call-api-legacy.js';
 import { MediaRenderer } from '../view/media-renderer';
 import {SimpleVAD} from './simple_vad'
-import {Hardware} from '../call_hardware';
+import { CameraStateReason, Hardware } from '../call_hardware';
 import Util from '../util'
 
 import {Event} from 'main.core';
 import { CallCommonRecordState } from '../call_common_record';
 import { CallStreamManager } from '../media-stream-manager';
 import { ReconnectTarget } from 'call.lib.reconnect-history';
+import {
+	MediaKind,
+	MediaLog,
+	MediaLogEvent,
+	MediaLogLevel,
+	MediaReason,
+	MediaSource,
+} from 'call.lib.media-log';
 
 /**
  * Implements Call interface
@@ -57,6 +65,7 @@ const clientEvents = {
 	screenState: 'Call::screenState',
 	commonRecordState: 'Call::commonRecordState',
 	emotion: 'Call::emotion',
+	reaction: 'Call::reaction',
 	customMessage: 'Call::customMessage',
 	showUsers: 'Call::showUsers',
 	showAll: 'Call::showAll',
@@ -68,6 +77,11 @@ const scenarioEvents = {
 	viewerLeft: 'Call::viewerLeft',
 };
 
+// `SenderType.Client` of the pull client: the mark pull puts on a message another client sent
+// through `PullClient.sendMessage`. A decision of the server never carries it. Declared here
+// rather than imported, because call.core does not depend on the pull extension.
+const PULL_SENDER_TYPE_CLIENT = 1;
+
 const BitrixCallEvent = {
 	onCallConference: 'BitrixCall::onCallConference'
 };
@@ -75,6 +89,28 @@ const BitrixCallEvent = {
 const pingPeriod = 5000;
 const backendPingPeriod = 25000;
 const reinvitePeriod = 5500;
+
+// ALG-01: the finite recovery series. Long enough for the previous capture to be released, short
+// enough for the user not to decide the camera is broken.
+const CAMERA_RECOVERY_MAX_ATTEMPTS = 3;
+const CAMERA_RECOVERY_DELAYS = [2000, 5000, 10000];
+
+// Capture errors that are an answer rather than an accident: a refused permission, and no camera at all -
+// the fallback capture drops the device id, so a camera it cannot find does not exist. Another attempt
+// gets the same answer; only the person can change it. The legacy names are what older Chromium throws.
+const CAMERA_CAPTURE_REFUSALS = new Set([
+	'NotAllowedError',
+	'PermissionDeniedError',
+	'SecurityError',
+	'NotFoundError',
+	'DevicesNotFoundError',
+]);
+
+/** What woke the recovery up. Both answers are the same; the name reaches the journal only. */
+const CameraRecoverySource = Object.freeze({
+	PublishFailed: 'PublishFailed',
+	PublishEnded: 'PublishEnded',
+});
 
 // const MAX_USERS_WITHOUT_SIMULCAST = 6;
 
@@ -86,6 +122,20 @@ export class BitrixCallLegacy extends AbstractCall
 	// The reconnect event is sent by the reconnectionEventCount setter, which sees no reason of its own.
 	#reconnectionReason: ?string = null;
 	#reconnectionReasonInfo: ?string = null;
+	#cameraOffHeldForRecapture = false;
+
+	// ALG-01 state. It belongs to this connection and dies with it: the counter and the timer are
+	// dropped in destroy(), and every connection point starts a new incident.
+	#cameraRecoveryAttempt = 0;
+	#cameraRecoveryNotified = false;
+	#cameraRecoveryTimeout = null;
+	// A recovery attempt reaches setVideoEnabled as a User change, exactly like the button does. This
+	// marks the synchronous window of the attempt so its own event does not reset the series it belongs to.
+	#cameraRecoveryInProgress = false;
+	// The name of the refusal the last camera capture ended with. The client API reports the error and
+	// the failed publication as two separate events; this carries the first over to the second.
+	#cameraCaptureRefusal: ?string = null;
+	#screenSharedAt = null;
 
 	constructor(config)
 	{
@@ -109,6 +159,7 @@ export class BitrixCallLegacy extends AbstractCall
 		this._localUserState = UserState.Idle;
 		this.clientEventsBound = false;
 		this._screenShared = false;
+		this.waitingLocalScreenShare = false;
 		this.videoAllowedFrom = UserMnemonic.all;
 		this.direction = EndpointDirection.SendRecv;
 		this.floorRequestActive = false;
@@ -386,6 +437,8 @@ export class BitrixCallLegacy extends AbstractCall
 
 		if (this.CallApi)
 		{
+			this.#logMicrophoneStateChanged(event.data);
+
 			if (!event.data.calledProgrammatically)
 			{
 				this.signaling.sendMicrophoneState(!this.muted);
@@ -414,12 +467,30 @@ export class BitrixCallLegacy extends AbstractCall
 		}
 
 		this.videoEnabled = event.data.isCameraOn;
+		this.logCameraState('setVideoEnabled', event.data.reason);
+
+		// A decision closes the incident: the button - the notification action included - and a room
+		// policy both make whatever the series was chasing irrelevant. A failure must not, it is the
+		// very thing the series exists for.
+		if (event.data.reason !== CameraStateReason.Failure && !this.#cameraRecoveryInProgress)
+		{
+			this.#resetRecovery();
+		}
 
 		if (this.CallApi)
 		{
+			this.#logCameraStateChanged(
+				event.data,
+				!this.videoEnabled && !this.localVideoShown ? MediaReason.LocalVideoNotShown : null,
+			);
+
 			if (!event.data.calledProgrammatically)
 			{
 				this.signaling.sendCameraState(this.videoEnabled);
+				if (!this.videoEnabled)
+				{
+					this.#cameraOffHeldForRecapture = false;
+				}
 			}
 
 			if (this.videoEnabled)
@@ -429,18 +500,196 @@ export class BitrixCallLegacy extends AbstractCall
 					this.#setPublishingState(MediaStreamsKinds.Camera, true);
 				}
 				this.localVideoShown = true;
-				this.CallApi.enableVideo();
+				this.CallApi.enableVideo({ calledFrom: 'setVideoEnabled' });
 			}
 			else
 			{
 				if (this.localVideoShown)
 				{
 					this.localVideoShown = false;
-					this.CallApi.disableVideo();
+					this.CallApi.disableVideo({ calledFrom: 'setVideoEnabled' });
 				}
 			}
 		}
 	};
+
+	/**
+	 * The journal of the call object is the only client journal that reaches the log dump, and the camera
+	 * state was not written to any of them. One flat greppable line per transition, no state dumps.
+	 */
+	logCameraState(source: string, reason: ?string)
+	{
+		const fact = Hardware.isCameraOn ? 'on' : 'off';
+		const intent = Hardware.cameraIntent ? 'on' : 'off';
+
+		this.log(`[camera] engine=classic, source=${source}, reason=${reason ?? 'unknown'}, fact=${fact}, intent=${intent}, api=legacy`);
+	}
+
+	#logMicrophoneStateChanged(data, skipReason: ?string = null): void
+	{
+		this.#logMediaStateChanged(data, {
+			event: MediaLogEvent.MicStateChanged,
+			kind: MediaKind.Microphone,
+			requested: !data.isMicrophoneMuted,
+		}, skipReason);
+	}
+
+	#logCameraStateChanged(data, skipReason: ?string = null): void
+	{
+		this.#logMediaStateChanged(data, {
+			event: MediaLogEvent.CameraStateChanged,
+			kind: MediaKind.Camera,
+			requested: data.isCameraOn,
+			cameraReason: data.reason,
+		}, skipReason);
+	}
+
+	#logMediaStateChanged(data, record, skipReason: ?string): void
+	{
+		if (this.#isChangeRecordedByInitiator(data.trace))
+		{
+			return;
+		}
+
+		MediaLog.write({
+			level: MediaLogLevel.Info,
+			source: data.trace?.source ?? MediaSource.System,
+			reason: data.trace?.reason ?? MediaReason.Unspecified,
+			calledProgrammatically: Boolean(data.calledProgrammatically),
+			applied: !skipReason,
+			...(skipReason ? { skipped: true, skipReason } : {}),
+			...record,
+		});
+	}
+
+	/**
+	 * Forced changes whose initiator has already written the decision with its details: the state change
+	 * they cause is the same event, and a second record would describe it twice.
+	 */
+	#isChangeRecordedByInitiator(trace): boolean
+	{
+		const recordedByInitiator = [
+			{ source: MediaSource.Background, reason: MediaReason.BackgroundRepublishFailed },
+			{ source: MediaSource.Join, reason: MediaReason.MaxVideoUsers },
+			{ source: MediaSource.Join, reason: MediaReason.UserChoice },
+			{ source: MediaSource.Join, reason: MediaReason.AutoMuteManyParticipants },
+			{ source: MediaSource.System, reason: MediaReason.ResetMediaState },
+		];
+
+		return recordedByInitiator.some(({ source, reason }) => source === trace?.source && reason === trace?.reason);
+	}
+
+	/**
+	 * Brings the actual camera state back to what the user asked for at a connection point: a technical
+	 * failure clears the fact and keeps the intent, so the camera has to come back together with the sound.
+	 * Publication is left to the regular path - the hardware event this raises reaches setVideoEnabled - so
+	 * the caller must not enable video again after a true answer, or the camera is published twice.
+	 */
+	recoverCameraByIntent(source: string): boolean
+	{
+		if (!Hardware.cameraIntent || Hardware.isCameraOn)
+		{
+			return false;
+		}
+
+		// The room can forbid video in the middle of the call, and the intent outlives that ban: bringing
+		// the camera back would light the button over a camera publishing nothing. The ban is a decision,
+		// so it takes the intent down here the same way the connection points do.
+		if (!Util.havePermissionToBroadcast('cam'))
+		{
+			this.logCameraState(`${source}.recoveryForbidden`, CameraStateReason.Policy);
+			Hardware.setIsCameraOn({ isCameraOn: false, reason: CameraStateReason.Policy });
+
+			return false;
+		}
+
+		this.logCameraState(`${source}.recovery`, CameraStateReason.User);
+		Hardware.setIsCameraOn({ isCameraOn: true, reason: CameraStateReason.User });
+
+		return Hardware.isCameraOn;
+	}
+
+	/**
+	 * ALG-01 `resetRecovery()`: a successful publication, a decision of the user or of the room, and a
+	 * new connection all close the incident - the counter, the notification and any pending attempt.
+	 */
+	#resetRecovery()
+	{
+		if (this.#cameraRecoveryTimeout)
+		{
+			clearTimeout(this.#cameraRecoveryTimeout);
+			this.#cameraRecoveryTimeout = null;
+		}
+
+		this.#cameraRecoveryAttempt = 0;
+		this.#cameraRecoveryNotified = false;
+	}
+
+	/**
+	 * ALG-01 `onTrigger(source)`: resolves the discrepancy "the user wants video, nothing is published"
+	 * with a finite series of attempts. An attempt is nothing but the intent applied to the actual state
+	 * again - `recoverCameraByIntent` - so publication stays in the one queue the regular path uses and
+	 * no operation of this method ever touches a track or the client API.
+	 *
+	 * `isVideoPublished()` is the only gate here on purpose: the series keeps no state of its own, and a
+	 * camera published by anyone closes it. A republication in flight is not such a camera - its window
+	 * reads as an unpublished one and an attempt is spent on it - but a second publication cannot come
+	 * out of that attempt either: an attempt is nothing but `recoverCameraByIntent`, which returns at
+	 * once while the intent is already applied, and `enableVideo` is suppressed for the whole window.
+	 */
+	#onCameraRecoveryTrigger(source: string)
+	{
+		if (!Hardware.cameraIntent)
+		{
+			return;
+		}
+
+		if (this.CallApi?.isVideoPublished())
+		{
+			return;
+		}
+
+		if (this.#cameraRecoveryAttempt >= CAMERA_RECOVERY_MAX_ATTEMPTS)
+		{
+			if (!this.#cameraRecoveryNotified)
+			{
+				this.#cameraRecoveryNotified = true;
+				this.logCameraState('cameraRecovery.exhausted', CameraStateReason.Failure);
+				this.runCallback(CallEvent.onCameraRecoveryFailed, { attempts: this.#cameraRecoveryAttempt });
+			}
+
+			return;
+		}
+
+		// One attempt in flight at a time: several triggers describing the same discrepancy - a failure
+		// arriving right after a connection point - would otherwise spend the whole series at once.
+		if (this.#cameraRecoveryTimeout)
+		{
+			return;
+		}
+
+		this.#cameraRecoveryAttempt += 1;
+		this.log(`[camera] engine=classic, source=${source}, recoveryAttempt=${this.#cameraRecoveryAttempt}`);
+
+		this.#cameraRecoveryTimeout = setTimeout(() => {
+			this.#cameraRecoveryTimeout = null;
+
+			if (!Hardware.cameraIntent || this.CallApi?.isVideoPublished())
+			{
+				return;
+			}
+
+			this.#cameraRecoveryInProgress = true;
+			try
+			{
+				this.recoverCameraByIntent(`cameraRecovery.attempt${this.#cameraRecoveryAttempt}`);
+			}
+			finally
+			{
+				this.#cameraRecoveryInProgress = false;
+			}
+		}, CAMERA_RECOVERY_DELAYS[this.#cameraRecoveryAttempt - 1]);
+	}
 
 	setCameraId(cameraId)
 	{
@@ -638,6 +887,17 @@ export class BitrixCallLegacy extends AbstractCall
 		this.signaling.sendCustomMessage(message, repeatOnConnect);
 	};
 
+	sendReaction(reactionId)
+	{
+		const author = Util.getUserCached(this.userId) ?? {};
+
+		this.signaling.sendReaction(createReactionEnvelope(reactionId, {
+			userId: this.userId,
+			firstName: author.first_name,
+			lastName: author.last_name,
+		}));
+	};
+
 	/**
 	 * Updates list of users,
 	 */
@@ -704,9 +964,9 @@ export class BitrixCallLegacy extends AbstractCall
 		this.CallApi.startScreenShare();
 	};
 
-	stopScreenSharing()
+	stopScreenSharing({ reason } = {})
 	{
-		this.#onBeforeLocalMediaRendererRemoved(MediaStreamsKinds.Screen);
+		this.#onBeforeLocalMediaRendererRemoved(MediaStreamsKinds.Screen, reason ?? MediaReason.Unspecified);
 	};
 
 	isScreenSharingStarted()
@@ -722,75 +982,121 @@ export class BitrixCallLegacy extends AbstractCall
 	/**
 	 * Invites users to participate in the call.
 	 */
-	inviteUsers(config: { users: number[], show?: boolean } = {})
+	inviteUsers(config: { users: number[], show?: boolean, manualInvite?: boolean } = {}): Promise
 	{
-		this.ready = true;
+		this.beginParticipation();
 		let users = Type.isArray(config.users) ? config.users : this.users;
 
-		this.attachToConference()
-			.then(() =>
-			{
-				this.signaling.sendPingToUsers({userId: users});
-
-				if (users.length > 0)
-				{
-					return this.signaling.inviteUsers({
-						userIds: users,
-						video: Hardware.isCameraOn ? 'Y' : 'N',
-						show: config.show === true ? 'Y' : 'N',
-					})
-				}
-			})
-			.then(() =>
-			{
-				this.state = CallState.Connected;
-				this.runCallback(CallEvent.onJoin, {
-					local: true
-				});
-				for (let i = 0; i < users.length; i++)
-				{
-					const userId = parseInt(users[i]);
-					if (!this.users.includes(userId))
-					{
-						this.users.push(userId);
-					}
-					if (!this.peers[userId])
-					{
-						this.peers[userId] = this.createPeer(userId);
-
-						if (this.type === CallType.Instant)
-						{
-							this.runCallback(CallEvent.onUserInvited, {
-								userId: userId
-							});
-						}
-					}
-					if (this.type === CallType.Instant)
-					{
-						this.peers[userId].onInvited();
-						this.scheduleRepeatInvite();
-					}
-				}
-			})
-			.catch((e) =>
-			{
-				this.#onFatalError(e)
-			})
-		;
+		// The fatal handler is bound to the attach alone: a `.catch` closing the whole chain would
+		// take a refused invite request into the fatal path as well.
+		return this.attachToConference().then(
+			() => this.#sendInvite(users, config),
+			(error) => this.#onFatalError(error),
+		);
 	};
+
+	#sendInvite(users, config)
+	{
+		this.signaling.sendPingToUsers({userId: users});
+
+		if (users.length === 0)
+		{
+			return this.#finishInvite(users);
+		}
+
+		// The chain is entered through a native promise: the signaling of this engine answers with
+		// `BX.Promise`, which keeps neither the outcome nor the settling to a chain built on it.
+		return Promise.resolve(this.signaling.inviteUsers({
+			userIds: users,
+			video: Hardware.isCameraOn ? 'Y' : 'N',
+			show: config.show === true ? 'Y' : 'N',
+			manualInvite: config.manualInvite === true ? 'Y' : 'N',
+			inviteGenerationId: this.startInviteGeneration(),
+		}))
+			.then(
+				() => this.#finishInvite(users),
+				(error) => this.#onInviteRejected(error),
+			)
+		;
+	}
+
+	/**
+	 * Everything past the answer of the server belongs to the fatal path of the call, not to the
+	 * refusal of the request: the caller must not read a call that half assembled itself as a server
+	 * that turned the invite down.
+	 */
+	#finishInvite(users)
+	{
+		try
+		{
+			this.#onUsersInvited(users);
+		}
+		catch (error)
+		{
+			this.#onFatalError(error);
+		}
+	}
+
+	#onUsersInvited(users)
+	{
+		this.state = CallState.Connected;
+		this.runCallback(CallEvent.onJoin, {
+			local: true
+		});
+		for (let i = 0; i < users.length; i++)
+		{
+			const userId = parseInt(users[i]);
+			if (!this.users.includes(userId))
+			{
+				this.users.push(userId);
+			}
+			if (!this.peers[userId])
+			{
+				this.peers[userId] = this.createPeer(userId);
+
+				if (this.type === CallType.Instant)
+				{
+					this.runCallback(CallEvent.onUserInvited, {
+						userId: userId
+					});
+				}
+			}
+			if (this.type === CallType.Instant)
+			{
+				this.peers[userId].onInvited();
+				this.scheduleRepeatInvite();
+			}
+		}
+	}
+
+	/**
+	 * The server refused the request: no repeat is planned and the refusal is passed on - the caller
+	 * decides what to show. The peers are left as they stand. On the first invite there is nothing
+	 * to roll back, as they are created only once the server has accepted it; on a repeated one
+	 * they are already being called, and a peer of this engine dropped back to Idle takes
+	 * `#onPeerStateChanged` into `hangup()` as soon as nobody else is participating - which would
+	 * end the very call the refusal must leave alone.
+	 */
+	#onInviteRejected(error)
+	{
+		this.log('Invite request refused', error);
+
+		throw error;
+	}
 
 	scheduleRepeatInvite()
 	{
 		clearTimeout(this.reinviteTimeout);
-		this.reinviteTimeout = setTimeout(() => this.repeatInviteUsers(), reinvitePeriod)
+		// Nothing awaits the repeat, and its refusal is already reported by the handler.
+		this.reinviteTimeout = setTimeout(() => this.repeatInviteUsers().catch(() => {}), reinvitePeriod)
 	};
 
-	repeatInviteUsers()
+	repeatInviteUsers(): Promise
 	{
 		clearTimeout(this.reinviteTimeout);
 		if (!this.ready)
 		{
-			return;
+			return Promise.resolve();
 		}
 		let usersToRepeatInvite = [];
 		for (let userId in this.peers)
@@ -803,14 +1109,21 @@ export class BitrixCallLegacy extends AbstractCall
 
 		if (usersToRepeatInvite.length === 0)
 		{
-			return;
+			return Promise.resolve();
 		}
 		const inviteParams = {
 			userIds: usersToRepeatInvite,
 			video: Hardware.isCameraOn ? 'Y' : 'N',
 			repeated: 'Y',
+			inviteGenerationId: this.getInviteGenerationId(),
 		}
-		this.signaling.inviteUsers(inviteParams).then(() => this.scheduleRepeatInvite());
+
+		return Promise.resolve(this.signaling.inviteUsers(inviteParams))
+			.then(
+				() => this.scheduleRepeatInvite(),
+				(error) => this.#onInviteRejected(error),
+			)
+		;
 	};
 
 	/**
@@ -820,7 +1133,7 @@ export class BitrixCallLegacy extends AbstractCall
 	 */
 	answer(config = {})
 	{
-		this.ready = true;
+		this.beginParticipation();
 		const joinAsViewer = config.joinAsViewer === true;
 		this.videoEnabled = Hardware.isCameraOn;
 		this.muted = Hardware.isMicrophoneMuted;
@@ -847,9 +1160,53 @@ export class BitrixCallLegacy extends AbstractCall
 		;
 	};
 
+	endParticipation()
+	{
+		super.endParticipation();
+
+		for (let userId in this.vads)
+		{
+			if (this.vads[userId])
+			{
+				this.vads[userId].destroy();
+				delete this.vads[userId];
+			}
+		}
+
+		if (this.localVAD)
+		{
+			this.localVAD.destroy();
+			this.localVAD = null;
+		}
+
+		clearInterval(this.microphoneLevelInterval);
+		this.microphoneLevelInterval = null;
+
+		this.#releaseScreenShare();
+	}
+
+	/**
+	 * Bypasses the setter, which would signal the share state to the other participants.
+	 * The event closes the "you are sharing your screen" popup.
+	 */
+	#releaseScreenShare()
+	{
+		if (!this._screenShared && !this.waitingLocalScreenShare)
+		{
+			return;
+		}
+
+		this._screenShared = false;
+		this.waitingLocalScreenShare = false;
+		this.runCallback(CallEvent.onUserScreenState, {
+			userId: this.userId,
+			screenState: false,
+		});
+	}
+
 	decline(code)
 	{
-		this.ready = false;
+		this.endParticipation();
 		const data = {
 			callId: this.id,
 			callInstanceId: this.instanceId,
@@ -875,15 +1232,8 @@ export class BitrixCallLegacy extends AbstractCall
 		tempError.name = "Call stack:";
 		this.log("Hangup received \n" + tempError.stack);
 
-		if (this.localVAD)
-		{
-			this.localVAD.destroy();
-			this.localVAD = null;
-		}
-		clearInterval(this.microphoneLevelInterval);
-
 		let data = {};
-		this.ready = false;
+		this.endParticipation();
 		if (typeof (code) != 'undefined')
 		{
 			data.code = code;
@@ -915,10 +1265,13 @@ export class BitrixCallLegacy extends AbstractCall
 			this.reinitPeers();
 		}
 
+		this.#logScreenShareStopped(MediaReason.Hangup);
 		if (this.CallApi)
 		{
 			this.CallApi._replaceVideoSharing = false;
 			this.CallApi.hangup();
+			this.#releaseMediaLogSink();
+			MediaLog.releaseContext(this.uuid);
 			this.CallApi = null;
 		}
 		else
@@ -927,7 +1280,6 @@ export class BitrixCallLegacy extends AbstractCall
 			console.error("Tried to hangup, but this.CallApi points nowhere");
 		}
 
-		this.screenShared = false;
 		this.localVideoShown = false;
 		this.floorRequestActive = false;
 	};
@@ -955,6 +1307,8 @@ export class BitrixCallLegacy extends AbstractCall
 			try
 			{
 				this.localUserState = UserState.Connecting;
+				this.#releaseMediaLogSink();
+				this.#setMediaLogContext();
 				this.CallApi = new CallLegacy(this.userId);
 
 				/*if (Hardware.isCameraOn) // transfered to #onCallConnected
@@ -1021,9 +1375,27 @@ export class BitrixCallLegacy extends AbstractCall
 
 		const MAX_USERS_WITH_VIDEO = Util.countDisableCameraNewJoinedUsersFeature();
 
+		// A decision, and it runs before the intent is reconciled below: a camera the room put out must not
+		// be brought back by the recovery.
 		if (Util.isDisableCameraNewJoinedUsersFeatureEnabled() && this.CallApi.remoteParticipantsCount >= MAX_USERS_WITH_VIDEO) // task-596223
 		{
-			Hardware.isCameraOn = false;
+			if (Hardware.isCameraOn)
+			{
+				MediaLog.write({
+					event: MediaLogEvent.CameraForcedOff,
+					level: MediaLogLevel.Warning,
+					kind: MediaKind.Camera,
+					source: MediaSource.Join,
+					reason: MediaReason.MaxVideoUsers,
+					maxUsersWithVideo: MAX_USERS_WITH_VIDEO,
+					remoteParticipantsCount: this.CallApi.remoteParticipantsCount,
+				});
+			}
+			Hardware.setIsCameraOn({
+				isCameraOn: false,
+				reason: CameraStateReason.Policy,
+				trace: { source: MediaSource.Join, reason: MediaReason.MaxVideoUsers },
+			});
 		}
 
 		this.CallApi.on('Failed', this.#onCallDisconnected);
@@ -1037,7 +1409,14 @@ export class BitrixCallLegacy extends AbstractCall
 		}
 		this.CallApi.enableAudio({ calledFrom: 'onCallConnected', disabled: Hardware.isMicrophoneMuted });
 
-		if (Hardware.isCameraOn)
+		// ALG-01, the Connected and Reconnected triggers: a new connection is a new incident. The attempt
+		// they carry is the reconciliation right below, which is the one initiator of publication this
+		// point may have - a second, delayed one would publish the camera twice.
+		this.#resetRecovery();
+
+		const cameraRecovered = this.recoverCameraByIntent('onCallConnected');
+
+		if (!cameraRecovered && Hardware.isCameraOn)
 		{
 			this.localVideoShown = true;
 			if (!this.CallApi.isVideoPublished())
@@ -1063,9 +1442,29 @@ export class BitrixCallLegacy extends AbstractCall
 		this.sendTelemetryEvent("connect_failure");
 		this.localUserState = UserState.Failed;
 
-		this.CallApi.enableSilentLogging(false);
+		MediaLog.requeue(this.CallApi.takeUnsentLogRecords());
 		this.CallApi.setLoggerCallback(null);
 	};
+
+	/**
+	 * The journal delivers to the last attached CallApi: one that is let go keeps receiving records
+	 * nobody sends, so its sink is detached and the unsent queue goes back to the journal.
+	 */
+	#releaseMediaLogSink(): void
+	{
+		MediaLog.requeue(this.CallApi?.takeUnsentLogRecords?.());
+	}
+
+	#setMediaLogContext()
+	{
+		MediaLog.setContext({
+			callUuid: this.uuid,
+			userId: this.userId,
+			engine: 'legacy',
+			isDesktop: Util.isDesktop(),
+			desktopApi: window.BXDesktopSystem?.ApiVersion?.() ?? null,
+		});
+	}
 
 	bindCallEvents()
 	{
@@ -1109,6 +1508,8 @@ export class BitrixCallLegacy extends AbstractCall
 		// }
 		this.CallApi.on('UpdatePacketLoss', this.#onUpdatePacketLoss);
 		this.CallApi.on('ConnectionQualityChanged', this.#onConnectionQualityChanged);
+		this.CallApi.on('QoSStateChanged', this.#onQoSStateChanged);
+		this.CallApi.on('QoSNotifyRequested', this.#onQoSNotifyRequested);
 		this.CallApi.on('ToggleRemoteParticipantVideo', this.#onToggleRemoteParticipantVideo);
 		this.CallApi.on('TrackSubscriptionFailed', this.#onTrackSubscriptionFailed);
 	};
@@ -1150,6 +1551,8 @@ export class BitrixCallLegacy extends AbstractCall
 			// }
 			this.CallApi.on('UpdatePacketLoss', BX.DoNothing);
 			this.CallApi.on('ConnectionQualityChanged', BX.DoNothing);
+			this.CallApi.on('QoSStateChanged', BX.DoNothing);
+			this.CallApi.on('QoSNotifyRequested', BX.DoNothing);
 			this.CallApi.on('ToggleRemoteParticipantVideo', BX.DoNothing);
 			this.CallApi.on('TrackSubscriptionFailed', BX.DoNothing);
 		}
@@ -1296,7 +1699,7 @@ export class BitrixCallLegacy extends AbstractCall
 			{
 				this.log("Signaling: " + command + "; Parameters: " + JSON.stringify(params));
 			}
-			this.pullEventHandlers[command].call(this, params);
+			this.pullEventHandlers[command].call(this, params, extra);
 		}
 	};
 
@@ -1339,13 +1742,17 @@ export class BitrixCallLegacy extends AbstractCall
 		});
 	};
 
-	#onPullEventHangup = (params) =>
+	#onPullEventHangup = (params, extra) =>
 	{
-		const senderId = params.senderId;
-		if (this.userId === senderId && params.callInstanceId && this.instanceId !== params.callInstanceId)
+		const senderId = Number(params.senderId);
+
+		// Handled before the peer registry: it is built without the current user
+		// (abstract_call.js), so an event about ourselves would fall through it and never come
+		// back.
+		if (this.userId === senderId)
 		{
-			// Call declined by the same user elsewhere
-			this.runCallback(CallEvent.onLeave, {local: false});
+			this.#onPullEventHangupSelf(params.callInstanceId, extra);
+
 			return;
 		}
 
@@ -1374,6 +1781,93 @@ export class BitrixCallLegacy extends AbstractCall
 			this.hangup();
 		}
 	};
+
+	/**
+	 * A hangup the server addressed to us. Eviction by the server and the echo of our own leave
+	 * are identical in shape, so the decision needs three traits: the session the event is about,
+	 * the participation episode it belongs to, and whose decision it was (`ready`).
+	 *
+	 * @param {string|undefined} callInstanceId
+	 * @param {object|undefined} extra pull envelope, carries the age of the event
+	 */
+	#onPullEventHangupSelf(callInstanceId, extra)
+	{
+		// An event with no session id is about the user as a whole, and the path that leaves it
+		// empty is a forced disconnect (`CallController::disconnectUser`), where leaving is
+		// correct - the user keeps their place among the recipients, only their state changes.
+		// Removal from the chat is not such a path: there the hangup is addressed after the user
+		// is dropped from the call, so it never reaches them, and their client is taken out of
+		// the call by `im` instead (ChatUserLeave -> onChatAccessLost -> leaveCurrentCall).
+		const isOwnSession = !callInstanceId || callInstanceId === this.instanceId;
+
+		if (!this.ready)
+		{
+			if (isOwnSession)
+			{
+				// Echo of our own leave.
+				return;
+			}
+
+			// Call declined by the same user elsewhere
+			this.runCallback(CallEvent.onLeave, { local: false });
+
+			return;
+		}
+
+		if (!isOwnSession)
+		{
+			// Another device of ours left, this session stays.
+			return;
+		}
+
+		// Only the decision to throw out an active session of ours is the server's alone. This
+		// engine is fed by client-sent pull events as well (`onPullClientEvent-im` in
+		// engine_legacy.js), and a leaving client does publish `Call::hangup` itself when pull
+		// publishing is on (@see sendHangup) - addressed to the other participants and to its own
+		// other sessions, which is what the branches above live on. Here, though, a client-sent
+		// copy could only be a forged one: any participant can address us an event carrying our own
+		// id and knock us out of a call we are in.
+		if (extra?.sender?.type === PULL_SENDER_TYPE_CLIENT)
+		{
+			this.log('Ignored a client-sent Call::hangup addressed to this active session');
+
+			return;
+		}
+
+		if (this.isOlderThanCurrentParticipation(extra))
+		{
+			return;
+		}
+
+		// The server evicted this session: leave through the regular disconnect scenario, which
+		// resets `ready` - making repeated copies of the event idempotent - and reports the leave
+		// upwards. Its other callers are CallApi's own 'Disconnected' and 'Failed', where the link
+		// is already gone, so it takes the transport down only when the transport itself reported
+		// `leaveInformation`. Here the link is alive and has to be released explicitly.
+		this.#releaseMediaTransport();
+		this.#onCallDisconnected();
+	}
+
+	/**
+	 * Drops the transport on an eviction without the leave signaling: the server has already told
+	 * the others, and a live `CallApi` could reconnect into the call this client was thrown out of.
+	 */
+	#releaseMediaTransport()
+	{
+		this.removeCallEvents();
+
+		if (this.CallApi)
+		{
+			this.CallApi.hangup();
+			this.#releaseMediaLogSink();
+			MediaLog.releaseContext(this.uuid);
+			this.CallApi = null;
+		}
+
+		// A local surface the object would carry into its next use: `localVideoShown` is reset by
+		// `#onCallDisconnected()` right after us, this one is not.
+		this.floorRequestActive = false;
+	}
 
 	#onPullEventUsersJoined = (params) =>
 	{
@@ -1490,6 +1984,9 @@ export class BitrixCallLegacy extends AbstractCall
 		switch (mediaStreamsKind)
 		{
 			case MediaStreamsKinds.Camera:
+				// The discrepancy the series chases is gone: the camera is published again.
+				this.#resetRecovery();
+
 				if (!this.videoEnabled)
 				{
 					return;
@@ -1508,6 +2005,7 @@ export class BitrixCallLegacy extends AbstractCall
 
 			case MediaStreamsKinds.Screen:
 				this.log('Screen shared');
+				this.#screenSharedAt = Date.now();
 				this.screenShared = true;
 				this.waitingLocalScreenShare = false;
 
@@ -1577,19 +2075,109 @@ export class BitrixCallLegacy extends AbstractCall
 				if (!interrupted)
 				{
 					this.#onBeforeLocalMediaRendererRemoved(e);
+					this.#confirmCameraRevocation(e, interrupted);
+					this.#onCameraPublicationLost(e, interrupted);
 				}
 				break;
 			case MediaStreamsKinds.Screen:
-				this.#onBeforeLocalMediaRendererRemoved(e);
+				this.#onBeforeLocalMediaRendererRemoved(e, this.#pendingScreenShareEndReason());
 				break;
+		}
+	}
+
+	/**
+	 * The camera half of the shared teardown handler: the microphone and the screen keep their behaviour
+	 * untouched. The two events differ only in the flag they carry - a failed publication has none at
+	 * all - and the difference reaches nothing but the journal, since the answer to both is the same.
+	 *
+	 * The one exception is a capture refused outright: the attempts of the series would light the button
+	 * over a camera the browser will not give, and report the same refusal again each time. It takes the
+	 * intent down like any other decision, and the person turns the camera on once the answer changes.
+	 */
+	#onCameraPublicationLost(kind, interrupted)
+	{
+		if (kind !== MediaStreamsKinds.Camera)
+		{
+			return;
+		}
+
+		const refusal = this.#cameraCaptureRefusal;
+		this.#cameraCaptureRefusal = null;
+
+		if (refusal && interrupted !== false)
+		{
+			this.#resetRecovery();
+			this.logCameraState(`publishFailed.captureRefused.${refusal}`, CameraStateReason.Policy);
+			Hardware.setIsCameraOn({ isCameraOn: false, reason: CameraStateReason.Policy });
+
+			return;
+		}
+
+		this.#onCameraRecoveryTrigger(
+			interrupted === false ? CameraRecoverySource.PublishEnded : CameraRecoverySource.PublishFailed,
+		);
+	}
+
+	/**
+	 * The teardown above is always a failure: `interrupted === false` proves nothing by itself, the flag
+	 * reads the same when the browser has no Permissions API and when the query is rejected - whole
+	 * browser families reject the camera descriptor. A revoked permission is a decision and has to take
+	 * the intent down with it, but only once it is positively confirmed, one query after the teardown.
+	 */
+	#confirmCameraRevocation(kind, interrupted)
+	{
+		// The camera switched off by the user tears down the same way, and the decision has already
+		// cleared the intent by then: there is nothing left for the query to reclassify.
+		if (kind !== MediaStreamsKinds.Camera || interrupted !== false || !Hardware.cameraIntent)
+		{
+			return;
+		}
+
+		this.#isCameraPermissionRevoked().then((revoked) => {
+			// Only the state the teardown left behind is reclassified; anything that moved the camera
+			// meanwhile owns it now.
+			if (!revoked || Hardware.isCameraOn || !Hardware.cameraIntent)
+			{
+				return;
+			}
+
+			this.logCameraState('publishEnded.permissionRevoked', CameraStateReason.Policy);
+			Hardware.setIsCameraOn({ isCameraOn: false, reason: CameraStateReason.Policy });
+		});
+	}
+
+	#isCameraPermissionRevoked(): Promise<boolean>
+	{
+		if (typeof navigator?.permissions?.query !== 'function')
+		{
+			return Promise.resolve(false);
+		}
+
+		try
+		{
+			return navigator.permissions.query({ name: 'camera' })
+				.then((result) => typeof result?.state === 'string' && result.state !== 'granted')
+				.catch(() => false);
+		}
+		catch (error)
+		{
+			return Promise.resolve(false);
 		}
 	}
 
 	#onGetUserMediaStarted = (options) => {
 		if (options.video)
 		{
+			this.#cameraCaptureRefusal = null;
 			this.getUserMediaFulfilled.video = false;
-			this.signaling.sendCameraState(false);
+			if (options.recapture)
+			{
+				this.#cameraOffHeldForRecapture = true;
+			}
+			else
+			{
+				this.signaling.sendCameraState(false);
+			}
 		}
 
 		if (options.audio)
@@ -1602,6 +2190,7 @@ export class BitrixCallLegacy extends AbstractCall
 	#onGetUserMediaSuccess = (options) => {
 		if (options.video && Hardware.isCameraOn)
 		{
+			this.#cameraOffHeldForRecapture = false;
 			this.getUserMediaFulfilled.video = false;
 			this.signaling.sendCameraState(true);
 		}
@@ -1617,6 +2206,12 @@ export class BitrixCallLegacy extends AbstractCall
 	};
 
 	#onGetUserMediaEnded = (options) => {
+		if (options.video && this.#cameraOffHeldForRecapture)
+		{
+			this.#cameraOffHeldForRecapture = false;
+			this.signaling.sendCameraState(false);
+		}
+
 		if (options.video)
 		{
 			this.#setPublishingState(MediaStreamsKinds.Camera, false);
@@ -1630,7 +2225,24 @@ export class BitrixCallLegacy extends AbstractCall
 	};
 
 	#onGetUserMediaFailed = (data: any): void => {
-		this.runCallback(CallEvent.onGetUserMediaFailed, data);
+		// Only the final answer counts: an event outside the fallback mode reports a fallback that succeeded.
+		if (data.options.video && data.fallbackMode && CAMERA_CAPTURE_REFUSALS.has(data.error?.name))
+		{
+			this.#cameraCaptureRefusal = data.error.name;
+		}
+
+		// An attempt of the series repeats a capture whose failure the person has already been told about in
+		// this incident; the outcome of the whole series is reported once, when it runs out. A refusal is news
+		// all the same: it ends the series, and the person has to learn why.
+		if (data.options.video && this.#cameraRecoveryAttempt > 0 && !this.#cameraCaptureRefusal)
+		{
+			this.log(`[camera] engine=classic, source=getUserMediaFailed, recoveryAttempt=${this.#cameraRecoveryAttempt}, error=${data.error?.name ?? 'unknown'}, notification=skipped`);
+		}
+		else
+		{
+			this.runCallback(CallEvent.onGetUserMediaFailed, data);
+		}
+
 		if (data.options.video)
 		{
 			this.getUserMediaFulfilled.video = true;
@@ -1642,8 +2254,57 @@ export class BitrixCallLegacy extends AbstractCall
 		}
 	};
 
-	#onBeforeLocalMediaRendererRemoved = (e) =>
+	// a picker the user closed ends the pending share just like a failed publication, but it is no failure
+	#pendingScreenShareEndReason(): string
 	{
+		if (this.screenShared)
+		{
+			return MediaReason.TrackEnded;
+		}
+
+		if (this.CallApi?.isScreenCaptureDeniedBySystem?.())
+		{
+			return MediaReason.SystemDenied;
+		}
+
+		return this.CallApi?.isScreenCaptureCancelled?.() ? MediaReason.CaptureCancelled : MediaReason.PublishFailed;
+	}
+
+	#logScreenShareStopped(reason: string): void
+	{
+		if (!this.screenShared && !this.waitingLocalScreenShare)
+		{
+			return;
+		}
+
+		const sources = {
+			[MediaReason.UserButton]: MediaSource.Button,
+			[MediaReason.Hotkey]: MediaSource.Hotkey,
+			[MediaReason.Pip]: MediaSource.Pip,
+			[MediaReason.Popup]: MediaSource.Popup,
+			[MediaReason.Floating]: MediaSource.DesktopFloating,
+			[MediaReason.AdminPersonal]: MediaSource.RemoteAdmin,
+			[MediaReason.AdminAll]: MediaSource.RemoteAll,
+			[MediaReason.RoomSettings]: MediaSource.RoomSettings,
+			[MediaReason.Hangup]: MediaSource.Leave,
+			[MediaReason.CallTransfer]: MediaSource.Transfer,
+			[MediaReason.Unspecified]: null,
+		};
+
+		MediaLog.write({
+			event: MediaLogEvent.ScreenshareStopped,
+			level: MediaLogLevel.Info,
+			kind: MediaKind.Screen,
+			source: reason in sources ? sources[reason] : MediaSource.System,
+			reason,
+			sharedForMs: this.#screenSharedAt === null ? null : Date.now() - this.#screenSharedAt,
+			withAudio: Boolean(CallStreamManager.getLocalStream(MediaStreamsKinds.ScreenAudio)),
+			pending: !this.screenShared,
+		});
+		this.#screenSharedAt = null;
+	}
+
+	#onBeforeLocalMediaRendererRemoved = (e, screenStopReason = MediaReason.Unspecified) => {
 		const kind = Util.MediaKind[e];
 		if (!kind)
 		{
@@ -1676,6 +2337,7 @@ export class BitrixCallLegacy extends AbstractCall
 				this.signaling.sendMicrophoneState(false);
 				break;
 			case MediaStreamsKinds.Screen:
+				this.#logScreenShareStopped(screenStopReason);
 				this.CallApi.stopScreenShare();
 				this.log("Screen is no longer shared");
 				this.runCallback(CallEvent.onUserScreenState, {
@@ -2007,14 +2669,23 @@ export class BitrixCallLegacy extends AbstractCall
 		}
 		this.CallApi.enableAudio({ calledFrom: 'onCallReconnected', disabled: Hardware.isMicrophoneMuted });
 
-		this.signaling.sendCameraState(Hardware.isCameraOn);
-		if (Hardware.isCameraOn)
+		// A new connection is a new incident, and the attempt it carries is the reconciliation below.
+		this.#resetRecovery();
+
+		const cameraRecovered = this.recoverCameraByIntent('onCallReconnected');
+
+		if (!cameraRecovered)
 		{
-			if (!this.CallApi.isVideoPublished())
+			this.signaling.sendCameraState(Hardware.isCameraOn);
+
+			if (Hardware.isCameraOn)
 			{
-				this.#setPublishingState(MediaStreamsKinds.Camera, true);
+				if (!this.CallApi.isVideoPublished())
+				{
+					this.#setPublishingState(MediaStreamsKinds.Camera, true);
+				}
+				this.CallApi.enableVideo({ calledFrom: 'onCallReconnected' });
 			}
-			this.CallApi.enableVideo();
 		}
 
 		if (this.screenShared || this.waitingLocalScreenShare)
@@ -2031,7 +2702,7 @@ export class BitrixCallLegacy extends AbstractCall
 			this.signaling.sendShowUsers(this.videoAllowedFrom);
 		}
 
-		if (this.recordState.userId === this.userId)
+		if (this.commonRecordState.userId === this.userId)
 		{
 			this.sendLocalRecordState({ action: this.commonRecordState.state, userId: this.userId }, true);
 		}
@@ -2074,11 +2745,14 @@ export class BitrixCallLegacy extends AbstractCall
 
 		this.localUserState = UserState.Idle;
 
-		this.ready = false;
+		this.endParticipation();
 		this.joinedAsViewer = false;
 		this.reinitPeers();
 
 		this.localVideoShown = false;
+		// The series belongs to the connection that has just gone: an attempt armed before the break
+		// would publish into a dead API and be repeated by the reconnect right after.
+		this.#resetRecovery();
 		this.removeCallEvents();
 		this.unsubscribeHardwareChanges();
 
@@ -2106,7 +2780,7 @@ export class BitrixCallLegacy extends AbstractCall
 		}
 		this.log("onFatalError", error);
 
-		this.ready = false;
+		this.endParticipation();
 		this.localUserState = UserState.Failed;
 		this.reinitPeers();
 
@@ -2117,28 +2791,25 @@ export class BitrixCallLegacy extends AbstractCall
 			this.unsubscribeHardwareChanges();
 			try
 			{
-				this.CallApi.hangup({
-					'X-Reason': 'Fatal error',
-					'X-Error': typeof (error) === 'string' ? error : error.code || error.name
-				})
+				this.CallApi.hangup();
 			} catch (e)
 			{
 				this.log("Bitrix hangup error: ", e);
 				console.error("Bitrix hangup error: ", e);
 			}
+			this.#releaseMediaLogSink();
+			MediaLog.releaseContext(this.uuid);
 			this.CallApi = null;
 		}
 
-		if (typeof (error) === "string")
+		if (!error && typeof error !== 'string')
 		{
-			this.runCallback(CallEvent.onCallFailure, {
-				name: error
-			});
+			return;
 		}
-		else if (error.name)
-		{
-			this.runCallback(CallEvent.onCallFailure, error);
-		}
+
+		// runCallback swaps anything but an object for an empty one, so a primitive would lose its code.
+		const failure = typeof error === 'object' ? error : { name: String(error) };
+		this.runCallback(CallEvent.onCallFailure, failure);
 	};
 
 	#onTrackSubscriptionFailed = (params) =>
@@ -2242,6 +2913,29 @@ export class BitrixCallLegacy extends AbstractCall
 		})
 	}
 
+	// Forward server-evaluated QoS state to the view layer (QoS feature, Phase 1).
+	#onQoSStateChanged = (event) =>
+	{
+		this.runCallback(
+			CallEvent.onQoSStateChanged,
+			{
+				userId:    event.participantId,
+				qosState:  event.qosState,
+				qosReason: event.qosReason,
+				source: event.source,
+			}
+		);
+	}
+
+	// Forward server-requested QoS notification trigger to the controller.
+	#onQoSNotifyRequested = (event) =>
+	{
+		this.runCallback(
+			CallEvent.onQoSNotifyRequested,
+			{ userId: event.participantId }
+		);
+	}
+
 	#onToggleRemoteParticipantVideo = isVideoShown =>
 	{
 		this.runCallback(
@@ -2295,6 +2989,17 @@ export class BitrixCallLegacy extends AbstractCall
 				toUserId: message.toUserId,
 				emotion: message.emotion
 			})
+		}
+		else if (eventName === clientEvents.reaction)
+		{
+			const reaction = parseReactionEnvelope(message);
+			if (reaction)
+			{
+				this.runCallback(CallEvent.onUserReaction, {
+					senderId: message.senderId,
+					...reaction,
+				});
+			}
 		}
 		else if (eventName === clientEvents.customMessage)
 		{
@@ -2444,32 +3149,20 @@ export class BitrixCallLegacy extends AbstractCall
 
 	destroy()
 	{
-		this.ready = false;
+		this.endParticipation();
 		this.joinedAsViewer = false;
 		this.localVideoShown = false;
 		this.floorRequestActive = false;
 
-		if (this.localVAD)
-		{
-			this.localVAD.destroy();
-			this.localVAD = null;
-		}
-
-		for (let userId in this.vads)
-		{
-			if (this.vads[userId])
-			{
-				this.vads[userId].destroy();
-				delete this.vads[userId];
-			}
-		}
-
-		clearInterval(this.microphoneLevelInterval);
+		// The series belongs to this connection: nothing may fire after it is torn down.
+		this.#resetRecovery();
 		if (this.CallApi)
 		{
 			this.removeCallEvents();
 			this.unsubscribeHardwareChanges();
 			this.CallApi.hangup();
+			this.#releaseMediaLogSink();
+			MediaLog.releaseContext(this.uuid);
 			this.CallApi = null;
 		}
 
@@ -2587,6 +3280,11 @@ class Signaling
 			message: message,
 			repeatOnConnect: !!repeatOnConnect
 		});
+	};
+
+	sendReaction(reaction)
+	{
+		return this.#sendMessage(clientEvents.reaction, reaction);
 	};
 
 	sendShowUsers(users)

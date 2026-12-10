@@ -7689,6 +7689,9 @@ this.BX.UI = this.BX.UI || {};
 		}, {
 			key: "handleTagSelectorInput",
 			value: function handleTagSelectorInput() {
+				if (this.destroyed) {
+					return;
+				}
 				if (this.getTagSelectorMode() === TagSelectorMode.OUTSIDE && !this.isOpen()) {
 					this.show();
 				}

@@ -180,17 +180,6 @@ export class EntityStorage
 		return null;
 	}
 
-	findItemBySourceId(sourceId: number): ?Item
-	{
-		sourceId = parseInt(sourceId, 10);
-
-		let items = new Map(this.backlog.getItems());
-
-		[...this.sprints.values()].map((sprint) => items = new Map([...items, ...sprint.getItems()]));
-
-		return [...items.values()].find((item: Item) => item.getSourceId() === sourceId);
-	}
-
 	findRootItemIdsBySourceIds(sourceIds: Set<string>): Array<number | string>
 	{
 		if (sourceIds.size === 0)
@@ -217,6 +206,17 @@ export class EntityStorage
 		});
 
 		return [...itemIds];
+	}
+
+	findItemBySourceId(sourceId: number): ?Item
+	{
+		sourceId = parseInt(sourceId, 10);
+
+		let items = new Map(this.backlog.getItems());
+
+		[...this.sprints.values()].map((sprint) => items = new Map([...items, ...sprint.getItems()]));
+
+		return [...items.values()].find((item: Item) => item.getSourceId() === sourceId);
 	}
 
 	findItemBySourceInFilteredCompletedSprints(sourceId: number): ?Item

@@ -1,0 +1,13 @@
+/* The mark takes the place of the button it explains the absence of, so it never gives up its room. */
+.disk-document-header-edit-refusal {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	border-radius: var(--ui-border-radius-2xs);
+}
+
+/* Opened by keyboard as well, so the ring has to be visible on the icon itself. */
+.disk-document-header-edit-refusal:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 1px;
+}

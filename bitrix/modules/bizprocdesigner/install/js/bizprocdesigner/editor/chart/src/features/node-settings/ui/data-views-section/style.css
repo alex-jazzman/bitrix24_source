@@ -143,27 +143,56 @@
 	--ui-icon-set__icon-color: currentColor;
 }
 
+/* Mockup picempty: a diagonal wash from the teal into the accent blue, both at 6% over the
+   panel surface, with the icon sunk into the bottom right corner of the plate. The two colours are
+   the shared ones of the empty states, so a repainted state repaints its plate with it. */
 .editor-chart-data-views-section__empty {
+	/* Geometry of the sunk icon, read below by the icon itself and by the room left to the text:
+	   the size repeats EMPTY_STATE_ICON_PANEL_SIZE, the overhang is how far the glyph is pulled
+	   past the corner. */
+	--editor-chart-data-views-empty-icon-size: 140px;
+	--editor-chart-data-views-empty-icon-overhang: 34px;
+
 	position: relative;
 	display: flex;
-	min-height: 120px;
+	min-height: 100px;
 	align-items: center;
-	padding: var(--ui-space-inset-md) var(--ui-space-inset-lg);
+	padding: var(--ui-space-inset-md) var(--ui-space-inset-6xl);
+	/* What the icon covers of the right edge, plus a gap: the text column stops before the glyph
+	   instead of being drawn over it. The ru phrase is short enough to clear it on its own, the
+	   longer de and kz ones are not, and the plate takes the width of the panel it is given. */
+	padding-right: calc(
+		var(--editor-chart-data-views-empty-icon-size)
+		- var(--editor-chart-data-views-empty-icon-overhang)
+		+ var(--ui-space-inline-xs)
+	);
 	box-sizing: border-box;
 	border-radius: var(--ui-border-radius-lg);
-	background: var(--ui-color-bg-content-secondary);
+	background: linear-gradient(
+		135deg,
+		color-mix(in srgb, var(--designer-bp-empty-state-icon-from) 6%, var(--ui-color-bg-content-primary)),
+		color-mix(in srgb, var(--designer-bp-empty-state-icon-to) 6%, var(--ui-color-bg-content-primary))
+	);
 	overflow: hidden;
+}
+
+/* The icon is pulled past the corner of the plate, which clips what hangs over. Its palette is the
+   shared one - the same two colours the wash of the plate carries, in the same order - only at
+   double strength, so the icon reads a tone darker than what it lies on. */
+.editor-chart-data-views-section__empty-icon {
+	--designer-bp-empty-state-icon-surface: var(--ui-color-bg-content-primary);
+	--designer-bp-empty-state-icon-strength: 12%;
+
+	position: absolute;
+	right: calc(-1 * var(--editor-chart-data-views-empty-icon-overhang));
+	bottom: calc(-1 * var(--editor-chart-data-views-empty-icon-overhang));
 }
 
 .editor-chart-data-views-section__empty.--hidden {
 	visibility: hidden;
 }
 
-.editor-chart-data-views-section__empty .editor-chart-circuit-backdrop {
-	transform: translate(-64%, -50%);
-}
-
 .editor-chart-data-views-section__empty-text {
 	position: relative;
-	color: var(--ui-color-base-1);
+	color: var(--ui-color-base-2);
 }

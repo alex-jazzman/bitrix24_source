@@ -142,7 +142,7 @@ export class PullManager
 		if(item)
 		{
 			item.setData(params.item);
-			this.grid.insertItem(item);
+			this.grid.insertItem(item, params.previousItemId);
 		}
 		else
 		{

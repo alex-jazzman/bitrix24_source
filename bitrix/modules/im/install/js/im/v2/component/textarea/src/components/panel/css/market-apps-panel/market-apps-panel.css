@@ -5,6 +5,13 @@
 	--im-market-apps-panel__color_more-items-button-text: #008dba;
 	--im-market-apps-panel__background-color_more-items-button-hover: #ecfafe;
 	--im-market-apps-panel__background-image_empty-state: url('../images/market-apps-empty-state.svg');
+	/* the sizes of the row: the panel counts how many items fit off these very values */
+	--im-market-apps-panel__width_item: 120px;
+	--im-market-apps-panel__width_item-short: 40px;
+	--im-market-apps-panel__gap_items: 6px;
+	--im-market-apps-panel__gap_items-short: 0px;
+
+	container-type: inline-size;
 }
 
 .bx-im-market-apps-panel__container {
@@ -17,15 +24,19 @@
 	padding: 0 14px;
 }
 
+/* The row takes what the show more button leaves, and that width is what the panel measures: the
+   items it shows are counted from it, so the row never holds one it would have to cut. */
 .bx-im-market-apps-panel__items-container {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: var(--im-market-apps-panel__gap_items);
 	overflow: hidden;
+	flex: 1 1 auto;
+	min-width: 0;
 }
 
 .bx-im-market-apps-panel__items-container.--short {
-	gap: 0;
+	gap: var(--im-market-apps-panel__gap_items-short);
 }
 
 .bx-im-market-apps-panel__more-items-button {
@@ -50,12 +61,14 @@
 }
 
 /*empty state*/
+/* A height and not a floor would cut the invitation as soon as it wraps, and in a narrow panel it
+   wraps. */
 .bx-im-market-apps-panel__empty-state-container {
 	display: flex;
 	align-items: center;
 	gap: 22px;
 	overflow: hidden;
-	height: 69px;
+	min-height: 69px;
 	border-bottom: 1px solid var(--im-market-apps-panel__border-color_container);
 }
 
@@ -71,9 +84,23 @@
 	font: var(--ui-font-size-lg)/var(--ui-font-line-height-2xs) var(--ui-font-family-primary);
 	font-weight: var(--ui-font-weight-medium);
 	color: var(--im-market-apps-panel__color_empty-state-text);
+	min-width: 0;
 }
 
 .bx-im-market-apps-panel__empty-state-link {
 	cursor: pointer;
 	color: var(--im-market-apps-panel__color_empty-state-link);
+}
+
+/* In the column of a thread the illustration takes the room the invitation needs, and the invitation
+   is what the empty state is for. The indent it used to give the text is then given by the padding,
+   the one the row of applications carries above. */
+@container (max-width: 400px) {
+	.bx-im-market-apps-panel__empty-state-container {
+		padding: 0 14px;
+	}
+
+	.bx-im-market-apps-panel__empty-state-icon {
+		display: none;
+	}
 }

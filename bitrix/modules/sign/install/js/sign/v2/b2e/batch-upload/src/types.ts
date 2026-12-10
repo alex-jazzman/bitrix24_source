@@ -39,6 +39,7 @@ export type ServerBatchItem = {
 
 export type BatchUploadServiceOptions = {
 	limitTotal: number,
+	autoDetectType?: boolean,
 	acceptedFileTypes?: string[],
 	maxFileSize?: number | null,
 	/**
@@ -46,4 +47,10 @@ export type BatchUploadServiceOptions = {
 	 * a part of the process, so the number is known to its owner alone.
 	 */
 	resolveLimitLeft?: () => number,
+};
+
+export type BatchSelectionFile = {
+	selectionId: string,
+	position: number,
+	isImage: boolean,
 };

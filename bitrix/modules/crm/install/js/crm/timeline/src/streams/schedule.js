@@ -286,6 +286,7 @@ export default class Schedule extends Stream
 				ownerTypeId: this._manager.getOwnerTypeId(),
 				ownerId: this._manager.getOwnerId(),
 				streamType: this.getStreamType(),
+				isCommentTextEditorEnabled: this.getManager().isCommentTextEditorEnabled(),
 				data: data,
 			})
 		}

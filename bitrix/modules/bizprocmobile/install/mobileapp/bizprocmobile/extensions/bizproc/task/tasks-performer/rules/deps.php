@@ -14,17 +14,18 @@ return [
 	'extensions' => [
 		'apptheme',
 		'alert',
+		'event-emitter',
 		'loc',
 		'type',
 		'toast',
 		'utils/object',
 		'utils/function',
+		'require-lazy',
 
 		'layout/pure-component',
 
 		'bizproc:task/task-constants',
 		'bizproc:task/buttons',
-		'bizproc:task/details',
 		'bizproc:task/tasks-performer/informers',
 	],
 ];

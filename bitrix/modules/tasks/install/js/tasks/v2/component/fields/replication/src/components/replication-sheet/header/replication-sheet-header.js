@@ -4,8 +4,6 @@ import 'ui.icon-set.outline';
 
 import type { TaskModel } from 'tasks.v2.model.tasks';
 
-import './replication-sheet-header.css';
-
 // @vue/component
 export const ReplicationSheetHeader = {
 	name: 'ReplicationSheetHeader',

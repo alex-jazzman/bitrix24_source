@@ -212,16 +212,15 @@ class CIntranetUserProfileComponentAjaxController extends \Bitrix\Main\Engine\Co
 		{
 			$nodeIds = $this->normalizePromotionDepartmentIds($departmentIds);
 			$isPromoted = false;
+			$transferStatus = null;
 			if ($nodeIds !== [])
 			{
 				try
 				{
-					$repository = ServiceContainer::getInstance();
-					$user = $repository->userRepository()->getUserById((int)$this->userId);
-					$departments = $repository->hrDepartmentRepository()->findAllByIds($nodeIds);
-					$isPromoted = $user !== null
-						&& $this->hasExactPromotionDepartments($nodeIds, $departments)
-						&& (new TransferToIntranetCommand($user, $departments))->run()->isSuccess();
+					$transferResult = (new TransferToIntranetCommand((int)$this->userId, $nodeIds))->run();
+					$transferStatus = $transferResult->getData()['users'][0]['status'] ?? null;
+					$isPromoted = $transferResult->isSuccess()
+						&& in_array($transferStatus, ['transferred', 'already_employee'], true);
 				}
 				catch (\Throwable)
 				{
@@ -237,25 +236,35 @@ class CIntranetUserProfileComponentAjaxController extends \Bitrix\Main\Engine\Co
 				return false;
 			}
 
-			if (NotifySender::isAvailable())
+			if ($transferStatus === 'already_employee')
 			{
-				$message = new Message(
-					toUserId: (int)$this->userId,
-					fromUserId: 0,
-					notifyTag: '',
-					notifyType: IM_NOTIFY_SYSTEM,
-					notifyModule: 'intranet',
-					notifyEvent: 'default',
-					notifyMessage: Loc::getMessage('INTRANET_USER_PROFILE_MOVE_TO_INTRANET_NOTIFY_MESSAGE'),
-				);
-				$message->setTitle(Loc::getMessage('INTRANET_USER_PROFILE_MOVE_TO_INTRANET_NOTIFY_TITLE'));
-				(new NotifySender())->send($message);
+				return Loc::getMessage('INTRANET_USER_PROFILE_MOVE_TO_INTRANET_SUCCESS');
 			}
 
-			\CIntranetEventHandlers::ClearAllUsersCache($this->userId);
+			$this->completePromotion();
 
 			return Loc::getMessage("INTRANET_USER_PROFILE_MOVE_TO_INTRANET_SUCCESS");
 		}
+	}
+
+	protected function completePromotion(): void
+	{
+		if (NotifySender::isAvailable())
+		{
+			$message = new Message(
+				toUserId: (int)$this->userId,
+				fromUserId: 0,
+				notifyTag: '',
+				notifyType: IM_NOTIFY_SYSTEM,
+				notifyModule: 'intranet',
+				notifyEvent: 'default',
+				notifyMessage: Loc::getMessage('INTRANET_USER_PROFILE_MOVE_TO_INTRANET_NOTIFY_MESSAGE'),
+			);
+			$message->setTitle(Loc::getMessage('INTRANET_USER_PROFILE_MOVE_TO_INTRANET_NOTIFY_TITLE'));
+			(new NotifySender())->send($message);
+		}
+
+		\CIntranetEventHandlers::ClearAllUsersCache($this->userId);
 	}
 
 	protected function normalizePromotionDepartmentIds(array $departmentIds): array

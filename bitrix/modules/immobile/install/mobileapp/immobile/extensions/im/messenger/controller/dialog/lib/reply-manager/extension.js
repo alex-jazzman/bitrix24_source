@@ -21,7 +21,7 @@ jn.define('im/messenger/controller/dialog/lib/reply-manager', (require, exports,
 	} = require('im/messenger/view/dialog');
 	const { getFileTypeByExtension, getFileExtension } = require('im/messenger/lib/helper');
 	const { parser } = require('im/messenger/lib/parser');
-	const { buildQuotePreview } = require('im/messenger/lib/parser/functions/quote');
+	const { parserQuote, buildQuotePreview } = require('im/messenger/lib/parser/functions/quote');
 	const { Feature } = require('im/messenger/lib/feature');
 	const { MessengerParams } = require('im/messenger/lib/params');
 	const { DateFormatter } = require('im/messenger/lib/date-formatter');
@@ -30,6 +30,16 @@ jn.define('im/messenger/controller/dialog/lib/reply-manager', (require, exports,
 	const logger = getLogger('dialog--reply-manager');
 
 	const QUOTE_DELIMITER = '-'.repeat(54);
+
+	// A selected fragment arrives from the native side as the text the reader saw on screen, so a BB tag
+	// inside it stood there literally - in a code block or in a fenced Markdown block. The input field
+	// takes the fragment as source, where the same tag is live markup: [send], [url] and [USER] would
+	// work for the recipients on behalf of the one who quoted. The code tag is the exception, simplify
+	// below collapses its pair into the label the way a whole message does.
+	const FRAGMENT_BB_TAG = /\[\/?(?!code])[a-z][^\n\r[\]]*]/gi;
+	const FRAGMENT_BB_TAG_PROBE = new RegExp(FRAGMENT_BB_TAG.source, 'i');
+	const BB_TAG_BRACKET = /[[\]]/g;
+	const FRAGMENT_BB_TAG_CUT_LIMIT = 10;
 	const SHORT_NAME_SYMBOLS_LIMIT = 12;
 	const LONG_NAME_SYMBOLS_LIMIT = 8;
 	const TEXT_SYMBOLS_LIMIT = 35;
@@ -217,7 +227,13 @@ jn.define('im/messenger/controller/dialog/lib/reply-manager', (require, exports,
 			return this.forwardMessageIds;
 		}
 
-		getQuoteText(message = this.getQuoteMessage())
+		/**
+		 * @param {object} [message]
+		 * @param {?string} [quoteBody] — ready body of a selected fragment; without it the body comes from the model
+		 * @param {?string} [attributionNote] — note placed right after the author name, before the date brackets
+		 * @return {string}
+		 */
+		getQuoteText(message = this.getQuoteMessage(), quoteBody = null, attributionNote = null)
 		{
 			const modelMessage = this.store.getters['messagesModel/getById'](message.id);
 			if (
@@ -236,8 +252,18 @@ jn.define('im/messenger/controller/dialog/lib/reply-manager', (require, exports,
 				quoteTitle = user.name || user.firstName;
 			}
 
+			if (Type.isStringFilled(attributionNote))
+			{
+				// both parsers of the quote block read the author as everything up to the first square
+				// bracket of the line, so the note has to stand before the date and carry no brackets
+				quoteTitle += ` ${attributionNote}`;
+			}
+
 			const quoteDate = DateFormatter.getQuoteFormat(modelMessage.date);
-			const quoteText = parser.prepareQuote(modelMessage);
+			const quoteText = Type.isStringFilled(quoteBody)
+				? this.#prepareFragmentQuoteBody(quoteBody)
+				: parser.prepareQuote(modelMessage)
+			;
 
 			let quoteContext = '';
 			const dialog = this.store.getters['dialoguesModel/getByChatId'](modelMessage.chatId);
@@ -260,6 +286,50 @@ jn.define('im/messenger/controller/dialog/lib/reply-manager', (require, exports,
 				+ `${quoteText}\n`
 				+ `${QUOTE_DELIMITER}\n`
 			);
+		}
+
+		/**
+		 * @desc The body of a selected fragment goes through the same simplification steps as the body of
+		 * a whole message, and carries no markup of its own into the field: the fragment is displayed
+		 * text, so a tag inside it was read literally and must not become live for the recipients.
+		 * A pair of 54-dash delimiters left inside the fragment collapses into the quote label, the way
+		 * it does for a whole message; a single delimiter is left alone there and here alike.
+		 * @param {string} quoteBody
+		 * @return {string}
+		 */
+		#prepareFragmentQuoteBody(quoteBody)
+		{
+			let text = this.#cutFragmentBbTags(quoteBody);
+			text = parserQuote.simplifyCode(text, ' ');
+			text = parserQuote.simplifyQuote(text, ' ');
+			text = parserQuote.simplifyArrowQuote(text, ' ');
+
+			return text.trim();
+		}
+
+		/**
+		 * @desc Cutting a tag joins the symbols standing around it, so a doubled record folds back
+		 * into a live tag: the cut repeats while the text keeps changing, the way recursiveReplace
+		 * of the parser does it. The limit keeps a crafted fragment from holding the passes; what
+		 * outlives the limit gives up its brackets and reaches the field as letters.
+		 * @param {string} quoteBody
+		 * @return {string}
+		 */
+		#cutFragmentBbTags(quoteBody)
+		{
+			let text = quoteBody;
+			for (let pass = 0; pass < FRAGMENT_BB_TAG_CUT_LIMIT; pass++)
+			{
+				const cutText = text.replaceAll(FRAGMENT_BB_TAG, '');
+				if (cutText === text)
+				{
+					return text;
+				}
+
+				text = cutText;
+			}
+
+			return FRAGMENT_BB_TAG_PROBE.test(text) ? text.replaceAll(BB_TAG_BRACKET, '') : text;
 		}
 
 		setEditMessage(message)

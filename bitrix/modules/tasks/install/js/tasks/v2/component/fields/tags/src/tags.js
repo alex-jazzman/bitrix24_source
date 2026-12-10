@@ -20,6 +20,9 @@ export const Tags = {
 		TextMd,
 	},
 	inject: {
+		analytics: {},
+		cardType: {},
+		embedded: { default: false },
 		task: {},
 		taskId: {},
 	},
@@ -76,6 +79,11 @@ export const Tags = {
 				targetNode: this.$refs.anchor,
 				taskId: this.taskId,
 				onClose: this.handleDialogClose,
+				analyticsContext: {
+					params: this.analytics,
+					cardType: this.cardType,
+					embedded: this.embedded,
+				},
 			});
 
 			this.isDialogShown = true;

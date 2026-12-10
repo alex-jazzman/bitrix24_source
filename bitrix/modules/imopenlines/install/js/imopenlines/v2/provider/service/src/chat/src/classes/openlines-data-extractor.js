@@ -5,6 +5,7 @@ import type {
 	RawCurrentSession,
 	RawCrm,
 	RawConnector,
+	RawLineSettings,
 } from 'imopenlines.v2.provider.service';
 
 type OpenLinesChatLoadRestResult = ChatLoadRestResult & RawOpenLinesMeta;
@@ -41,5 +42,10 @@ export class OpenLinesDataExtractor
 	getCurrentSessionData(): RawCurrentSession
 	{
 		return this.#restResult.openlines.currentSession;
+	}
+
+	getLineSettingsData(): ?RawLineSettings
+	{
+		return this.#restResult.openlines.lineSettings ?? null;
 	}
 }

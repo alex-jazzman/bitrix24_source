@@ -58,6 +58,7 @@ class User extends Internals\Model
 	/** @var bool */
 	private $isCrmEmail;
 	private $isExternalBotUser = false;
+	private $isOpenlineUser = false;
 
 	/** @var User[] */
 	protected static $loadedUsers;
@@ -104,6 +105,26 @@ class User extends Internals\Model
 		}
 
 		return self::$loadedUsers[$id];
+	}
+
+	/**
+	 * Same as {@see Internals\Model::loadBatchById()}, one query for the whole batch, but with the narrow select
+	 * of {@see User::loadById()}, {@see User::getSelectForLoad()}, instead of every column of b_user: the models
+	 * it puts into the cache are the ones the single path would build. Cached users keep their models.
+	 * @param array<array-key, int> $ids Ids of users.
+	 * @return static[]
+	 */
+	public static function loadBatchByIdAsSingle(array $ids): array
+	{
+		if (empty($ids))
+		{
+			return [];
+		}
+
+		return static::getModelList([
+			'select' => static::getSelectForLoad(),
+			'filter' => ['@ID' => $ids],
+		]);
 	}
 
 	/**
@@ -192,10 +213,18 @@ class User extends Internals\Model
 				$userModel->resolveFlagsFromRow($attributes);
 			}
 
+			$externalAuthId = $attributes['EXTERNAL_AUTH_ID'] ?? null;
+
 			/** @see \Bitrix\Im\Bot::EXTERNAL_AUTH_ID */
-			if (isset($attributes['EXTERNAL_AUTH_ID']) &&  $attributes['EXTERNAL_AUTH_ID'] === 'bot')
+			if ($externalAuthId === 'bot')
 			{
 				$userModel->setIsBotUser(true);
+			}
+
+			/** @see \Bitrix\ImConnector\Library::NAME_EXTERNAL_USER */
+			if ($externalAuthId === 'imconnector')
+			{
+				$userModel->setIsOpenlineUser(true);
 			}
 
 			self::$loadedUsers[$id] = $userModel;
@@ -639,6 +668,21 @@ class User extends Internals\Model
 	public function setIsBotUser($value)
 	{
 		$this->isExternalBotUser = (bool)$value;
+	}
+
+	public function isOpenlineUser(): bool
+	{
+		return $this->isOpenlineUser;
+	}
+
+	public function setIsOpenlineUser(bool $value): void
+	{
+		$this->isOpenlineUser = $value;
+	}
+
+	public function shouldHavePersonalStorage(): bool
+	{
+		return !$this->isBotUser() && !$this->isOpenlineUser();
 	}
 
 	/**

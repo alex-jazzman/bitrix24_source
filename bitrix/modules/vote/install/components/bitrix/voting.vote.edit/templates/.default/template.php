@@ -8,6 +8,9 @@ if(!defined("B_PROLOG_INCLUDED")||B_PROLOG_INCLUDED!==true)die();
 
 \Bitrix\Main\UI\Extension::load(["ui.forms", "ui.design-tokens", "ui.fonts.opensans"]);
 
+// script.js reorders answers through jsDD; without it the drag handle stays hidden by style.css
+\Bitrix\Main\Page\Asset::getInstance()->addJs('/bitrix/js/main/dd.js');
+
 $controlName = $arParams["~INPUT_NAME"];
 $controller = "BX('votes-".$arResult["CONTROL_UID"]."')";
 $pr = $controlName."_DATA";

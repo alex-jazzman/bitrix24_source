@@ -67,7 +67,9 @@ this.BX.Call = this.BX.Call || {};
 				main_core_events.EventEmitter.emit(im_v2_const.EventType.call.onJoinFromRecentItem);
 				if (this.isConference) {
 					call_lib_analytics.Analytics.getInstance().onJoinConferenceClick({
-						callId: this.activeCall.call.id
+						// The room identifier, as everywhere else in analytics; the numeric one stands
+						// behind it because this event builds `p5` itself and an empty tail would be sent.
+						callId: this.activeCall.call.uuid || this.activeCall.call.id
 					});
 					const hasThisActiveConference = await call_application_conferenceChannel.ConferenceChannel.getInstance().sendRequest(this.dialog.public.code);
 					if (hasThisActiveConference.some(call => call)) {

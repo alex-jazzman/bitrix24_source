@@ -1,5 +1,5 @@
 import { mapActions } from 'ui.vue3.pinia';
-import { useBlockDiagram } from 'ui.block-diagram';
+import { useBlockDiagram } from 'bizprocdesigner.block-diagram';
 import {
 	ColorMenuTopBtn,
 	diagramStore as useDiagramStore,

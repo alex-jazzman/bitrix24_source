@@ -12,16 +12,20 @@ import { BMenu } from 'ui.system.menu.vue';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import 'ui.icon-set.outline';
 
-import { EventName, Model } from 'tasks.v2.const';
+import { Analytics, EventName, GroupType, Model } from 'tasks.v2.const';
 import { Core } from 'tasks.v2.core';
+import { TaskCard } from 'tasks.v2.application.task-card';
+import { analytics } from 'tasks.v2.lib.analytics';
 import { taskService } from 'tasks.v2.provider.service.task-service';
 import { checkListService } from 'tasks.v2.provider.service.check-list-service';
 import { EntityTypes, fileService, type FileService } from 'tasks.v2.provider.service.file-service';
+import { CheckListBbCode } from 'tasks.v2.lib.check-list-bb-code';
 import { highlighter } from 'tasks.v2.lib.highlighter';
 import { type CheckListModel } from 'tasks.v2.model.check-list';
 import { type TaskModel } from 'tasks.v2.model.tasks';
 
 import { checkListMeta } from '../../lib/check-list-meta';
+import { loadMessageBox } from '../../lib/extension-loader';
 import { buildCheckListPickerMenuItems } from '../../lib/check-list-picker-menu';
 import { CheckListStub } from './check-list-stub';
 import { CheckListPopup } from '../check-list-popup/check-list-popup';
@@ -149,6 +153,57 @@ function isVisuallyHiddenTabStop(node: HTMLElement): boolean
 	return hasGeometry && getComputedStyle(node).visibility === 'visible';
 }
 
+// The text toolbar stands in the header area on purpose, but the header keeps its own controls there
+// once the action row runs out of width and wraps onto a line of its own: that line then sits right
+// above the first row, exactly where the toolbar is drawn, and a toolbar over it takes the pointer
+// events meant for the header buttons. Then, and only then, the toolbar stops at the action row top.
+// The buttons fill that row and are hit-tested at their centres, so the row centre is the line that
+// decides who gets the pointer: a row left on the title line stays above the toolbar band and keeps
+// its clicks even where the two boxes touch, and the toolbar holds the position of its own row.
+function getTextPanelPlacement(
+	rowPanelTop: number,
+	panelHeight: number,
+	rowTopLimit: number,
+	itemRef: HTMLElement,
+	list: HTMLElement,
+): { top: number, topLimit: number }
+{
+	const rowPlacement = { top: rowPanelTop, topLimit: rowTopLimit };
+	const actions = itemRef
+		.closest('.check-list-widget-item.--parent')
+		?.querySelector('.check-list-widget-parent-item-action');
+
+	if (!(actions instanceof HTMLElement))
+	{
+		return rowPlacement;
+	}
+
+	const actionsRect = Dom.getRelativePosition(actions, list);
+	const actionsCentre = actionsRect.top + (actionsRect.height / 2);
+	const covers = rowPanelTop < actionsCentre && rowPanelTop + panelHeight > actionsCentre;
+	const clearTop = actionsRect.top - panelHeight;
+
+	// Above the action row and out of the list is no place for the toolbar: there the row wins.
+	if (!covers || clearTop <= 0)
+	{
+		return rowPlacement;
+	}
+
+	// Standing above the action row is the point of the move, so the list's own top band, which
+	// otherwise hides the toolbar of a row the header swallowed, does not veto it there.
+	return { top: clearTop, topLimit: 0 };
+}
+
+const participantPanelActions = Object.freeze({
+	accomplices: PanelAction.AssignAccomplice,
+	auditors: PanelAction.AssignAuditor,
+});
+
+function getParticipantActionPlacement(item: CheckListModel): ActionPlacementValue
+{
+	return item.parentId === 0 ? ActionPlacement.Text : ActionPlacement.Entity;
+}
+
 // @vue/component
 export const CheckList = {
 	name: 'TaskCheckList',
@@ -192,9 +247,19 @@ export const CheckList = {
 				focus: (point) => this.focusItemEditor(point),
 				isActive: (itemId) => this.editorAdapter.isActive(itemId),
 			},
+			checkListItemParticipants: {
+				isAvailable: (item, type) => this.canAssignItemParticipants(item, type),
+				isSelectorOpen: (itemId, type) => this.isItemParticipantSelectorOpen(itemId, type),
+				open: (options) => this.openItemParticipantSelector(options),
+			},
 		};
 	},
 	inject: {
+		analytics: {
+			default: () => ({}),
+		},
+		cardType: {},
+		embedded: { default: false },
 		task: {},
 		taskId: {},
 		isEdit: {},
@@ -232,6 +297,8 @@ export const CheckList = {
 			shownPopups: new Set(),
 			resizeObserver: null,
 			notifiers: markRaw(new Map()),
+			fileServiceSubscriptions: markRaw(new Map()),
+			pendingPreviewFileSaves: markRaw(new Set()),
 			linkPopupId: `tasks-check-list-link-popup-${Text.getRandom()}`,
 			AirButtonStyle,
 			ButtonSize,
@@ -259,6 +326,7 @@ export const CheckList = {
 			},
 			isItemPanelFreeze: false,
 			isItemPanelActionPopupShown: false,
+			participantSelectorSource: null,
 			isFocusInItemPanel: false,
 			isUploadingItemFiles: false,
 			itemsRefs: {},
@@ -273,6 +341,7 @@ export const CheckList = {
 			forwardSelectedItemIds: [],
 			linkPopupBindElement: null,
 			linkPopupItemId: null,
+			unlinkingItemIds: new Set(),
 			selectedFormattingActions: [],
 			suppressTitlePanelItemId: null,
 			isFreeze: false,
@@ -466,7 +535,9 @@ export const CheckList = {
 		},
 		showInlineCloseButton(): boolean
 		{
-			return (this.context === Context.Popup || (this.context === Context.Sheet && this.stub)) && !this.parentItemDragged;
+			return (
+				this.context === Context.Popup || (this.context === Context.Sheet && this.stub)
+			) && !this.parentItemDragged;
 		},
 		showSheetCloseButton(): boolean
 		{
@@ -487,6 +558,25 @@ export const CheckList = {
 		},
 	},
 	watch: {
+		// The toolbar keeps the coordinates of its last placement while it is hidden, and they are
+		// measured against the width the list had back then. Reopening the sheet at another width
+		// would otherwise show it where it belonged before -- outside the list, and at reflow widths
+		// outside the screen -- until something else happens to schedule an update.
+		async itemPanelIsShown(value: boolean): Promise<void>
+		{
+			if (!value)
+			{
+				return;
+			}
+
+			await this.$nextTick();
+			this.schedulePanelPositionUpdate();
+		},
+		async textPanelActions(): Promise<void>
+		{
+			await this.$nextTick();
+			this.schedulePanelPositionUpdate();
+		},
 		async entityPanelActions(): Promise<void>
 		{
 			await this.$nextTick();
@@ -530,6 +620,8 @@ export const CheckList = {
 				if (value)
 				{
 					this.subscribeToEvents();
+					this.restoreFileServiceSubscriptions();
+					void this.savePendingPreviewFileChanges();
 
 					if (
 						this.checkListId
@@ -542,7 +634,7 @@ export const CheckList = {
 				}
 				else
 				{
-					this.unsubscribeFromEvents();
+					this.unsubscribeFromEvents(true);
 				}
 			});
 		},
@@ -550,6 +642,16 @@ export const CheckList = {
 			handler(): void
 			{
 				this.syncActiveEditorSource?.();
+				if (
+					this.closing
+					&& this.closingCheckListChangeTracker?.hasChanges()
+					&& !checkListService.getPullConflicts().some((conflict) => conflict.taskId === this.taskId)
+				)
+				{
+					this.closingCheckListChangeTracker.reset();
+					void this.saveCheckList().catch(() => null);
+				}
+
 				if (this.checkListChangeTracker && !this.checkListChangeTracker.isInitialized())
 				{
 					void this.$nextTick(() => {
@@ -568,25 +670,20 @@ export const CheckList = {
 			},
 		});
 
-		this.checkListChangeTracker = new CheckListChangeTracker({
-			computed: {
-				checkLists: () => this.checkLists.filter((item: CheckListModel) => {
-					return !this.deletingCheckListIds[item.id];
-				}),
-			},
-		});
+		this.checkListChangeTracker = this.createCheckListChangeTracker();
+		this.closingCheckListChangeTracker = null;
 
 		this.shownPopups = new Set();
 		this.checkListParticipantService = new CheckListParticipantService(this.taskId);
 		this.entityPanelHideTimer = null;
 		this.panelPositionFrameId = null;
+		this.observedList = null;
 		this.linkPopupFocusFrameId = null;
 		this.linkPopupFocusGeneration = 0;
 		this.isUnmounted = false;
 		this.escapeKeyUpTarget = null;
 		this.escapeKeyUpHandler = null;
 		this.escapeKeyUpBlurHandler = null;
-		this.escapeClosingByEscTimer = null;
 		this.savedRange = null;
 		this.lastSelectionAnchor = null;
 		this.isSelectingWithPointer = false;
@@ -610,17 +707,20 @@ export const CheckList = {
 		}
 
 		EventEmitter.subscribe('tasks:checkList:manualConflicts', this.handleManualConflicts);
+		this.$bitrix.eventEmitter.subscribe(
+			EventName.CheckListAddFromTextSaved,
+			this.handleCheckListAddFromTextSaved,
+		);
 
-		if (Type.isFunction(window.ResizeObserver) && this.$refs.list)
-		{
-			this.resizeObserver = new window.ResizeObserver(this.schedulePanelPositionUpdate);
-			this.resizeObserver.observe(this.$refs.list);
-		}
+		this.observeListResize();
 	},
 	async beforeUnmount(): Promise<void>
 	{
+		const activeEditorLayer = this.activeEditorLayer;
+		const activeEditorSession = this.deactivateItemEditor('unmount');
+		activeEditorLayer?.commitEditorSession?.(activeEditorSession);
 		this.editorAdapter?.destroy();
-		this.releaseEscapeKeyUpSuppression(false);
+		this.releaseEscapeKeyUpSuppression();
 		this.releasePointerSelection();
 		this.isUnmounted = true;
 		this.linkPopupFocusGeneration++;
@@ -634,9 +734,14 @@ export const CheckList = {
 		this.closeActivePanel();
 		this.resizeObserver?.disconnect();
 		this.resizeObserver = null;
+		this.observedList = null;
 		this.cleanNotifiers();
 
 		EventEmitter.unsubscribe('tasks:checkList:manualConflicts', this.handleManualConflicts);
+		this.$bitrix.eventEmitter.unsubscribe(
+			EventName.CheckListAddFromTextSaved,
+			this.handleCheckListAddFromTextSaved,
+		);
 
 		const wasConflictOwner = this.conflicts !== null;
 		const remainingViews = releaseTaskView(this.taskId);
@@ -655,6 +760,10 @@ export const CheckList = {
 		if (this.isAutonomous || this.isPreview)
 		{
 			this.unsubscribeFromEvents();
+		}
+		else
+		{
+			this.clearFileServiceSubscriptions();
 		}
 
 		if (this.isPreview)
@@ -853,7 +962,7 @@ export const CheckList = {
 		{
 			this.panelState = nextState;
 		},
-		releaseEscapeKeyUpSuppression(restoreClosingByEsc: boolean = true): void
+		releaseEscapeKeyUpSuppression(): void
 		{
 			if (this.escapeKeyUpTarget && this.escapeKeyUpHandler)
 			{
@@ -868,31 +977,22 @@ export const CheckList = {
 			this.escapeKeyUpTarget = null;
 			this.escapeKeyUpHandler = null;
 			this.escapeKeyUpBlurHandler = null;
-
-			clearTimeout(this.escapeClosingByEscTimer);
-			this.escapeClosingByEscTimer = null;
-			if (restoreClosingByEsc)
-			{
-				this.escapeClosingByEscTimer = setTimeout(() => {
-					this.$refs.childComponent?.setClosingByEsc?.(true);
-					this.escapeClosingByEscTimer = null;
-				}, 0);
-			}
 		},
 		suppressNextEscapeKeyUp(): void
 		{
-			this.releaseEscapeKeyUpSuppression(false);
-			this.$refs.childComponent?.setClosingByEsc?.(false);
+			this.releaseEscapeKeyUpSuppression();
 
 			const ownerWindow = this.$refs.list?.ownerDocument?.defaultView ?? window;
 			this.escapeKeyUpTarget = ownerWindow;
 			this.escapeKeyUpHandler = (event: KeyboardEvent): void => {
-				this.releaseEscapeKeyUpSuppression();
-				if (event.key === 'Escape')
+				if (event.key !== 'Escape')
 				{
-					event.preventDefault();
-					event.stopPropagation();
+					return;
 				}
+
+				this.releaseEscapeKeyUpSuppression();
+				event.preventDefault();
+				event.stopImmediatePropagation();
 			};
 			this.escapeKeyUpBlurHandler = (): void => this.releaseEscapeKeyUpSuppression();
 			Event.bind(ownerWindow, 'keyup', this.escapeKeyUpHandler, { capture: true });
@@ -1075,13 +1175,113 @@ export const CheckList = {
 			EventEmitter.subscribe('BX.Main.Popup:onClose', this.handleClosePopup);
 			EventEmitter.subscribe('BX.Main.Popup:onDestroy', this.handleClosePopup);
 		},
-		unsubscribeFromEvents(): void
+		subscribeFileServiceEvents(itemId: number | string): void
+		{
+			const subscription = this.fileServiceSubscriptions?.get(itemId);
+			if (!subscription)
+			{
+				return;
+			}
+
+			if (!subscription.events.has('onFileAdd'))
+			{
+				subscription.fileServiceInstance.subscribe('onFileAdd', subscription.handlers.onFileAdd);
+				subscription.events.add('onFileAdd');
+			}
+			if (!subscription.events.has('onFileComplete'))
+			{
+				subscription.fileServiceInstance.subscribe('onFileComplete', subscription.handlers.onFileComplete);
+				subscription.events.add('onFileComplete');
+			}
+			if (!subscription.events.has('onFileError'))
+			{
+				subscription.fileServiceInstance.subscribe('onFileError', subscription.handlers.onFileError);
+				subscription.events.add('onFileError');
+			}
+			if (!subscription.events.has('onFileRemove'))
+			{
+				subscription.fileServiceInstance.subscribe('onFileRemove', subscription.handlers.onFileRemove);
+				subscription.events.add('onFileRemove');
+			}
+		},
+		unsubscribeFileServiceEvent(
+			itemId: number | string,
+			event: 'onFileAdd' | 'onFileComplete' | 'onFileError' | 'onFileRemove',
+		): void
+		{
+			const subscription = this.fileServiceSubscriptions?.get(itemId);
+			if (!subscription?.events.has(event))
+			{
+				return;
+			}
+
+			subscription.fileServiceInstance.unsubscribe(event, subscription.handlers[event]);
+			subscription.events.delete(event);
+		},
+		removeFileServiceSubscription(itemId: number | string): void
+		{
+			this.unsubscribeFileServiceEvent(itemId, 'onFileAdd');
+			this.unsubscribeFileServiceEvent(itemId, 'onFileComplete');
+			this.unsubscribeFileServiceEvent(itemId, 'onFileError');
+			this.unsubscribeFileServiceEvent(itemId, 'onFileRemove');
+			this.fileServiceSubscriptions?.delete(itemId);
+		},
+		deactivateFileServiceSubscriptions(): void
+		{
+			// Keep terminal upload listeners; their changes are saved after the preview returns.
+			this.fileServiceSubscriptions?.forEach(({ fileServiceInstance }, itemId) => {
+				this.unsubscribeFileServiceEvent(itemId, 'onFileAdd');
+				this.unsubscribeFileServiceEvent(itemId, 'onFileRemove');
+				if (!fileServiceInstance.isUploading())
+				{
+					this.removeFileServiceSubscription(itemId);
+				}
+			});
+			this.isItemPanelFreeze = false;
+			this.unfreeze();
+		},
+		restoreFileServiceSubscriptions(): void
+		{
+			this.fileServiceSubscriptions?.forEach((_, itemId) => {
+				this.subscribeFileServiceEvents(itemId);
+			});
+		},
+		clearFileServiceSubscriptions(): void
+		{
+			this.fileServiceSubscriptions?.forEach((_, itemId) => {
+				this.removeFileServiceSubscription(itemId);
+			});
+			this.fileServiceSubscriptions?.clear();
+			this.isItemPanelFreeze = false;
+			this.unfreeze();
+		},
+		async savePendingPreviewFileChanges(): Promise<void>
+		{
+			if (!this.isPreview || !this.componentShown || this.pendingPreviewFileSaves.size === 0)
+			{
+				return;
+			}
+
+			if (await this.savePreviewChanges())
+			{
+				this.pendingPreviewFileSaves.clear();
+			}
+		},
+		unsubscribeFromEvents(preservePendingUploads: boolean = false): void
 		{
 			Event.unbind(this.$refs.list, 'scroll', this.handleScroll);
 
 			EventEmitter.unsubscribe('BX.Main.Popup:onShow', this.handleShowPopup);
 			EventEmitter.unsubscribe('BX.Main.Popup:onClose', this.handleClosePopup);
 			EventEmitter.unsubscribe('BX.Main.Popup:onDestroy', this.handleClosePopup);
+			if (preservePendingUploads)
+			{
+				this.deactivateFileServiceSubscriptions();
+			}
+			else
+			{
+				this.clearFileServiceSubscriptions();
+			}
 		},
 		scrollToCheckList(checkListId: number | string): void
 		{
@@ -1134,15 +1334,13 @@ export const CheckList = {
 				{
 					this.removeItem(itemId);
 				}
-				else
-				{
-					this.checkListManager.showItems(
-						[itemId],
-						(updates: CheckListModel[]) => this.upsertCheckLists(updates),
-					);
-				}
 
 				this.removeItemFromDelete(itemId);
+
+				if (!timerHasEnded)
+				{
+					this.restoreItemsVisibility([itemId]);
+				}
 
 				this.unfreeze();
 
@@ -1460,24 +1658,22 @@ export const CheckList = {
 		getEntityPanelFutureRect(panel: HTMLElement, top: number, right: number): DOMRect
 		{
 			const { display, top: previousTop, right: previousRight, visibility } = panel.style;
-			let entityRect: DOMRect;
 			try
 			{
-				panel.style.display = 'flex';
-				panel.style.top = `${top}px`;
+				Dom.style(panel, 'display', 'flex');
+				Dom.style(panel, 'top', `${top}px`);
 				Dom.style(panel, 'right', `${right}px`);
-				panel.style.visibility = 'hidden';
-				entityRect = panel.getBoundingClientRect();
+				Dom.style(panel, 'visibility', 'hidden');
+
+				return panel.getBoundingClientRect();
 			}
 			finally
 			{
-				panel.style.display = display;
-				panel.style.top = previousTop;
+				Dom.style(panel, 'display', display);
+				Dom.style(panel, 'top', previousTop);
 				Dom.style(panel, 'right', previousRight);
-				panel.style.visibility = visibility;
+				Dom.style(panel, 'visibility', visibility);
 			}
-
-			return entityRect;
 		},
 		doesEntityPanelOverlapTextPanel(entityRect: DOMRect): boolean
 		{
@@ -1530,11 +1726,29 @@ export const CheckList = {
 		handleShow(data): void
 		{
 			this.$emit('show', data);
+			this.observeListResize();
 
 			if (this.isAutonomous)
 			{
 				this.focusCheckListTarget();
 			}
+		},
+		// The list lives in the slot of a sheet that renders only while it is open, so a field
+		// mounted with the sheet closed -- the create form, every time -- had nothing to observe and
+		// never asked again. Its toolbar then kept whatever placement it was last given, measured
+		// against whatever width the list had back then.
+		observeListResize(): void
+		{
+			const list = this.$refs.list;
+			if (!Type.isFunction(window.ResizeObserver) || !list || this.observedList === list)
+			{
+				return;
+			}
+
+			this.resizeObserver?.disconnect();
+			this.resizeObserver = new window.ResizeObserver(this.schedulePanelPositionUpdate);
+			this.resizeObserver.observe(list);
+			this.observedList = list;
 		},
 		async handleClose(): void
 		{
@@ -1572,6 +1786,8 @@ export const CheckList = {
 			}
 
 			this.cleanEmptyItems();
+			this.closingCheckListChangeTracker = this.createCheckListChangeTracker();
+			this.closingCheckListChangeTracker.createSnapshot();
 
 			const lastUpdatedId = this.checkListChangeTracker.hasChanges()
 				? this.checkListChangeTracker.getLastUpdatedCheckListId(
@@ -1591,6 +1807,7 @@ export const CheckList = {
 			}
 			finally
 			{
+				this.closingCheckListChangeTracker = null;
 				this.closing = false;
 			}
 
@@ -1608,6 +1825,7 @@ export const CheckList = {
 		{
 			if (isShown)
 			{
+				this.observeListResize();
 				this.subscribeToEvents();
 				this.focusCheckListTarget();
 			}
@@ -1668,8 +1886,6 @@ export const CheckList = {
 
 			this.freeze();
 
-			this.addItemToDelete(itemId);
-
 			this.closeActivePanel();
 
 			const allSelectedItems = selectedItemsSnapshot ?? this.checkListManager.getAllSelectedItems();
@@ -1690,6 +1906,10 @@ export const CheckList = {
 			}
 
 			const allSelectedItemIds = allSelectedItems.map((item: CheckListModel) => item.id);
+
+			// The whole hidden selection is registered, not just the anchor: a visibility recompute keeps
+			// hidden only the subtrees listed in deletingCheckListIds.
+			allSelectedItemIds.forEach((selectedItemId: number | string) => this.addItemToDelete(selectedItemId));
 
 			this.checkListManager.hideItems(
 				allSelectedItemIds,
@@ -1721,10 +1941,7 @@ export const CheckList = {
 					this.removeItemFromDelete(item.id);
 				});
 
-				this.checkListManager.showItems(
-					idsToShow,
-					(updates: CheckListModel[]) => this.upsertCheckLists(updates),
-				);
+				this.restoreItemsVisibility(idsToShow);
 
 				if (timerHasEnded)
 				{
@@ -1762,7 +1979,6 @@ export const CheckList = {
 
 			this.isItemPanelFreeze = false;
 			this.itemId = itemId;
-
 			const editor = this.getItemsRef(itemId)?.$refs.growingTextArea?.$el ?? null;
 			this.showItemPanel(itemId, PanelOpenSource.Keyboard, editor);
 		},
@@ -2036,38 +2252,9 @@ export const CheckList = {
 
 			if (item?.groupMode?.selected === true)
 			{
-				if (!event)
-				{
-					return false;
-				}
+				const queueGroupModePanelFocus = this.queueGroupModePanelFocus ?? CheckList.methods.queueGroupModePanelFocus;
 
-				if (event.shiftKey)
-				{
-					this.closeActivePanel();
-					this.focusTabStopBeforeGroupModeCheckbox(itemId);
-
-					return true;
-				}
-
-				const anchor = this.getItemEntityAnchor(itemId);
-				const checkbox = this.getGroupModeCheckbox(itemId);
-				this.openEntityPanel(itemId, PanelOpenSource.Keyboard, anchor, checkbox);
-				this.applyPanelState(setPanelHold(this.panelState, 'focusInside', true));
-				void this.$nextTick(() => {
-					this.updateEntityPanelPosition();
-					void this.$nextTick(() => {
-						if (this.$refs.entityPanel?.focusFirstAction())
-						{
-							return;
-						}
-						this.applyPanelState(setPanelHold(this.panelState, 'focusInside', false));
-						const nextTarget = this.getTabStopAfterItemPanel(itemId);
-						this.closeActivePanel();
-						nextTarget?.focus();
-					});
-				});
-
-				return true;
+				return queueGroupModePanelFocus.call(this, itemId, event);
 			}
 
 			if (this.isPreview)
@@ -2148,6 +2335,41 @@ export const CheckList = {
 						? this.getTabStopBeforeItem(itemId)
 						: this.getTabStopAfterItem(itemId)
 					;
+					this.closeActivePanel();
+					nextTarget?.focus();
+				});
+			});
+
+			return true;
+		},
+		queueGroupModePanelFocus(itemId: number | string, event: ?KeyboardEvent): boolean
+		{
+			if (!event)
+			{
+				return false;
+			}
+
+			if (event.shiftKey)
+			{
+				this.closeActivePanel();
+				this.focusTabStopBeforeGroupModeCheckbox(itemId);
+
+				return true;
+			}
+
+			const anchor = this.getItemEntityAnchor(itemId);
+			const checkbox = this.getGroupModeCheckbox(itemId);
+			this.openEntityPanel(itemId, PanelOpenSource.Keyboard, anchor, checkbox);
+			this.applyPanelState(setPanelHold(this.panelState, 'focusInside', true));
+			void this.$nextTick(() => {
+				this.updateEntityPanelPosition();
+				void this.$nextTick(() => {
+					if (this.$refs.entityPanel?.focusFirstAction())
+					{
+						return;
+					}
+					this.applyPanelState(setPanelHold(this.panelState, 'focusInside', false));
+					const nextTarget = this.getTabStopAfterItemPanel(itemId);
 					this.closeActivePanel();
 					nextTarget?.focus();
 				});
@@ -2523,7 +2745,7 @@ export const CheckList = {
 			const candidates = [...document.querySelectorAll(FocusNavigator.FOCUSABLE_SELECTOR)];
 
 			return candidates
-				.filter((node: HTMLElement) => {
+				.findLast((node: HTMLElement) => {
 					return (
 						(node.compareDocumentPosition(origin) & Node.DOCUMENT_POSITION_FOLLOWING) > 0
 						&& !node.contains(origin)
@@ -2532,8 +2754,7 @@ export const CheckList = {
 						&& node.offsetParent !== null
 						&& this.isTreeTabStop(node)
 					);
-				})
-				.at(-1) ?? null
+				}) ?? null
 			;
 		},
 		findTabStopBeyondWidget(origin: HTMLElement): ?HTMLElement
@@ -2794,7 +3015,7 @@ export const CheckList = {
 			const checkbox = this.getGroupModeCheckbox(itemId);
 			const candidates = [...(this.$refs.wrapper?.querySelectorAll(FocusNavigator.FOCUSABLE_SELECTOR) ?? [])];
 			const previous = candidates
-				.filter((node: HTMLElement) => {
+				.findLast((node: HTMLElement) => {
 					return (
 						checkbox
 						&& (node.compareDocumentPosition(checkbox) & Node.DOCUMENT_POSITION_FOLLOWING) > 0
@@ -2802,8 +3023,7 @@ export const CheckList = {
 						&& node.closest('[aria-hidden="true"]') === null
 						&& this.isTreeTabStop(node)
 					);
-				})
-				.at(-1);
+				});
 			const fallback = this.getItemRowNode(itemId)
 				?.closest('.check-list-widget-item.--parent')
 				?.querySelector('[data-testid="tasks-check-list-parent-item-menu-btn"]');
@@ -2826,6 +3046,7 @@ export const CheckList = {
 			{
 				return;
 			}
+
 			if (itemId === undefined)
 			{
 				const selectedItems = item.groupMode?.selected === true
@@ -2896,6 +3117,8 @@ export const CheckList = {
 						this.showParticipantDialog(n, 'auditors', item, selectedItems);
 					}
 				},
+				[PanelAction.CreateTask]: () => this.createTaskFromItem(item),
+				[PanelAction.DeleteTask]: () => this.deleteLinkedTask(item),
 				[PanelAction.Forward]: (n) => this.forward(n, item, selectedItems),
 				[PanelAction.Delete]: () => this.delete(item, selectedItems),
 				[PanelAction.Cancel]: () => this.cancelGroupMode(item),
@@ -2922,12 +3145,10 @@ export const CheckList = {
 		},
 		handleFormattingAction(action: string, item: CheckListModel, node: HTMLElement): void
 		{
-			if (item instanceof HTMLElement)
-			{
-				node = item;
-				item = this.currentItem;
-			}
-			if (!item)
+			const targetNode = item instanceof HTMLElement ? item : node;
+			const targetItem = item instanceof HTMLElement ? this.currentItem : item;
+
+			if (!targetItem)
 			{
 				return;
 			}
@@ -2935,18 +3156,18 @@ export const CheckList = {
 			if (action === PanelAction.Link)
 			{
 				this.savedRange = (
-					this.getItemsRef(item.id)?.$refs.growingTextArea?.getTextareaSelectionRange()
+					this.getItemsRef(targetItem.id)?.$refs.growingTextArea?.getTextareaSelectionRange()
 					?? null
 				);
 				this.isItemPanelActionPopupShown = true;
-				this.linkPopupBindElement = node;
-				this.linkPopupItemId = item.id;
+				this.linkPopupBindElement = targetNode;
+				this.linkPopupItemId = targetItem.id;
 				this.applyPanelState(setPanelHold(this.panelState, 'popupOpen', true));
 
 				return;
 			}
 
-			this.applyFormatting(action, item, node);
+			this.applyFormatting(action, targetItem, targetNode);
 		},
 		applyFormatting(
 			action: string,
@@ -2955,19 +3176,16 @@ export const CheckList = {
 			url: string = '',
 		): void
 		{
-			if (item instanceof HTMLElement)
-			{
-				url = node ?? '';
-				node = item;
-				item = this.currentItem;
-			}
+			const targetNode = item instanceof HTMLElement ? item : node;
+			const targetItem = item instanceof HTMLElement ? this.currentItem : item;
+			const targetUrl = item instanceof HTMLElement ? node ?? '' : url;
 
-			if (!item || item.actions?.modify !== true || item.groupMode?.selected === true)
+			if (!targetItem || targetItem.actions?.modify !== true || targetItem.groupMode?.selected === true)
 			{
 				return;
 			}
 
-			this.getItemsRef(item.id)?.applyFormatting(action, node, url);
+			this.getItemsRef(targetItem.id)?.applyFormatting(action, targetNode, targetUrl);
 		},
 		handleLinkPopupApply(url: string): void
 		{
@@ -3094,10 +3312,12 @@ export const CheckList = {
 							`[data-testid="${CSS.escape(testId ?? '')}"]`,
 						);
 					}
+
 					if (!currentBindElement && bindElement?.isConnected === true)
 					{
 						currentBindElement = bindElement;
 					}
+
 					if (!this.tryFocusNode(currentBindElement))
 					{
 						this.placeFocusAfterPopup();
@@ -3210,6 +3430,28 @@ export const CheckList = {
 		{
 			return this.$store.dispatch(`${Model.CheckList}/delete`, id);
 		},
+		createCheckListChangeTracker(): CheckListChangeTracker
+		{
+			return new CheckListChangeTracker({
+				computed: {
+					checkLists: () => this.checkLists.filter((item: CheckListModel) => {
+						return !this.deletingCheckListIds[item.id];
+					}),
+				},
+			});
+		},
+		/**
+		 * Adding a check list from text saves the whole collection and reports the add itself,
+		 * so the added list must not be counted as new by the next save of the sheet. The snapshot
+		 * is left untouched: the sheet must keep seeing every change the user has not saved yet.
+		 */
+		handleCheckListAddFromTextSaved(): void
+		{
+			if (this.isEdit)
+			{
+				this.checkListChangeTracker.acknowledgeAddedRootCheckLists();
+			}
+		},
 		async saveCheckList(): Promise<void>
 		{
 			if (!this.isDemoCheckListModified())
@@ -3219,24 +3461,45 @@ export const CheckList = {
 
 			if (this.checkListChangeTracker.hasChanges() && this.isEdit)
 			{
-				// Deleting items and their children are filtered inside checkListService.save() (#excludeDeletingItems)
-				const saveResult = await checkListService.save(this.taskId, this.checkLists);
+				const hasAddedCheckLists = this.checkListChangeTracker.hasAddedRootCheckLists();
 
-				const hasUnresolvedConflicts = checkListService
-					.getPullConflicts()
-					.some((conflict) => conflict.taskId === this.taskId);
-				if (hasUnresolvedConflicts)
+				// Deleting items and their children are filtered inside checkListService.save() (#excludeDeletingItems)
+				const saveResult = await checkListService.save(this.taskId, this.checkLists)
+					.catch((error) => {
+						if (hasAddedCheckLists)
+						{
+							this.sendAnalytics(false);
+						}
+
+						throw error;
+					});
+
+				if (!checkListService.isSaveConfirmed(this.taskId, saveResult))
 				{
 					return;
 				}
 
-				if (saveResult?.hasDeferred)
+				if (hasAddedCheckLists)
 				{
-					return;
+					this.sendAnalytics(true);
 				}
 			}
 
 			this.checkListChangeTracker.reset();
+		},
+		sendAnalytics(isSuccess: boolean): void
+		{
+			const group = this.$store.getters[`${Model.Groups}/getById`](this.task.groupId);
+
+			analytics.sendCheckListAdd(this.analytics, {
+				cardType: this.cardType,
+				embedded: this.embedded,
+				isSuccess,
+				taskId: this.taskId,
+				viewersCount: this.task.auditorsIds?.length ?? 0,
+				coexecutorsCount: this.task.accomplicesIds?.length ?? 0,
+				collabId: group?.type === GroupType.Collab ? group.id : null,
+			});
 		},
 		async savePreviewChanges(): Promise<void>
 		{
@@ -3638,6 +3901,22 @@ export const CheckList = {
 				CheckListNotifier.notifySaveFailed();
 			});
 		},
+		restoreItemsVisibility(itemIds: (number | string)[]): void
+		{
+			if (itemIds.length === 0)
+			{
+				return;
+			}
+
+			this.checkListManager.showItems(
+				itemIds,
+				(updates: CheckListModel[]) => this.upsertCheckLists(updates),
+			);
+
+			// showItems() reveals the whole subtree, so the canon re-hides what must stay hidden:
+			// completed items under "hide completed", collapsed branches and items dropped by myFilter.
+			void checkListService.recomputeVisibility(this.taskId);
+		},
 		hasUnfilledCheckListItems(): boolean
 		{
 			return this.checkLists.some((item: CheckListModel) => !Type.isStringFilled(item.title));
@@ -3704,6 +3983,7 @@ export const CheckList = {
 				);
 
 				void this.$nextTick(() => {
+					this.scrollItemIntoView(item.id);
 					this.updatePanelPosition();
 					this.updateEntityPanelPosition();
 				});
@@ -3714,6 +3994,10 @@ export const CheckList = {
 			{
 				console.error('tasks: check-list reorder failed', error);
 			}
+		},
+		scrollItemIntoView(itemId: number | string): void
+		{
+			this.getItemRowNode(itemId)?.scrollIntoView({ block: 'nearest' });
 		},
 		showItemPanel(
 			itemId: number | string,
@@ -3914,7 +4198,13 @@ export const CheckList = {
 
 			const rowPanelTop = itemRect.top - panelBox.height + textPanelRowInset;
 			const rowTopLimitValue = isParentItem ? -42 : 28;
-			const placement = { top: rowPanelTop, topLimit: rowTopLimitValue };
+			const placement = getTextPanelPlacement(
+				rowPanelTop,
+				panelBox.height,
+				rowTopLimitValue,
+				itemRef,
+				list,
+			);
 			const panelTop = placement.top;
 			const panelTopLimit = listVisibleBottom - panelBox.height;
 			const topPopupLimitValue = isParentItem ? -12 : 58;
@@ -3983,6 +4273,9 @@ export const CheckList = {
 					this.unfreeze();
 				}
 			};
+			const isViewActive = () => (this.isPreview
+				? this.componentShown === true
+				: this.isAutonomous || this.isShown);
 
 			handleFreeze(true);
 
@@ -4010,14 +4303,76 @@ export const CheckList = {
 					}
 				},
 			});
-			fileServiceInstance.subscribe('onFileAdd', () => {
-				handleFreeze(true);
-			});
-			fileServiceInstance.subscribe('onFileComplete', () => {
-				this.isItemPanelFreeze = fileServiceInstance.isUploading();
-				handleFreeze(this.isItemPanelFreeze || this.hasEmptyItem());
-				this.focusToItem(item.id);
-			});
+			this.fileServiceSubscriptions ??= new Map();
+			const existingSubscription = this.fileServiceSubscriptions.get(item.id);
+			if (existingSubscription && existingSubscription.fileServiceInstance !== fileServiceInstance)
+			{
+				this.removeFileServiceSubscription(item.id);
+			}
+
+			if (!this.fileServiceSubscriptions.has(item.id))
+			{
+				const handleFileUploadEnd = async (focusAfterUpload: boolean) => {
+					if (!isViewActive())
+					{
+						if (this.isPreview && !fileServiceInstance.isUploading())
+						{
+							this.pendingPreviewFileSaves.add(item.id);
+							this.removeFileServiceSubscription(item.id);
+							handleFreeze(this.hasEmptyItem());
+						}
+
+						return;
+					}
+
+					this.isItemPanelFreeze = fileServiceInstance.isUploading();
+					handleFreeze(this.isItemPanelFreeze || this.hasEmptyItem());
+					if (this.isPreview)
+					{
+						if (!this.isItemPanelFreeze)
+						{
+							await this.savePreviewChanges();
+						}
+
+						if (focusAfterUpload && isViewActive())
+						{
+							this.focusItemRow(item.id);
+						}
+
+						return;
+					}
+
+					if (focusAfterUpload)
+					{
+						this.focusToItem(item.id);
+					}
+				};
+
+				const handlers = {
+					onFileAdd: () => {
+						if (isViewActive())
+						{
+							handleFreeze(true);
+						}
+					},
+					onFileComplete: () => handleFileUploadEnd(true),
+					onFileError: () => handleFileUploadEnd(false),
+					onFileRemove: async () => {
+						if (this.isPreview && isViewActive())
+						{
+							await this.savePreviewChanges();
+						}
+					},
+				};
+
+				this.fileServiceSubscriptions.set(item.id, {
+					fileServiceInstance,
+					handlers,
+					events: new Set(),
+				});
+			}
+
+			this.subscribeFileServiceEvents(item.id);
 		},
 		getCurrentFileService(item: ?CheckListModel = this.currentItem): ?FileService
 		{
@@ -4118,13 +4473,13 @@ export const CheckList = {
 		},
 		moveGroupToRight(item: CheckListModel = this.currentItem, selectedItems: ?CheckListModel[] = null): void
 		{
-			selectedItems ??= item?.groupMode?.selected === true
+			const itemsToMove = selectedItems ?? (item?.groupMode?.selected === true
 				? this.checkListManager.getAllSelectedItems()
 				: []
-			;
-			if (item.groupMode?.selected === true && selectedItems.length > 0)
+			);
+			if (item.groupMode?.selected === true && itemsToMove.length > 0)
 			{
-				selectedItems
+				itemsToMove
 					.sort((a: CheckListModel, b: CheckListModel) => a.sortIndex - b.sortIndex)
 					.forEach((selectedItem: CheckListModel) => {
 						this.moveRight(selectedItem);
@@ -4396,6 +4751,180 @@ export const CheckList = {
 				}
 			}
 		},
+		async createTaskFromItem(item: CheckListModel = this.currentItem): Promise<void>
+		{
+			if (!item)
+			{
+				return;
+			}
+
+			const activeItemId = this.editorAdapter?.getActiveItemId?.();
+			if (activeItemId !== null && activeItemId !== undefined && String(activeItemId) === String(item.id))
+			{
+				const activeEditorLayer = this.activeEditorLayer;
+				const session = this.deactivateItemEditor('create-task');
+				activeEditorLayer?.commitEditorSession?.(session);
+				item = this.checkListManager?.getItem?.(item.id) ?? item;
+			}
+
+			this.hideItemPanel(item.id);
+
+			// The origin quote is composed by the server alone, and the form has to show it before the task exists.
+			// A refusal costs the form nothing: the same quote is composed again when the task is created.
+			const description = await checkListService.getTaskDraftDescription(item.id);
+
+			TaskCard.showCompactCard({
+				checkListItemId: item.id,
+				analytics: { ...this.analytics, element: Analytics.Element.CheckListItemPanel },
+				// The task title carries no formatting, so the form gets the item as it is read in the check list.
+				title: CheckListBbCode.toPlainText(item.title),
+				description,
+				groupId: this.task.groupId,
+				accomplicesIds: (item.accomplices ?? []).map(({ id }) => id),
+				auditorsIds: (item.auditors ?? []).map(({ id }) => id),
+				fileIds: (item.attachments ?? []).map(({ fileId }) => `n${fileId}`),
+				isImportant: item.isImportant === true,
+			});
+		},
+		async deleteLinkedTask(item: CheckListModel = this.currentItem): Promise<void>
+		{
+			const taskId = item?.link?.taskId;
+			if (!taskId)
+			{
+				return;
+			}
+
+			this.hideItemPanel(item.id);
+
+			if (!await this.askLinkAction({
+				title: 'TASKS_V2_CHECK_LIST_LINK_DELETE_TASK_TITLE',
+				message: 'TASKS_V2_CHECK_LIST_LINK_DELETE_TASK_MESSAGE',
+				yes: 'TASKS_V2_CHECK_LIST_LINK_DELETE_TASK_YES',
+			}))
+			{
+				return;
+			}
+
+			const detached = checkListService.detachLinkOfTask(item.id, taskId);
+			const deleted = await taskService.delete(taskId, {
+				...this.analytics,
+				element: Analytics.Element.CheckListItemPanel,
+			});
+			if (!deleted && detached)
+			{
+				checkListService.restoreLink(item.id, detached);
+			}
+
+			if (!deleted)
+			{
+				CheckListNotifier.notifySaveFailed();
+			}
+		},
+		handleUnlinkTask(itemId: number | string): void
+		{
+			const item = this.$store.getters[`${Model.CheckList}/getById`](itemId);
+
+			void this.unlinkFromTask(item).catch((error) => {
+				console.error('tasks: check-list unlink failed', error);
+			});
+		},
+		async unlinkFromTask(item: CheckListModel = this.currentItem): Promise<void>
+		{
+			if (!item)
+			{
+				return;
+			}
+
+			// The confirmation is fetched before it can be shown, and the button of the row outlives that wait --
+			// unlike the panel button, which went down with the panel. A second press during the wait would raise
+			// a second dialog and send a second request against the link the first one has already released: the
+			// item would then report a failure for work that went through.
+			if (this.unlinkingItemIds.has(item.id))
+			{
+				return;
+			}
+
+			this.unlinkingItemIds.add(item.id);
+
+			try
+			{
+				// The panel closes below and the item loses its link, so the analytics identifier is taken while it is here.
+				const linkedTaskId = item.link?.taskId;
+				// Where focus stood is read now, while the pressed button still holds it: the confirmation takes
+				// focus over and hands it back on its own schedule, so a later reading proves nothing.
+				const keyboardStandsOnItem = this.belongsToItem(document.activeElement, item.id);
+
+				this.hideItemPanel(item.id);
+
+				if (!await this.askLinkAction({
+					title: 'TASKS_V2_CHECK_LIST_LINK_UNLINK_TITLE',
+					message: 'TASKS_V2_CHECK_LIST_LINK_UNLINK_MESSAGE',
+					yes: 'TASKS_V2_CHECK_LIST_LINK_UNLINK_YES',
+				}))
+				{
+					return;
+				}
+
+				const detached = checkListService.detachLinkOfTask(item.id, linkedTaskId);
+				const error = await checkListService.unlink(item.id);
+				if (error)
+				{
+					if (detached)
+					{
+						checkListService.restoreLink(item.id, detached);
+						if (keyboardStandsOnItem)
+						{
+							this.focusItemRow(item.id);
+						}
+					}
+					console.error('tasks: check-list unlink failed', error);
+					CheckListNotifier.notifySaveFailed();
+
+					return;
+				}
+
+				// The released item drops the button, and focus would fall to the body with it. The row takes focus
+				// instead, as the panel action did with `returnFocus: 'item'`.
+				if (keyboardStandsOnItem)
+				{
+					this.focusItemRow(item.id);
+				}
+
+				analytics.sendLinkRemove(this.analytics, {
+					taskId: linkedTaskId,
+					element: Analytics.Element.CheckListItemPanel,
+				});
+			}
+			finally
+			{
+				this.unlinkingItemIds.delete(item.id);
+			}
+		},
+		async askLinkAction({ title, message, yes }): Promise<boolean>
+		{
+			const { MessageBox, MessageBoxButtons } = await loadMessageBox();
+
+			return new Promise((resolve) => {
+				let confirmed = false;
+
+				MessageBox.show({
+					useAirDesign: true,
+					title: this.loc(title),
+					message: this.loc(message),
+					buttons: MessageBoxButtons.YES_CANCEL,
+					yesCaption: this.loc(yes),
+					onYes: (box) => {
+						confirmed = true;
+						box.close();
+					},
+					popupOptions: {
+						events: {
+							onClose: () => resolve(confirmed),
+						},
+					},
+				});
+			});
+		},
 		cancelGroupMode(item: ?CheckListModel = null): void
 		{
 			this.deactivateGroupMode();
@@ -4424,6 +4953,55 @@ export const CheckList = {
 				this.removeItem(item.id);
 			});
 		},
+		canAssignItemParticipants(item: ?CheckListModel, type: ParticipantType): boolean
+		{
+			const actionId = participantPanelActions[type];
+			if (!item || !actionId)
+			{
+				return false;
+			}
+
+			const actions = this.resolvePanelActions(item, getParticipantActionPlacement(item));
+
+			return actions.some((resolved: ResolvedAction) => resolved.id === actionId);
+		},
+		isItemParticipantSelectorOpen(itemId: number | string, type: ParticipantType): boolean
+		{
+			const source = this.participantSelectorSource;
+
+			return (
+				source !== null
+				&& source.type === type
+				&& String(source.itemId) === String(itemId)
+			);
+		},
+		openItemParticipantSelector({ itemId, type, node }: {
+			itemId: number | string,
+			type: ParticipantType,
+			node: HTMLElement,
+		}): void
+		{
+			const action = participantPanelActions[type];
+			const item = this.checkListManager?.getItem?.(itemId) ?? null;
+			if (!action || !item)
+			{
+				return;
+			}
+
+			const wasSelectorOpen = this.isItemPanelActionPopupShown;
+
+			this.handlePanelAction({
+				action,
+				itemId,
+				node,
+				placement: getParticipantActionPlacement(item),
+			});
+
+			if (!wasSelectorOpen && this.isItemPanelActionPopupShown)
+			{
+				this.participantSelectorSource = { itemId, type };
+			}
+		},
 		showParticipantDialog(
 			targetNode: HTMLElement,
 			type: ParticipantType,
@@ -4434,6 +5012,7 @@ export const CheckList = {
 			const handleClose = async (): Promise<void> => {
 				this.isItemPanelFreeze = false;
 				this.isItemPanelActionPopupShown = false;
+				this.participantSelectorSource = null;
 				if (this.panelState)
 				{
 					this.applyPanelState(setPanelHold(this.panelState, 'popupOpen', false));
@@ -4607,7 +5186,6 @@ export const CheckList = {
 					:class="contextClass"
 					data-field-container
 					:data-task-field-id="checkListMeta.id"
-					data-testid="task-check-list-wrapper"
 				>
 					<button
 						v-if="showInlineCloseButton"
@@ -4618,7 +5196,13 @@ export const CheckList = {
 						:aria-label="loc('TASKS_V2_CHECK_LIST_CLOSE_LABEL')"
 						@click="$emit('close')"
 					>
-						<BIcon :name="Outline.CROSS_L" data-testid="tasks-check-list-close-btn" aria-hidden="true" size="24"/>
+						<BIcon
+							:name="Outline.CROSS_L"
+							color="var(--tasks-check-list-action-icon-color)"
+							data-testid="tasks-check-list-close-btn"
+							aria-hidden="true"
+							size="24"
+						/>
 					</button>
 					<div
 						ref="list"
@@ -4652,6 +5236,7 @@ export const CheckList = {
 							@itemPointerEnter="handleItemPointerEnter"
 							@itemPointerLeave="handleItemPointerLeave"
 							@panelTab="handlePanelTab"
+							@unlinkTask="handleUnlinkTask"
 							@close="$emit('close')"
 						/>
 						<CheckListStub v-if="stub && !isPreview" @click="addCheckList"/>

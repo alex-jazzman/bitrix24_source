@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
-(function (exports, ui_fonts_opensans, main_polyfill_intersectionobserver, main_core_events, im_v2_component_animation, im_v2_const, im_v2_lib_utils, im_v2_lib_analytics, im_v2_lib_feature, im_v2_lib_playback, ui_iconSet_api_vue, ui_iconSet_smallOutline, im_v2_component_elements_loader, im_v2_provider_service_message, main_core, im_v2_component_elements_avatar, ui_infoHelper, ui_vue3_components_richLoc, im_v2_lib_parser, im_v2_lib_copilot) {
+(function (exports, ui_fonts_opensans, main_polyfill_intersectionobserver, main_core_events, im_v2_component_animation, im_v2_const, im_v2_lib_utils, im_v2_lib_feature, ui_iconSet_api_vue, im_v2_lib_analytics, im_v2_lib_playback, ui_iconSet_smallOutline, im_v2_component_elements_loader, im_v2_provider_service_message, main_core, im_v2_component_elements_avatar, ui_infoHelper, ui_vue3_components_richLoc, im_v2_lib_parser, im_v2_lib_copilot) {
 	'use strict';
 
 	const State = Object.freeze({
@@ -389,6 +389,336 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		}
 	}
 
+	const PlaybackMode = {
+		autoplay: 'autoplay',
+		manual: 'manual'
+	};
+	const PlaybackState = {
+		loading: 'loading',
+		playing: 'playing',
+		paused: 'paused'
+	};
+
+	// RoundVideoPlayer itself: the class touches no other member of the circle
+
+	class RoundVideoLegacyPlayback {
+		#host;
+		constructor(host) {
+			this.#host = host;
+		}
+		getCommands() {
+			return {
+				toggle: () => this.#togglePlayMode(),
+				startWithSound: () => this.#startOwnPlaybackWithSound(),
+				changeRate: () => this.#handleRateControlClick()
+			};
+		}
+		attach() {
+			this.#host.getEmitter().subscribe(im_v2_const.EventType.player.playNext, this.#handlePlayNextRequest);
+			this.#host.getEmitter().subscribe(im_v2_const.EventType.roundVideoPlayer.onClickPlay, this.#handleOtherVideoStarted);
+			main_core_events.EventEmitter.subscribe(im_v2_const.EventType.playback.onServiceStart, this.#handleServiceStarted);
+			this.#host.getEmitter().subscribe(im_v2_const.EventType.audioPlayer.pause, this.#handleOtherPlayerStarted);
+			if (this.#host.isPlaybackRateFeatureAvailable) {
+				main_core_events.EventEmitter.subscribe(im_v2_const.EventType.player.rateChange, this.#handleRateChange);
+			}
+		}
+		detach() {
+			this.#host.getEmitter().unsubscribe(im_v2_const.EventType.player.playNext, this.#handlePlayNextRequest);
+			this.#host.getEmitter().unsubscribe(im_v2_const.EventType.roundVideoPlayer.onClickPlay, this.#handleOtherVideoStarted);
+			main_core_events.EventEmitter.unsubscribe(im_v2_const.EventType.playback.onServiceStart, this.#handleServiceStarted);
+			this.#host.getEmitter().unsubscribe(im_v2_const.EventType.audioPlayer.pause, this.#handleOtherPlayerStarted);
+			// Unconditionally: the guard on the subscribe is enough, and unsubscribing a listener that was
+			// never subscribed is a no-op. A condition here would leak the listener the moment it names the
+			// neighbouring isPlaybackRateAvailable, which is reactive and can read differently than at mount.
+			main_core_events.EventEmitter.unsubscribe(im_v2_const.EventType.player.rateChange, this.#handleRateChange);
+		}
+		playOwnVideo() {
+			if (this.#host.isPlaybackRateFeatureAvailable) {
+				// every start goes through here, so the common rate is re-read at each of them, not kept from the mount
+				this.#updateRate(im_v2_lib_playback.PlaybackRate.get());
+			}
+
+			// Only a start with sound claims the audible channel: a muted preview leaves the voice
+			// messages alone. The circle owns no file the voice players know, so their own guard by
+			// initiator keeps them from answering their own request - and keeps this one out of it.
+			if (!this.#host.isAutoplay) {
+				this.#host.getEmitter().emit(im_v2_const.EventType.audioPlayer.pause, {
+					initiator: this.#host.file.id
+				});
+			}
+			void this.#host.videoElement.play();
+		}
+		handleEnded() {
+			this.#switchToAutoplayMode();
+			Playlist.getInstance(im_v2_const.PlaylistScope.chat).onFileEnded({
+				...this.#host.playlistTrack(),
+				context: {
+					emitter: this.#host.getEmitter()
+				}
+			});
+		}
+		#togglePlayMode() {
+			this.#host.getEmitter().emit(im_v2_const.EventType.roundVideoPlayer.onClickPlay, {
+				fileId: this.#host.file.id
+			});
+			if (this.#host.playbackMode === PlaybackMode.autoplay) {
+				im_v2_lib_analytics.Analytics.getInstance().player.onPlay(this.#host.file.id);
+				this.#notifyPlaybackServiceAboutStart();
+				this.#switchToManualMode();
+				return;
+			}
+			if (this.#host.playbackState === PlaybackState.playing) {
+				im_v2_lib_analytics.Analytics.getInstance().player.onPause(this.#host.file.id);
+				this.#host.pauseVideo();
+			} else {
+				im_v2_lib_analytics.Analytics.getInstance().player.onPlay(this.#host.file.id);
+				this.#notifyPlaybackServiceAboutStart();
+				this.#host.playVideo();
+			}
+		}
+		#startOwnPlaybackWithSound() {
+			this.#notifyPlaybackServiceAboutStart();
+			this.#switchToManualMode();
+		}
+		#notifyPlaybackServiceAboutStart() {
+			main_core_events.EventEmitter.emit(im_v2_const.EventType.playback.onExternalPlayerStart, {
+				fileId: this.#host.file.id
+			});
+		}
+		#handleRateControlClick() {
+			// the new value comes back through the broadcast, so this player applies it the same way as the others
+			im_v2_lib_playback.PlaybackRate.set(im_v2_lib_playback.PlaybackRate.getNext(im_v2_lib_playback.PlaybackRate.get()));
+		}
+		#updateRate(newRate) {
+			this.#host.currentRate = newRate;
+			this.#host.videoElement.playbackRate = newRate;
+		}
+		#switchToAutoplayMode() {
+			this.#host.playbackMode = PlaybackMode.autoplay;
+			this.#host.videoElement.loop = true;
+			this.#host.videoElement.muted = true;
+			this.#host.playVideo();
+		}
+		#switchToManualMode() {
+			this.#host.playbackMode = PlaybackMode.manual;
+			this.#host.videoElement.currentTime = 0;
+			this.#host.videoElement.loop = false;
+			this.#host.videoElement.muted = false;
+			this.#host.playVideo();
+		}
+		#handlePlayNextRequest = event => {
+			const {
+				messageId,
+				fileId,
+				scope
+			} = event.getData();
+			if (fileId !== this.#host.file.id || messageId !== this.#host.message.id || scope !== im_v2_const.PlaylistScope.chat) {
+				return;
+			}
+			this.#host.scrollIntoView();
+			this.#switchToManualMode();
+		};
+		#handleOtherVideoStarted = event => {
+			const {
+				fileId
+			} = event.getData();
+			if (fileId === this.#host.file.id) {
+				return;
+			}
+			this.#switchToAutoplayMode();
+		};
+		#handleServiceStarted = () => {
+			if (this.#host.playbackMode !== PlaybackMode.manual) {
+				return;
+			}
+			this.#switchToAutoplayMode();
+		};
+
+		// A voice message has taken the audible channel, so this circle goes back to the muted preview -
+		// the same retreat as when another circle starts. Without it both play at once, and the chat
+		// playlist holds files of both kinds: the one that ends first sends playNext into the other,
+		// interrupting a play() with a pause() on a live element.
+		#handleOtherPlayerStarted = event => {
+			if (event.getData().initiator === this.#host.file.id || this.#host.isAutoplay) {
+				return;
+			}
+			this.#switchToAutoplayMode();
+		};
+		#handleRateChange = event => {
+			this.#updateRate(event.getData().rate);
+		};
+	}
+
+	const buildPlaybackView = (service, isCurrent, fallbackDuration) => {
+		const state = service.getState();
+		if (!isCurrent) {
+			return {
+				isPlaying: false,
+				isLoading: false,
+				isLoaded: false,
+				timeCurrent: 0,
+				timeTotal: fallbackDuration,
+				rate: state.rate
+			};
+		}
+		const timeTotal = service.getSnapshot()?.duration || fallbackDuration;
+		return {
+			isPlaying: state.trackState === im_v2_const.PlaybackTrackState.playing,
+			isLoading: state.trackState === im_v2_const.PlaybackTrackState.loading,
+			isLoaded: timeTotal > 0,
+			timeCurrent: state.position,
+			timeTotal,
+			rate: state.rate
+		};
+	};
+
+	class ServicePlaybackView {
+		#getAddress;
+		#getScope;
+		#emitter;
+		#buildTrack;
+		#scrollIntoView;
+		#getPlace;
+		#service = null;
+		#isMessageInView = false;
+		constructor(params) {
+			this.#getAddress = params.getAddress;
+			this.#getScope = params.getScope;
+			this.#emitter = params.emitter;
+			this.#buildTrack = params.buildTrack;
+			this.#scrollIntoView = params.scrollIntoView;
+			this.#getPlace = params.getPlace ?? null;
+		}
+
+		// A file forwarded to several messages is a separate record in each of them, so the pair is compared.
+		isCurrent() {
+			const snapshot = this.#getService().getSnapshot();
+			return Boolean(snapshot) && this.#isOwnAddress(snapshot);
+		}
+		getView(fallbackDuration) {
+			return buildPlaybackView(this.#getService(), this.isCurrent(), fallbackDuration);
+		}
+		isPlaying() {
+			return this.isCurrent() && this.getView(0).isPlaying;
+		}
+		getSnapshot() {
+			return this.#getService().getSnapshot();
+		}
+		start() {
+			if (this.#getPlace) {
+				this.registerPlace();
+			}
+
+			// whichever surface started the record, it goes on here: the queue walks the same records from both
+			if (this.isCurrent() && this.#getService().canResume()) {
+				this.#getService().resume();
+				return;
+			}
+			im_v2_lib_playback.PlaybackQueue.getInstance().start(this.#buildTrack());
+		}
+		toggle() {
+			if (this.isPlaying()) {
+				this.#getService().pause(im_v2_lib_playback.PlaybackPauseReason.manual);
+				return;
+			}
+			this.start();
+		}
+		ensurePlaying() {
+			if (this.isPlaying()) {
+				return;
+			}
+			this.start();
+		}
+		seek(position) {
+			if (!this.isCurrent()) {
+				this.start();
+			}
+			this.#getService().seek(position);
+		}
+		changeRate() {
+			const {
+				rate
+			} = this.#getService().getState();
+			this.#getService().setRate(im_v2_lib_playback.PlaybackRate.getNext(rate));
+		}
+		registerPlace() {
+			this.#getService().registerPlace(this.#getAddress(), this.#getPlace());
+		}
+		unregisterPlace() {
+			this.#getService().unregisterPlace(this.#getPlace());
+		}
+		getCurrentTime() {
+			return this.#getService().getCurrentTime();
+		}
+		attach() {
+			main_core_events.EventEmitter.subscribe(im_v2_const.EventType.playback.onQueueAdvance, this.#onQueueAdvance);
+			if (this.#isMessageListView()) {
+				this.#emitter.subscribe(im_v2_const.EventType.dialog.onMessageIsVisible, this.#onMessageIsVisible);
+				this.#emitter.subscribe(im_v2_const.EventType.dialog.onMessageIsNotVisible, this.#onMessageIsNotVisible);
+				this.#emitter.subscribe(im_v2_const.EventType.player.scrollToRecord, this.#onScrollToRecord);
+			}
+		}
+		detach() {
+			main_core_events.EventEmitter.unsubscribe(im_v2_const.EventType.playback.onQueueAdvance, this.#onQueueAdvance);
+			if (this.#isMessageListView()) {
+				this.#emitter.unsubscribe(im_v2_const.EventType.dialog.onMessageIsVisible, this.#onMessageIsVisible);
+				this.#emitter.unsubscribe(im_v2_const.EventType.dialog.onMessageIsNotVisible, this.#onMessageIsNotVisible);
+				this.#emitter.unsubscribe(im_v2_const.EventType.player.scrollToRecord, this.#onScrollToRecord);
+			}
+		}
+		#getService() {
+			if (!this.#service) {
+				this.#service = im_v2_lib_playback.PlaybackService.getInstance();
+			}
+			return this.#service;
+		}
+		#isMessageListView() {
+			return this.#getScope() === im_v2_const.PlaylistScope.chat;
+		}
+		#isOwnMessage(messageId) {
+			return String(messageId) === String(this.#getAddress().messageId);
+		}
+		#isOwnAddress({
+			messageId,
+			fileId
+		}) {
+			return this.#isOwnMessage(messageId) && String(fileId) === String(this.#getAddress().fileId);
+		}
+		#onQueueAdvance = event => {
+			const {
+				previous,
+				next,
+				scope
+			} = event.getData();
+			if (this.#isMessageListView()) {
+				if (this.#isMessageInView && this.#isOwnAddress(previous)) {
+					this.#emitter.emit(im_v2_const.EventType.player.scrollToRecord, next);
+				}
+				return;
+			}
+
+			// a panel row has no source of visibility, so the panel scrolls to the next row itself
+			if (scope === im_v2_const.PlaylistScope.sidebar && this.#isOwnAddress(next)) {
+				this.#scrollIntoView();
+			}
+		};
+		#onMessageIsVisible = event => {
+			if (this.#isOwnMessage(event.getData().messageId)) {
+				this.#isMessageInView = true;
+			}
+		};
+		#onMessageIsNotVisible = event => {
+			if (this.#isOwnMessage(event.getData().messageId)) {
+				this.#isMessageInView = false;
+			}
+		};
+		#onScrollToRecord = event => {
+			if (this.#isOwnAddress(event.getData())) {
+				this.#scrollIntoView();
+			}
+		};
+	}
+
 	const PLAYER_RADIUS = 130;
 	const PLAYER_DIAMETER = PLAYER_RADIUS * 2;
 	const PLAYER_PROGRESS_MARGIN = 1;
@@ -545,16 +875,10 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	`
 	};
 
-	const PlaybackMode = {
-		autoplay: 'autoplay',
-		manual: 'manual'
-	};
-	const PlaybackState = {
-		loading: 'loading',
-		playing: 'playing',
-		paused: 'paused'
-	};
 	const MUTE_ICON_SIZE = 16;
+
+	// a video note draws no waveform, its track only needs a valid index
+	const VIDEO_NOTE_WAVEFORM_INDEX = 0;
 
 	// @vue/component
 	const RoundVideoPlayer = {
@@ -592,37 +916,95 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			};
 		},
 		computed: {
-			PlaybackMode: () => PlaybackMode,
 			OutlineIcons: () => ui_iconSet_api_vue.Outline,
 			MUTE_ICON_SIZE: () => MUTE_ICON_SIZE,
 			Color: () => im_v2_const.Color,
 			file() {
 				return this.item;
 			},
-			isLoaded() {
-				return this.playbackState === PlaybackState.loading;
+			// Watching a note is not what the download policy takes away, and a restricted one comes
+			// without urlDownload, so the source of the playback is the address to show the file.
+			videoSource() {
+				return this.file.urlShow || this.file.urlDownload;
 			},
 			isAutoplay() {
 				return this.playbackMode === PlaybackMode.autoplay;
 			},
+			isServicePlaybackEnabled() {
+				return im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isBackgroundAudioPlaybackAvailable);
+			},
+			dialogId() {
+				return this.$store.getters['chats/getByChatId'](this.file.chatId)?.dialogId ?? '';
+			},
+			isServiceRecord() {
+				return this.isServicePlaybackEnabled && this.getServiceView().isCurrent();
+			},
+			isServiceRecordPlaying() {
+				return this.isServiceRecord && this.playback.isPlaying;
+			},
+			playback() {
+				return this.isServiceRecord ? this.getServiceView().getView(0) : this.ownPlayback;
+			},
+			// the element of the service shows the record in the circle, so the preview downloads nothing meanwhile
+			previewSrc() {
+				return this.isServiceRecord ? null : this.videoSource;
+			},
+			ownPlayback() {
+				return {
+					isPlaying: this.playbackState === PlaybackState.playing,
+					isLoading: this.playbackState === PlaybackState.loading,
+					isLoaded: this.duration > 0,
+					timeCurrent: this.currentTime,
+					timeTotal: this.duration,
+					rate: this.currentRate
+				};
+			},
+			playbackCommands() {
+				if (this.isServicePlaybackEnabled) {
+					return {
+						toggle: () => this.getServiceView().toggle(),
+						startWithSound: () => this.getServiceView().ensurePlaying(),
+						changeRate: () => this.getServiceView().changeRate()
+					};
+				}
+				return this.legacyPlayback.getCommands();
+			},
+			// The muted loop of the preview: before the circle starts with sound on its own element, or, with the
+			// service, while the record of the circle is not the current one.
+			isPreviewing() {
+				return this.isAutoplay && !this.isServiceRecord;
+			},
+			isProgressAnimated() {
+				if (this.isServicePlaybackEnabled) {
+					return this.isServiceRecordPlaying;
+				}
+				return this.playbackState === PlaybackState.playing;
+			},
 			formattedTime() {
-				if (!this.isLoaded && !this.duration) {
+				const {
+					isLoading,
+					timeCurrent,
+					timeTotal
+				} = this.playback;
+				if (!isLoading && !timeTotal) {
 					return '--:--';
 				}
-				const time = this.duration - this.currentTime;
-				return im_v2_lib_utils.Utils.date.formatMediaDurationTime(time);
+				return im_v2_lib_utils.Utils.date.formatMediaDurationTime(timeTotal - timeCurrent);
 			},
 			videoElement() {
 				return this.$refs.videoElement;
 			},
 			currentProgress() {
-				if (this.duration === 0) {
+				const {
+					timeTotal
+				} = this.playback;
+				if (timeTotal === 0) {
 					return 0;
 				}
-				return this.currentTimeSmoothed / this.duration * 100;
+				return this.currentTimeSmoothed / timeTotal * 100;
 			},
 			isPaused() {
-				return this.playbackState === PlaybackState.paused;
+				return !this.playback.isPlaying && !this.playback.isLoading;
 			},
 			isTranscriptionAvailable() {
 				return this.file.isTranscribable && im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.videoNoteTranscriptionAvailable) && im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.copilotAvailable);
@@ -631,10 +1013,12 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				return im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isVideoNotePlaybackRateAvailable);
 			},
 			isPlaybackRateAvailable() {
-				return this.file.status === im_v2_const.FileStatus.done && this.isPlaybackRateFeatureAvailable;
+				// the service plays every record at the common rate, so the option of the circle does not apply to it
+				const hasRateControl = this.isServicePlaybackEnabled || this.isPlaybackRateFeatureAvailable;
+				return this.file.status === im_v2_const.FileStatus.done && hasRateControl;
 			},
 			currentRateLabel() {
-				return `${this.currentRate}x`;
+				return `${this.playback.rate}x`;
 			},
 			rateControlAriaLabel() {
 				return this.loc('IM_ELEMENTS_PLAYER_ROUND_VIDEO_RATE_ARIA', {
@@ -642,100 +1026,131 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				});
 			}
 		},
+		watch: {
+			isProgressAnimated(isAnimated) {
+				if (isAnimated) {
+					this.startProgressAnimation();
+					return;
+				}
+				this.stopProgressAnimation();
+			},
+			// the mute indicator takes the place of the rate control, so the focus it holds moves to the circle
+			// before the render removes the control
+			isPreviewing: {
+				handler(isPreviewing) {
+					if (!isPreviewing || document.activeElement !== this.$refs.rateControl) {
+						return;
+					}
+
+					// moving the focus must not pull the feed back to a circle the user has already scrolled away from
+					this.$refs.body.focus({
+						preventScroll: true
+					});
+				},
+				flush: 'pre'
+			},
+			isServiceRecord: {
+				handler(isServiceRecord) {
+					if (!isServiceRecord) {
+						return;
+					}
+					this.videoElement.pause();
+					// Vue has already removed the source, but that alone keeps the current download going
+					this.videoElement.load();
+				},
+				flush: 'post'
+			}
+		},
 		created() {
+			// until the observer reports, the preview counts as visible, so it loops from the first load
+			this.isPreviewInView = true;
+			if (!this.isServicePlaybackEnabled) {
+				this.legacyPlayback = new RoundVideoLegacyPlayback(this);
+			}
 			Playlist.getInstance(im_v2_const.PlaylistScope.chat).register(this.playlistTrack());
 		},
 		mounted() {
 			this.getObserver().observe(this.$refs.body);
-			this.getEmitter().subscribe(im_v2_const.EventType.player.playNext, this.handlePlayNextRequest);
-			this.getEmitter().subscribe(im_v2_const.EventType.roundVideoPlayer.onClickPlay, this.handleOtherVideoStarted);
-			main_core_events.EventEmitter.subscribe(im_v2_const.EventType.playback.onServiceStart, this.handleServiceStarted);
-			this.getEmitter().subscribe(im_v2_const.EventType.audioPlayer.pause, this.handleOtherPlayerStarted);
-			if (this.isPlaybackRateFeatureAvailable) {
-				main_core_events.EventEmitter.subscribe(im_v2_const.EventType.player.rateChange, this.handleRateChange);
+			if (this.isServicePlaybackEnabled) {
+				this.getServiceView().registerPlace();
+			}
+			this.subscribeToEvents();
+
+			// a circle rendered while its record already sounds, as on the way back from the transcription
+			if (this.isProgressAnimated) {
+				this.startProgressAnimation();
 			}
 			if (this.startWithSound) {
-				this.notifyPlaybackServiceAboutStart();
-				this.switchToManualMode();
+				this.playbackCommands.startWithSound();
 			}
 		},
 		beforeUnmount() {
+			// the service takes its element away while the place is still in the document, so the sound goes on
+			if (this.isServicePlaybackEnabled) {
+				this.getServiceView().unregisterPlace();
+			}
 			this.stopProgressAnimation();
 			this.getObserver().unobserve(this.$refs.body);
 			Playlist.getInstance(im_v2_const.PlaylistScope.chat).unregister(this.playlistTrack());
-			this.getEmitter().unsubscribe(im_v2_const.EventType.player.playNext, this.handlePlayNextRequest);
-			this.getEmitter().unsubscribe(im_v2_const.EventType.roundVideoPlayer.onClickPlay, this.handleOtherVideoStarted);
-			main_core_events.EventEmitter.unsubscribe(im_v2_const.EventType.playback.onServiceStart, this.handleServiceStarted);
-			this.getEmitter().unsubscribe(im_v2_const.EventType.audioPlayer.pause, this.handleOtherPlayerStarted);
-			// Unconditionally: the guard on the subscribe is enough, and unsubscribing a listener that was
-			// never subscribed is a no-op. A condition here would leak the listener the moment it names the
-			// neighbouring isPlaybackRateAvailable, which is reactive and can read differently than at mount.
-			main_core_events.EventEmitter.unsubscribe(im_v2_const.EventType.player.rateChange, this.handleRateChange);
+			this.unsubscribeFromEvents();
 		},
 		methods: {
-			togglePlayMode() {
-				this.getEmitter().emit(im_v2_const.EventType.roundVideoPlayer.onClickPlay, {
-					fileId: this.file.id
-				});
-				if (this.playbackMode === PlaybackMode.autoplay) {
-					im_v2_lib_analytics.Analytics.getInstance().player.onPlay(this.file.id);
-					this.notifyPlaybackServiceAboutStart();
-					this.switchToManualMode();
+			subscribeToEvents() {
+				if (this.isServicePlaybackEnabled) {
+					this.getServiceView().attach();
 					return;
 				}
-				if (this.playbackState === PlaybackState.playing) {
-					im_v2_lib_analytics.Analytics.getInstance().player.onPause(this.file.id);
-					this.pauseVideo();
-				} else {
-					im_v2_lib_analytics.Analytics.getInstance().player.onPlay(this.file.id);
-					this.notifyPlaybackServiceAboutStart();
-					this.playVideo();
-				}
+				this.legacyPlayback.attach();
 			},
-			notifyPlaybackServiceAboutStart() {
-				main_core_events.EventEmitter.emit(im_v2_const.EventType.playback.onExternalPlayerStart, {
-					fileId: this.file.id
+			unsubscribeFromEvents() {
+				if (this.isServicePlaybackEnabled) {
+					this.getServiceView().detach();
+					return;
+				}
+				this.legacyPlayback.detach();
+			},
+			// the watchers read isServiceRecord before created, so the view is made on first use, like the observer
+			getServiceView() {
+				if (this.serviceView) {
+					return this.serviceView;
+				}
+				this.serviceView = new ServicePlaybackView({
+					getAddress: () => ({
+						messageId: this.message.id,
+						fileId: this.file.id
+					}),
+					getScope: () => im_v2_const.PlaylistScope.chat,
+					emitter: this.getEmitter(),
+					buildTrack: () => this.getPlaybackTrack(),
+					scrollIntoView: () => this.scrollIntoView(),
+					getPlace: () => this.$refs.place
+				});
+				return this.serviceView;
+			},
+			getPlaybackTrack() {
+				return im_v2_lib_playback.buildPlaybackTrack({
+					file: this.file,
+					src: this.videoSource,
+					messageId: this.message.id,
+					scope: im_v2_const.PlaylistScope.chat,
+					dialogId: this.dialogId,
+					authorId: this.message.authorId,
+					waveformIndex: VIDEO_NOTE_WAVEFORM_INDEX
 				});
 			},
 			playVideo() {
-				if (this.isPlaybackRateFeatureAvailable) {
-					// every start goes through here, so the common rate is re-read at each of them, not kept from the mount
-					this.updateRate(im_v2_lib_playback.PlaybackRate.get());
+				if (this.isServicePlaybackEnabled) {
+					// The sound belongs to the service: the element of the circle only loops the muted preview. The
+					// preview that gets its source back off the screen waits for the observer to bring it into view.
+					if (this.isPreviewInView) {
+						void this.videoElement.play();
+					}
+					return;
 				}
-
-				// Only a start with sound claims the audible channel: a muted preview leaves the voice
-				// messages alone. The circle owns no file the voice players know, so their own guard by
-				// initiator keeps them from answering their own request - and keeps this one out of it.
-				if (!this.isAutoplay) {
-					this.getEmitter().emit(im_v2_const.EventType.audioPlayer.pause, {
-						initiator: this.file.id
-					});
-				}
-				void this.videoElement.play();
+				this.legacyPlayback.playOwnVideo();
 			},
 			pauseVideo() {
 				this.videoElement.pause();
-			},
-			handleRateControlClick() {
-				// the new value comes back through the broadcast, so this player applies it the same way as the others
-				im_v2_lib_playback.PlaybackRate.set(im_v2_lib_playback.PlaybackRate.getNext(im_v2_lib_playback.PlaybackRate.get()));
-			},
-			handleRateChange(event) {
-				this.updateRate(event.getData().rate);
-			},
-			// A voice message has taken the audible channel, so this circle goes back to the muted preview -
-			// the same retreat as when another circle starts. Without it both play at once, and the chat
-			// playlist holds files of both kinds: the one that ends first sends playNext into the other,
-			// interrupting a play() with a pause() on a live element.
-			handleOtherPlayerStarted(event) {
-				if (event.getData().initiator === this.file.id || this.isAutoplay) {
-					return;
-				}
-				this.switchToAutoplayMode();
-			},
-			updateRate(newRate) {
-				this.currentRate = newRate;
-				this.videoElement.playbackRate = newRate;
 			},
 			handleLoadedMetaData() {
 				this.duration = this.videoElement.duration;
@@ -748,29 +1163,34 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			},
 			handlePlay() {
 				this.playbackState = PlaybackState.playing;
-				this.startProgressAnimation();
 			},
 			handlePause() {
 				this.playbackState = PlaybackState.paused;
-				this.stopProgressAnimation();
 			},
 			handleEnded() {
-				this.switchToAutoplayMode();
-				Playlist.getInstance(im_v2_const.PlaylistScope.chat).onFileEnded({
-					...this.playlistTrack(),
-					context: {
-						emitter: this.getEmitter()
-					}
+				// with the service the element of the circle only loops the muted preview, which never ends
+				if (this.isServicePlaybackEnabled) {
+					return;
+				}
+				this.legacyPlayback.handleEnded();
+			},
+			scrollIntoView() {
+				this.$refs.body.scrollIntoView({
+					behavior: 'smooth',
+					block: 'center'
 				});
 			},
 			handleTimeUpdate() {
 				this.currentTime = this.videoElement.currentTime;
 			},
 			handleError(event) {
+				// the preview released for the record of the service fails and aborts on purpose
+				if (this.isServiceRecord) {
+					return;
+				}
 				console.error('Im.RoundVideoPlayer: loading failed', event);
 				this.playbackState = PlaybackState.loading;
 				this.duration = 0;
-				this.stopProgressAnimation();
 			},
 			// See AudioPlayer.playlistTrack: the message is a part of the address of a track.
 			playlistTrack() {
@@ -779,69 +1199,14 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					file: this.file
 				};
 			},
-			handlePlayNextRequest(event) {
-				const {
-					messageId,
-					fileId,
-					scope
-				} = event.getData();
-				if (fileId !== this.file.id || messageId !== this.message.id || scope !== im_v2_const.PlaylistScope.chat) {
-					return;
-				}
-				this.$refs.body.scrollIntoView({
-					behavior: 'smooth',
-					block: 'center'
-				});
-				this.switchToManualMode();
-			},
-			handleOtherVideoStarted(event) {
-				const {
-					fileId
-				} = event.getData();
-				if (fileId === this.file.id) {
-					return;
-				}
-				this.switchToAutoplayMode();
-			},
-			handleServiceStarted() {
-				if (this.playbackMode !== PlaybackMode.manual) {
-					return;
-				}
-				this.switchToAutoplayMode();
-			},
-			switchToAutoplayMode() {
-				this.keepFocusInsidePlayer();
-				this.playbackMode = PlaybackMode.autoplay;
-				this.videoElement.loop = true;
-				this.videoElement.muted = true;
-				this.playVideo();
-			},
-			switchToManualMode() {
-				this.playbackMode = PlaybackMode.manual;
-				this.videoElement.currentTime = 0;
-				this.videoElement.loop = false;
-				this.videoElement.muted = false;
-				this.playVideo();
-			},
-			// autoplay unmounts the rate control, so the focus it holds is moved to the circle before that happens
-			keepFocusInsidePlayer() {
-				if (document.activeElement !== this.$refs.rateControl) {
-					return;
-				}
-
-				// preventScroll is deliberate: moving the focus must not pull the feed back to a circle
-				// the user has already scrolled away from
-				this.$refs.body.focus({
-					preventScroll: true
-				});
-			},
 			getObserver() {
 				if (this.observer) {
 					return this.observer;
 				}
 				this.observer = new IntersectionObserver(entries => {
 					entries.forEach(entry => {
-						if (!this.isAutoplay) {
+						this.isPreviewInView = entry.isIntersecting;
+						if (!this.isPreviewing) {
 							return;
 						}
 						if (entry.isIntersecting) {
@@ -860,7 +1225,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					if (!this.videoElement) {
 						return;
 					}
-					this.currentTimeSmoothed = this.videoElement.currentTime;
+					this.currentTimeSmoothed = this.getPlaybackTime();
 					this.animationFrameId = requestAnimationFrame(update);
 				};
 				update();
@@ -871,6 +1236,9 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				}
 				cancelAnimationFrame(this.animationFrameId);
 				this.animationFrameId = null;
+			},
+			getPlaybackTime() {
+				return this.isServiceRecord ? this.getServiceView().getCurrentTime() : this.videoElement.currentTime;
 			},
 			getEmitter() {
 				return this.$Bitrix.eventEmitter;
@@ -883,7 +1251,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		<div class="bx-im-round-video-player__container" data-testid="im-round-video-player">
 			<FadeAnimation :duration="200">
 				<div
-					v-if="isAutoplay"
+					v-if="isPreviewing"
 					class="bx-im-round-video-player__mute"
 					data-testid="im-round-video-player-mute"
 				>
@@ -900,7 +1268,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					data-testid="im-round-video-player-rate-btn"
 					:aria-label="rateControlAriaLabel"
 					ref="rateControl"
-					@click="handleRateControlClick"
+					@click="playbackCommands.changeRate()"
 				>{{ currentRateLabel }}</button>
 			</FadeAnimation>
 			<div v-if="isTranscriptionAvailable" class="bx-im-round-video-player__transcribe-button">
@@ -923,13 +1291,10 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				data-testid="im-round-video-player-video-container"
 				ref="body"
 				tabindex="-1"
-				@click.stop="togglePlayMode"
+				@click.stop="playbackCommands.toggle()"
 			>
-				<FadeAnimation :duration="200">
-					<div v-if="isPaused" class="bx-im-round-video-player__start-play_button"></div>
-				</FadeAnimation>
 				<video
-					:src="file.urlDownload"
+					:src="previewSrc"
 					class="bx-im-round-video-player__video"
 					:poster="file.urlPreview"
 					ref="videoElement"
@@ -947,63 +1312,23 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					@pause="handlePause"
 					@ended="handleEnded"
 				></video>
+				<div
+					ref="place"
+					class="bx-im-round-video-player__place"
+					data-testid="im-round-video-player-place"
+				></div>
 				<FadeAnimation :duration="200">
-					<RoundProgressBar 
-						v-if="playbackMode === PlaybackMode.manual" 
-						:progress="currentProgress" 
+					<div v-if="isPaused" class="bx-im-round-video-player__start-play_button"></div>
+				</FadeAnimation>
+				<FadeAnimation :duration="200">
+					<RoundProgressBar
+						v-if="!isPreviewing"
+						:progress="currentProgress"
 					/>
 				</FadeAnimation>
 			</div>
 		</div>
 	`
-	};
-
-	const buildPlaybackView = (service, fileId, fallbackDuration) => {
-		const state = service.getState();
-		if (!service.isCurrentFile(fileId)) {
-			return {
-				isPlaying: false,
-				isLoading: false,
-				isLoaded: false,
-				timeCurrent: 0,
-				timeTotal: fallbackDuration,
-				rate: state.rate
-			};
-		}
-		const timeTotal = service.getSnapshot()?.duration || fallbackDuration;
-		return {
-			isPlaying: state.trackState === im_v2_const.PlaybackTrackState.playing,
-			isLoading: state.trackState === im_v2_const.PlaybackTrackState.loading,
-			isLoaded: timeTotal > 0,
-			timeCurrent: state.position,
-			timeTotal,
-			rate: state.rate
-		};
-	};
-	const buildPlaybackTrack = source => {
-		const {
-			file,
-			src,
-			messageId,
-			scope,
-			dialogId,
-			authorId,
-			waveformIndex
-		} = source;
-		return {
-			fileId: file.id,
-			src,
-			messageId,
-			scope,
-			dialogId,
-			chatId: file.chatId,
-			authorId,
-			authorName: file.authorName,
-			fileName: file.name,
-			isVideoNote: file.isVideoNote,
-			status: file.status,
-			waveformIndex
-		};
 	};
 
 	// @vue/component
@@ -1095,6 +1420,18 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			stretched: {
 				type: Boolean,
 				default: false
+			},
+			// a running recording draws no rest ahead of itself: what has not been said yet is not part of
+			// the record the way the unplayed tail of a ready one is
+			withRest: {
+				type: Boolean,
+				default: true
+			},
+			// once the wave of a running recording has filled the width, it runs on past the left edge. The
+			// shift is a share of that width, and the tiled background carries it without a seam
+			shift: {
+				type: Number,
+				default: 0
 			}
 		},
 		emits: ['change'],
@@ -1105,8 +1442,10 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			};
 		},
 		computed: {
+			// not rounded to a whole percent: a wave driven by the frames of the browser moves less than a
+			// percent between two of them, and rounding turned the motion back into ten steps a second
 			progress() {
-				return Math.round(100 / this.timeTotal * this.timeCurrent);
+				return 100 / this.timeTotal * this.timeCurrent;
 			},
 			seekerPositionStyles() {
 				if (!this.loaded || !this.withSeeking) {
@@ -1127,18 +1466,27 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 						width: '100%'
 					};
 				}
-				const offset = Math.round(this.trackWidth / 100 * this.progress);
+				const offset = this.trackWidth / 100 * this.progress;
 				return {
-					width: `${offset}px`
+					width: `${offset.toFixed(2)}px`
 				};
 			},
 			waveType() {
 				return this.waveformIndex ?? this.ownWaveformIndex;
 			},
+			horizontalShiftStyles() {
+				if (this.shift === 0) {
+					return {};
+				}
+				return {
+					'background-position-x': `-${(this.trackWidth * this.shift).toFixed(2)}px`
+				};
+			},
 			activeWaveStyles() {
 				const shift = this.waveType * Wave.verticalShift + Wave.activeVerticalShift;
 				return {
 					...this.progressPosition,
+					...this.horizontalShiftStyles,
 					'background-position-y': `-${shift}px`
 				};
 			},
@@ -1193,7 +1541,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			@click="setPosition" 
 			@mousemove="updateSeekerPosition" 
 		>
-			<div class="bx-im-player-timeline__wave" :style="waveStyles"></div>
+			<div v-if="withRest" class="bx-im-player-timeline__wave" :style="waveStyles"></div>
 			<div class="bx-im-player-timeline__wave" :style="activeWaveStyles"></div>
 			<div class="bx-im-player-timeline__seeker" :style="seekerPositionStyles"></div>
 		</div>
@@ -1400,42 +1748,31 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			isServicePlaybackEnabled() {
 				return im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isBackgroundAudioPlaybackAvailable);
 			},
-			playbackService() {
-				return im_v2_lib_playback.PlaybackService.getInstance();
-			},
 			dialogId() {
 				return this.$store.getters['chats/getByChatId'](this.file.chatId)?.dialogId ?? '';
 			},
 			playback() {
-				return this.isServicePlaybackEnabled ? this.servicePlayback : this.legacyPlayback;
+				return this.isServicePlaybackEnabled ? this.serviceView.getView(this.timeTotal) : this.legacyPlayback;
 			},
 			playbackCommands() {
 				if (this.isServicePlaybackEnabled) {
 					return {
 						toggle: this.toggleServicePlayback,
-						changeRate: this.changeServiceRate,
-						seek: this.seekServicePlayback,
-						playNext: this.startServicePlayback
+						changeRate: () => this.serviceView.changeRate(),
+						seek: this.seekServicePlayback
 					};
 				}
 				return {
 					toggle: this.toggleLegacyPlayback,
 					changeRate: this.changeLegacyRate,
-					seek: this.seekLegacyPlayback,
-					playNext: this.play
+					seek: this.seekLegacyPlayback
 				};
 			},
-			servicePlayback() {
-				return buildPlaybackView(this.playbackService, this.file.id, this.timeTotal);
-			},
-			isCurrentRecordOfThisSurface() {
-				return this.playbackService.isCurrentFile(this.file.id) && this.playbackService.getSnapshot()?.scope === this.playlistScope;
-			},
 			waveformIndex() {
-				if (!this.isServicePlaybackEnabled || !this.playbackService.isCurrentFile(this.file.id)) {
+				if (!this.isServicePlaybackEnabled || !this.serviceView.isCurrent()) {
 					return this.ownWaveformIndex;
 				}
-				return this.playbackService.getSnapshot()?.waveformIndex ?? this.ownWaveformIndex;
+				return this.serviceView.getSnapshot()?.waveformIndex ?? this.ownWaveformIndex;
 			},
 			legacyPlayback() {
 				return {
@@ -1480,6 +1817,18 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		created() {
 			this.currentRate = im_v2_lib_playback.PlaybackRate.get();
 			this.ownWaveformIndex = getRandomWaveformIndex();
+			if (this.isServicePlaybackEnabled) {
+				this.serviceView = new ServicePlaybackView({
+					getAddress: () => ({
+						messageId: this.messageId,
+						fileId: this.file.id
+					}),
+					getScope: () => this.playlistScope,
+					emitter: this.getEmitter(),
+					buildTrack: () => this.getPlaybackTrack(),
+					scrollIntoView: () => this.scrollIntoView()
+				});
+			}
 			Playlist.getInstance(this.playlistScope).register(this.playlistTrack());
 			this.subscribeToEvents();
 		},
@@ -1497,20 +1846,20 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		},
 		methods: {
 			subscribeToEvents() {
-				this.getEmitter().subscribe(im_v2_const.EventType.player.playNext, this.onPlayNext);
 				if (this.isServicePlaybackEnabled) {
-					main_core_events.EventEmitter.subscribe(im_v2_const.EventType.playback.onTrackEnded, this.onTrackEnded);
+					this.serviceView.attach();
 					return;
 				}
+				this.getEmitter().subscribe(im_v2_const.EventType.player.playNext, this.onPlayNext);
 				this.getEmitter().subscribe(im_v2_const.EventType.audioPlayer.pause, this.onPause);
 				main_core_events.EventEmitter.subscribe(im_v2_const.EventType.player.rateChange, this.onRateChange);
 			},
 			unsubscribeFromEvents() {
-				this.getEmitter().unsubscribe(im_v2_const.EventType.player.playNext, this.onPlayNext);
 				if (this.isServicePlaybackEnabled) {
-					main_core_events.EventEmitter.unsubscribe(im_v2_const.EventType.playback.onTrackEnded, this.onTrackEnded);
+					this.serviceView.detach();
 					return;
 				}
+				this.getEmitter().unsubscribe(im_v2_const.EventType.player.playNext, this.onPlayNext);
 				this.getEmitter().unsubscribe(im_v2_const.EventType.audioPlayer.pause, this.onPause);
 				main_core_events.EventEmitter.unsubscribe(im_v2_const.EventType.player.rateChange, this.onRateChange);
 			},
@@ -1518,34 +1867,14 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				if (!this.src) {
 					return;
 				}
-				if (this.playback.isPlaying) {
-					this.playbackService.pause(im_v2_lib_playback.PlaybackPauseReason.manual);
-					return;
-				}
-				this.startServicePlayback();
-			},
-			startServicePlayback() {
-				if (this.isCurrentRecordOfThisSurface && this.playbackService.canResume()) {
-					this.playbackService.resume();
-					return;
-				}
-				this.playbackService.play(this.getPlaybackTrack());
-			},
-			changeServiceRate() {
-				const {
-					rate
-				} = this.playbackService.getState();
-				this.playbackService.setRate(im_v2_lib_playback.PlaybackRate.getNext(rate));
+				this.serviceView.toggle();
 			},
 			seekServicePlayback(progress) {
 				const position = this.playback.timeTotal / 100 * progress;
-				if (!this.isCurrentRecordOfThisSurface) {
-					this.startServicePlayback();
-				}
-				this.playbackService.seek(position);
+				this.serviceView.seek(position);
 			},
 			getPlaybackTrack() {
-				return buildPlaybackTrack({
+				return im_v2_lib_playback.buildPlaybackTrack({
 					file: this.file,
 					src: this.src,
 					messageId: this.messageId,
@@ -1633,25 +1962,13 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				if (data.fileId !== this.file.id || data.messageId !== this.messageId || data.scope !== this.playlistScope) {
 					return;
 				}
+				this.scrollIntoView();
+				this.play();
+			},
+			scrollIntoView() {
 				this.$refs.body?.scrollIntoView({
 					behavior: 'smooth',
 					block: 'center'
-				});
-				this.playbackCommands.playNext();
-			},
-			onTrackEnded(event) {
-				const {
-					fileId,
-					scope
-				} = event.getData();
-				if (fileId !== this.file.id || scope !== this.playlistScope) {
-					return;
-				}
-				Playlist.getInstance(scope).onFileEnded({
-					file: this.file,
-					context: {
-						emitter: this.getEmitter()
-					}
 				});
 			},
 			source() {
@@ -1859,6 +2176,11 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			file() {
 				return this.item;
 			},
+			// Watching a note is not what the download policy takes away, and a restricted one comes
+			// without urlDownload, so the source of the playback is the address to show the file.
+			videoSource() {
+				return this.file.urlShow || this.file.urlDownload;
+			},
 			playButtonStyles() {
 				return {
 					backgroundImage: `url(${this.file.urlPreview})`
@@ -1911,8 +2233,9 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					</div>
 				</div>
 				<video
-					:src="file.urlDownload"
+					:src="videoSource"
 					class="bx-im-transcribed-video-player__video-source"
+					data-testid="im-transcribed-video-player-video"
 					ref="videoElement"
 					preload="metadata"
 					@loadedmetadata="handleLoadedMetaData"
@@ -1935,5 +2258,5 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	exports.Timeline = Timeline;
 	exports.TranscribedVideoPlayer = TranscribedVideoPlayer;
 
-})(this.BX.Messenger.v2.Component.Elements = this.BX.Messenger.v2.Component.Elements || {}, BX, BX, BX.Event, BX.Messenger.v2.Component.Animation, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.UI.IconSet, window, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Service, BX, BX.Messenger.v2.Component.Elements, BX.UI, BX.UI.Vue3.Components, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
+})(this.BX.Messenger.v2.Component.Elements = this.BX.Messenger.v2.Component.Elements || {}, BX, BX, BX.Event, BX.Messenger.v2.Component.Animation, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.UI.IconSet, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, window, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Service, BX, BX.Messenger.v2.Component.Elements, BX.UI, BX.UI.Vue3.Components, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
 //# sourceMappingURL=registry.bundle.js.map

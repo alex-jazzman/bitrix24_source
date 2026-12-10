@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Bitrix\Note\Internal\Service\RecycleBin;
 
+use Bitrix\Main\Application;
+use Bitrix\Note\Internal\Configuration;
 use Bitrix\Note\Internal\Entity\RecycleBin\RecycleBinRecord;
 use Bitrix\Note\Internal\Repository\DocumentRepository;
 use Bitrix\Note\Internal\Repository\RecycleBinRepository;
@@ -37,6 +39,7 @@ class MoveToRecycleBinService
 		{
 			$subtreeIds = [$rootDocumentId];
 		}
+		$this->lockDocuments($subtreeIds);
 
 		$records = [];
 		foreach ($subtreeIds as $docId)
@@ -67,6 +70,7 @@ class MoveToRecycleBinService
 		{
 			return [];
 		}
+		$this->lockDocuments([$documentId]);
 
 		$this->recycleBinRepository->addBatch([
 			RecycleBinRecord::createForUserDelete($documentId, $userId),
@@ -88,11 +92,19 @@ class MoveToRecycleBinService
 
 		do
 		{
-			$chunk = $this->documentRepository->listByCollectionForCascadeDelete($collectionId, $afterId, 500);
+			// The main document goes along: the base itself survives now, so its description has
+			// somewhere to come back to.
+			$chunk = $this->documentRepository->listByCollectionForCascadeDelete(
+				$collectionId,
+				$afterId,
+				500,
+				includeMain: true,
+			);
 			if (empty($chunk))
 			{
 				break;
 			}
+			$this->lockDocuments(array_column($chunk, 'ID'));
 
 			$records = [];
 			foreach ($chunk as $row)
@@ -110,5 +122,34 @@ class MoveToRecycleBinService
 		while (count($chunk) === 500);
 
 		return $allTrashedIds;
+	}
+
+	/**
+	 * Locks the rows the access request scenario meets before deciding whether a document is live.
+	 * With the scenario off nobody waits on them, so nothing is locked.
+	 *
+	 * @param int[] $documentIds
+	 */
+	private function lockDocuments(array $documentIds): void
+	{
+		if (!Configuration::isAccessRequestEnabled())
+		{
+			return;
+		}
+
+		$ids = array_values(array_unique(array_filter(
+			array_map(static fn($id): int => (int)$id, $documentIds),
+			static fn(int $id): bool => $id > 0,
+		)));
+		if ($ids === [])
+		{
+			return;
+		}
+
+		sort($ids);
+		Application::getConnection()->query(
+			'SELECT ID FROM b_note_document WHERE ID IN (' . implode(',', $ids) . ')'
+			. ' ORDER BY ID FOR UPDATE',
+		)->fetchAll();
 	}
 }

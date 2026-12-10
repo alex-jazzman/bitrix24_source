@@ -1,4 +1,6 @@
-import { ajax } from 'main.core';
+import { ajax, Loc } from 'main.core';
+import { EventEmitter } from 'main.core.events';
+import { LiveAnnouncer } from 'ui.a11y';
 import type { Store } from 'ui.vue3.vuex';
 import type { RootState, ValidationError } from '../types/state';
 
@@ -10,6 +12,8 @@ const TRIGGER_MUTATIONS: ReadonlySet<string> = new Set([
 	'setDataFormats',
 	'setFileProperties',
 ]);
+
+export const FILE_UPLOADED_EVENT = 'biconnector:dataset-import-v2:file-uploaded';
 
 type CheckFileRawError = { message?: string, customData?: { field?: number } };
 
@@ -29,14 +33,20 @@ export class ValidationController
 
 	private currentRequestId: number = 0;
 
+	private isFirstAfterUpload: boolean = false;
+
+	private lastErrorCount: number | null = null;
+
 	constructor(store: Store<RootState>, options: ValidationControllerOptions)
 	{
 		this.store = store;
 		this.sourceCode = options.sourceCode;
+		this.onFileUploaded = this.onFileUploaded.bind(this);
 	}
 
 	attach(): void
 	{
+		EventEmitter.subscribe(FILE_UPLOADED_EVENT, this.onFileUploaded);
 		this.unsubscribe = (this.store as unknown as {
 			subscribe: (cb: (mutation: { type: string, payload?: unknown }) => void) => () => void,
 		}).subscribe((mutation) => {
@@ -65,8 +75,15 @@ export class ValidationController
 		return keys.length > 0 && keys.every((key) => key === 'description');
 	}
 
+	private onFileUploaded(): void
+	{
+		this.isFirstAfterUpload = true;
+	}
+
 	detach(): void
 	{
+		EventEmitter.unsubscribe(FILE_UPLOADED_EVENT, this.onFileUploaded);
+
 		if (this.unsubscribe)
 		{
 			this.unsubscribe();
@@ -154,9 +171,11 @@ export class ValidationController
 			});
 
 			this.store.commit('setValidationErrors', errors);
+			this.announceResult(errors);
 		}
 		catch
 		{
+			// A failed request is not a check: the result is not announced and the last count is kept.
 			if (requestId === this.currentRequestId && state.fileProperties.fileToken === requestFileToken)
 			{
 				this.store.commit('setValidationErrors', []);
@@ -168,6 +187,37 @@ export class ValidationController
 			{
 				this.store.commit('setValidationLoading', false);
 			}
+		}
+	}
+
+	/**
+	 * Announces the result of a completed check once: the first check after a file upload or replacement,
+	 * or a check whose error count differs from the previous one. Opening a table stays silent.
+	 */
+	private announceResult(errors: Array<ValidationError>): void
+	{
+		const visibleIndexes = new Set<number>();
+		this.store.state.config.fieldsSettings.forEach((field, index) => {
+			if (field.visible)
+			{
+				visibleIndexes.add(index);
+			}
+		});
+		const count = errors.filter((error) => visibleIndexes.has(error.fieldIndex)).length;
+		const isAnnounced = this.isFirstAfterUpload || (this.lastErrorCount !== null && count !== this.lastErrorCount);
+		this.isFirstAfterUpload = false;
+		this.lastErrorCount = count;
+		if (!isAnnounced)
+		{
+			return;
+		}
+
+		const text = count > 0
+			? (Loc.getMessage('DATASET_IMPORT_V2_PREVIEW_VALIDATION_ERRORS_ARIA') ?? '').replace('#COUNT#', String(count))
+			: Loc.getMessage('DATASET_IMPORT_V2_PREVIEW_VALIDATION_OK_ARIA');
+		if (text)
+		{
+			LiveAnnouncer.announce(text, 'polite');
 		}
 	}
 }

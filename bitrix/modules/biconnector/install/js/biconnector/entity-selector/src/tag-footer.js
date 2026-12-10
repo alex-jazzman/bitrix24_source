@@ -7,18 +7,25 @@ export default class TagFooter extends DefaultFooter
 	{
 		return this.cache.remember('tag-footer-content', () => {
 			const createButton = Tag.render`
-				<a class="ui-selector-footer-link ui-selector-footer-link-add"  
-					id="tags-widget-custom-footer-add-new" hidden>
+				<button
+					type="button"
+					class="ui-selector-footer-link ui-selector-footer-link-add"
+					id="tags-widget-custom-footer-add-new"
+					hidden
+				>
 						${Loc.getMessage('BICONNECTOR_ENTITY_SELECTOR_TAG_FOOTER_CREATE')}
-				</a>
+				</button>
 			`;
 
 			Event.bind(createButton, 'click', () => this.createItem());
 
 			const openTagListButton = Tag.render`
-				<a class="ui-selector-footer-link">
+				<button
+					type="button"
+					class="ui-selector-footer-link"
+				>
 					${Loc.getMessage('BICONNECTOR_ENTITY_SELECTOR_TAG_FOOTER_GET_TAG_SLIDER')}
-				</a>
+				</button>
 			`;
 
 			Event.bind(
@@ -41,7 +48,7 @@ export default class TagFooter extends DefaultFooter
 			);
 
 			return Tag.render`
-				<div class="tags-widget-custom-footer">
+				<div class="tags-widget-custom-footer biconnector-tag-footer">
 					${createButton}
 					<span class="ui-selector-footer-conjunction" 
 						id="tags-widget-custom-footer-conjunction" hidden>

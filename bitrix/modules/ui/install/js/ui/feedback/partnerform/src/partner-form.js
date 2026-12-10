@@ -7,6 +7,7 @@ export type partnerFormParams = {
 	source: string;
 	title?: string;
 	showTitle?: boolean;
+	preserveBusiness?: boolean;
 	button?: string;
 	node?: HTMLElement;
 	presets?: Object,
@@ -16,26 +17,22 @@ export class PartnerForm
 {
 	static show(params: partnerFormParams)
 	{
-		const formParams = this.initParams(params, PartnerFormType.ORDER);
-		Form.open(formParams);
+		Form.open(this.#getSliderParams(params, PartnerFormType.ORDER));
 	}
 
 	static showFeedback(params: partnerFormParams): void
 	{
-		const formParams = this.initParams(params, PartnerFormType.FEEDBACK);
-		Form.open(formParams);
+		Form.open(this.#getSliderParams(params, PartnerFormType.FEEDBACK));
 	}
 
 	static showRefusal(params: partnerFormParams): void
 	{
-		const formParams = this.initParams(params, PartnerFormType.REFUSAL);
-		Form.open(formParams);
+		Form.open(this.#getSliderParams(params, PartnerFormType.REFUSAL));
 	}
 
 	static showRefusalFromCheckout(params: partnerFormParams): void
 	{
-		const formParams = this.initParams(params, PartnerFormType.REFUSAL_CHECKOUT);
-		Form.open(formParams);
+		Form.open(this.#getSliderParams(params, PartnerFormType.REFUSAL_CHECKOUT));
 	}
 
 	static renderInline(params: partnerFormParams): Promise<Form>
@@ -63,6 +60,15 @@ export class PartnerForm
 		});
 	}
 
+	static #getSliderParams(params: partnerFormParams, type: PartnerFormType): partnerFormParams
+	{
+		const formParams = this.initParams(params, type);
+		// initParams() hides the title by default for inline forms; the slider keeps it unless the caller hides it
+		formParams.showTitle = formParams.showTitle || params.showTitle !== false;
+
+		return formParams;
+	}
+
 	static initParams(params: partnerFormParams, type: PartnerFormType = PartnerFormType.ORDER): partnerFormParams
 	{
 		const formParams = {
@@ -74,6 +80,7 @@ export class PartnerForm
 				...(Type.isNil(params.presets) ? { source: params.source } : params.presets),
 			},
 			showTitle: params.showTitle === true,
+			preserveBusiness: params.preserveBusiness === true,
 		};
 
 		if (Type.isStringFilled(params.title))

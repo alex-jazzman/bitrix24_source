@@ -413,9 +413,9 @@ SequentialWorkflowActivity = function()
 	ob.ondragging2 = function (e, X, Y)
 	{
 		//console.debug(ob);
-		var pos = BX.pos(ob.drdrop);
-		if(pos.left < X && X < pos.right
-			&& pos.top < Y && Y < pos.bottom)
+		var pos = ob.drdrop.getBoundingClientRect();
+		if(pos.left < e.clientX && e.clientX < pos.right
+			&& pos.top < e.clientY && e.clientY < pos.bottom)
 		{
 			//arrow.onmouseover();
 			ob.drdrop.style.border = '1px dashed #333333';

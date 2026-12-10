@@ -44,5 +44,16 @@ $MESS["IM_LIB_MENU_SEND_STICKER"] = "Отправить в чат";
 $MESS["IM_LIB_MENU_REMOVE_STICKER"] = "Удалить из набора";
 
 $MESS["IM_LIB_MENU_OPEN_UNREAD_MODE"] = "Непрочитанные";
+$MESS["IM_LIB_MENU_CREATE_THREAD"] = "Создать тред";
+$MESS['IM_LIB_MENU_GO_TO_MESSAGE'] = 'Перейти к сообщению';
+$MESS['IM_LIB_MENU_FOLDER_HIDDEN_SECTION'] = 'Скрытые папки';
 $MESS["IM_LIB_MENU_OPEN_ALL_MODE"] = "Все";
+$MESS['IM_LIB_MENU_PIN_ANNOUNCEMENT'] = 'Чат закреплён';
+$MESS['IM_LIB_MENU_PIN_FOLDER_ANNOUNCEMENT'] = 'Чат закреплён в папке «#NAME#»';
 $MESS["IM_LIB_MENU_READ_ALL_CHATS"] = "Прочитать всё";
+$MESS['IM_LIB_MENU_THREAD_COPY_ID'] = 'Копировать ID';
+$MESS['IM_LIB_MENU_THREAD_COPY_LINK'] = 'Копировать ссылку';
+$MESS['IM_LIB_MENU_THREAD_FOLLOW'] = 'Следить';
+$MESS['IM_LIB_MENU_THREAD_UNFOLLOW'] = 'Не следить';
+$MESS['IM_LIB_MENU_UNPIN_ANNOUNCEMENT'] = 'Чат откреплён';
+$MESS['IM_LIB_MENU_UNPIN_FOLDER_ANNOUNCEMENT'] = 'Чат откреплён в папке «#NAME#»';

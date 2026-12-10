@@ -2,6 +2,7 @@ import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import { Type } from 'main.core';
 import { AssetUrl } from 'note.ui.assets';
 import { Loader } from 'note.ui.loader';
+import { getPublicRouterBase } from 'note.client';
 import { BacklinksApi } from './backlinks-api';
 import { positionPopoverUnderTrigger, keepPopoverAnchored } from 'note.ui.popover-position';
 import { subscribeDocumentBacklinks } from './pull';
@@ -70,6 +71,13 @@ export const BacklinksWidgetComponent = {
 		initialBacklinks: {
 			type: Object,
 			default: null,
+		},
+		// The public-mode flag, handed down by the host. A prop and not an inject: the widget renders inside
+		// the editor's own Vue app (see EditorMount), which note.app's provide() does not reach. All it
+		// changes is which pair of actions is asked - see BacklinksApi.
+		isPublicMode: {
+			type: Boolean,
+			default: false,
 		},
 		// Strings of the widget itself — the extension owns them, so a host that just places the chip
 		// in its line passes nothing. Overridable for tests and for a caller with its own dictionary.
@@ -253,7 +261,10 @@ export const BacklinksWidgetComponent = {
 
 			this.countRequestToken += 1;
 			const token = this.countRequestToken;
-			const { count, isCapped } = await BacklinksApi.getBacklinksCount({ documentId });
+			const { count, isCapped } = await BacklinksApi.getBacklinksCount({
+				documentId,
+				isPublicMode: this.isPublicMode === true,
+			});
 			if (token !== this.countRequestToken || Number(this.documentId) !== documentId)
 			{
 				// A newer read has been issued since (two quick pushes), or the reader moved on while the
@@ -271,8 +282,9 @@ export const BacklinksWidgetComponent = {
 			this.backlinksPullDispose = subscribeDocumentBacklinks(
 				this.documentId,
 				() => {
-					void this.refreshCount();
 					this.invalidateSources();
+
+					return this.refreshCount();
 				},
 			);
 		},
@@ -408,17 +420,18 @@ export const BacklinksWidgetComponent = {
 				while (passes < MAX_PAGE_PASSES && added < SOURCES_PAGE_SIZE)
 				{
 					passes += 1;
-					const response = await BacklinksApi.getBacklinks({
+					const page = await BacklinksApi.getBacklinks({
 						documentId,
 						limit: SOURCES_PAGE_SIZE,
 						afterCursor: this.sourcesNextCursor,
+						isPublicMode: this.isPublicMode === true,
 					});
 					if (token !== this.sourcesSessionToken)
 					{
 						return;
 					}
 
-					added += this.appendSources(response?.data);
+					added += this.appendSources(page);
 					if (this.sourcesNextCursor === null)
 					{
 						break;
@@ -523,18 +536,30 @@ export const BacklinksWidgetComponent = {
 
 			return source.title === '' ? `#${source.id}` : source.title;
 		},
-		sourceHref(source: Object): string
+		// The combat routes /note/document/{id}/ and /note/workspace/{id}/ lead inside the portal, so a
+		// visitor gets the same paths under the base of his link instead. An address he cannot follow
+		// is not the answer: a row without `href` stops being a link at all - no tab stop, nothing for
+		// a screen reader to announce as a link, no middle click and nothing to copy - and the public
+		// circuit is where that matters most. The server has already narrowed the sources to what the
+		// link opens, so every row here has an address inside the contour.
+		sourceHref(source: Object): ?string
 		{
+			const base = this.isPublicMode ? getPublicRouterBase() : '/note/';
+			if (base === '')
+			{
+				return null;
+			}
+
 			if (source.isCollectionDescription)
 			{
 				const collectionId = Number(source?.collectionId);
 
-				return collectionId > 0 ? `/note/workspace/${collectionId}/` : '';
+				return collectionId > 0 ? `${base}workspace/${collectionId}/` : '';
 			}
 
 			const id = Number(source?.id);
 
-			return id > 0 ? `/note/document/${id}/` : '';
+			return id > 0 ? `${base}document/${id}/` : '';
 		},
 		// A source opens as an ordinary document route, but the widget never routes itself: the meta
 		// line always lives inside the editor's own createApp() instance (EditorMount), which carries
@@ -715,6 +740,7 @@ export const BacklinksWidgetComponent = {
 					:aria-label="chipAriaLabel"
 					:aria-expanded="isOpen ? 'true' : 'false'"
 					:aria-controls="sourcesPopoverId"
+					aria-haspopup="menu"
 					@click="toggleOpen"
 				>
 					<BIcon :name="Outline.LINK" class="note-activity-line__control-icon" aria-hidden="true" />
@@ -738,7 +764,7 @@ export const BacklinksWidgetComponent = {
 								ref="sourceLinks"
 								class="note-backlinks-widget__source"
 								role="menuitem"
-								:href="sourceHref(source)"
+								:href="sourceHref(source) || null"
 								:title="sourceTitle(source)"
 								:tabindex="index === activeIndex ? 0 : -1"
 								@click="onSourceClick(source, $event)"

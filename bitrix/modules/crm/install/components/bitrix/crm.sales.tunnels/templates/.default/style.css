@@ -595,12 +595,12 @@
 	overflow: visible;
 }
 
-.crm-st-add-category-btn {
+.crm-st-add-category-btn.ui-btn-icon-add {
 	padding-left: 28px!important;
 	margin-left: -4px;
 }
 
-.crm-st-add-category-btn::after {
+.crm-st-add-category-btn.ui-btn-icon-add::after {
 	background-size: 86%;
 }
 

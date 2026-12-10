@@ -53,6 +53,9 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/audio/src/content', (require,
 			// addresses this list by the row indexes the list reports (syncPanelVisibility).
 			// What can be played is decided from the file model, where playback starts.
 			this.audioController?.setItems(this.getItems());
+			// The player decides about the panel but owns no list: this is how it learns
+			// whether the row of the audio being played is on screen.
+			this.audioController?.setRowVisibilityResolver?.(this.#isRowVisible);
 		}
 
 		componentDidUpdate(prevProps, prevState)
@@ -69,6 +72,7 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/audio/src/content', (require,
 			this.#asyncQueue.clear();
 			this.#isSelectedTab = false;
 			this.audioController?.off('onChange', this.#onChangeAudio);
+			this.audioController?.setRowVisibilityResolver?.(null);
 			// The panel is deliberately left alone here. The sidebar is closing, so the
 			// dialog comes back on screen and re-checks the visibility itself - and it does
 			// that after this teardown, so restoring the panel from here would only override
@@ -131,6 +135,7 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/audio/src/content', (require,
 				...item.data,
 				dialogId: dialogData.dialogId,
 				widgetNavigator,
+				audioController: this.audioController,
 			};
 
 			if (this.#getRowType(item) === AudioTabRowType.videoNote)
@@ -157,34 +162,43 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/audio/src/content', (require,
 		 * @param {string|number} fileId
 		 */
 		onClick = (fileId) => {
-			const prevFileId = this.#getPrevPlayingFileId();
-			const isOtherFilePlaying = prevFileId !== null
-				&& Number(prevFileId) !== Number(fileId)
-				&& this.#getStage(prevFileId) === PlayerStage.PLAYING;
-
-			if (isOtherFilePlaying)
+			// The stage of a row and the audio loaded in the player are different things: a row
+			// paused long ago keeps its stage, while the player has moved on to another record.
+			// Resuming by stage alone drove that other record instead of starting the tapped one.
+			if (!this.#isLoadedInPlayer(fileId))
 			{
-				this.audioController?.stop();
+				this.audioController?.start({ fileId });
+
+				return;
 			}
 
 			switch (this.#getStage(fileId))
 			{
-				case PlayerStage.IDLE:
-					this.audioController?.start({ fileId });
-					break;
 				case PlayerStage.PAUSED:
-					this.audioController?.play();
+					this.audioController?.play(fileId);
 					break;
 				case PlayerStage.PLAYING:
-					this.audioController?.pause();
+					this.audioController?.pause(fileId);
 					break;
 				case PlayerStage.LOADING:
 					this.audioController?.stop();
 					break;
 				default:
+					this.audioController?.start({ fileId });
 					break;
 			}
 		};
+
+		/**
+		 * @param {string|number} fileId
+		 * @returns {boolean}
+		 */
+		#isLoadedInPlayer(fileId)
+		{
+			const currentFileId = this.audioController?.getCurrentFileId?.() ?? null;
+
+			return currentFileId !== null && Number(currentFileId) === Number(fileId);
+		}
 
 		/**
 		 * @param {SidebarAudioChangePayload} params
@@ -192,9 +206,9 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/audio/src/content', (require,
 		#onChangeAudio = (params) => {
 			const { event, fileId, currentTime, duration } = params;
 
-			// Only the playback fields reach the row: spreading the whole payload would
-			// push event/messageId/isPlaying into the item model and diff them natively
-			// on every tick.
+			// Only the playback fields reach the row: spreading the whole payload would push
+			// event/messageId/isPlaying into the item model and diff them natively. The row gets
+			// them when its stage changes, and the indicator carries the playback on from there.
 			const playbackData = { fileId, currentTime, duration };
 
 			const updateStage = (stage) => this.#updateStage({ stage, ...playbackData });
@@ -223,16 +237,16 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/audio/src/content', (require,
 					logger.error('audio playback error', params);
 					toIdleStage();
 					break;
-				case AudioEvents.timeUpdate:
-				case AudioEvents.ready:
-					this.#updateRowByKey(fileId, playbackData);
-					break;
+				// A tick and a ready go nowhere near the list: the row of the playing record follows
+				// the playback itself, and an update here would rebuild the whole row on every tick.
 				default:
 					break;
 			}
 
+			// A paused row is dropped along with a playing one: the player holds a single record,
+			// so any other row that still shows an indicator is showing a playback that is over.
 			this.#stages.forEach((stage, id) => {
-				if (Number(id) !== Number(fileId) && stage === PlayerStage.PLAYING)
+				if (Number(id) !== Number(fileId) && stage !== PlayerStage.IDLE)
 				{
 					toIdleStage(id);
 				}
@@ -341,8 +355,14 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/audio/src/content', (require,
 			try
 			{
 				point.startPoint('Resolve Playing Row');
-				const fileId = await this.audioController?.initActualState();
-				point.endPoint('Resolve Playing Row', { found: Boolean(fileId) });
+				const fileId = await this.audioController?.initActualState?.();
+				// `found` alone reads the same for a player that looked and found no row and for one
+				// that cannot look at all: the legacy player has no such method, and on it the whole
+				// point takes no time. The second field tells the two apart in the sample.
+				point.endPoint('Resolve Playing Row', {
+					found: Boolean(fileId),
+					resolvable: Type.isFunction(this.audioController?.initActualState),
+				});
 
 				if (!fileId)
 				{
@@ -358,6 +378,28 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/audio/src/content', (require,
 				point.end();
 			}
 		}
+
+		/**
+		 * @param {string} itemKey
+		 * @returns {Promise<boolean|null>} null while the tab is off screen or the list is not mounted
+		 */
+		#isRowVisible = async (itemKey) => {
+			// Same guard as onViewableItemsChanged, and for the same reason: the list keeps
+			// reporting its geometry while another tab holds the screen, and a row nobody
+			// sees must not take the panel away from the listener.
+			if (!this.#isSelectedTab)
+			{
+				return null;
+			}
+
+			const listViewRef = this.getListViewRef();
+			if (!listViewRef)
+			{
+				return null;
+			}
+
+			return listViewRef.isItemVisible(itemKey);
+		};
 
 		/**
 		 * @param {SidebarTabListItemModel} [item]
@@ -398,14 +440,6 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/audio/src/content', (require,
 				title: Loc.getMessage(AudioTabEmptyScreenTitleId),
 				image: 'audio.svg',
 			};
-		}
-
-		/**
-		 * @returns {string|number|null}
-		 */
-		#getPrevPlayingFileId()
-		{
-			return [...this.#stages].find(([, stage]) => stage === PlayerStage.PLAYING)?.[0] ?? null;
 		}
 
 		/**

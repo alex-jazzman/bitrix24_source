@@ -10,6 +10,7 @@
 	const { Color } = jn.require('tokens');
 
 	const { debounce } = jn.require('utils/function');
+	const { projectInvitationCounters } = jn.require('invitation-counter');
 	const { MoreTabNavigator } = jn.require('navigator/more-tab');
 	const moreTabNavigator = new MoreTabNavigator();
 
@@ -68,22 +69,26 @@
 		updateCounters(siteCounters)
 		{
 			const counters = Object.keys(siteCounters);
+			if (counters.includes('wait_confirmation'))
+			{
+				counters.push('total_invitation');
+			}
+			this.currentCounters = projectInvitationCounters(this.currentCounters, siteCounters);
 
 			const preparedItems = items
 				.filter((item) => counters.includes(item?.params?.counter))
 				.map((item) => {
 					const counter = item.params.counter;
-					this.currentCounters[counter] = siteCounters[counter];
-
 					const isNewStyles = item.imageName;
+					const value = this.currentCounters[counter];
 
 					return {
 						filter: { 'params.counter': counter },
 						element: {
 							version: item.isNew ? 2 : 1,
-							messageCount: siteCounters[counter],
+							messageCount: value,
 							styles: isNewStyles
-								? this.getItemStyles(this.showHighlighted(item, siteCounters[counter]), (item.isNew && item.tag))
+								? this.getItemStyles(this.showHighlighted(item, value), (item.isNew && item.tag))
 								: item.styles,
 						},
 					};
@@ -93,7 +98,7 @@
 			{
 				// eslint-disable-next-line no-undef
 				menu.updateItems(preparedItems);
-				Application.setBadges({ more: this.getTotalCounter(siteCounters) });
+				Application.setBadges({ more: this.getTotalCounter(this.currentCounters) });
 			}
 		},
 		initCache: function ()
@@ -169,21 +174,26 @@
 		},
 		getTotalCounter(counters = {})
 		{
-			return Object.keys(counters)
+			const visibleCounters = projectInvitationCounters(counters);
+
+			return Object.keys(visibleCounters)
 				.filter((counter) => this.counterList.includes(counter))
-				.reduce((acc, counter) => acc + counters[counter], 0);
+				.filter((counter) => counter !== 'wait_confirmation' || !this.counterList.includes('total_invitation'))
+				.reduce((acc, counter) => acc + visibleCounters[counter], 0);
 		},
 		prepareItemsBeforeRedraw(counters = {})
 		{
+			this.currentCounters = projectInvitationCounters(counters);
+
 			return items.map((item) => {
 				const isNewStyles = item.imageName;
-				const counter = counters[item?.params?.counter];
+				const counter = this.currentCounters[item?.params?.counter];
 				const isNewItemWithTag = (item.isNew && item.tag);
 
 				return {
 					...item,
 					version: item.isNew ? 2 : 1,
-					messageCount: counters[item?.params?.counter],
+				messageCount: counter,
 					styles: isNewStyles ? this.getItemStyles(this.showHighlighted(item, counter), isNewItemWithTag) : item.styles,
 				};
 			});

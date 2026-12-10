@@ -15,3 +15,6 @@ $MESS["WDUF_FILES"] = "Files:";
 $MESS["WDUF_FILE_EDIT"] = "Edit";
 $MESS["WDUF_MORE_ACTIONS"] = "More...";
 $MESS["WDUF_PHOTO"] = "Photo:";
+$MESS["DISK_UF_FILE_IS_UNAVAILABLE"] = "File is not available";
+$MESS['DISK_UF_FILE_LOCKED_TEXT'] = 'Locked';
+$MESS['DISK_UF_FILE_MORE_ACTIONS_LABEL'] = 'More actions for file "#FILE_NAME#"';

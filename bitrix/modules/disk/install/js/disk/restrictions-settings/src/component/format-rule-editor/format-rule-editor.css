@@ -1,0 +1,75 @@
+.disk-restrictions-settings-rule-editor__body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+}
+
+.disk-restrictions-settings-rule-editor__field {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.disk-restrictions-settings-rule-editor__group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.disk-restrictions-settings-rule-editor__label {
+	color: var(--ui-color-base-1);
+	padding: 0;
+}
+
+.disk-restrictions-settings-rule-editor__hint {
+	color: var(--ui-color-base-4);
+}
+
+.disk-restrictions-settings-rule-editor__error {
+	color: var(--ui-color-accent-main-alert);
+}
+
+.disk-restrictions-settings-rule-editor__option {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.disk-restrictions-settings-rule-editor__option label {
+	cursor: pointer;
+}
+
+.disk-restrictions-settings-rule-editor__notes {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.disk-restrictions-settings-rule-editor__summary {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	column-gap: var(--ui-space-inline-sm);
+	row-gap: var(--ui-space-stack-2xs);
+	margin: 0;
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-md);
+	border-radius: var(--ui-border-radius-lg);
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.disk-restrictions-settings-rule-editor__summary dd {
+	margin: 0;
+	color: var(--ui-color-base-2);
+	overflow-wrap: anywhere;
+}
+
+.disk-restrictions-settings-rule-editor__actions {
+	display: flex;
+	flex-direction: row;
+	justify-content: flex-end;
+	gap: var(--ui-space-inline-sm);
+}

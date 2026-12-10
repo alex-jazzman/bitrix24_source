@@ -1,8 +1,8 @@
-import { Loc } from 'main.core';
+import { Loc, Text } from 'main.core';
 import { Switcher } from 'ui.vue3.components.switcher';
 import { TextXl } from 'ui.system.typography.vue';
 
-import { SWITCHER_OPTIONS } from '../consts';
+import { buildAccessibleSwitcherOptions } from '../consts';
 
 // @vue/component
 export const PublicAccessHeader = {
@@ -14,9 +14,14 @@ export const PublicAccessHeader = {
 		isToggleBlocked: { type: Boolean, default: false },
 	},
 	emits: ['toggle', 'blockedToggle'],
-	setup()
+	data()
 	{
-		return { SWITCHER_OPTIONS };
+		const titleId = `disk-sharing-public-access-title-${Text.getRandom()}`;
+
+		return {
+			titleId,
+			switcherOptions: buildAccessibleSwitcherOptions(titleId),
+		};
 	},
 	methods: {
 		handleToggle(value)
@@ -40,12 +45,13 @@ export const PublicAccessHeader = {
 				data-testid="disk-sharing-access-public-switcher"
 				:isChecked="isActive"
 				:isDisabled="isDisabled"
-				:options="SWITCHER_OPTIONS"
+				:options="switcherOptions"
 				@check="handleToggle(true)"
 				@uncheck="handleToggle(false)"
 			/>
 			<TextXl
 				tag="div"
+				:id="titleId"
 				className="access-public-block__title"
 			>
 				${Loc.getMessage('DISK_SHARING_ACCESS_POPUP_PUBLIC_SWITCHER_ACTION')}

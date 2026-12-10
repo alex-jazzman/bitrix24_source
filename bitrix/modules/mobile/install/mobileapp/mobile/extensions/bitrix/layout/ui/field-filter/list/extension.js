@@ -128,6 +128,7 @@ jn.define('layout/ui/field-filter/list', (require, exports, module) => {
 				entitySelectors,
 				onOpenField,
 				onApply,
+				analytics,
 				loadFields = loadFilterFields,
 				// a story or a suite reads the values of a field its own way and never reaches the network
 				loadFieldItems,
@@ -192,6 +193,7 @@ jn.define('layout/ui/field-filter/list', (require, exports, module) => {
 				initialRows: currentFilter.rows,
 				onOpenField,
 				onApply: () => onApply?.(),
+				analytics: analytics ?? null,
 			});
 
 			if (this.search !== '')

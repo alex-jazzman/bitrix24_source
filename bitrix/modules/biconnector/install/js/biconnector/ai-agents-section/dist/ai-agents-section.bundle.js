@@ -1,18 +1,137 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, ui_buttons, ui_designTokens_air, ui_iconSet_api_core, ui_iconSet_outline, ui_infoHelper, ui_system_typography, biconnector_apacheSupersetAnalytics) {
+(function (exports, main_core, ui_buttons, ui_designTokens_air, ui_infoHelper, ui_system_typography, biconnector_apacheSupersetAnalytics, ui_system_chip, biconnector_aiAgentConnectionStatus) {
 	'use strict';
 
-	const CardIcon = Object.freeze({
-		prepare_report: ui_iconSet_api_core.Outline.RESUME,
-		configure_dashboard: ui_iconSet_api_core.Outline.GRAPHS_DIAGRAM,
-		work_with_datasets: ui_iconSet_api_core.Outline.DATABASE,
-		describe_metrics: ui_iconSet_api_core.Outline.SPEED_METER,
-		find_anomalies: ui_iconSet_api_core.Outline.SEARCH,
-		explain_trends: ui_iconSet_api_core.Outline.TREND_UP,
-		prepare_insights: ui_iconSet_api_core.Outline.IDEA_LAMP,
-		test_hypotheses: ui_iconSet_api_core.Outline.QUESTION
-	});
+	const EXTENSION_NAME = 'biconnector.ai-agent-connection';
+	const STATUS_CLASS$1 = 'biconnector-ai-agents-external-agent__status';
+	const BUTTON_TEST_ID = 'ai-agents-connect-agent';
+	const STATUS_ROLE = 'external-agent-status';
+	const defaultLoader = () => main_core.Runtime.loadExtension(EXTENSION_NAME);
+	const defaultStatusSource = {
+		read: biconnector_aiAgentConnectionStatus.readConnectionStatus,
+		format: biconnector_aiAgentConnectionStatus.formatValidity
+	};
+	class ExternalAgent {
+		#slot;
+		#loader;
+		#button;
+		#statusNode;
+		#statusSource;
+		#connection = null;
+		#hasPopupStatus = false;
+		#connectionPromise = null;
+		#isDestroyed = false;
+		static mount(slot, loader = defaultLoader, statusSource = defaultStatusSource) {
+			if (!main_core.Type.isElementNode(slot)) {
+				return null;
+			}
+			const agent = new ExternalAgent(slot, loader, statusSource);
+			void agent.#readStatus();
+			return agent;
+		}
+		constructor(slot, loader, statusSource = defaultStatusSource) {
+			this.#slot = slot;
+			this.#loader = loader;
+			this.#statusSource = statusSource;
+			this.#statusNode = main_core.Tag.render`<span class="${STATUS_CLASS$1}" data-role="${STATUS_ROLE}"></span>`;
+			this.#button = this.#createButton();
+			main_core.Dom.clean(this.#slot);
+			main_core.Dom.append(this.#button.render(), this.#slot);
+		}
+		destroy() {
+			this.#isDestroyed = true;
+			this.#connection?.destroy();
+			this.#connection = null;
+			main_core.Dom.clean(this.#slot);
+		}
+		#createButton() {
+			const options = {
+				text: main_core.Loc.getMessage('BICONNECTOR_AI_AGENTS_SECTION_CONNECT_AGENT'),
+				useAirDesign: true,
+				style: ui_buttons.AirButtonStyle.FILLED_WHITE,
+				size: ui_buttons.ButtonSize.MEDIUM,
+				dataset: {
+					testid: BUTTON_TEST_ID
+				},
+				onclick: () => {
+					void this.#open();
+					return {};
+				}
+			};
+			return new ui_buttons.Button(options);
+		}
+		#ensureConnection() {
+			this.#connectionPromise ??= this.#loadConnection();
+			return this.#connectionPromise;
+		}
+		async #loadConnection() {
+			try {
+				const module = await this.#loader();
+				if (this.#isDestroyed || !main_core.Type.isFunction(module?.AiAgentConnection)) {
+					return null;
+				}
+				this.#connection = new module.AiAgentConnection({
+					anchor: this.#button.getContainer(),
+					onStatusChange: status => {
+						this.#hasPopupStatus = true;
+						this.#showStatus(status);
+					}
+				});
+				return this.#connection;
+			} catch {
+				this.#connectionPromise = null;
+				return null;
+			}
+		}
+		async #readStatus() {
+			let status;
+			try {
+				status = await this.#statusSource.read();
+			} catch {
+				return;
+			}
+			if (!this.#hasPopupStatus) {
+				this.#showStatus(status);
+			}
+		}
+		async #open() {
+			(await this.#ensureConnection())?.show();
+		}
+		#showStatus(status) {
+			if (this.#isDestroyed) {
+				return;
+			}
+			const phraseId = status.connected ? 'BICONNECTOR_AI_AGENTS_SECTION_MANAGE_AGENT' : 'BICONNECTOR_AI_AGENTS_SECTION_CONNECT_AGENT';
+			this.#button.setText(main_core.Loc.getMessage(phraseId));
+			this.#renderValidity(status.connected ? this.#formatValidity(status.expiresAt) : null);
+		}
+		#formatValidity(expiresAt) {
+			try {
+				return this.#statusSource.format(expiresAt);
+			} catch {
+				return null;
+			}
+		}
+		#renderValidity(date) {
+			main_core.Dom.clean(this.#statusNode);
+			if (!main_core.Type.isStringFilled(date)) {
+				main_core.Dom.remove(this.#statusNode);
+				return;
+			}
+			const chip = new ui_system_chip.Chip({
+				text: main_core.Loc.getMessage('BICONNECTOR_AI_AGENTS_SECTION_AGENT_CONNECTED_UNTIL', {
+					'#DATE#': date
+				}),
+				design: ui_system_chip.ChipDesign.FilledSuccess,
+				size: ui_system_chip.ChipSize.Sm,
+				rounded: true
+			}).render();
+			main_core.Dom.attr(chip, 'tabindex', null);
+			main_core.Dom.append(chip, this.#statusNode);
+			main_core.Dom.prepend(this.#statusNode, this.#slot);
+		}
+	}
 
 	const LaunchState = Object.freeze({
 		CardPending: 'ai-agents-card-pending',
@@ -103,174 +222,9 @@ this.BX = this.BX || {};
 		return PRESENTATION[state] ?? null;
 	};
 
-	const BACKDROP_PLAYING_CLASS = '--backdrop-playing';
-	const BACKDROP_STILL_CLASS = '--backdrop-still';
-	const MOTION_STOPPED_CLASS = '--motion-stopped';
-	const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
-	const BACKDROP_WAIT = 8000;
-	const Selector$1 = Object.freeze({
-		MotionToggle: '[data-role="motion-toggle"]',
-		BackdropVideo: '[data-role="backdrop-video"]',
-		BackdropSource: '[data-role="backdrop-source"]'
-	});
-	const FOCUS_STOP = 'a[href], button, [tabindex]';
-	class Backdrop {
-		#container;
-		#video = null;
-		#observer = null;
-		#waitId = 0;
-		#isOnScreen = true;
-		#motionQuery = null;
-		#isReducedMotion = false;
-		#motionToggle = null;
-		#isMotionStopped = false;
-		constructor(container) {
-			this.#container = container;
-		}
-		start() {
-			this.#watchReducedMotion();
-			this.#startVideo();
-			this.#startMotionToggle();
-		}
-		destroy() {
-			main_core.Event.unbind(window, 'load', this.#attach);
-			main_core.Event.unbind(document, 'visibilitychange', this.#sync);
-			if (this.#motionQuery !== null) {
-				main_core.Event.unbind(this.#motionQuery, 'change', this.#handleReducedMotion);
-				this.#motionQuery = null;
-			}
-			if (this.#motionToggle !== null) {
-				main_core.Event.unbind(this.#motionToggle, 'click', this.#toggleMotion);
-				this.#motionToggle = null;
-			}
-			clearTimeout(this.#waitId);
-			this.#observer?.disconnect();
-			this.#observer = null;
-			this.#video?.pause();
-			this.#video = null;
-		}
-		#watchReducedMotion() {
-			const query = window.matchMedia?.(REDUCED_MOTION_QUERY) ?? null;
-			if (query === null) {
-				return;
-			}
-			this.#isReducedMotion = query.matches;
-			this.#motionQuery = query;
-			main_core.Event.bind(query, 'change', this.#handleReducedMotion);
-		}
-		#handleReducedMotion = () => {
-			this.#isReducedMotion = this.#motionQuery?.matches === true;
-			if (this.#isReducedMotion) {
-				main_core.Dom.removeClass(this.#container, BACKDROP_PLAYING_CLASS);
-			}
-			this.#sync();
-		};
-		#startVideo() {
-			if (this.#isReducedMotion) {
-				return;
-			}
-			const video = this.#container.querySelector(Selector$1.BackdropVideo);
-			if (!main_core.Type.isElementNode(video) || Backdrop.#sources(video).length === 0) {
-				return;
-			}
-			this.#video = video;
-			main_core.Event.bindOnce(video, 'playing', () => {
-				clearTimeout(this.#waitId);
-				main_core.Dom.removeClass(this.#container, BACKDROP_STILL_CLASS);
-				main_core.Dom.addClass(this.#container, BACKDROP_PLAYING_CLASS);
-			});
-			if (document.readyState === 'complete') {
-				this.#attach();
-				return;
-			}
-			main_core.Event.bindOnce(window, 'load', this.#attach);
-		}
-		#attach = () => {
-			const video = this.#video;
-			if (video === null) {
-				return;
-			}
-			Backdrop.#sources(video).forEach(source => {
-				main_core.Dom.attr(source, 'src', source.dataset.src ?? '');
-			});
-			video.load();
-			main_core.Event.bindOnce(video, 'error', this.#stopWaiting);
-			this.#waitId = setTimeout(this.#stopWaiting, BACKDROP_WAIT);
-			if (this.#isMotionStopped) {
-				video.pause();
-			} else {
-				void video.play().catch(this.#stopWaiting);
-			}
-			this.#watch(video);
-		};
-		static #sources(video) {
-			const sources = [...video.querySelectorAll(Selector$1.BackdropSource)];
-			return sources.filter(source => main_core.Type.isStringFilled(source.dataset.src));
-		}
-		#stopWaiting = () => {
-			clearTimeout(this.#waitId);
-			if (main_core.Dom.hasClass(this.#container, BACKDROP_PLAYING_CLASS)) {
-				return;
-			}
-			this.#keepFocusOut();
-			main_core.Dom.addClass(this.#container, BACKDROP_STILL_CLASS);
-		};
-		#keepFocusOut() {
-			const toggle = this.#motionToggle;
-			if (toggle === null || this.#isMotionStopped || !toggle.contains(document.activeElement)) {
-				return;
-			}
-			const stops = [...this.#container.querySelectorAll(FOCUS_STOP)];
-			stops[stops.indexOf(toggle) + 1]?.focus({
-				preventScroll: true
-			});
-		}
-		#watch(video) {
-			main_core.Event.bind(document, 'visibilitychange', this.#sync);
-			const backdrop = video.parentElement;
-			if (!main_core.Type.isElementNode(backdrop) || !main_core.Type.isFunction(window.IntersectionObserver)) {
-				return;
-			}
-			this.#observer = new IntersectionObserver(entries => {
-				this.#isOnScreen = entries[entries.length - 1]?.isIntersecting === true;
-				this.#sync();
-			});
-			this.#observer.observe(backdrop);
-		}
-		#sync = () => {
-			const video = this.#video;
-			if (video === null) {
-				return;
-			}
-			if (this.#isOnScreen && !document.hidden && !this.#isMotionStopped && !this.#isReducedMotion) {
-				void video.play().catch(() => {});
-				return;
-			}
-			video.pause();
-		};
-		#startMotionToggle() {
-			const toggle = this.#container.querySelector(Selector$1.MotionToggle);
-			if (!main_core.Type.isElementNode(toggle)) {
-				return;
-			}
-			this.#motionToggle = toggle;
-			main_core.Event.bind(toggle, 'click', this.#toggleMotion);
-		}
-		#toggleMotion = () => {
-			this.#isMotionStopped = !this.#isMotionStopped;
-			if (this.#isMotionStopped) {
-				main_core.Dom.addClass(this.#container, MOTION_STOPPED_CLASS);
-			} else {
-				main_core.Dom.removeClass(this.#container, MOTION_STOPPED_CLASS);
-			}
-			main_core.Dom.attr(this.#motionToggle, 'aria-pressed', this.#isMotionStopped ? 'true' : 'false');
-			this.#sync();
-		};
-	}
-
-	const TEMPLATE_CLASS = 'BX.Intranet.Bitrix24.Template';
 	const PANEL_GETTER = 'getRightPanelAiChat';
 	const EXPAND_EVENT = 'onExpand';
+	const COLLAPSE_EVENT = 'onCollapse';
 	const EXPAND_TIMEOUT = 3000;
 	const PanelOutcome = Object.freeze({
 		NoSurface: 'no_surface',
@@ -284,9 +238,9 @@ this.BX = this.BX || {};
 		const surface = candidate;
 		return main_core.Type.isFunction(surface.isExpanded) && main_core.Type.isFunction(surface.preload) && main_core.Type.isFunction(surface.expand) && main_core.Type.isFunction(surface.subscribeOnce) && main_core.Type.isFunction(surface.unsubscribe);
 	};
-	const resolveSurface = () => {
+	const readSurface = host => {
 		try {
-			const template = main_core.Reflection.getClass(TEMPLATE_CLASS);
+			const template = host.BX?.Intranet?.Bitrix24?.Template;
 			if (!main_core.Type.isObject(template) || !main_core.Type.isFunction(template[PANEL_GETTER])) {
 				return null;
 			}
@@ -296,6 +250,18 @@ this.BX = this.BX || {};
 			return null;
 		}
 	};
+	const readTop = host => {
+		try {
+			return host.top;
+		} catch {
+			return null;
+		}
+	};
+	const resolveSurface = (host = window) => {
+		const top = readTop(host);
+		const fromTop = top === null ? null : readSurface(top);
+		return fromTop ?? readSurface(host);
+	};
 	class RightPanel {
 		#surface;
 		#preloadPromise = null;
@@ -304,6 +270,23 @@ this.BX = this.BX || {};
 		}
 		hasSurface() {
 			return this.#surface !== null;
+		}
+		onCollapse(listener) {
+			const surface = this.#surface;
+			if (surface === null) {
+				return () => {};
+			}
+			try {
+				surface.subscribeOnce(COLLAPSE_EVENT, listener);
+			} catch {
+				return () => {};
+			}
+			return () => {
+				try {
+					surface.unsubscribe(COLLAPSE_EVENT, listener);
+				} catch {
+				}
+			};
 		}
 		preload() {
 			if (this.#surface === null) {
@@ -410,14 +393,15 @@ this.BX = this.BX || {};
 
 	const STATUS_CLASS = 'biconnector-ai-agents-status';
 	const CARD_STATE_CLASS = 'biconnector-ai-agents-card-state';
+	const CARD_ACTIVE_CLASS = '--active';
 	const CHAT_URL = '/online/?IM_DIALOG=chat';
-	const Selector = Object.freeze({
+	const Selector$1 = Object.freeze({
 		Card: '[data-role="card"]',
-		CardIcon: '[data-role="card-icon"]',
 		CardState: '[data-role="card-state"]',
 		SectionStatus: '[data-role="section-status"]',
 		SectionAlert: '[data-role="section-alert"]',
-		SectionAction: '[data-role="section-action"]'
+		SectionAction: '[data-role="section-action"]',
+		ExternalAgent: '[data-role="external-agent"]'
 	});
 	const ANALYTICS_CATEGORY = 'ai_agents';
 	const ANALYTICS_SECTION = 'ai_agents_section';
@@ -433,7 +417,7 @@ this.BX = this.BX || {};
 		#container;
 		#availability;
 		#rightPanel;
-		#backdrop;
+		#externalAgent = null;
 		#launchService = new ScenarioLaunch();
 		#cards = [];
 		#statusNode = null;
@@ -442,18 +426,18 @@ this.BX = this.BX || {};
 		#pendingSlot = null;
 		#isLaunching = false;
 		#lastCard = null;
+		#releaseActiveCard = null;
 		constructor(container, params, rightPanel) {
 			this.#container = container;
 			this.#availability = params.availability;
 			this.#rightPanel = rightPanel;
-			this.#statusNode = container.querySelector(Selector.SectionStatus);
-			this.#alertNode = container.querySelector(Selector.SectionAlert);
-			this.#actionNode = container.querySelector(Selector.SectionAction);
-			this.#cards = [...container.querySelectorAll(Selector.Card)];
-			this.#backdrop = new Backdrop(container);
-			this.#renderIcons(params.cardIds);
-			this.#backdrop.start();
+			this.#statusNode = container.querySelector(Selector$1.SectionStatus);
+			this.#alertNode = container.querySelector(Selector$1.SectionAlert);
+			this.#actionNode = container.querySelector(Selector$1.SectionAction);
+			this.#cards = [...container.querySelectorAll(Selector$1.Card)];
 			main_core.Event.bind(this.#container, 'click', this.#handleClick);
+			main_core.Event.bind(window, 'pagehide', this.#releaseCollapse);
+			this.#externalAgent = ExternalAgent.mount(container.querySelector(Selector$1.ExternalAgent));
 		}
 		static init(params, rightPanel = new RightPanel()) {
 			const container = document.getElementById(params?.containerId ?? '');
@@ -462,29 +446,16 @@ this.BX = this.BX || {};
 			}
 			return new AiAgentsSection(container, params, rightPanel);
 		}
-		#renderIcons(cardIds) {
-			const cards = new Map();
-			this.#cards.forEach(card => {
-				cards.set(card.dataset.cardId ?? '', card);
-			});
-			cardIds.forEach(cardId => {
-				const icon = CardIcon[cardId];
-				const slot = cards.get(cardId)?.querySelector(Selector.CardIcon) ?? null;
-				if (!main_core.Type.isStringFilled(icon) || !main_core.Type.isElementNode(slot)) {
-					return;
-				}
-				new ui_iconSet_api_core.Icon({
-					icon
-				}).renderTo(slot);
-			});
-		}
 		destroy() {
 			main_core.Event.unbind(this.#container, 'click', this.#handleClick);
-			this.#backdrop.destroy();
+			main_core.Event.unbind(window, 'pagehide', this.#releaseCollapse);
+			this.#releaseCollapse();
+			this.#externalAgent?.destroy();
+			this.#externalAgent = null;
 		}
 		#handleClick = event => {
 			const target = event.target;
-			const card = target?.closest(Selector.Card) ?? null;
+			const card = target?.closest(Selector$1.Card) ?? null;
 			if (!main_core.Type.isElementNode(card) || this.#isLaunching) {
 				return;
 			}
@@ -522,6 +493,7 @@ this.BX = this.BX || {};
 					this.#showStatus(LaunchState.LaunchPanelFailed, '', answer.chatId);
 					return;
 				}
+				this.#markActive(card);
 				this.#showStatus(LaunchState.LaunchStarted);
 			} catch {
 				this.#showStatus(LaunchState.LaunchFailed);
@@ -529,12 +501,31 @@ this.BX = this.BX || {};
 				this.#stopPending();
 			}
 		}
+		#releaseCollapse = () => {
+			this.#releaseActiveCard?.();
+			this.#releaseActiveCard = null;
+		};
+		#markActive(card) {
+			this.#releaseActiveCard?.();
+			this.#cards.forEach(item => {
+				main_core.Dom.removeClass(item, CARD_ACTIVE_CLASS);
+			});
+			main_core.Dom.addClass(card, CARD_ACTIVE_CLASS);
+			const release = this.#rightPanel.onCollapse(() => {
+				main_core.Dom.removeClass(card, CARD_ACTIVE_CLASS);
+				this.#releaseActiveCard = null;
+			});
+			this.#releaseActiveCard = () => {
+				release();
+				main_core.Dom.removeClass(card, CARD_ACTIVE_CLASS);
+			};
+		}
 		#startPending(card) {
 			this.#isLaunching = true;
 			this.#lastCard = card;
 			this.#tellLaunching(card);
 			this.#showStatus(LaunchState.LaunchStarting);
-			const slot = card.querySelector(Selector.CardState);
+			const slot = card.querySelector(Selector$1.CardState);
 			if (!main_core.Type.isElementNode(slot)) {
 				return;
 			}
@@ -670,13 +661,167 @@ this.BX = this.BX || {};
 		}
 	}
 
+	const Selector = Object.freeze({
+		Art: '[data-role="hero-art"]',
+		Hero: '[data-role="hero"]',
+		Drift: '[data-role="hero-drift"]'
+	});
+	const PointerVar = Object.freeze({
+		X: '--biconnector-ai-agents-nx',
+		Y: '--biconnector-ai-agents-ny'
+	});
+	const REACH_X = 1.4;
+	const REACH_Y = 2.2;
+	const clamp = value => Math.max(-1, Math.min(1, value));
+	class AiAgentsHero {
+		#art;
+		#hero;
+		#layers;
+		#reducedMotion;
+		#frame = 0;
+		#isActive = false;
+		static init(params) {
+			const container = document.getElementById(params?.containerId ?? '');
+			if (!main_core.Type.isElementNode(container)) {
+				return null;
+			}
+			const art = container.querySelector(Selector.Art);
+			const hero = container.querySelector(Selector.Hero);
+			if (art === null || hero === null) {
+				return null;
+			}
+			return new AiAgentsHero(art, hero);
+		}
+		constructor(art, hero) {
+			this.#art = art;
+			this.#hero = hero;
+			this.#layers = [...art.querySelectorAll(Selector.Drift)];
+			this.#reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+			this.#layers.forEach(layer => {
+				main_core.Event.bind(layer, 'animationiteration', this.#finishCycle);
+			});
+			main_core.Event.bind(window, 'mousemove', this.#handleMove, {
+				passive: true
+			});
+			main_core.Event.bind(window, 'blur', this.#reset);
+			main_core.Event.bind(document, 'pointerleave', this.#reset);
+			this.#reducedMotion.addEventListener('change', this.#reset);
+		}
+		destroy() {
+			this.#reset();
+			this.#layers.forEach(layer => {
+				main_core.Event.unbind(layer, 'animationiteration', this.#finishCycle);
+			});
+			main_core.Event.unbind(window, 'mousemove', this.#handleMove);
+			main_core.Event.unbind(window, 'blur', this.#reset);
+			main_core.Event.unbind(document, 'pointerleave', this.#reset);
+			this.#reducedMotion.removeEventListener('change', this.#reset);
+		}
+		#finishCycle = event => {
+			if (!this.#isActive) {
+				event.currentTarget.style.animationPlayState = 'paused';
+			}
+		};
+		#handleMove = event => {
+			if (this.#reducedMotion.matches || this.#frame !== 0) {
+				return;
+			}
+			this.#frame = requestAnimationFrame(() => {
+				this.#frame = 0;
+				this.#follow(event.clientX, event.clientY);
+			});
+		};
+		#follow(x, y) {
+			const art = this.#art.getBoundingClientRect();
+			if (art.width === 0 || art.height === 0) {
+				return;
+			}
+			const hero = this.#hero.getBoundingClientRect();
+			const isOverHero = x >= hero.left && x <= hero.right && y >= hero.top && y <= hero.bottom;
+			if (!isOverHero) {
+				this.#reset();
+				return;
+			}
+			if (!this.#isActive) {
+				this.#isActive = true;
+				this.#setPlayState('running');
+			}
+			const shiftX = clamp((x - (art.left + art.width / 2)) / (art.width * REACH_X));
+			const shiftY = clamp((y - (art.top + art.height / 2)) / (art.height * REACH_Y));
+			this.#art.style.setProperty(PointerVar.X, String(shiftX));
+			this.#art.style.setProperty(PointerVar.Y, String(shiftY));
+		}
+		#reset = () => {
+			if (this.#frame !== 0) {
+				cancelAnimationFrame(this.#frame);
+				this.#frame = 0;
+			}
+			this.#art.style.setProperty(PointerVar.X, '0');
+			this.#art.style.setProperty(PointerVar.Y, '0');
+			this.#isActive = false;
+			if (this.#reducedMotion.matches) {
+				this.#setPlayState('paused');
+			}
+		};
+		#setPlayState(state) {
+			this.#layers.forEach(layer => {
+				layer.style.animationPlayState = state;
+			});
+		}
+	}
+
+	const LABELS_TOP = 30;
+	const findSlider = frameWindow => {
+		try {
+			const manager = frameWindow.top?.BX?.SidePanel?.Instance;
+			if (!main_core.Type.isFunction(manager?.getSliderByWindow)) {
+				return null;
+			}
+			return manager.getSliderByWindow(frameWindow) ?? null;
+		} catch {
+			return null;
+		}
+	};
+	class AiAgentsSliderFrame {
+		static adapt(params, frameWindow = window) {
+			const slider = findSlider(frameWindow);
+			if (slider === null) {
+				return false;
+			}
+			if (main_core.Type.isNumber(params?.width) && params.width > 0) {
+				slider.setWidth(params.width);
+				slider.adjustLayout();
+			}
+			main_core.Dom.style(slider.getContainer(), {
+				background: 'transparent',
+				boxShadow: 'none'
+			});
+			main_core.Dom.style(slider.getLabelsContainer(), 'top', `${LABELS_TOP}px`);
+			return true;
+		}
+	}
+
+	const CardIcon = Object.freeze({
+		prepare_report: 'report',
+		configure_dashboard: 'dashboard',
+		work_with_datasets: 'datasets',
+		describe_metrics: 'metrics',
+		find_anomalies: 'anomalies',
+		explain_trends: 'dynamics',
+		prepare_insights: 'conclusions',
+		test_hypotheses: 'hypotheses'
+	});
+
+	exports.AiAgentsHero = AiAgentsHero;
 	exports.AiAgentsSection = AiAgentsSection;
+	exports.AiAgentsSliderFrame = AiAgentsSliderFrame;
 	exports.Availability = Availability;
 	exports.CardIcon = CardIcon;
 	exports.LaunchState = LaunchState;
 	exports.PanelOutcome = PanelOutcome;
 	exports.RightPanel = RightPanel;
 	exports.StatusAction = StatusAction;
+	exports.resolveSurface = resolveSurface;
 
-})(this.BX.BIConnector = this.BX.BIConnector || {}, BX, BX.UI, window, BX.UI.IconSet, window, BX.UI, BX.UI.System.Typography, BX.BIConnector);
+})(this.BX.BIConnector = this.BX.BIConnector || {}, BX, BX.UI, window, BX.UI, BX.UI.System.Typography, BX.BIConnector, BX.UI.System.Chip, BX.BIConnector);
 //# sourceMappingURL=ai-agents-section.bundle.js.map

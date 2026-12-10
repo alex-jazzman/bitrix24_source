@@ -5,7 +5,7 @@ import { Text as TypographyText } from 'ui.system.typography';
 
 import { withTimeout } from '../api';
 import { EXISTING_RUNS_WARNING_OUTCOME } from '../constants';
-import type { ExistingRunsWarningOutcome } from '../types';
+import { type ExistingRunsWarningOutcome } from '../types';
 
 const DIALOG_EXTENSION = 'ui.system.dialog';
 const DIALOG_WIDTH = 480;
@@ -48,7 +48,7 @@ const loadDialogClass = async (): Promise<Function> => {
 
 	if (!Type.isFunction(Dialog))
 	{
-		throw new Error(`${DIALOG_EXTENSION} is loaded but exports no Dialog`);
+		throw new TypeError(`${DIALOG_EXTENSION} is loaded but exports no Dialog`);
 	}
 
 	return Dialog;

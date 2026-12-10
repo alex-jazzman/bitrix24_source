@@ -1,6 +1,7 @@
 import { Core } from 'im.v2.application.core';
 
 export { TariffManager } from './tariff';
+export { VideoNoteDownloadManager } from './classes/video-note-download';
 
 export const Feature = {
 	chatV2: 'chatV2',
@@ -37,6 +38,7 @@ export const Feature = {
 	isCopilotFileUploadAvailable: 'isCopilotFileUploadAvailable',
 	isTaskCardAvailable: 'isMountedTasksCardAvailable',
 	isBitrixGptV2Available: 'isBitrixGptV2Available',
+	isBitrixGptResearchAvailable: 'isBitrixGptResearchAvailable',
 	isBitrixGptStopGenerationAvailable: 'isBitrixGptStopGenerationAvailable',
 	isCopilotDraftChatAvailable: 'isCopilotDraftChatAvailable',
 	isAddingUserByMentionAvailable: 'isAddingUserByMentionAvailable',
@@ -49,7 +51,9 @@ export const Feature = {
 	isCopilotWebSearchAllowedByTariff: 'isCopilotWebSearchAllowedByTariff',
 	isAiAssistantFeedbackAvailable: 'isAiAssistantFeedbackAvailable',
 	isAiAssistantRegenerateAvailable: 'isAiAssistantRegenerateAvailable',
+	isAiAssistantRegenerateSignalsReady: 'isAiAssistantRegenerateSignalsReady',
 	isAiAssistantAgentModeAvailable: 'isAiAssistantAgentModeAvailable',
+	isAiRequestTemplatesAvailable: 'isAiRequestTemplatesAvailable',
 	isChatFoldersWebAvailable: 'isChatFoldersWebAvailable',
 	isChatShellNavigationWebAvailable: 'isChatShellNavigationWebAvailable',
 	isAttachToCollabV2Available: 'isAttachChatToProjectAvailable',
@@ -61,8 +65,11 @@ export const Feature = {
 	isMessageFormBlockAvailable: 'isMessageFormBlockAvailable',
 	isMessageFileAudioBlockAvailable: 'isMessageFileAudioBlockAvailable',
 	isBitrixGptScrollPinAvailable: 'isBitrixGptScrollPinAvailable',
+	isGuestOutgoingCallAvailable: 'isGuestOutgoingCallAvailable',
+	isGuestOutgoingPrivateCallAvailable: 'isGuestOutgoingPrivateCallAvailable',
 	isChatBotCommandsAvailable: 'isChatBotCommandsAvailable',
 	isUploadCaptionMentionsFormatAvailable: 'isUploadCaptionMentionsFormatAvailable',
+	isEmojiSearchAvailable: 'isEmojiSearchAvailable',
 	isBackgroundAudioPlaybackAvailable: 'isBackgroundAudioPlaybackAvailable',
 	isVideoNotePlaybackRateAvailable: 'isVideoNotePlaybackRateAvailable',
 	isMentionInstantSearchAvailable: 'isMentionInstantSearchAvailable',
@@ -71,8 +78,18 @@ export const Feature = {
 	isVoiceMessageRecordingAvailable: 'isVoiceMessageRecordingAvailable',
 	isEditMessageFilesAvailable: 'isEditMessageFilesAvailable',
 	isVibecodeAppOpenButtonAvailable: 'isVibecodeAppOpenButtonAvailable',
+	isScheduledMessagesAvailable: 'isScheduledMessagesAvailable',
+	isVibecodeAppChatBannerAvailable: 'isVibecodeAppChatBannerAvailable',
+	messageSearchAvailable: 'messageSearchAvailable',
 	isForwardMultipleRecipientsAvailable: 'isForwardMultipleRecipientsAvailable',
 	isChatThreadsAvailable: 'isChatThreadsAvailable',
+	isFolderMuteAvailable: 'isFolderMuteAvailable',
+	isCheckInAvailable: 'isCheckInAvailable',
+	isFolderScopedPinsAvailable: 'isFolderScopedPinsAvailable',
+	isPersonalPinAvailable: 'isPersonalPinAvailable',
+	isVideoNoteDownloadAvailable: 'isVideoNoteDownloadAvailable',
+	isQuickActionsAvailable: 'isQuickActionsAvailable',
+	isReadAllButtonAvailable: 'isReadAllButtonAvailable',
 };
 
 export const FeatureManager = {

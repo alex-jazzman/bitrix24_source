@@ -139,7 +139,7 @@ export class HtmlFormatter extends Formatter
 		return ['img', 'br', 'hr', 'input'].includes(source.tagName.toLowerCase());
 	}
 
-	getDefaultUnknownNodeCallback(options): (UnknownNodeCallbackOptions) => NodeFormatter | null
+	getDefaultUnknownNodeCallback(options): (unknownNodeOptions: UnknownNodeCallbackOptions) => NodeFormatter | null
 	{
 		return () => {
 			return new NodeFormatter({

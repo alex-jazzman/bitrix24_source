@@ -224,6 +224,8 @@
 .sign-b2e-document-setup__document-block_edit-title-btn {
 	display: inline-block;
 	background: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='13' fill='none' viewBox='0 0 10 10'%3E%3Cpath fill='%23a8adb4' fill-rule='evenodd' d='M6.451.365a1.25 1.25 0 0 1 1.767.001L9 1.148a1.25 1.25 0 0 1 .002 1.766L3.583 8.357a1.55 1.55 0 0 1-.742.415L.8 9.253a.65.65 0 0 1-.772-.818l.59-1.985a1.55 1.55 0 0 1 .391-.655zm.989.779a.15.15 0 0 0-.212 0l-.627.625.997.996.624-.627a.15.15 0 0 0 0-.212zm-.618 2.4-1-.998-3.754 3.747 1.011 1.011zm-5.518 4.46.21-.709.534.534z' clip-rule='evenodd'/%3E%3C/svg%3E") center no-repeat;
+	border: none;
+	padding: 0;
 	cursor: pointer;
 	margin-left: 5px;
 	opacity: 0;
@@ -237,6 +239,17 @@
 .sign-b2e-document-setup__document-block:hover .sign-b2e-document-setup__document-block_edit-title-btn {
 	opacity: 1;
 	pointer-events: auto;
+}
+
+/**
+ * Appearing on hover stays a visual trick: the button itself is always in the Tab order, so the
+ * keyboard makes it visible and clickable on its own.
+ */
+.sign-b2e-document-setup__document-block_edit-title-btn:focus-visible {
+	opacity: 1;
+	pointer-events: auto;
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
 }
 
 .sign-b2e-document-setup__title-editor {
@@ -294,6 +307,23 @@
 
 .sign-b2e-document-setup__title-editor_ok-btn.ui-btn-wait:before {
 	display: none;
+}
+
+/**
+ * The discard control is a button now: the reset keeps the icon where it was, the default
+ * background, border and centring of a button would move and frame it.
+ */
+.sign-b2e-document-setup__title-editor_discard-btn {
+	background-color: transparent;
+	border: none;
+	font: inherit;
+	text-align: inherit;
+	cursor: pointer;
+}
+
+.sign-b2e-document-setup__title-editor_discard-btn:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
 }
 
 .sign-b2e-document-setup__title-editor_discard-btn:before {

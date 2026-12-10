@@ -1,5 +1,6 @@
 /* eslint-disable */
 type IncomingCallMountProps = BX.Call.Store.IncomingCallParams & {
+	callId?: string | number;
 	languageId?: string;
 	lang?: string;
 	title?: string;
@@ -10,6 +11,7 @@ interface MountResult {
 }
 
 interface IncomingCallConfig {
+	callId?: string | number;
 	callType?: string;
 	callerName?: string;
 	callerAvatar?: string;

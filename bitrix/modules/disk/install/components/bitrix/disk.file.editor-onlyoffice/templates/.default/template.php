@@ -13,6 +13,7 @@
 /** @var string $componentPath */
 /** @var BaseComponent $component */
 
+use Bitrix\Disk\Internal\Integration\Im\MessengerPageLauncher;
 use Bitrix\Disk\Internals\BaseComponent;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main;
@@ -51,10 +52,20 @@ Extension::load([
 	'ui.icon-set.main',
 	'disk.onlyoffice-promo-actions',
 	'disk.url-cleaner',
+	'ui.a11y',
 ]);
 
 $helpUrl = \Bitrix\UI\InfoHelper::getUrl('/widget2/', byLang: true);
 $frameOpenUrl = (new Bitrix\Main\Web\Uri($helpUrl))->addParams(['action' => 'open'])->getUri();
+
+// A view opened on a page of its own needs a messenger of the page for a chat from the access popup;
+// the editor, marked by the save status, opens the chat in a new tab instead.
+$messengerLauncher = new MessengerPageLauncher();
+$shouldLaunchMessenger = $messengerLauncher->shouldLaunch($arResult['HEADER_COMPOSITION'] ?? null);
+if ($shouldLaunchMessenger)
+{
+	Extension::load($messengerLauncher->getExtensions());
+}
 
 $isSignPlaceholdersEnabled = ($arResult['SIGN_PLACEHOLDERS_ENABLED'] ?? false) === true;
 if ($isSignPlaceholdersEnabled)
@@ -102,8 +113,11 @@ $GLOBALS['APPLICATION']->SetTitle($arResult['OBJECT']['NAME']);
 
 </style>
 <div data-id="<?= $containerId ?>-wrapper">
-	<div data-id="<?= $containerId ?>-header" class="disk-document-header-container"></div>
-	<div data-id="<?= $containerId ?>" class="disk-fe-office-editor-box">
+	<a class="disk-fe-skip-link" href="#<?= $containerId ?>-content">
+		<?= Loc::getMessage('DISK_FILE_EDITOR_ONLYOFFICE_SKIP_TO_CONTENT') ?>
+	</a>
+	<div data-id="<?= $containerId ?>-header" class="disk-document-header-container" role="banner"></div>
+	<div data-id="<?= $containerId ?>" class="disk-fe-office-editor-box" id="<?= $containerId ?>-content" tabindex="-1">
 		<div id="<?= $containerId ?>-editor" data-id="<?= $containerId ?>-editor"></div>
 	</div>
 </div>
@@ -129,6 +143,15 @@ $GLOBALS['APPLICATION']->SetTitle($arResult['OBJECT']['NAME']);
 		presenceConfig: <?= Json::encode($arResult['PRESENCE_CONFIG'] ?? ['enabled' => false]) ?>,
         linkToEdit: '<?= $arResult['EDITOR']['ALLOW_EDIT'] ? $arResult['LINK_TO_EDIT'] : '' ?>',
         linkToView: '<?= $arResult['LINK_OPEN_NEW_WINDOW'] ?>',
+		<?php if (is_array($arResult['SHORT_LINK'] ?? null)): ?>
+		// The short public address the opening stays on; editing is posted to it.
+		shortLink: <?= Json::encode([
+			'url' => $arResult['SHORT_LINK']['URL'],
+			'code' => $arResult['SHORT_LINK']['CODE'],
+			'editOperation' => $arResult['SHORT_LINK']['EDIT_OPERATION'],
+			'sessid' => bitrix_sessid(),
+		]) ?>,
+		<?php endif ?>
         linkToDownload: '<?= $arResult['LINK_TO_DOWNLOAD'] ?>',
 		documentSession: {
 			id: <?= $arResult['DOCUMENT_SESSION']['ID'] ?>,
@@ -163,6 +186,8 @@ $GLOBALS['APPLICATION']->SetTitle($arResult['OBJECT']['NAME']);
 	new BX.Sign.V2.B2e.PlaceholdersWidget().show();
 	<?php endif; ?>
 </script>
+<?php
+?>
 <script>
 	BX.Helper.init({
 		frameOpenUrl: '<?=$frameOpenUrl?>',
@@ -170,3 +195,8 @@ $GLOBALS['APPLICATION']->SetTitle($arResult['OBJECT']['NAME']);
 		isNewHelpdesk: '<?= \Bitrix\Main\Config\Option::get('intranet', 'isNewHelpdesk', 'N') === 'Y' ? 'Y' : 'N' ?>',
 	});
 </script>
+<?php if ($shouldLaunchMessenger): ?>
+<script>
+	<?= $messengerLauncher->getScript() ?>
+</script>
+<?php endif ?>

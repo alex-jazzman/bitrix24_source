@@ -635,6 +635,7 @@ this.BX = this.BX || {};
 		#title = null;
 		#description = null;
 		#counter = null;
+		#counterLabel = null;
 		#previousArrow = null;
 		#actions = null;
 		#clipShape = null;
@@ -722,11 +723,19 @@ this.BX = this.BX || {};
 		}
 		#focusCard() {
 			const container = this.#popup?.getPopupContainer();
-			if (container) {
-				ui_a11y.FocusNavigator.focusContainer(container, {
+			if (!container) {
+				return;
+			}
+			const primary = this.#actions?.querySelector('.biconnector-dashboard-onboarding__button.--filled');
+			if (primary) {
+				ui_a11y.FocusNavigator.focusTarget(primary, {
 					preventScroll: true
 				});
+				return;
 			}
+			ui_a11y.FocusNavigator.focusContainer(container, {
+				preventScroll: true
+			});
 		}
 		#restoreFocus() {
 			const opener = this.#opener;
@@ -960,8 +969,10 @@ this.BX = this.BX || {};
 			<span
 				class="biconnector-dashboard-onboarding__counter"
 				data-testid="biconnector-dashboard-onboarding-counter"
+				aria-hidden="true"
 			></span>
 		`;
+			this.#counterLabel = main_core.Tag.render`<visually-hidden></visually-hidden>`;
 			this.#previousArrow = this.#renderArrow('prev');
 			const nextArrow = this.#renderArrow('next');
 			main_core.Event.bind(this.#previousArrow, 'click', () => {
@@ -975,6 +986,7 @@ this.BX = this.BX || {};
 			<div class="biconnector-dashboard-onboarding__pagination">
 				${this.#previousArrow}
 				${this.#counter}
+				${this.#counterLabel}
 				${nextArrow}
 			</div>
 		`;
@@ -987,6 +999,10 @@ this.BX = this.BX || {};
 				return;
 			}
 			this.#setText(this.#counter, `${pagination.current} / ${pagination.total}`);
+			this.#setText(this.#counterLabel, main_core.Loc.getMessage('BICONNECTOR_DASHBOARD_ONBOARDING_COUNTER_ARIA', {
+				'#CURRENT#': String(pagination.current),
+				'#TOTAL#': String(pagination.total)
+			}) ?? '');
 			if (this.#previousArrow) {
 				this.#previousArrow.setAttribute('aria-disabled', String(pagination.current <= 1));
 			}
@@ -1088,6 +1104,7 @@ this.BX = this.BX || {};
 			this.#title = null;
 			this.#description = null;
 			this.#counter = null;
+			this.#counterLabel = null;
 			this.#previousArrow = null;
 			this.#actions = null;
 			this.#clipShape = null;
@@ -1117,11 +1134,14 @@ this.BX = this.BX || {};
 				return;
 			}
 			const phrasePrefix = `BICONNECTOR_DASHBOARD_ONBOARDING_STEP_${stepId.toUpperCase()}`;
+			const replacements = {
+				'#AGENT_NAME#': getAgentName()
+			};
 			steps.push({
 				id: stepId,
 				target,
-				title: main_core.Loc.getMessage(`${phrasePrefix}_TITLE`) ?? '',
-				text: main_core.Loc.getMessage(`${phrasePrefix}_TEXT`) ?? '',
+				title: getMessage(`${phrasePrefix}_TITLE`, replacements),
+				text: getMessage(`${phrasePrefix}_TEXT`, replacements),
 				side: StepSide[stepId],
 				image: StepImage[stepId]
 			});
@@ -1130,6 +1150,14 @@ this.BX = this.BX || {};
 	}
 	function isVisible(node) {
 		return node.offsetParent !== null || window.getComputedStyle(node).position === 'fixed';
+	}
+	function getMessage(key, replacements) {
+		const versioned = `${key}_MSGVER_1`;
+		return main_core.Loc.getMessage(main_core.Loc.hasMessage(versioned) ? versioned : key, replacements) ?? '';
+	}
+	function getAgentName() {
+		const name = main_core.Extension.getSettings('biconnector.dashboard-onboarding').get('agentName');
+		return main_core.Type.isStringFilled(name) ? name : '';
 	}
 
 	class EmbedTarget {

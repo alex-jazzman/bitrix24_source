@@ -1,0 +1,14 @@
+.tasks-field-reminders-recipients-hint {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.tasks-field-reminders-recipients-hint-row {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	white-space: nowrap;
+	--ui-icon-set__icon-size: 18px;
+	--ui-icon-set__icon-color: currentColor;
+}

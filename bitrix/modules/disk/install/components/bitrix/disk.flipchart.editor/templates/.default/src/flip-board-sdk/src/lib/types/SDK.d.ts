@@ -21,9 +21,10 @@ export interface JWTParams {
 export declare enum AccessLevel {
     private = "private",
     readonly = "readonly",
+    commentable = "commentable",
     editable = "editable"
 }
-export interface UIParams {
+interface UIParams {
     colorTheme?: 'flipOriginLight' | 'flipBitrixLight';
     compactHeader: boolean;
     openTemplatesModal?: boolean;
@@ -31,9 +32,11 @@ export interface UIParams {
     dashboardFlow?: DashboardFlow;
     exportAsFile?: boolean;
     spinner?: 'circular' | 'default';
+    logoUrl?: string;
     userKickable?: boolean;
     confirmUserKick?: boolean;
     scrollToElement?: string;
+    linkedCommentId?: string;
     shareElementSocials?: ShareElementSocial[];
     features?: {
         shareElementInSocials?: boolean;

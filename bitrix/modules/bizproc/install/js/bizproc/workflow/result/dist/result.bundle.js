@@ -2,159 +2,138 @@
 this.BX = this.BX || {};
 this.BX.Bizproc = this.BX.Bizproc || {};
 this.BX.Bizproc.Workflow = this.BX.Bizproc.Workflow || {};
-(function (exports,main_core,bizproc_types) {
+(function (exports, main_core, ui_system_typography, bizproc_types) {
 	'use strict';
 
-	let _ = t => t,
-	  _t,
-	  _t2,
-	  _t3;
-	var _LENGTH_LIMIT = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("LENGTH_LIMIT");
-	var _status = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("status");
-	var _text = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("text");
-	var _node = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("node");
-	var _renderBBCodeResult = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("renderBBCodeResult");
-	var _renderNoRightResult = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("renderNoRightResult");
-	var _renderCollapsedResult = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("renderCollapsedResult");
-	var _replaceBrTag = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("replaceBrTag");
-	var _clearTags = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("clearTags");
-	var _replaceNewLine = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("replaceNewLine");
-	var _handleExpandResult = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("handleExpandResult");
-	var _isNoRightResult = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("isNoRightResult");
-	var _isNeedCollapse = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("isNeedCollapse");
 	class WorkflowResult {
-	  // 80 symbols without length of "...etc."
-
-	  constructor(data) {
-	    Object.defineProperty(this, _isNeedCollapse, {
-	      value: _isNeedCollapse2
-	    });
-	    Object.defineProperty(this, _isNoRightResult, {
-	      value: _isNoRightResult2
-	    });
-	    Object.defineProperty(this, _handleExpandResult, {
-	      value: _handleExpandResult2
-	    });
-	    Object.defineProperty(this, _replaceNewLine, {
-	      value: _replaceNewLine2
-	    });
-	    Object.defineProperty(this, _clearTags, {
-	      value: _clearTags2
-	    });
-	    Object.defineProperty(this, _replaceBrTag, {
-	      value: _replaceBrTag2
-	    });
-	    Object.defineProperty(this, _renderCollapsedResult, {
-	      value: _renderCollapsedResult2
-	    });
-	    Object.defineProperty(this, _renderNoRightResult, {
-	      value: _renderNoRightResult2
-	    });
-	    Object.defineProperty(this, _renderBBCodeResult, {
-	      value: _renderBBCodeResult2
-	    });
-	    Object.defineProperty(this, _status, {
-	      writable: true,
-	      value: void 0
-	    });
-	    Object.defineProperty(this, _text, {
-	      writable: true,
-	      value: void 0
-	    });
-	    Object.defineProperty(this, _node, {
-	      writable: true,
-	      value: null
-	    });
-	    babelHelpers.classPrivateFieldLooseBase(this, _status)[_status] = data.status;
-	    babelHelpers.classPrivateFieldLooseBase(this, _text)[_text] = main_core.Type.isStringFilled(data.text) ? data.text : '';
-	  }
-	  render() {
-	    if (!main_core.Type.isNil(babelHelpers.classPrivateFieldLooseBase(this, _node)[_node])) {
-	      return babelHelpers.classPrivateFieldLooseBase(this, _node)[_node];
-	    }
-	    let result = '';
-	    switch (babelHelpers.classPrivateFieldLooseBase(this, _status)[_status]) {
-	      case bizproc_types.WorkflowResultStatus.BB_CODE_RESULT:
-	        result = babelHelpers.classPrivateFieldLooseBase(this, _renderBBCodeResult)[_renderBBCodeResult]();
-	        break;
-	      case bizproc_types.WorkflowResultStatus.NO_RIGHTS_RESULT:
-	        result = babelHelpers.classPrivateFieldLooseBase(this, _renderNoRightResult)[_renderNoRightResult]();
-	        break;
-	      default:
-	        result = babelHelpers.classPrivateFieldLooseBase(this, _text)[_text];
-	    }
-	    const cleanedResult = babelHelpers.classPrivateFieldLooseBase(this, _replaceNewLine)[_replaceNewLine](babelHelpers.classPrivateFieldLooseBase(this, _clearTags)[_clearTags](babelHelpers.classPrivateFieldLooseBase(this, _replaceBrTag)[_replaceBrTag](result)));
-	    babelHelpers.classPrivateFieldLooseBase(this, _node)[_node] = main_core.Tag.render(_t || (_t = _`
-			<div class="bp-workflow-result">
-				${0}
-				<span class="bp-workflow-result-full">
-					${0}
-				</span>
-			</div>
-		`), babelHelpers.classPrivateFieldLooseBase(this, _isNeedCollapse)[_isNeedCollapse](cleanedResult) ? babelHelpers.classPrivateFieldLooseBase(this, _renderCollapsedResult)[_renderCollapsedResult](cleanedResult) : null, result);
-	    if (babelHelpers.classPrivateFieldLooseBase(this, _isNoRightResult)[_isNoRightResult]()) {
-	      main_core.Dom.addClass(babelHelpers.classPrivateFieldLooseBase(this, _node)[_node], 'no-rights');
-	    }
-	    if (!babelHelpers.classPrivateFieldLooseBase(this, _isNeedCollapse)[_isNeedCollapse](cleanedResult)) {
-	      babelHelpers.classPrivateFieldLooseBase(this, _handleExpandResult)[_handleExpandResult]();
-	    }
-	    BX.UI.Hint.init(babelHelpers.classPrivateFieldLooseBase(this, _node)[_node]);
-	    return babelHelpers.classPrivateFieldLooseBase(this, _node)[_node];
-	  }
-	  renderTo(container) {
-	    if (main_core.Type.isDomNode(container)) {
-	      main_core.Dom.append(this.render(), container);
-	    }
-	  }
-	}
-	function _renderBBCodeResult2() {
-	  return `${main_core.Loc.getMessage('BP_JS_WF_RESULT_VALUE')}<br>${babelHelpers.classPrivateFieldLooseBase(this, _text)[_text]}`;
-	}
-	function _renderNoRightResult2() {
-	  return `
+		static #LENGTH_LIMIT = 74; // 80 symbols without length of "...etc."
+		#status;
+		#text;
+		#node = null;
+		#useAirDesign;
+		constructor(data, options = {}) {
+			this.#status = data.status;
+			this.#text = main_core.Type.isStringFilled(data.text) ? data.text : '';
+			this.#useAirDesign = options?.useAirDesign === true;
+		}
+		render() {
+			if (!main_core.Type.isNil(this.#node)) {
+				return this.#node;
+			}
+			let result = '';
+			switch (this.#status) {
+				case bizproc_types.WorkflowResultStatus.BB_CODE_RESULT:
+					result = this.#renderBBCodeResult();
+					break;
+				case bizproc_types.WorkflowResultStatus.NO_RIGHTS_RESULT:
+					result = this.#renderNoRightResult();
+					break;
+				default:
+					result = this.#text;
+			}
+			const cleanedResult = this.#replaceNewLine(this.#clearTags(this.#replaceBrTag(result)));
+			if (this.#useAirDesign) {
+				this.#node = this.#renderAir(result, cleanedResult);
+			} else {
+				this.#node = main_core.Tag.render`
+				<div class="bp-workflow-result">
+					${this.#isNeedCollapse(cleanedResult) ? this.#renderCollapsedResult(cleanedResult) : null}
+					<span class="bp-workflow-result-full">
+						${result}
+					</span>
+				</div>
+			`;
+			}
+			if (this.#isNoRightResult()) {
+				main_core.Dom.addClass(this.#node, 'no-rights');
+			}
+			if (!this.#isNeedCollapse(cleanedResult)) {
+				this.#handleExpandResult();
+			}
+			BX.UI.Hint.init(this.#node);
+			return this.#node;
+		}
+		renderTo(container) {
+			if (main_core.Type.isDomNode(container)) {
+				main_core.Dom.append(this.render(), container);
+			}
+		}
+		#renderBBCodeResult() {
+			return `${main_core.Loc.getMessage('BP_JS_WF_RESULT_VALUE')}<br>${this.#text}`;
+		}
+		#renderNoRightResult() {
+			return `
 			${main_core.Loc.getMessage('BP_JS_WF_RESULT_NO_RIGHTS_VIEW')} 
 			<span data-hint="${main_core.Loc.getMessage('BP_JS_WF_RESULT_NO_RIGHTS_TOOLTIP')}"></span>
 		`;
-	}
-	function _renderCollapsedResult2(result) {
-	  const collapsedResult = result.slice(0, babelHelpers.classPrivateFieldLooseBase(this.constructor, _LENGTH_LIMIT)[_LENGTH_LIMIT]);
-	  return main_core.Tag.render(_t2 || (_t2 = _`
+		}
+		#renderCollapsedResult(result) {
+			const collapsedResult = result.slice(0, this.constructor.#LENGTH_LIMIT);
+			return main_core.Tag.render`
 			<span class="bp-workflow-result-collapsed">
-				${0}
+				${main_core.Text.encode(collapsedResult)}
 				...
-				<a href="#" onclick="${0}">
-					${0}
+				<a href="#" onclick="${this.#handleExpandResult.bind(this)}">
+					${main_core.Loc.getMessage('BP_JS_WF_RESULT_MORE')}
 				</a>
 			</span>
-		`), main_core.Text.encode(collapsedResult), babelHelpers.classPrivateFieldLooseBase(this, _handleExpandResult)[_handleExpandResult].bind(this), main_core.Loc.getMessage('BP_JS_WF_RESULT_MORE'));
+		`;
+		}
+		#renderAir(result, cleanedResult) {
+			const node = main_core.Tag.render`<div class="bp-workflow-result --air"></div>`;
+			if (this.#isNeedCollapse(cleanedResult)) {
+				main_core.Dom.append(this.#renderAirCollapsedResult(cleanedResult), node);
+			}
+
+			// the result comes as markup: a link to the document, line breaks, the hint of no rights
+			const fullResult = ui_system_typography.Text.render('', {
+				size: 'sm',
+				wrap: 'break-words',
+				className: 'bp-workflow-result__full'
+			});
+			main_core.Dom.append(main_core.Tag.render`<span>${result}</span>`, fullResult);
+			main_core.Dom.append(fullResult, node);
+			return node;
+		}
+		#renderAirCollapsedResult(result) {
+			const collapsedResult = ui_system_typography.Text.render(result.slice(0, this.constructor.#LENGTH_LIMIT), {
+				size: 'sm',
+				wrap: 'break-words',
+				className: 'bp-workflow-result__collapsed'
+			});
+			// the ellipsis is a node of its own, as in the legacy view: the text and its nodes stay the same
+			collapsedResult.append('...');
+			main_core.Dom.append(main_core.Tag.render`
+				<a href="#" class="bp-workflow-result__more" onclick="${this.#handleExpandResult.bind(this)}">
+					${main_core.Text.encode(main_core.Loc.getMessage('BP_JS_WF_RESULT_MORE'))}
+				</a>
+			`, collapsedResult);
+			return collapsedResult;
+		}
+		#replaceBrTag(text) {
+			return text.replaceAll(/(<br\s?\/?>)+/gm, ' ');
+		}
+		#clearTags(text) {
+			return main_core.Tag.render`<span>${text}</span>`.textContent;
+		}
+		#replaceNewLine(text) {
+			return text.replaceAll(/\n+/gm, ' ');
+		}
+		#handleExpandResult(event) {
+			if (event) {
+				event.preventDefault();
+			}
+			main_core.Dom.addClass(this.#node, '--expanded');
+		}
+		#isNoRightResult() {
+			return this.#status === bizproc_types.WorkflowResultStatus.NO_RIGHTS_RESULT;
+		}
+		#isNeedCollapse(result) {
+			return result.length > this.constructor.#LENGTH_LIMIT;
+		}
 	}
-	function _replaceBrTag2(text) {
-	  return text.replaceAll(/(<br\s?\/?>)+/gm, ' ');
-	}
-	function _clearTags2(text) {
-	  return main_core.Tag.render(_t3 || (_t3 = _`<span>${0}</span>`), text).textContent;
-	}
-	function _replaceNewLine2(text) {
-	  return text.replaceAll(/\n+/gm, ' ');
-	}
-	function _handleExpandResult2(event) {
-	  if (event) {
-	    event.preventDefault();
-	  }
-	  main_core.Dom.addClass(babelHelpers.classPrivateFieldLooseBase(this, _node)[_node], '--expanded');
-	}
-	function _isNoRightResult2() {
-	  return babelHelpers.classPrivateFieldLooseBase(this, _status)[_status] === bizproc_types.WorkflowResultStatus.NO_RIGHTS_RESULT;
-	}
-	function _isNeedCollapse2(result) {
-	  return result.length > babelHelpers.classPrivateFieldLooseBase(this.constructor, _LENGTH_LIMIT)[_LENGTH_LIMIT];
-	}
-	Object.defineProperty(WorkflowResult, _LENGTH_LIMIT, {
-	  writable: true,
-	  value: 74
-	});
 
 	exports.WorkflowResult = WorkflowResult;
 
-}((this.BX.Bizproc.Workflow.Result = this.BX.Bizproc.Workflow.Result || {}),BX,BX.Bizproc));
+})(this.BX.Bizproc.Workflow.Result = this.BX.Bizproc.Workflow.Result || {}, BX, BX.UI.System.Typography, BX.Bizproc);
 //# sourceMappingURL=result.bundle.js.map

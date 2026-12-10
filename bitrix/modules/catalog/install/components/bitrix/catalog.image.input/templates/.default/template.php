@@ -1,9 +1,13 @@
 <?php
 
+use Bitrix\Main\Localization\Loc;
+
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 {
 	die();
 }
+
+$arResult['JS_PARAMS']['inputAriaLabel'] = (string)Loc::getMessage('CATALOG_IMAGE_INPUT_FILE_ARIA');
 ?>
 <div id="<?=$arResult['BLOCK_ID']?>" class="catalog-image-input-wrapper">
 	<?php

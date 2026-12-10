@@ -1,13 +1,30 @@
-import { Dom, Event, Loc, Tag, ajax } from 'main.core';
-import { Lottie } from 'ui.lottie';
+import { Dom, Event, Loc, Tag, Text, ajax } from 'main.core';
+import { Popup } from 'main.popup';
+import { FocusMonitor, FocusTrap, LiveAnnouncer } from 'ui.a11y';
 import { Dialog } from 'ui.system.dialog';
-import DashboardLoadingAnimation from './biconnector-dashboard-loading.json';
-import DotsAnimation from './biconnector-dots-animation.json';
 import { PasswordInput, InputSize, InputDesign } from 'ui.system.input';
-import { Button, ButtonSize, AirButtonStyle } from 'ui.buttons';
-import { SkeletonRenderer } from 'biconnector.apache-superset-dashboard-skeleton';
+import { Button, ButtonSize, ButtonState, AirButtonStyle } from 'ui.buttons';
+import { LoadingHint, SkeletonRenderer } from 'biconnector.apache-superset-dashboard-skeleton';
 import { ApacheSupersetEmbeddedLoader } from 'biconnector.apache-superset-embedded-loader';
 import { ApacheSupersetAnalytics } from 'biconnector.apache-superset-analytics';
+
+const GuestAccessState = {
+	LinkInvalid: 'LINK_INVALID',
+	ReportUnavailable: 'REPORT_UNAVAILABLE',
+};
+
+type InstallingPoll = {
+	intervalSeconds: number,
+	maxAttempts: number,
+};
+
+// The limits come from the answer; these apply only to an answer that carries no poll limits at all.
+const InstallingPollFallback: InstallingPoll = {
+	intervalSeconds: 10,
+	maxAttempts: 12,
+};
+
+type SubmitState = 'empty' | 'ready' | 'waiting' | 'locked';
 
 export class Share
 {
@@ -15,7 +32,15 @@ export class Share
 	#loaderNode: HTMLElement;
 	#dialog: Dialog;
 	#lockErrorNode: HTMLElement | null = null;
+	#focusTrap: FocusTrap | null = null;
+	#passwordInput: PasswordInput | null = null;
+	#passwordField: HTMLInputElement | null = null;
+	#errorNode: HTMLElement | null = null;
+	#submitButton: Button | null = null;
+	#waitingNode: HTMLElement | null = null;
+	#submitState: SubmitState = 'empty';
 	#installingPollTimer: ?number = null;
+	#installingAttemptsLeft: number = 0;
 	#storageKeyPrefix = 'biconnector_share_password_';
 	#storageTtlMs = 60 * 60 * 1000; // 1 hour
 
@@ -25,6 +50,7 @@ export class Share
 		this.#loaderNode = document.querySelector('.biconnector-dashboard__loader');
 
 		SkeletonRenderer.render(this.#loaderNode);
+		this.#hideSkeletonAnimation();
 
 		if (config.dashboardTitle)
 		{
@@ -43,6 +69,20 @@ export class Share
 			titleNode.textContent = title;
 			titleNode.title = title;
 		}
+	}
+
+	#hideSkeletonAnimation(): void
+	{
+		const animationNodes = this.#loaderNode?.querySelectorAll(
+			'.biconnector-dashboard__skeleton, .biconnector-dashboard__filter_box',
+		) ?? [];
+		animationNodes.forEach((node) => Dom.attr(node, 'aria-hidden', 'true'));
+	}
+
+	// The title of the report is the only h1; without it the stub title takes the first level.
+	#getHintHeadingLevel(): number
+	{
+		return document.querySelector('#dashboard h1') ? 2 : 1;
 	}
 
 	#getStorageKey(): string
@@ -178,48 +218,64 @@ export class Share
 				break;
 			case 'NOT_FOUND':
 				this.#sendAnalytics('report_not_found');
-				this.#showNotFoundHint();
+				this.#showStateHint(this.#config.state);
 				break;
 			case 'ERROR':
 			default:
 				this.#sendAnalytics('access_blocked');
-				this.#showErrorHint();
+				this.#showStateHint(this.#config.state);
 				break;
 		}
 	}
 
-	#handleInstalling(): void
+	#handleInstalling(poll: ?InstallingPoll): void
 	{
 		// Show loading overlay on top of skeleton
 		this.#showInstallingOverlay();
 
-		// Poll checkPassword every 10s -- when dashboard becomes ready,
-		// response will contain embeddedParams instead of INSTALLING status.
+		const intervalSeconds = poll?.intervalSeconds ?? InstallingPollFallback.intervalSeconds;
+
+		// Poll checkPassword -- when dashboard becomes ready, response will contain embeddedParams
+		// instead of INSTALLING status.
+		this.#stopInstallingPoll();
+		this.#installingAttemptsLeft = poll?.maxAttempts ?? InstallingPollFallback.maxAttempts;
 		this.#installingPollTimer = setInterval(() => {
 			this.#pollDashboardStatus();
-		}, 10000);
+		}, intervalSeconds * 1000);
+	}
+
+	#stopInstallingPoll(): void
+	{
+		clearInterval(this.#installingPollTimer);
+		this.#installingPollTimer = null;
+		this.#installingAttemptsLeft = 0;
 	}
 
 	#pollDashboardStatus(): void
 	{
 		const saved = this.#getSavedCredentials();
-		if (!saved)
+
+		// A guest waits no longer than the answer allows: an endless loader tells them nothing, while
+		// the report unavailable stub at least says the link itself is alive. Credentials lost from
+		// the storage end the wait the same way -- the poll has nothing left to ask with.
+		if (this.#installingAttemptsLeft <= 0 || !saved)
 		{
+			this.#stopInstallingPoll();
+			this.#showStateHint(GuestAccessState.ReportUnavailable);
+
 			return;
 		}
+
+		this.#installingAttemptsLeft--;
 
 		const data: Object = { token: this.#config.token };
 		if (saved.hash)
 		{
 			data.passwordHash = saved.hash;
 		}
-		else if (saved.password)
-		{
-			data.password = saved.password;
-		}
 		else
 		{
-			return;
+			data.password = saved.password;
 		}
 
 		ajax.runComponentAction(
@@ -236,7 +292,7 @@ export class Share
 					return;
 				}
 
-				clearInterval(this.#installingPollTimer);
+				this.#stopInstallingPoll();
 				this.#sendAnalytics('login_successful');
 				this.#embedDashboard(
 					response.data.embeddedParams,
@@ -244,7 +300,17 @@ export class Share
 					response.data.urlParams,
 				);
 			})
-			.catch(() => {});
+			.catch((response) => {
+				// Only a dead link ends the wait early: the guest is past the password, and nothing they
+				// can do brings the link back. Every other refusal is temporary by contract -- a lock set
+				// by another visitor of the same public link, a service that is not warm yet -- so it costs
+				// the attempt already spent on this request and the next tick asks again.
+				if (this.#readState(response) === GuestAccessState.LinkInvalid)
+				{
+					this.#stopInstallingPoll();
+					this.#showStateHint(GuestAccessState.LinkInvalid);
+				}
+			});
 	}
 
 	#initPull(pullConfig): void
@@ -282,8 +348,16 @@ export class Share
 		}
 	}
 
-	#showDialog(content: HTMLElement, width: number): void
+	#showDialog(
+		content: HTMLElement,
+		width: number,
+		titleNode: HTMLElement,
+		descriptionNode: ?HTMLElement = null,
+	): void
 	{
+		const hasPlatformTrap = Popup.shouldUseFocusTrapByDefault();
+		let container: HTMLElement | null = null;
+
 		this.#dialog = new Dialog({
 			content,
 			width,
@@ -294,9 +368,58 @@ export class Share
 			closeByEsc: false,
 			hasVerticalPadding: false,
 			hasHorizontalPadding: false,
+			events: {
+				onShow: () => {
+					container = content.closest('[role="dialog"]');
+					Dom.attr(container, {
+						'aria-labelledby': titleNode.id,
+						'aria-describedby': descriptionNode?.id ?? null,
+					});
+				},
+				onAfterShow: () => {
+					if (!hasPlatformTrap && container)
+					{
+						this.#activateFocusTrap(container);
+					}
+				},
+				onHide: () => {
+					this.#focusTrap?.destroy();
+					this.#focusTrap = null;
+				},
+				onAfterHide: () => {
+					const heading = document.querySelector('#dashboard h1');
+					if (heading)
+					{
+						heading.focus({ preventScroll: true });
+
+						return;
+					}
+
+					// A link without a title of the report has no h1: the focus would stay on the body.
+					this.#focusLostTo(this.#loaderNode?.querySelector('.biconnector-dashboard__hint_title[tabindex]'));
+				},
+			},
 		});
 
 		this.#dialog.show();
+	}
+
+	#activateFocusTrap(container: HTMLElement): void
+	{
+		this.#focusTrap = new FocusTrap(container, {
+			initialFocus: ['[data-autofocus]', 'container'],
+			isolateOutside: true,
+			restoreFocus: false,
+		});
+
+		// The overlay belongs to the dialog: it is not isolated
+		const overlay = document.getElementById(`popup-window-overlay-${container.id}`);
+		if (overlay)
+		{
+			Dom.attr(overlay, 'data-focus-trap', this.#focusTrap.getId());
+		}
+
+		this.#focusTrap.activate();
 	}
 
 	#showInstallingOverlay(): void
@@ -306,36 +429,14 @@ export class Share
 			this.#dialog.hide();
 		}
 
-		const loadingAnimationContainer = Tag.render`
-			<div class="biconnector-dashboard__loading-animation"></div>
-		`;
-
-		Lottie.loadAnimation({
-			container: loadingAnimationContainer,
-			renderer: 'svg',
-			loop: false,
-			autoplay: true,
-			animationData: DashboardLoadingAnimation,
-		});
-
 		const title = Loc.getMessage('BICONNECTOR_SHARE_INSTALLING_TITLE');
+		const headingLevel = this.#getHintHeadingLevel();
 
-		const container = Tag.render`
-			<div class="biconnector-dashboard__hint biconnector-dashboard__hint__loading">
-				${loadingAnimationContainer}
-				<div class="biconnector-dashboard__hint_title">
-					${title}<span class="biconnector-dashboard__dots-animation"></span>
-				</div>
-			</div>
-		`;
-
-		const dotsContainer = container.querySelector('.biconnector-dashboard__dots-animation');
-		Lottie.loadAnimation({
-			container: dotsContainer,
-			renderer: 'svg',
-			loop: true,
-			autoplay: true,
-			animationData: DotsAnimation,
+		const container = LoadingHint.create({
+			title: `${title}[dots]`,
+			renderTitle: (html: string) => Tag.render`
+				<div class="biconnector-dashboard__hint_title" role="heading" aria-level="${headingLevel}">${html}</div>
+			`,
 		});
 
 		const hintContainer = this.#loaderNode.querySelector('.biconnector-dashboard__hint_container');
@@ -343,10 +444,35 @@ export class Share
 		{
 			Dom.clean(hintContainer);
 			Dom.append(container, hintContainer);
+			LiveAnnouncer.announce(title, 'polite');
 		}
 	}
 
-	#showErrorHint(): void
+	#readState(response): string | null
+	{
+		const state = response?.errors?.[0]?.customData?.state;
+
+		return Object.values(GuestAccessState).includes(state) ? state : null;
+	}
+
+	#resolveState(response): string
+	{
+		return this.#readState(response) ?? GuestAccessState.ReportUnavailable;
+	}
+
+	#showStateHint(state: string): void
+	{
+		if (state === GuestAccessState.LinkInvalid)
+		{
+			this.#showLinkInvalidHint();
+
+			return;
+		}
+
+		this.#showReportUnavailableHint();
+	}
+
+	#showReportUnavailableHint(): void
 	{
 		const hintContainer = this.#loaderNode.querySelector('.biconnector-dashboard__hint_container');
 		if (!hintContainer)
@@ -354,23 +480,31 @@ export class Share
 			return;
 		}
 
+		const title = Loc.getMessage('BICONNECTOR_SHARE_UNAVAILABLE_TITLE');
+		const headingLevel = this.#getHintHeadingLevel();
 		const hint = Tag.render`
 			<div class="biconnector-dashboard__hint biconnector-share__hint--error">
-				<div class="biconnector-share__error-icon"></div>
-				<div class="biconnector-dashboard__hint_title">
-					${Loc.getMessage('BICONNECTOR_SHARE_ERROR_TITLE')}
+				<div class="biconnector-share__error-icon" aria-hidden="true"></div>
+				<div
+					class="biconnector-dashboard__hint_title"
+					role="heading"
+					aria-level="${headingLevel}"
+					tabindex="-1"
+				>
+					${title}
 				</div>
 				<div class="biconnector-dashboard__hint_desc">
-					${Loc.getMessage('BICONNECTOR_SHARE_ERROR_DESC')}
+					${Loc.getMessage('BICONNECTOR_SHARE_UNAVAILABLE_DESC')}
 				</div>
 			</div>
 		`;
 
 		Dom.clean(hintContainer);
 		Dom.append(hint, hintContainer);
+		LiveAnnouncer.announce(title, 'polite');
 	}
 
-	#showNotFoundHint(): void
+	#showLinkInvalidHint(): void
 	{
 		const hintContainer = this.#loaderNode.querySelector('.biconnector-dashboard__hint_container');
 		if (!hintContainer)
@@ -378,70 +512,142 @@ export class Share
 			return;
 		}
 
+		const title = Loc.getMessage('BICONNECTOR_SHARE_LINK_INVALID_TITLE');
+		const headingLevel = this.#getHintHeadingLevel();
 		const hint = Tag.render`
 			<div class="biconnector-dashboard__hint biconnector-share__hint--not-found">
-				<div class="biconnector-share__not-found-icon"></div>
-				<div class="biconnector-dashboard__hint_title">
-					${Loc.getMessage('BICONNECTOR_SHARE_NOT_FOUND_TITLE')}
+				<div class="biconnector-share__not-found-icon" aria-hidden="true"></div>
+				<div class="biconnector-dashboard__hint_title" role="heading" aria-level="${headingLevel}">
+					${title}
+				</div>
+				<div class="biconnector-dashboard__hint_desc">
+					${Loc.getMessage('BICONNECTOR_SHARE_LINK_INVALID_DESC')}
 				</div>
 			</div>
 		`;
 
 		Dom.clean(hintContainer);
 		Dom.append(hint, hintContainer);
+		LiveAnnouncer.announce(title, 'polite');
+	}
+
+	// The loader removes only the failed frame: the skeleton is drawn anew to hold the stub of the failure.
+	#showEmbedErrorHint(): void
+	{
+		Dom.clean(this.#loaderNode);
+		Dom.removeClass(this.#loaderNode, 'biconnector-dashboard__loader--ready');
+		SkeletonRenderer.render(this.#loaderNode);
+		this.#hideSkeletonAnimation();
+
+		const hintContainer = this.#loaderNode.querySelector('.biconnector-dashboard__hint_container');
+		if (!hintContainer)
+		{
+			return;
+		}
+
+		const title = Loc.getMessage('BICONNECTOR_SHARE_EMBED_ERROR_TITLE');
+		const headingLevel = this.#getHintHeadingLevel();
+		const hint = Tag.render`
+			<div class="biconnector-dashboard__hint">
+				<div class="biconnector-dashboard__hint_title" role="heading" aria-level="${headingLevel}">
+					${title}
+				</div>
+				<div class="biconnector-dashboard__hint_desc">
+					${Loc.getMessage('BICONNECTOR_SHARE_EMBED_ERROR_DESC')}
+				</div>
+			</div>
+		`;
+
+		Dom.append(hint, hintContainer);
+		LiveAnnouncer.announce(title, 'polite');
 	}
 
 	#showPasswordPopup(): void
 	{
-		let passwordInput = null;
-
-		const submitButton = new Button({
+		this.#submitButton = new Button({
 			text: Loc.getMessage('BICONNECTOR_SHARE_CONTINUE_BTN'),
 			size: ButtonSize.MEDIUM,
 			style: AirButtonStyle.FILLED,
 			useAirDesign: true,
 			disabled: true,
 			onclick: () => {
-				this.#submitPassword(passwordInput, submitButton);
+				this.#submitPassword();
 			},
 		});
+		this.#submitState = 'empty';
 
-		passwordInput = new PasswordInput({
+		this.#passwordInput = new PasswordInput({
 			label: Loc.getMessage('BICONNECTOR_SHARE_PASSWORD_LABEL'),
 			placeholder: Loc.getMessage('BICONNECTOR_SHARE_PASSWORD_LABEL'),
 			size: InputSize.Md,
 			design: InputDesign.Outline,
 			onInput: () => {
-				const hasValue = passwordInput.getValue().length > 0;
-				submitButton.setDisabled(!hasValue);
-				if (hasValue)
+				this.#setPasswordError('');
+				if (this.#submitState === 'waiting')
 				{
-					Dom.removeClass(submitButton.getContainer(), 'ui-btn-disabled');
+					return;
 				}
-				passwordInput.setError('');
+
 				this.#hideLockError();
+				this.#setSubmitState(this.#hasPassword() ? 'ready' : 'empty');
 			},
 		});
 
-		const inputWrapper = passwordInput.render();
+		const inputWrapper = this.#passwordInput.render();
+		const idPrefix = `biconnector-share-password-${Text.getRandom(8).toLowerCase()}`;
 
-		const labelNode = inputWrapper.querySelector('.ui-system-input-label');
+		const labelNode = inputWrapper.querySelector('.ui-system-input-label:not(.--error)');
 		if (labelNode)
 		{
-			Dom.addClass(labelNode, 'biconnector-share__field-label--required');
+			// The mark is only seen: aria-required tells a reader the field is required, the name stays the label
+			Dom.append(
+				Tag.render`<span class="biconnector-share__field-required-mark" aria-hidden="true">${' *'}</span>`,
+				labelNode,
+			);
+			labelNode.id = `${idPrefix}-label`;
 		}
 
-		const inputElement = inputWrapper.querySelector('input');
-
-		if (inputElement)
+		this.#errorNode = inputWrapper.querySelector('.ui-system-input-label.--error');
+		if (this.#errorNode)
 		{
-			Event.bind(inputElement, 'keydown', (e) => {
-				if (e.key === 'Enter' && passwordInput.getValue().length > 0)
+			this.#errorNode.id = `${idPrefix}-error`;
+		}
+
+		this.#passwordField = inputWrapper.querySelector('input');
+		if (this.#passwordField)
+		{
+			Dom.attr(this.#passwordField, {
+				'data-autofocus': '',
+				'aria-labelledby': labelNode?.id ?? null,
+				'aria-required': 'true',
+			});
+			Event.bind(this.#passwordField, 'keydown', (event: KeyboardEvent) => {
+				if (event.key === 'Enter')
 				{
-					this.#submitPassword(passwordInput, submitButton);
+					this.#submitPassword();
 				}
 			});
 		}
+
+		const titleNode = Tag.render`
+			<div class="biconnector-share__popup-title biconnector-share__popup-title--centered" id="${idPrefix}-title">
+				${Loc.getMessage('BICONNECTOR_SHARE_PASSWORD_TITLE')}
+			</div>
+		`;
+		const descriptionNode = Tag.render`
+			<div class="biconnector-share__popup-desc biconnector-share__popup-desc--centered" id="${idPrefix}-desc">
+				${Loc.getMessage('BICONNECTOR_SHARE_PASSWORD_DESC', { '#BR#': '<br>' })}
+			</div>
+		`;
+		this.#lockErrorNode = Tag.render`
+			<div class="biconnector-share__lock-error" id="${idPrefix}-lock" hidden></div>
+		`;
+		this.#waitingNode = Tag.render`
+			<visually-hidden id="${idPrefix}-waiting" hidden>
+				${Loc.getMessage('BICONNECTOR_SHARE_CONTINUE_WAITING_ARIA')}
+			</visually-hidden>
+		`;
+		this.#updateFieldDescription();
 
 		const content = Tag.render`
 			<div class="biconnector-share__popup biconnector-share__popup--centered">
@@ -450,24 +656,107 @@ export class Share
 					<img class="biconnector-share__popup-logo-img biconnector-share__popup-logo-img--builder" src="${this.#config.biBuilderLogo}" alt="">
 				</div>
 				<div class="biconnector-share__popup-character"></div>
-				<div class="biconnector-share__popup-title biconnector-share__popup-title--centered">
-					${Loc.getMessage('BICONNECTOR_SHARE_PASSWORD_TITLE')}
-				</div>
-				<div class="biconnector-share__popup-desc biconnector-share__popup-desc--centered">
-					${Loc.getMessage('BICONNECTOR_SHARE_PASSWORD_DESC', { '#BR#': '<br>' })}
-				</div>
-				${this.#lockErrorNode = Tag.render`<div class="biconnector-share__lock-error" style="display: none;"></div>`}
+				${titleNode}
+				${descriptionNode}
+				${this.#lockErrorNode}
 				<div class="biconnector-share__input-wrapper">
 					${inputWrapper}
 				</div>
 				<div class="biconnector-share__popup-footer biconnector-share__popup-footer--centered">
-					${submitButton.render()}
+					${this.#submitButton.render()}
 				</div>
+				${this.#waitingNode}
 			</div>
 		`;
 
-		this.#showDialog(content, 400);
-		inputElement?.focus();
+		this.#showDialog(content, 400, titleNode, descriptionNode);
+		this.#passwordField?.focus();
+	}
+
+	/**
+	 * A focus nobody holds goes to the given node.
+	 */
+	#focusLostTo(node: ?HTMLElement): void
+	{
+		const active = document.activeElement;
+		if (!active || active === document.body || !active.isConnected)
+		{
+			this.#moveFocusTo(node);
+		}
+	}
+
+	/**
+	 * The mouse keeps the page as is.
+	 */
+	#moveFocusTo(node: ?HTMLElement): void
+	{
+		if (node?.isConnected && FocusMonitor.Instance.getLastInputModality() !== 'pointer')
+		{
+			node.focus({ preventScroll: true });
+		}
+	}
+
+	#hasPassword(): boolean
+	{
+		return this.#passwordInput.getValue().length > 0;
+	}
+
+	// The button stays focusable while it waits or is locked: a native disabled would drop the focus on body.
+	#setSubmitState(state: SubmitState): void
+	{
+		this.#submitState = state;
+
+		const button = this.#submitButton;
+		if (state === 'empty')
+		{
+			button.setDisabled(true);
+			Dom.attr(button.getContainer(), { 'aria-disabled': null, 'aria-describedby': null });
+
+			return;
+		}
+
+		button.setDisabled(false);
+		Dom.removeClass(button.getContainer(), ButtonState.DISABLED);
+
+		let description = null;
+		if (state === 'waiting')
+		{
+			button.setState(ButtonState.WAITING);
+			description = this.#waitingNode.id;
+		}
+		else if (state === 'locked')
+		{
+			button.setState(ButtonState.DISABLED);
+			description = this.#lockErrorNode.id;
+		}
+
+		Dom.attr(button.getContainer(), {
+			'aria-disabled': state === 'ready' ? null : 'true',
+			'aria-describedby': description,
+		});
+	}
+
+	#updateFieldDescription(): void
+	{
+		if (!this.#passwordField)
+		{
+			return;
+		}
+
+		const ids = [this.#errorNode?.id];
+		if (this.#lockErrorNode && !this.#lockErrorNode.hidden)
+		{
+			ids.push(this.#lockErrorNode.id);
+		}
+
+		const description = ids.filter(Boolean).join(' ');
+		Dom.attr(this.#passwordField, 'aria-describedby', description === '' ? null : description);
+	}
+
+	#setPasswordError(message: string): void
+	{
+		this.#passwordInput.setError(message);
+		Dom.attr(this.#passwordField, 'aria-invalid', message === '' ? null : 'true');
 	}
 
 	#showLockError(message: string): void
@@ -475,7 +764,8 @@ export class Share
 		if (this.#lockErrorNode)
 		{
 			this.#lockErrorNode.textContent = message;
-			this.#lockErrorNode.style.display = '';
+			this.#lockErrorNode.hidden = false;
+			this.#updateFieldDescription();
 		}
 	}
 
@@ -483,16 +773,22 @@ export class Share
 	{
 		if (this.#lockErrorNode)
 		{
-			this.#lockErrorNode.style.display = 'none';
+			this.#lockErrorNode.hidden = true;
+			this.#updateFieldDescription();
 		}
 	}
 
-	#submitPassword(passwordInput: PasswordInput, submitButton: Button): void
+	#submitPassword(): void
 	{
-		submitButton.setWaiting(true);
-		const password = passwordInput.getValue();
+		if (this.#submitState !== 'ready' || !this.#hasPassword())
+		{
+			return;
+		}
 
-		this.#checkPassword(password, false)
+		this.#setSubmitState('waiting');
+		const password = this.#passwordInput.getValue();
+
+		this.#checkPassword(password)
 			.then(() => {
 				if (this.#dialog)
 				{
@@ -500,33 +796,40 @@ export class Share
 				}
 			})
 			.catch((response) => {
-				submitButton.setWaiting(false);
-
 				const errorCode = response?.errors?.[0]?.code;
+				// The field may have been cleared while the password was checked
+				const stateAfterAnswer = this.#hasPassword() ? 'ready' : 'empty';
 				if (errorCode === 'WRONG_PASSWORD')
 				{
-					submitButton.setDisabled(false);
+					const isFocusOnButton = this.#submitButton.getContainer().contains(document.activeElement);
+					this.#setSubmitState(stateAfterAnswer);
+					// A field cleared while waiting leaves the button natively disabled, and the focus on it is lost.
+					if (stateAfterAnswer === 'empty' && isFocusOnButton)
+					{
+						this.#moveFocusTo(this.#passwordField);
+					}
 					this.#sendAnalytics('wrong_password');
-					passwordInput.setError(Loc.getMessage('BICONNECTOR_SHARE_WRONG_PASSWORD'));
+					const message = Loc.getMessage('BICONNECTOR_SHARE_WRONG_PASSWORD');
+					this.#setPasswordError(message);
+					LiveAnnouncer.announce(message, 'polite');
 				}
 				else if (errorCode === 'LOGIN_LOCKED')
 				{
-					submitButton.setDisabled(true);
 					const minutes = response?.errors?.[0]?.customData?.minutes ?? 5;
-					this.#showLockError(
-						Loc.getMessage('BICONNECTOR_SHARE_LOGIN_LOCKED')
-							.replace('#MINUTES#', minutes),
-					);
+					const message = Loc.getMessage('BICONNECTOR_SHARE_LOGIN_LOCKED').replace('#MINUTES#', minutes);
+					this.#showLockError(message);
+					this.#setSubmitState('locked');
+					LiveAnnouncer.announce(message, 'polite');
 				}
 				else
 				{
-					submitButton.setDisabled(false);
+					this.#setSubmitState(stateAfterAnswer);
 					this.#sendAnalytics('access_blocked');
 					if (this.#dialog)
 					{
 						this.#dialog.hide();
 					}
-					this.#showErrorHint();
+					this.#showStateHint(this.#resolveState(response));
 				}
 			});
 	}
@@ -550,7 +853,7 @@ export class Share
 				if (response.data.status === 'INSTALLING')
 				{
 					this.#config.dashboardId = response.data.dashboardId;
-					this.#handleInstalling();
+					this.#handleInstalling(response.data.poll);
 
 					return response;
 				}
@@ -583,7 +886,7 @@ export class Share
 				if (response.data.status === 'INSTALLING')
 				{
 					this.#config.dashboardId = response.data.dashboardId;
-					this.#handleInstalling();
+					this.#handleInstalling(response.data.poll);
 
 					return;
 				}
@@ -605,7 +908,7 @@ export class Share
 				}
 				else
 				{
-					this.#showErrorHint();
+					this.#showStateHint(this.#resolveState(response));
 				}
 			});
 	}
@@ -625,6 +928,7 @@ export class Share
 			supersetDomain: embeddedParams.supersetDomain,
 			mountPoint: iframeContainer,
 			fetchGuestToken: embeddedParams.guestToken,
+			title: this.#config.dashboardTitle,
 			debug: false,
 			dashboardUiConfig: {
 				hideTitle: true,
@@ -653,11 +957,16 @@ export class Share
 			},
 		});
 
-		loader.embedDashboard().then(() => {
-			// Always signal shared mode to lock all external filters.
-			// Even with empty object, this sets isLocked=true in Superset,
-			// ensuring external filters are never interactive for shared links.
-			loader.setLockedExternalFilters(lockedExternalFilters ?? {});
-		});
+		loader.embedDashboard()
+			.then(() => {
+				// Always signal shared mode to lock all external filters.
+				// Even with empty object, this sets isLocked=true in Superset,
+				// ensuring external filters are never interactive for shared links.
+				loader.setLockedExternalFilters(lockedExternalFilters ?? {});
+			})
+			.catch(() => {
+				this.#showEmbedErrorHint();
+			})
+		;
 	}
 }

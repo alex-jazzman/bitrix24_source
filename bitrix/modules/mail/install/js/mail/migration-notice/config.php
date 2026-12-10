@@ -10,6 +10,7 @@ return [
     'rel' => [
 		'main.core',
 		'main.core.events',
+		'ui.alerts',
 		'ui.design-tokens',
 		'ui.design-tokens.air',
 	],

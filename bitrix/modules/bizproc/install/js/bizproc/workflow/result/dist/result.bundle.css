@@ -33,3 +33,38 @@
 .bp-workflow-result.--expanded .bp-workflow-result-full {
 	display: inline-block;
 }
+
+.bp-workflow-result.--air {
+	display: block;
+	margin: var(--ui-space-stack-xs) 0;
+}
+
+.bp-workflow-result.--air .bp-workflow-result__full {
+	display: none;
+}
+
+.bp-workflow-result.--air.--expanded .bp-workflow-result__collapsed {
+	display: none;
+}
+
+.bp-workflow-result.--air.--expanded .bp-workflow-result__full {
+	display: inline;
+}
+
+.bp-workflow-result.--air a {
+	color: var(--ui-color-accent-main-link);
+	text-decoration: none;
+}
+
+.bp-workflow-result.--air a:hover {
+	text-decoration: underline;
+}
+
+.bp-workflow-result.--air.no-rights .bp-workflow-result__full {
+	color: var(--ui-color-base-3);
+}
+
+.bp-workflow-result.--air.no-rights .ui-hint {
+	display: inline;
+	margin: 0;
+}

@@ -18,6 +18,7 @@ $MESS["SIGN_SIGNERS_GRID_DELETE_HINT_FAIL"] = "Could not delete group. Please tr
 $MESS["SIGN_SIGNERS_GRID_DELETE_HINT_SUCCESS"] = "Group has been deleted.";
 $MESS["SIGN_SIGNERS_GRID_DELETE_POPUP_NO"] = "Cancel";
 $MESS["SIGN_SIGNERS_GRID_DELETE_POPUP_YES"] = "Yes";
+$MESS['SIGN_SIGNERS_GRID_HAND_OUT_HINT_FAIL'] = 'Cannot open the hand-out form. Please try again';
 $MESS["SIGN_SIGNERS_GRID_LIST_CREATE_FAIL"] = "Error creating a group.";
 $MESS["SIGN_SIGNERS_GRID_LIST_CREATE_SUCCESS"] = "Group has been created.";
 $MESS["SIGN_SIGNERS_GRID_LIST_RENAME_FAIL"] = "Could not rename group. Please try again.";

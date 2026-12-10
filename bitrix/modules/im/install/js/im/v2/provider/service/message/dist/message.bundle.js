@@ -2,20 +2,9 @@
 this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
-(function (exports, im_v2_application_core, im_v2_lib_rest, im_v2_lib_user, im_v2_lib_logger, im_v2_const, im_v2_lib_copilot, im_v2_lib_analytics, im_v2_lib_notifier, main_core, main_core_events, im_v2_lib_utils, im_v2_lib_permission) {
+(function (exports, im_v2_application_core, im_v2_lib_rest, im_v2_lib_user, im_v2_lib_logger, im_v2_const, im_v2_lib_copilot, im_v2_lib_analytics, im_v2_lib_feature, im_v2_lib_notifier, main_core, main_core_events, im_v2_lib_utils, im_v2_lib_permission, im_v2_lib_channel) {
 	'use strict';
 
-	/**
-	 * The number of the last context load asked for in a chat, by chat id. A context load replaces the
-	 * whole collection of its chat and cannot be called back, so the collection belongs to the context
-	 * asked for LAST and not to the one the network happened to answer first.
-	 *
-	 * It is kept beside the class and not inside an instance because the sides asking for a context of
-	 * one chat do not share a service: the dialog holds one, the send path builds its own to move the
-	 * chat to its end, and each of them would otherwise count only its own loads. What the count belongs
-	 * to is the chat whose collection is being replaced - one integer per chat opened in the session.
-	 */
-	const lastContextLoadRequest = new Map();
 	class LoadService {
 		static MESSAGE_REQUEST_LIMIT = 25;
 		#store;
@@ -24,7 +13,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		#preparedHistoryMessages = [];
 		#preparedUnreadMessages = [];
 		#isLoading = false;
-		#contextLoadsInFlight = 0;
 		constructor(chatId) {
 			this.#store = im_v2_application_core.Core.getStore();
 			this.#userManager = new im_v2_lib_user.UserManager();
@@ -134,6 +122,22 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				return true;
 			});
 		}
+
+		// messages loaded but not drawn yet are gone from the server, drawing them would resurrect them;
+		// a message that arrived above the border of the cleanup is still there and keeps its place
+		clearPreparedMessages(lastId) {
+			this.#preparedHistoryMessages = this.#keepMessagesAboveBorder(this.#preparedHistoryMessages, lastId);
+			this.#preparedUnreadMessages = this.#keepMessagesAboveBorder(this.#preparedUnreadMessages, lastId);
+		}
+
+		// an absent or zero border means the whole history is gone, the way the models read it
+		#keepMessagesAboveBorder(messages, lastId) {
+			const isBorderKnown = lastId > 0;
+			if (!isBorderKnown) {
+				return [];
+			}
+			return messages.filter(message => message.id > lastId);
+		}
 		async loadFirstPage() {
 			im_v2_lib_logger.Logger.warn('MessageService: loadFirstPage for: ', this.#chatId);
 			this.#isLoading = true;
@@ -162,29 +166,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			});
 			this.#isLoading = false;
 		}
-
-		/**
-		 * The answer replaces the whole message collection, and the request behind it cannot be called
-		 * back. Two things therefore decide whether an answer is still wanted, and they are asked at the
-		 * same point - between the answer and the collection, where an answer refused changes nothing at
-		 * all and the list stays where the caller left it.
-		 *
-		 * The first belongs to the load itself and is asked of every caller alike: a context overtaken by
-		 * a LATER context of the same chat is not the one the user asked for, whoever asked for either of
-		 * them - a jump by date, a message sent while it was loading, a scroll to the end of the chat.
-		 * Nobody has to pass anything for it, which is the point: an answer that has stopped being the
-		 * last one asked for must not reach the collection even when the caller never thought about it.
-		 *
-		 * The second is `isActual`, and it says something the count cannot: the caller has moved on to
-		 * something newer of ITS own, which is not always a load - a jump to a message already in the
-		 * collection only scrolls, and leaves the count exactly where it was while making the context
-		 * still on its way unwanted. Left out, every answer that is still the last one requested is
-		 * applied, which is the behaviour of a single load.
-		 */
-		loadContext(messageId, options = {}) {
-			const {
-				isActual = () => true
-			} = options;
+		loadContext(messageId) {
 			const query = {
 				[im_v2_const.RestMethod.imV2ChatMessageGetContext]: {
 					id: messageId,
@@ -196,33 +178,30 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				}
 			};
 			im_v2_lib_logger.Logger.warn('MessageService: loadContext for: ', messageId);
-			this.#contextLoadsInFlight++;
 			this.#isLoading = true;
-			const requestNumber = this.#numberContextLoadRequest();
 			return im_v2_lib_rest.callBatch(query).then(data => {
 				im_v2_lib_logger.Logger.warn('MessageService: loadContext result', data);
-				const isLastRequested = requestNumber === lastContextLoadRequest.get(this.#chatId);
-				if (!isLastRequested || !isActual()) {
-					im_v2_lib_logger.Logger.warn('MessageService: loadContext for', messageId, 'is not wanted any more');
-					return null;
-				}
 				return this.#handleLoadedMessages(data[im_v2_const.RestMethod.imV2ChatMessageGetContext]);
 			}).catch(error => {
 				this.#sendAnalytics(error);
-				im_v2_lib_notifier.Notifier.message.handleLoadContextError(error);
 				console.error('MessageService: loadContext error:', error);
+
+				// The history window of the tariff has an answer of its own - the upsell of that window.
+				// Every other refusal leaves the list where it was, and that is said on screen.
+				if (error.code === im_v2_const.ErrorCode.message.accessDeniedByTariff) {
+					const {
+						dialogId
+					} = this.#getDialog();
+					im_v2_lib_analytics.Analytics.getInstance().historyLimit.onGoToContextLimitExceeded({
+						dialogId
+					});
+					im_v2_lib_feature.TariffManager.chatHistory.openFeatureSlider();
+					return;
+				}
+				im_v2_lib_notifier.Notifier.message.handleLoadContextError(error);
 			}).finally(() => {
-				this.#contextLoadsInFlight--;
-				// the loading is over for the pagination only once the LAST context is in: a context
-				// still on its way replaces the whole collection when it lands, and a page loaded
-				// into the meantime would be built on a list about to be thrown away
-				this.#isLoading = this.#contextLoadsInFlight > 0;
+				this.#isLoading = false;
 			});
-		}
-		#numberContextLoadRequest() {
-			const requestNumber = (lastContextLoadRequest.get(this.#chatId) ?? 0) + 1;
-			lastContextLoadRequest.set(this.#chatId, requestNumber);
-			return requestNumber;
 		}
 		async loadContextByChatId(chatId) {
 			const queryParams = {
@@ -230,7 +209,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					commentChatId: chatId
 				}
 			};
-			const requestNumber = this.#numberContextLoadRequest();
 			const result = await im_v2_lib_rest.runAction(im_v2_const.RestMethod.imV2ChatMessageGetContext, queryParams).catch(([error]) => {
 				console.error('MessageService: loadContextByChatId error:', error);
 				throw error;
@@ -241,12 +219,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			});
 			const targetMessageId = targetCommentInfo?.messageId;
 			im_v2_lib_logger.Logger.warn('MessageService: loadContextByChatId result', result);
-			// the same collection and the same rule: the identifier of the post is answered back either
-			// way, so the caller can go to it, but the context of a chat overtaken by a later one does
-			// not get to replace the list on the way there
-			if (requestNumber === lastContextLoadRequest.get(this.#chatId)) {
-				void this.#handleLoadedMessages(result);
-			}
+			void this.#handleLoadedMessages(result);
 			return targetMessageId;
 		}
 		reloadMessageList() {
@@ -416,6 +389,17 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 	}
 
+	// A page is asked for at the ceiling the server accepts (BaseController::MAX_LIMIT); a larger value
+	// is silently replaced by the default of 50 and would only make the chain longer.
+	const TAIL_PAGE_LIMIT = 200;
+	// The chain is bounded: a chat that gathered more than this many pages of pins is read no further,
+	// and the set stays marked as truncated instead of the reading running beside the chat unbounded.
+	const TAIL_MAX_PAGES = 10;
+
+	// One chain per chat and never two: the panel asks for the rest of the set while the reading of the
+	// chat load may still be running, and a second chain would walk the same pages over again. The
+	// service is made anew by every caller, so the chats being read are kept beside the instances.
+	const chatsBeingRead = new Set();
 	class PinService {
 		#store;
 		#restClient;
@@ -430,11 +414,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				messageId
 			};
 			void this.#store.dispatch('messages/pin/add', payload);
-			this.#restClient.callMethod(im_v2_const.RestMethod.imV2ChatMessagePin, {
+			return this.#restClient.callMethod(im_v2_const.RestMethod.imV2ChatMessagePin, {
 				id: messageId
-			}).catch(result => {
-				console.error('Dialog: PinManager: error pinning message', result.error());
-				void this.#store.dispatch('messages/pin/delete', payload);
+			}).then(() => true).catch(result => {
+				this.#handlePinError(chatId, messageId, result);
+				return false;
 			});
 		}
 		unpinMessage(chatId, messageId) {
@@ -444,12 +428,307 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				messageId
 			};
 			void this.#store.dispatch('messages/pin/delete', payload);
-			this.#restClient.callMethod(im_v2_const.RestMethod.imV2ChatMessageUnpin, {
+			return this.#restClient.callMethod(im_v2_const.RestMethod.imV2ChatMessageUnpin, {
 				id: messageId
-			}).catch(result => {
-				console.error('Dialog: PinManager: error unpinning message', result.error());
-				void this.#store.dispatch('messages/pin/add', payload);
+			}).then(() => true).catch(() => {
+				this.#handleUnpinError(chatId, messageId);
+				return false;
 			});
+		}
+
+		/**
+		 * Only common pins are read this way. A personal set always arrives whole: its ceiling is twenty
+		 * marks per chat against the fifty a block carries, so the server never raises the flag of a next
+		 * page over it.
+		 */
+		loadPinsTail(chatId, dialogId, lastMessageId) {
+			return this.#runTail(chatId, dialogId, lastMessageId);
+		}
+
+		/**
+		 * The rest of a set the first reading did not reach the end of. The reading belongs to the chat on
+		 * screen and stops the moment another one is opened, so a set left truncated that way is read to
+		 * the end from the two surfaces that need the whole of it: the chat being shown and the panel of
+		 * its pins being opened.
+		 */
+		resumePinsTail(chatId, dialogId) {
+			if (this.#isPinsSetComplete(chatId)) {
+				return Promise.resolve();
+			}
+			return this.#runTail(chatId, dialogId, this.#lastReadPinId(chatId));
+		}
+		#runTail(chatId, dialogId, lastMessageId) {
+			if (chatsBeingRead.has(chatId)) {
+				return Promise.resolve();
+			}
+			chatsBeingRead.add(chatId);
+			return this.#readTail(chatId, dialogId, lastMessageId).finally(() => {
+				chatsBeingRead.delete(chatId);
+			});
+		}
+
+		/**
+		 * The reading stops at the cursor, at the bound of pages, or with the chat. Only the last page of
+		 * the set clears the flag of completeness; every other way out leaves it standing, so a set that
+		 * was not read to the end stays truncated and the surfaces over it count nothing.
+		 */
+		async #readTail(chatId, dialogId, lastMessageId) {
+			im_v2_lib_logger.Logger.warn(`MessageService: PinService: read pins tail of ${dialogId}`);
+			let cursor = lastMessageId;
+			let pagesRead = 0;
+			while (cursor > 0) {
+				// Asked before the request and not after it: the reading belongs to the chat on screen, so
+				// another chat opened by now takes the next page off the wire altogether.
+				if (!this.#isChatOpened(dialogId)) {
+					this.#logStopByChat(dialogId);
+					return;
+				}
+
+				// Sequential paging: a request is cursored by the last record of the previous answer.
+				// eslint-disable-next-line no-await-in-loop
+				const page = await this.#readTailPage(dialogId, cursor);
+				if (!page) {
+					return;
+				}
+
+				// The chat was left while the request was in flight: a page that belongs to a chat nobody
+				// is looking at is dropped whole, and neither its records nor its messages, users and files
+				// reach the store.
+				if (!this.#isChatOpened(dialogId)) {
+					this.#logStopByChat(dialogId);
+					return;
+				}
+				const records = page.pins ?? [];
+				this.#storeAdditionalData(page);
+				// The whole page lands in one write: a record at a time searches the growing collection
+				// once per record, which costs the square of the set.
+				void this.#store.dispatch('messages/pin/addMany', {
+					chatId,
+					messageIds: records.map(pin => pin.messageId)
+				});
+				pagesRead++;
+
+				// The last page of the set: this is the one and only way out that makes the set whole.
+				if (page.hasNextPage !== true) {
+					void this.#store.dispatch('messages/pin/setPinsPaging', {
+						chatId,
+						hasNextPage: false
+					});
+					return;
+				}
+				const nextCursor = records[records.length - 1]?.messageId ?? null;
+				// An answer that did not move the cursor would be asked for again, so the reading stops -
+				// and the set stays marked as truncated, because it is.
+				if (nextCursor === null || nextCursor >= cursor) {
+					im_v2_lib_logger.Logger.warn(`MessageService: PinService: pins tail of ${dialogId} stopped at ${cursor} - the answer` + ' did not move the cursor, the set stays truncated');
+					return;
+				}
+				if (pagesRead >= TAIL_MAX_PAGES) {
+					im_v2_lib_logger.Logger.warn(`MessageService: PinService: pins tail of ${dialogId} stopped at the bound of` + ` ${TAIL_MAX_PAGES} pages, the set stays truncated`);
+					return;
+				}
+				cursor = nextCursor;
+			}
+		}
+		#logStopByChat(dialogId) {
+			im_v2_lib_logger.Logger.warn(`MessageService: PinService: ${dialogId} is not the chat on screen, pins tail stopped, the` + ' set stays truncated until the chat is shown again or the panel of its pins is opened');
+		}
+		#readTailPage(dialogId, lastMessageId) {
+			// The search of the list is local, so paging goes without a search filter.
+			const query = {
+				dialogId,
+				filter: {
+					lastId: lastMessageId
+				},
+				order: {
+					id: 'DESC'
+				},
+				limit: TAIL_PAGE_LIMIT
+			};
+			return im_v2_lib_rest.runAction(im_v2_const.RestMethod.imV2ChatPinTail, {
+				data: query
+			}).catch(error => {
+				console.error('MessageService: PinService: error reading pins tail', error);
+				return null;
+			});
+		}
+
+		// The reading is nothing the user waits for, so it belongs only to the chat that is on screen.
+		#isChatOpened(dialogId) {
+			return this.#store.getters['application/isChatOpen'](dialogId);
+		}
+		#isPinsSetComplete(chatId) {
+			return this.#store.getters['messages/pin/isPinsSetComplete'](chatId);
+		}
+
+		// The collection keeps the order of the server (messageId DESC), so the record to go on from is
+		// the last one of it.
+		#lastReadPinId(chatId) {
+			const pinned = this.#store.getters['messages/pin/getPinned'](chatId);
+			return pinned[pinned.length - 1]?.id ?? null;
+		}
+		#storeAdditionalData(page) {
+			void this.#store.dispatch('messages/store', page.additionalMessages ?? []);
+			void this.#store.dispatch('users/set', page.users ?? []);
+			void this.#store.dispatch('files/set', page.files ?? []);
+		}
+		#handlePinError(chatId, messageId, result) {
+			void this.#store.dispatch('messages/pin/delete', {
+				chatId,
+				messageId
+			});
+			im_v2_lib_notifier.Notifier.chat.handleMessagePinError(result.error(), {
+				retry: () => {
+					void this.pinMessage(chatId, messageId);
+				}
+			});
+		}
+		#handleUnpinError(chatId, messageId) {
+			void this.#store.dispatch('messages/pin/add', {
+				chatId,
+				messageId
+			});
+			im_v2_lib_notifier.Notifier.chat.handleMessageUnpinError({
+				retry: () => {
+					void this.unpinMessage(chatId, messageId);
+				}
+			});
+		}
+	}
+
+	const ALREADY_PERSONAL_PIN_ERROR = 'MESSAGE_IS_ALREADY_PERSONAL_PIN';
+
+	// The server answers a mark with an empty body and sends the saved record by an event, so until that
+	// event the record lives with a negative temporary id. The rollback deletes by that id, so a record
+	// already replaced by the server one is not found by it.
+	let lastTemporaryPinId = 0;
+	const getTemporaryPinId = () => {
+		lastTemporaryPinId--;
+		return lastTemporaryPinId;
+	};
+	class PersonalPinService {
+		#store;
+		constructor() {
+			this.#store = im_v2_application_core.Core.getStore();
+		}
+
+		/**
+		 * Feature gate of the operation itself: two of the three callers are deferred `Undo` callbacks of
+		 * a notification, which run long after the menu that carried the gate was built. The server does
+		 * not forbid the operation, so an ungated call would write a record no chat load reads back.
+		 */
+		pinMessage(chatId, messageId) {
+			if (!this.#isFeatureAvailable()) {
+				return Promise.resolve(false);
+			}
+			im_v2_lib_logger.Logger.warn(`MessageService: PersonalPinService: pin message ${messageId}`);
+			// The mark is already there, so there is nothing to ask the server for.
+			if (this.#store.getters['messages/pin/isPersonalPinned']({
+				chatId,
+				messageId
+			})) {
+				return Promise.resolve(true);
+			}
+			const personalPin = this.#createTemporaryPin(chatId, messageId);
+			void this.#store.dispatch('messages/pin/addPersonalPin', {
+				chatId,
+				personalPin
+			});
+			return im_v2_lib_rest.runAction(im_v2_const.RestMethod.imV2ChatMessagePinPersonal, {
+				data: {
+					messageId
+				}
+			}).then(() => true).catch(errors => {
+				return this.#handleRefusedPin(chatId, messageId, personalPin.id, errors);
+			});
+		}
+		unpinMessage(chatId, messageId) {
+			if (!this.#isFeatureAvailable()) {
+				return Promise.resolve(false);
+			}
+			im_v2_lib_logger.Logger.warn(`MessageService: PersonalPinService: unpin message ${messageId}`);
+			const personalPin = this.#getPersonalPin(chatId, messageId);
+			if (personalPin) {
+				void this.#store.dispatch('messages/pin/deletePersonalPin', {
+					chatId,
+					id: personalPin.id
+				});
+			}
+			return im_v2_lib_rest.runAction(im_v2_const.RestMethod.imV2ChatMessageUnpinPersonal, {
+				data: {
+					messageId
+				}
+			}).then(() => true).catch(() => {
+				this.#handleUnpinError(chatId, messageId, personalPin);
+				return false;
+			});
+		}
+		#isFeatureAvailable() {
+			return im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isPersonalPinAvailable);
+		}
+
+		/**
+		 * A mark the server already keeps is the state the caller asked for, so the refusal that says so
+		 * answers as a mark that went through. Every other refusal takes the optimistic record back and
+		 * answers that nothing stands.
+		 */
+		#handleRefusedPin(chatId, messageId, temporaryPinId, errors) {
+			if (this.#isAlreadyPersonalPin(errors)) {
+				return true;
+			}
+			this.#rollbackPin(chatId, temporaryPinId);
+			im_v2_lib_notifier.Notifier.chat.handleMessagePinError(errors, {
+				retry: () => {
+					void this.pinMessage(chatId, messageId);
+				}
+			});
+			return false;
+		}
+		#handleUnpinError(chatId, messageId, personalPin) {
+			this.#rollbackUnpin(chatId, personalPin);
+			im_v2_lib_notifier.Notifier.chat.handleMessageUnpinError({
+				retry: () => {
+					void this.unpinMessage(chatId, messageId);
+				}
+			});
+		}
+		#rollbackPin(chatId, temporaryPinId) {
+			if (!this.#hasPinWithId(chatId, temporaryPinId)) {
+				return;
+			}
+			void this.#store.dispatch('messages/pin/deletePersonalPin', {
+				chatId,
+				id: temporaryPinId
+			});
+		}
+		#isAlreadyPersonalPin(errors) {
+			return errors.some(error => error.code === ALREADY_PERSONAL_PIN_ERROR);
+		}
+		#hasPinWithId(chatId, pinId) {
+			const personalPins = this.#store.getters['messages/pin/getPersonalPinned'](chatId);
+			return personalPins.some(pin => pin.id === pinId);
+		}
+		#rollbackUnpin(chatId, personalPin) {
+			if (!personalPin) {
+				return;
+			}
+			void this.#store.dispatch('messages/pin/addPersonalPin', {
+				chatId,
+				personalPin
+			});
+		}
+		#createTemporaryPin(chatId, messageId) {
+			return {
+				id: getTemporaryPinId(),
+				messageId,
+				chatId,
+				authorId: im_v2_application_core.Core.getUserId(),
+				dateCreate: new Date().toISOString()
+			};
+		}
+		#getPersonalPin(chatId, messageId) {
+			const personalPins = this.#store.getters['messages/pin/getPersonalPinned'](chatId);
+			return personalPins.find(pin => pin.messageId === messageId) ?? null;
 		}
 	}
 
@@ -712,6 +991,22 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 	}
 
+	const canDeleteMessageCompletely = (messageId, chatId) => {
+		const store = im_v2_application_core.Core.getStore();
+		const message = store.getters['messages/getById'](messageId);
+		const chat = store.getters['chats/getByChatId'](chatId);
+		const neverCompleteDeleteChats = [im_v2_const.ChatType.comment, im_v2_const.ChatType.lines];
+		if (neverCompleteDeleteChats.includes(chat.type)) {
+			return false;
+		}
+		const isMyOwnMessage = message.authorId === im_v2_application_core.Core.getUserId();
+		const action = isMyOwnMessage ? im_v2_const.ActionByRole.deleteCompleteOwnMessage : im_v2_const.ActionByRole.deleteOthersMessage;
+		const hasPermission = im_v2_lib_permission.PermissionManager.getInstance().canPerformActionByRole(action, chat.dialogId);
+		if (hasPermission) {
+			return true;
+		}
+		return !message.isDeleted && !message.viewedByOthers;
+	};
 	class DeleteService {
 		#store;
 		#chatId;
@@ -737,7 +1032,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 		#updateModels(messageId) {
 			const message = this.#store.getters['messages/getById'](messageId);
-			if (this.#canDeleteCompletely(message)) {
+			if (canDeleteMessageCompletely(messageId, this.#chatId)) {
 				void this.#completeMessageDelete(message);
 				return;
 			}
@@ -754,20 +1049,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					replyId: 0
 				}
 			});
-		}
-		#canDeleteCompletely(message) {
-			const chat = this.#getChat();
-			const neverCompleteDeleteChats = [im_v2_const.ChatType.comment, im_v2_const.ChatType.lines];
-			if (neverCompleteDeleteChats.includes(chat.type)) {
-				return false;
-			}
-			const isMyOwnMessage = message.authorId === im_v2_application_core.Core.getUserId();
-			const action = isMyOwnMessage ? im_v2_const.ActionByRole.deleteCompleteOwnMessage : im_v2_const.ActionByRole.deleteOthersMessage;
-			const hasPermission = im_v2_lib_permission.PermissionManager.getInstance().canPerformActionByRole(action, chat.dialogId);
-			if (hasPermission) {
-				return true;
-			}
-			return !message.viewedByOthers;
 		}
 		#completeMessageDelete(message) {
 			const chat = this.#getChat();
@@ -851,6 +1132,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 	}
 
+	// Both refusals mean the same for the user: the chat cannot be marked. The server tells them apart
+	// because access to the message and a relation in the chat are not the same thing in an open channel
+	// (CONTRACT-UNREAD-01).
+	const AccessErrorCodes = new Set([im_v2_const.ErrorCode.chat.accessDenied, im_v2_const.ErrorCode.chat.readUserNotInChat]);
 	class MarkService {
 		#chatId;
 		#store;
@@ -877,6 +1162,49 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			}).catch(result => {
 				console.error('MessageService: error marking message', result.error());
 			});
+		}
+
+		/**
+		 * The read-later gesture of a chat without a recent row (AC-029). `markMessage` writes `markedId`
+		 * through recent, which a thread has no row for, and a recent mark creates no unread anyway - while
+		 * the thread plate needs exactly an unread to show its indicator. `markedId` of a thread therefore
+		 * stays zero, and the indicator of the feed is drawn from `localMarkedId` - the mark the client
+		 * keeps itself (CONTRACT-UNREAD-01). It is written before the server answers, so the plate appears
+		 * on the gesture, and taken back if the chat turns out to be refused.
+		 */
+		unreadFromMessage(messageId) {
+			im_v2_lib_logger.Logger.warn('MessageService: unreadFromMessage', messageId);
+			const {
+				dialogId,
+				localMarkedId
+			} = this.#store.getters['chats/getByChatId'](this.#chatId);
+			this.#setLocalMark(dialogId, messageId);
+			this.#restClient.callMethod(im_v2_const.RestMethod.imV2ChatMessageUnread, {
+				id: messageId
+			}).catch(result => {
+				console.error('MessageService: error marking message unread', result.error());
+				this.#setLocalMark(dialogId, localMarkedId);
+				this.#notifyUnreadError(result);
+			});
+		}
+		#setLocalMark(dialogId, markedId) {
+			// remembered as well, so a reload of the page finds the mark where the user left it
+			im_v2_lib_channel.ThreadManager.rememberLocalMark(dialogId, markedId);
+			void this.#store.dispatch('chats/update', {
+				dialogId,
+				fields: {
+					localMarkedId: markedId
+				}
+			});
+		}
+		#notifyUnreadError(result) {
+			// through the reader of the notifier: a transport failure answers with no `ex` at all, and reading
+			// it by hand would replace the refusal with an exception thrown inside this very `catch`
+			if (AccessErrorCodes.has(im_v2_lib_notifier.extractRestErrorCode(result.error()))) {
+				im_v2_lib_notifier.Notifier.chat.onAccessDeniedError();
+				return;
+			}
+			im_v2_lib_notifier.Notifier.onDefaultError();
 		}
 	}
 
@@ -986,6 +1314,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	class MessageService {
 		#loadService;
 		#pinService;
+		#personalPinService;
 		#editService;
 		#deleteService;
 		#markService;
@@ -1005,6 +1334,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			this.#editService = new EditService();
 			this.#deleteService = new DeleteService(chatId);
 			this.#pinService = new PinService();
+			this.#personalPinService = new PersonalPinService();
 			this.#markService = new MarkService(chatId);
 			this.#favoriteService = new FavoriteService(chatId);
 			this.#transcribeService = new TranscribeService();
@@ -1029,14 +1359,17 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		drawPreparedUnreadMessages() {
 			return this.#loadService.drawPreparedUnreadMessages();
 		}
+		clearPreparedMessages(lastId) {
+			this.#loadService.clearPreparedMessages(lastId);
+		}
 		isLoading() {
 			return this.#loadService.isLoading();
 		}
 		// endregion 'pagination'
 
 		// region 'context'
-		loadContext(messageId, options = {}) {
-			return this.#loadService.loadContext(messageId, options);
+		loadContext(messageId) {
+			return this.#loadService.loadContext(messageId);
 		}
 		loadContextByChatId(chatId) {
 			return this.#loadService.loadContextByChatId(chatId);
@@ -1056,17 +1389,37 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		// endregion 'reload messages'
 
 		// region 'pin'
+
+		/**
+		 * The four operations on a mark never reject: a refusal comes back as `false`. The optimistic
+		 * write into the store is not the answer, so a notification of success waits for this one.
+		 */
 		pinMessage(chatId, messageId) {
-			this.#pinService.pinMessage(chatId, messageId);
+			return this.#pinService.pinMessage(chatId, messageId);
 		}
 		unpinMessage(chatId, messageId) {
-			this.#pinService.unpinMessage(chatId, messageId);
+			return this.#pinService.unpinMessage(chatId, messageId);
+		}
+		loadPinsTail(chatId, dialogId, lastMessageId) {
+			return this.#pinService.loadPinsTail(chatId, dialogId, lastMessageId);
 		}
 		// endregion 'pin'
+
+		// region 'personal pin'
+		pinMessagePersonally(chatId, messageId) {
+			return this.#personalPinService.pinMessage(chatId, messageId);
+		}
+		unpinMessagePersonally(chatId, messageId) {
+			return this.#personalPinService.unpinMessage(chatId, messageId);
+		}
+		// endregion 'personal pin'
 
 		// region 'mark'
 		markMessage(messageId) {
 			this.#markService.markMessage(messageId);
+		}
+		unreadFromMessage(messageId) {
+			this.#markService.unreadFromMessage(messageId);
 		}
 		// endregion 'mark'
 
@@ -1105,6 +1458,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	}
 
 	exports.MessageService = MessageService;
+	exports.PinService = PinService;
+	exports.canDeleteMessageCompletely = canDeleteMessageCompletely;
 
-})(this.BX.Messenger.v2.Service = this.BX.Messenger.v2.Service || {}, BX.Messenger.v2.Application, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX, BX.Event, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
+})(this.BX.Messenger.v2.Service = this.BX.Messenger.v2.Service || {}, BX.Messenger.v2.Application, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX, BX.Event, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
 //# sourceMappingURL=message.bundle.js.map

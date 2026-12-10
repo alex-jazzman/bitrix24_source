@@ -5,23 +5,22 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 	die();
 }
 
-use Bitrix\Main\DI\ServiceLocator;
+use Bitrix\Main\Config\Feature;
 use Bitrix\Main\Engine\CurrentUser;
 use Bitrix\Main\Loader;
+use Bitrix\Vibecodeconnector\Internal\Config\Feature\CatalogTabCounters;
 use Bitrix\Vibecodeconnector\Internal\Service\Catalog\Item\CatalogItemSettings;
 use Bitrix\Vibecodeconnector\Internal\Service\Embed\EmbedCreateSettings;
 use Bitrix\Vibecodeconnector\Internal\Service\Endpoint\VibecodeUrlProvider;
 use Bitrix\Vibecodeconnector\Internal\Service\Vibecode\VibecodeBrandResolver;
-use Bitrix\Vibecodeconnector\Public\Provider\CatalogProvider;
-use Bitrix\Vibecodeconnector\Public\Service\AvailabilityService;
 
-$isEmpty = false;
 $createInIframe = false;
 $itemClickOpensChat = false;
+$tabCounters = false;
 $vibecodeUrl = null;
 $dashboardUrl = null;
 $marketUrl = null;
-$newAppsCount = 0;
+$isMarketplaceName = false;
 $catalogBrand = 'bitrix24';
 $brandName = '';
 if (Loader::includeModule('vibecodeconnector'))
@@ -30,6 +29,7 @@ if (Loader::includeModule('vibecodeconnector'))
 	$catalogBrand = $resolvedBrand->value;
 	$brandName = $resolvedBrand->getDisplayName();
 	$itemClickOpensChat = (new CatalogItemSettings())->isClickOpensChatEnabled();
+	$tabCounters = Feature::isEnabled(CatalogTabCounters::class);
 	$urlProvider = new VibecodeUrlProvider();
 	$vibecodeUrl = $urlProvider->getEndpointUrl();
 
@@ -38,29 +38,23 @@ if (Loader::includeModule('vibecodeconnector'))
 	if ($userId > 0)
 	{
 		$createInIframe = (new EmbedCreateSettings())->isEnabled();
-
-		// same predicate as the CheckCatalogAvailability prefilter of the catalog actions
-		if (ServiceLocator::getInstance()->get(AvailabilityService::class)->isAvailableForUser($userId))
-		{
-			$provider = new CatalogProvider();
-			$isEmpty = $provider->isEmptyForUser($userId);
-			$newAppsCount = $provider->countNewAppsForUser($userId);
-		}
 	}
 }
 if (Loader::includeModule('intranet'))
 {
 	$marketUrl = \Bitrix\Intranet\Binding\Marketplace::getMainDirectory();
+	$isMarketplaceName = class_exists(\Bitrix\Intranet\Integration\Market\Label::class)
+		&& \Bitrix\Intranet\Integration\Market\Label::isRenamedMarket();
 }
 
 $settings = [
-	'isEmpty' => $isEmpty,
 	'createInIframe' => $createInIframe,
 	'itemClickOpensChat' => $itemClickOpensChat,
+	'tabCounters' => $tabCounters,
 	'vibecodeUrl' => $vibecodeUrl,
 	'dashboardUrl' => $dashboardUrl,
 	'marketUrl' => $marketUrl,
-	'newAppsCount' => $newAppsCount,
+	'isMarketplaceName' => $isMarketplaceName,
 	'catalogBrand' => $catalogBrand,
 	'brandName' => $brandName,
 ];
@@ -69,6 +63,7 @@ return [
 	'js' => './dist/catalog.bundle.js',
 	'css' => './dist/catalog.bundle.css',
 	'rel' => [
+		'clipboard',
 		'im.public',
 		'main.core',
 		'main.core.events',
@@ -92,6 +87,7 @@ return [
 		'ui.system.skeleton',
 		'ui.system.typography',
 		'vibecodeconnector.app-creation',
+		'vibecodeconnector.catalog-analytics',
 		'vibecodeconnector.open-app',
 	],
 	'skip_core' => false,

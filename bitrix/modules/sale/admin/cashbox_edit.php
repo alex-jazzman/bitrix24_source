@@ -348,13 +348,20 @@ if ($isCashboxPaySystem)
 else
 {
 	$active = isset($cashbox['ACTIVE']) ? $cashbox['ACTIVE'] : 'Y';
-	$tabControl->AddCheckBoxField("ACTIVE", GetMessage("SALE_CASHBOX_ACTIVE").':', false, 'Y', $active === 'Y');
+	$tabControl->BeginCustomField('ACTIVE', GetMessage("SALE_CASHBOX_ACTIVE_LABEL"));
+	?>
+	<tr id="tr_ACTIVE">
+		<td width="40%"><label for="ACTIVE"><?= $tabControl->GetCustomLabelHTML() ?></label></td>
+		<td><input type="checkbox" name="ACTIVE" id="ACTIVE" value="Y"<?= ($active === 'Y' ? ' checked' : '') ?>></td>
+	</tr>
+	<?php
+	$tabControl->EndCustomField('ACTIVE', '<input type="hidden" name="ACTIVE" value="Y">');
 }
 
 $tabControl->BeginCustomField('HANDLER', GetMessage("SALE_CASHBOX_HANDLER"));
 ?>
 	<tr class="adm-detail-required-field">
-		<td width="40%"><?=Loc::getMessage("SALE_CASHBOX_HANDLER");?>:</td>
+		<td width="40%"><label for="HANDLER"><?=Loc::getMessage("SALE_CASHBOX_HANDLER");?>:</label></td>
 		<td width="60%" valign="top">
 			<?php
 				$disabled = '';
@@ -362,7 +369,7 @@ $tabControl->BeginCustomField('HANDLER', GetMessage("SALE_CASHBOX_HANDLER"));
 				if ($isCashbox1C || $isCashboxPaySystem)
 				{
 					$disabled = 'disabled';
-					echo '<input type="hidden" name="HANDLER" id="HANDLER" value="'.htmlspecialcharsbx($cashbox['HANDLER']).'">';
+					echo '<input type="hidden" name="HANDLER" value="'.htmlspecialcharsbx($cashbox['HANDLER']).'">';
 				}
 			?>
 			<select name="HANDLER" id="HANDLER" onchange="BX.Sale.Cashbox.reloadSettings()" <?=$disabled;?>>
@@ -497,7 +504,7 @@ if ($zone === 'ru')
 	?>
 	<tr id="tr_OFD">
 		<td width="40%">
-			<span <?=(isset($requireFields['OFD']) ? 'class="adm-required-field"' : '')?>><?=Loc::getMessage("SALE_CASHBOX_OFD");?>:</span>
+			<label for="OFD"><span <?=(isset($requireFields['OFD']) ? 'class="adm-required-field"' : '')?>><?=Loc::getMessage("SALE_CASHBOX_OFD");?>:</span></label>
 		</td>
 		<td width="60%">
 			<select name="OFD" id="OFD" onchange="BX.Sale.Cashbox.reloadOfdSettings()">
@@ -520,7 +527,15 @@ if ($zone === 'ru')
 }
 
 $name = $request->get('NAME') ? $request->get('NAME') : $cashbox['NAME'];
-$tabControl->AddEditField('NAME', Loc::getMessage("SALE_CASHBOX_NAME").':', true, array('SIZE' => 40), $name);
+$nameValue = htmlspecialcharsbx(htmlspecialcharsback((string)$name));
+$tabControl->BeginCustomField('NAME', Loc::getMessage("SALE_CASHBOX_NAME_LABEL"), true);
+?>
+	<tr id="tr_NAME">
+		<td width="40%"><label for="NAME"><?= $tabControl->GetCustomLabelHTML() ?></label></td>
+		<td><input type="text" name="NAME" id="NAME" value="<?= $nameValue ?>"></td>
+	</tr>
+<?php
+$tabControl->EndCustomField('NAME', '<input type="hidden" name="NAME" value="'.$nameValue.'">');
 
 $tabControl->BeginCustomField('KKM_ID', GetMessage("SALE_CASHBOX_KKM_ID"));
 ?>
@@ -532,7 +547,7 @@ $tabControl->BeginCustomField('KKM_ID', GetMessage("SALE_CASHBOX_KKM_ID"));
 			?>
 			<tr id="tr_KKM_ID">
 				<td width="40%">
-					<span <?=(isset($requireFields['KKM_ID']) ? 'class="adm-required-field"' : '')?>><?=Loc::getMessage("SALE_CASHBOX_KKM_ID");?>:</span>
+					<label for="KKM_ID"><span <?=(isset($requireFields['KKM_ID']) ? 'class="adm-required-field"' : '')?>><?=Loc::getMessage("SALE_CASHBOX_KKM_ID");?>:</span></label>
 				</td>
 				<td width="60%">
 					<?php
@@ -541,7 +556,7 @@ $tabControl->BeginCustomField('KKM_ID', GetMessage("SALE_CASHBOX_KKM_ID"));
 					if ($isCashboxPaySystem)
 					{
 						$disabled = 'disabled';
-						echo '<input type="hidden" name="KKM_ID" id="KKM_ID" value="'.$cashbox['KKM_ID'].'">';
+						echo '<input type="hidden" name="KKM_ID" value="'.$cashbox['KKM_ID'].'">';
 					}
 					?>
 					<select name="KKM_ID" id="KKM_ID" onchange="BX.Sale.Cashbox.reloadSettings()" <?=$disabled?>>
@@ -568,7 +583,7 @@ if (!$isCashboxPaySystem)
 	$tabControl->BeginCustomField('NUMBER_KKM', GetMessage("SALE_CASHBOX_EXTERNAL_UUID"));
 	?>
 	<tr id="tr_NUMBER_KKM">
-		<td width="40%"><span <?=(isset($requireFields['NUMBER_KKM']) ? 'class="adm-required-field"' : '')?>><?=Loc::getMessage("SALE_CASHBOX_EXTERNAL_UUID");?>:</span></td>
+		<td width="40%"><label for="NUMBER_KKM"><span <?=(isset($requireFields['NUMBER_KKM']) ? 'class="adm-required-field"' : '')?>><?=Loc::getMessage("SALE_CASHBOX_EXTERNAL_UUID");?>:</span></label></td>
 		<td width="60%">
 			<input type="text" ID="NUMBER_KKM" name="NUMBER_KKM" value="<?=htmlspecialcharsbx($numberKkm);?>">
 			<span id="hint_NUMBER_KKM"></span>
@@ -584,7 +599,14 @@ if (!$isCashboxPaySystem)
 	$tabControl->EndCustomField('NUMBER_KKM', '');
 
 	$isOffline = isset($cashbox['USE_OFFLINE']) ? $cashbox['USE_OFFLINE'] : 'N';
-	$tabControl->AddCheckBoxField("USE_OFFLINE", GetMessage("SALE_CASHBOX_USE_OFFLINE").':', false, 'Y', $isOffline === 'Y');
+	$tabControl->BeginCustomField('USE_OFFLINE', GetMessage("SALE_CASHBOX_USE_OFFLINE"));
+	?>
+	<tr id="tr_USE_OFFLINE">
+		<td width="40%"><label for="USE_OFFLINE"><?= $tabControl->GetCustomLabelHTML() ?></label></td>
+		<td><input type="checkbox" name="USE_OFFLINE" id="USE_OFFLINE" value="Y"<?= ($isOffline === 'Y' ? ' checked' : '') ?>></td>
+	</tr>
+	<?php
+	$tabControl->EndCustomField('USE_OFFLINE', '<input type="hidden" name="USE_OFFLINE" value="Y">');
 }
 
 $tabControl->BeginCustomField('EMAIL', GetMessage("SALE_CASHBOX_EMAIL"));
@@ -592,9 +614,9 @@ $email = $request->get('EMAIL') ? $request->get('EMAIL') : $cashbox['EMAIL'];
 ?>
 	<tr id="tr_EMAIL">
 		<td width="40%">
-			<span class="adm-required-field">
+			<label for="EMAIL"><span class="adm-required-field">
 				<?=Loc::getMessage("SALE_CASHBOX_EMAIL");?>:
-			</span>
+			</span></label>
 		</td>
 		<td width="60%">
 			<input type="text" ID="EMAIL" name="EMAIL" value="<?=htmlspecialcharsbx($email);?>">

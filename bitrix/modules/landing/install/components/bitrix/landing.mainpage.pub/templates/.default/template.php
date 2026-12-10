@@ -45,9 +45,7 @@ else
 ?>
 
 <?php
-// todo: tricky logic, simplify
-$isFeatureAvailable = $arResult['IS_VIBE_FEATURE_AVAILABLE'] || $arResult['IS_VIBE_IS_FREE_TARIFF_MODE'];
-if (!$isFeatureAvailable || !$arResult['IS_VIBE_CREATED'])
+if (!$arResult['IS_VIBE_VIEW_AVAILABLE'] || !$arResult['IS_VIBE_CREATED'])
 {
 ?>
 	<div class="landing-mainpage-disabled-container" data-testid="mainpage-pub-disabled">

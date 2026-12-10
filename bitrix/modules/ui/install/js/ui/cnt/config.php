@@ -8,9 +8,9 @@ return [
 	"css" => ["ui.cnt.css", 'dist/cnt.bundle.css'],
 	'js' => 'dist/cnt.bundle.js',
 	'rel' => [
-		'ui.fonts.opensans',
 		'main.core',
 		'ui.design-tokens.air',
+		'ui.fonts.opensans',
 	],
 	'skip_core' => false,
 ];

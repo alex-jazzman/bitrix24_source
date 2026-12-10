@@ -1,4 +1,5 @@
 import { Type } from 'main.core';
+import { mapState } from 'ui.vue3.pinia';
 
 import { InspectorViewItemTypeDict } from '../../../../constants';
 import type { InspectorViewItemBase } from '../../../../types';
@@ -7,6 +8,17 @@ import { InspectorSchemeDataItemView } from '../inspector-scheme-data-item-view/
 // deep path on purpose: the public index of the slice re-exports every feature of the panel, and this
 // entity is imported by one of them
 import { FoundItemsView } from '../../../../../../features/node-data-inspector/ui/found-items-view/found-items-view';
+import { useNodeDataInspectorStore } from '../../../../../../shared/stores/node-data-inspector-store';
+
+function containsFoundItems(item: InspectorViewItemBase, expression: string): boolean
+{
+	if (item.type === InspectorViewItemTypeDict.FOUND_ITEMS && item.collectionExpression === expression)
+	{
+		return true;
+	}
+
+	return (item.items ?? []).some((child: InspectorViewItemBase) => containsFoundItems(child, expression));
+}
 
 // @vue/component
 export const InspectorSchemeItemView = {
@@ -31,6 +43,13 @@ export const InspectorSchemeItemView = {
 		};
 	},
 	computed: {
+		...mapState(useNodeDataInspectorStore, ['foundItemsFocusRequest']),
+		holdsFocusTarget(): boolean
+		{
+			const expression = this.foundItemsFocusRequest?.expression;
+
+			return Boolean(expression) && containsFoundItems(this.item, expression);
+		},
 		itemType(): string
 		{
 			return this.item.type;
@@ -74,7 +93,29 @@ export const InspectorSchemeItemView = {
 			];
 		},
 	},
+	watch: {
+		holdsFocusTarget: {
+			immediate: true,
+			handler(holds: boolean): void
+			{
+				if (holds)
+				{
+					this.isCollapsed = false;
+				}
+			},
+		},
+	},
 	methods: {
+		// Siblings repeat the node title, and the groups of one complex node repeat the node id as well.
+		getChildKey(child: InspectorViewItemBase, index: number): string
+		{
+			const key = [child.id, child.outputPortId, child.activityName, child.value, child.text]
+				.filter((part) => Type.isStringFilled(part))
+				.join(':')
+			;
+
+			return key || String(index);
+		},
 		toggle(): void
 		{
 			if (!this.hasChildren)
@@ -105,7 +146,7 @@ export const InspectorSchemeItemView = {
 				<ul class="inspector-scheme-view__item-list" v-if="!isCollapsed">
 					<InspectorSchemeItemView
 						v-for="(item, itemIndex) in childItems"
-						:key="item.text || itemIndex"
+						:key="getChildKey(item, itemIndex)"
 						:item="item"
 					/>
 				</ul>

@@ -160,11 +160,12 @@ if ($bUserPSFile || $bSystemPSFile)
 
 				))
 				{
-					$res .= CSaleHelper::getAdminMultilineControl($arMultiControlQuery);
+					$res .= CSaleHelper::getAdminMultilineControl($arMultiControlQuery, 'TARIF_'.$divInd);
 					$arMultiControlQuery = array();
 				}
 
-				$controlHtml = CSaleHelper::getAdminHtml($fieldId, $arField, 'TARIF_'.$divInd, 'pay_sys_form');
+				$controlId = CSaleHelper::getAdminControlId('TARIF_'.$divInd, $fieldId);
+				$controlHtml = CSaleHelper::getAdminHtml($fieldId, $arField, 'TARIF_'.$divInd, 'pay_sys_form', $controlId);
 
 				if($arField["TYPE"] == 'MULTI_CONTROL_STRING')
 				{
@@ -177,11 +178,11 @@ if ($bUserPSFile || $bSystemPSFile)
 					continue;
 				}
 
-				$res .= CSaleHelper::wrapAdminHtml($controlHtml, $arField);
+				$res .= CSaleHelper::wrapAdminHtml($controlHtml, $arField, $controlId);
 			}
 
 			if(!empty($arMultiControlQuery))
-				$res .= CSaleHelper::getAdminMultilineControl($arMultiControlQuery);
+				$res .= CSaleHelper::getAdminMultilineControl($arMultiControlQuery, 'TARIF_'.$divInd);
 		}
 
 		$res .= '</table>\n';

@@ -4,6 +4,10 @@ import { EventEmitter } from 'main.core.events';
 import { Popup } from 'main.popup';
 import { Button, ButtonColor } from 'ui.buttons';
 import { BaseSettingsPage, SettingsSection } from 'ui.form-elements.field';
+import { withDialogDefaults } from 'catalog.store-a11y';
+import { getButtonPanelContainer, makeButtonPanelAccessible } from './fields/accessible-button-panel';
+import { makeSectionAccessible } from './fields/accessible-section';
+import { bindHelperLinks } from './fields/helper-link';
 import ProductUpdater from './product-updater/template';
 import CostPriceCalculation from './sections/cost-price-calculation';
 import Mode from './sections/mode';
@@ -46,6 +50,8 @@ class CatalogPage extends BaseSettingsPage
 			canRead: () => permission,
 			canEdit: () => permission,
 		});
+
+		makeButtonPanelAccessible(getButtonPanelContainer());
 
 		return page;
 	}
@@ -176,25 +182,31 @@ class CatalogPage extends BaseSettingsPage
 
 	appendSections(contentNode: HTMLElement)
 	{
+		bindHelperLinks(contentNode.ownerDocument);
+
 		if (this.#isReservationUsed() && this.getValue('hasAccessToReservationSettings'))
 		{
 			const reservationSection = this.#buildReservationSection();
 			reservationSection.renderTo(contentNode);
+			makeSectionAccessible(reservationSection.getSectionView());
 		}
 
 		if (this.#isStoreBatchUsed() && this.getValue('hasAccessToCatalogSettings'))
 		{
 			const costPriceCalculationSection = this.#buildCostPriceCalculationSection();
 			costPriceCalculationSection.renderTo(contentNode);
+			makeSectionAccessible(costPriceCalculationSection.getSectionView());
 		}
 
 		if (this.getValue('hasAccessToCatalogSettings'))
 		{
 			const productsSection = this.#buildProductsSection();
 			productsSection.renderTo(contentNode);
+			makeSectionAccessible(productsSection.getSectionView());
 
 			const modeSection = this.#buildModeSection();
 			modeSection.renderTo(contentNode);
+			makeSectionAccessible(modeSection.getSectionView());
 		}
 	}
 
@@ -356,7 +368,7 @@ class CatalogPage extends BaseSettingsPage
 			Dom.replace(content.querySelector('help-link'), balanceInfoLink);
 		}
 
-		const popup = new Popup({
+		const popup = new Popup(withDialogDefaults({
 			id: 'catalog_settings_document_negative_balance_popup',
 			content,
 			overlay: true,
@@ -370,7 +382,7 @@ class CatalogPage extends BaseSettingsPage
 					},
 				}),
 			],
-		});
+		}, content.textContent.replaceAll(/\s+/g, ' ').trim()));
 		popup.show();
 
 		return true;

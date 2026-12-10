@@ -16,6 +16,7 @@ return [
 		'call.adapter.uploader',
 		'call.adapter.utils',
 		'call.legacy.component.progressbar',
+		'call.lib.background-blur',
 		'main.core',
 		'main.core.events',
 		'rest.client',

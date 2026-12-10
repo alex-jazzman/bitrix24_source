@@ -1,0 +1,79 @@
+/*
+ * The control stands on the glass of the dialog beside the path, where the file picker keeps
+ * its own header controls, and it is dressed the way they are: no fill of its own and a ring
+ * around it. A tinted plate under a glyph read as a solid chip on the glass, and the fill is
+ * what a filled control is for - this one only opens a row for a name.
+ *
+ * The style carries no fill and no stroke of its own (both tokens are transparent), so the
+ * design system works the hover and the press out from them, and the ring below is the only
+ * thing that marks the control at rest.
+ */
+.disk-destination-picker-create-folder {
+	display: flex;
+}
+
+/* The theme hands every button a slice of the portal wallpaper through this variable, so a
+   control on a themed surface shows the page behind it. On the glass of the dialog that slice
+   came out as a pale square under the glyph; the header is not a themed surface, so it goes. */
+.disk-destination-picker-create-folder .ui-btn.--air {
+	--ui-btn-custom-background: none;
+
+	/* The label and the glyph in the white of the glass context: the style takes its content
+	   colour from the light surface it was drawn for, and on the dialog's glass that step came
+	   out grey beside the path it stands next to. All three states carry the same white - the
+	   control has no fill to change under the cursor, so a darkening label would be the only
+	   thing to move. */
+	--ui-btn-color: var(--ui-color-base-white-fixed);
+	--ui-btn-color-hover: var(--ui-color-base-white-fixed);
+	--ui-btn-color-active: var(--ui-color-base-white-fixed);
+	--ui-icon-set__icon-color: var(--ui-color-base-white-fixed);
+
+	/* The ring is positioned against the button, so the button has to be the positioned
+	   ancestor - on the same weight as the rule that draws the ring. */
+	position: relative;
+}
+
+/* The ring of the file picker's header controls: lit from the top-left corner, gone by the
+   middle, back as a trace at the far end. Drawn over the control rather than in its edge,
+   where it would add to the size the design system gives the button, and cut hollow by a mask
+   so only the line remains. */
+.disk-destination-picker-create-folder .ui-btn.--air::after {
+	content: '';
+	/* The design system hides this very pseudo-element for a button that is no dropdown, so
+	   the ring has to be shown again - and the selector has to outweigh that rule. */
+	display: block;
+	/* The mask cuts the middle out through `padding`, so the padding has to lie inside the
+	   element: as content-box the ring grew a pixel past the button on every side. */
+	box-sizing: border-box;
+	position: absolute;
+	inset: 0;
+	/* The design system dresses this pseudo-element as an icon: a size of its own and a
+	   transform that centres it. Both are overridden - the ring takes the whole button. */
+	width: 100%;
+	height: 100%;
+	transform: none;
+	padding: var(--ui-border-width-thin);
+	border-radius: inherit;
+	background: linear-gradient(
+		140deg,
+		color-mix(in srgb, var(--ui-color-base-white-fixed) 30%, transparent) 0%,
+		color-mix(in srgb, var(--ui-color-base-white-fixed) 8%, transparent) 55%,
+		color-mix(in srgb, var(--ui-color-base-white-fixed) 18%, transparent) 100%
+	);
+	-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	-webkit-mask-composite: xor;
+	mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	mask-composite: exclude;
+	pointer-events: none;
+}
+
+@media (max-width: 560px) {
+	.disk-destination-picker-create-folder {
+		flex-shrink: 0;
+	}
+
+	.disk-destination-picker-create-folder .ui-btn.--air {
+		min-height: var(--ui-size-2xl);
+	}
+}
+

@@ -4,9 +4,12 @@
 }
 
 .salescenter-company-contacts-item {
-    flex: 1;
-    position: relative;
-    /*overflow: hidden;*/
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+	overflow-y: auto;
+	position: relative;
     padding: 23px;
     background: #fff;
 	border-radius: var(--ui-border-radius-md);
@@ -23,7 +26,7 @@
 
 .salescenter-company-contacts-area {
     display: block;
-    overflow: hidden;
+	flex-shrink: 0;
     padding-bottom: 15px;
     margin-bottom: 18px;
     border-bottom: 1px solid rgba(82,92,105,.1);
@@ -113,10 +116,10 @@
 }
 
 .salescenter-company-contacts-panel {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
+	flex-shrink: 0;
+	position: sticky;
+	bottom: 0;
+	margin: auto -23px -23px;
     box-shadow: 0 -2px 4px 0 #c6c9cb;
     background: #fff;
     text-align: center;
@@ -161,4 +164,52 @@
 
 .salescenter-company-contacts-controls .salescenter-company-contacts-link:first-child {
 	margin-left: 0;
+}
+
+@media (max-width: 900px) {
+	.salescenter-company-contacts-wrapper {
+		display: block;
+		overflow-y: auto;
+	}
+
+	.salescenter-company-contacts-item {
+		box-sizing: border-box;
+		min-height: 100%;
+		overflow-y: visible;
+	}
+
+	.salescenter-company-contacts-item--gray {
+		min-height: 0;
+		margin-top: var(--ui-space-stack-md);
+		margin-left: 0;
+	}
+
+	.salescenter-company-contacts-item-preview,
+	.salescenter-company-contacts-item-preview-image {
+		width: 100%;
+		max-width: 375px;
+	}
+
+	.salescenter-company-contacts-prev,
+	.salescenter-company-contacts-prev-en,
+	.salescenter-company-contacts-prev-ua {
+		width: 100%;
+		height: auto;
+		aspect-ratio: 375 / 741;
+	}
+
+	.salescenter-company-contacts-prev-ua {
+		aspect-ratio: 375 / 793;
+	}
+
+	.salescenter-company-contacts-text {
+		overflow-wrap: anywhere;
+	}
+
+	.salescenter-company-contacts-panel {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: var(--ui-space-stack-md) 0;
+	}
 }

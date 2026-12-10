@@ -13,6 +13,7 @@ use Bitrix\Ui\Public\Enum\IconSet\Outline;
 $arActivityDescription = [
 	'NAME' => Loc::getMessage('BPDAF_DESCR_NAME2'),
 	'DESCRIPTION' => Loc::getMessage('BPDAF_DESCR_DESCR2'),
+	'NODE_DESCRIPTION' => Loc::getMessage('BPDAF_NODE_DESCRIPTION') ?? '',
 	'TYPE' => ['activity', 'node'],
 	'CLASS' => 'DiskAddFolderActivity',
 	'JSCLASS' => 'BizProcActivity',

@@ -21,3 +21,4 @@ $MESS["ROLE_LIBRARY_GRID_NOTIFICATION_SHOW_ROLE_USERS_ERROR"] = "Could not load 
 $MESS["ROLE_LIBRARY_GRID_TOUR_DESCRIPTION"] = "Create roles and share them with your colleagues.";
 $MESS["ROLE_LIBRARY_GRID_TOUR_TITLE"] = "Add your role to CoPilot";
 $MESS["ROLE_LIBRARY_GRID_TOUR_TITLE_MSGVER_1"] = "Add your role to #COPILOT_NAME#";
+$MESS["ROLE_LIBRARY_GRID_ACTIVITY_NOT_AUTHOR"] = "Only the role creator can change its active status. Select roles you created.";

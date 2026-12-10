@@ -6,6 +6,7 @@ export * from './ui/broken-links-alert/broken-links-alert';
 export * from './ui/add-settings-item/add-settings-item';
 export * from './ui/edit-action-expression/edit-action-expression';
 export * from './ui/edit-condition-expression/edit-condition-expression';
+export * from './ui/edit-loop-expression/edit-loop-expression';
 export * from './ui/add-construction/add-construction';
 export * from './ui/delete-construction/delete-construction';
 export * from './ui/select-boolean-type/select-boolean-type';

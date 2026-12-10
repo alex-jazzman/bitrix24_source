@@ -1,6 +1,7 @@
 /* eslint-disable @bitrix24/bitrix24-rules/no-native-dom-methods */
 import { Loc, Type } from 'main.core';
 import { type BBCodeElementNode } from 'ui.bbcode.model';
+import { WRAPPING_QUOTES_REGEX } from 'ui.bbcode.parser';
 import { Outline } from 'ui.icon-set.api.core';
 import { $insertDataTransferForPlainText } from 'ui.lexical.clipboard';
 import {
@@ -138,9 +139,11 @@ export class SpoilerPlugin extends BasePlugin
 				const titleNode = (spoilerNode as SpoilerNode).getChildren()[0];
 				const title = trimSpoilerTitle(titleNode.getTextContent());
 				const value = title === Loc.getMessage('TEXT_EDITOR_SPOILER_TITLE') ? '' : title;
+				// the reader strips one pair of wrapping quotes, so a title that has them gets one more
+				const protectedValue = WRAPPING_QUOTES_REGEX.test(value) ? `"${value}"` : value;
 
 				return {
-					node: createBBCodeElement(scheme, { name: 'spoiler', value }),
+					node: createBBCodeElement(scheme, { name: 'spoiler', value: protectedValue }),
 				};
 			},
 			'spoiler-title': (node: LexicalNode): BBCodeExportOutput => {

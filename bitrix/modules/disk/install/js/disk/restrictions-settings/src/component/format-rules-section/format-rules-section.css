@@ -1,0 +1,108 @@
+.disk-restrictions-settings-rules {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+	padding: var(--ui-space-inset-md) var(--ui-space-inset-xl);
+	border: 1px solid var(--ui-color-divider-default);
+	border-radius: var(--ui-border-radius-3xl);
+	background: var(--ui-color-bg-content-primary);
+}
+
+.disk-restrictions-settings-rules__head {
+	display: flex;
+	flex-direction: row;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-lg);
+}
+
+.disk-restrictions-settings-rules__title {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	min-width: 0;
+}
+
+.disk-restrictions-settings-rules__hint,
+.disk-restrictions-settings-rules__meta {
+	color: var(--ui-color-base-4);
+}
+
+.disk-restrictions-settings-rules__empty {
+	color: var(--ui-color-base-3);
+}
+
+.disk-restrictions-settings-rules__loading {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+}
+
+.disk-restrictions-settings-rules__list {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.disk-restrictions-settings-rules__row {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	padding: var(--ui-space-inset-sm) 0;
+	border-bottom: 1px solid var(--ui-color-divider-default);
+}
+
+.disk-restrictions-settings-rules__row:last-child {
+	border-bottom: 0;
+}
+
+.disk-restrictions-settings-rules__icon {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	border-radius: var(--ui-border-radius-pill);
+	background: var(--ui-color-accent-soft-blue-2);
+	color: var(--ui-color-accent-main-primary);
+}
+
+.disk-restrictions-settings-rules__identity {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	min-width: 0;
+}
+
+.disk-restrictions-settings-rules__name-row {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+}
+
+.disk-restrictions-settings-rules__name {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--ui-color-base-1);
+	text-align: left;
+	cursor: pointer;
+}
+
+.disk-restrictions-settings-rules__name:hover {
+	color: var(--ui-color-accent-main-primary);
+}
+
+.disk-restrictions-settings-rules__head-actions {
+	display: flex;
+	flex-direction: row;
+	flex-shrink: 0;
+	gap: var(--ui-space-inline-xs);
+}

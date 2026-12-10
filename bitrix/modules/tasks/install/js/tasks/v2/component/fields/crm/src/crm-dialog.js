@@ -1,7 +1,8 @@
 import { Extension } from 'main.core';
 
 import { Core } from 'tasks.v2.core';
-import { EntitySelectorEntity, Model } from 'tasks.v2.const';
+import { Endpoint, EntitySelectorEntity, GroupType, Model } from 'tasks.v2.const';
+import { analytics, type AnalyticsContext } from 'tasks.v2.lib.analytics';
 import { idUtils, type TaskId } from 'tasks.v2.lib.id-utils';
 import { CrmMappers } from 'tasks.v2.provider.service.crm-service';
 import { taskService } from 'tasks.v2.provider.service.task-service';
@@ -13,6 +14,7 @@ type Params = {
 	taskId: TaskId,
 	onClose: Function,
 	onUpdate?: Function,
+	analyticsContext?: AnalyticsContext,
 };
 
 const dialogs: { [taskId: TaskId]: EntitySelectorDialog } = {};
@@ -22,6 +24,7 @@ export const crmDialog = new class
 	#taskId: TaskId;
 	#onClose: Function | null;
 	#onUpdate: Function | null;
+	#analyticsContext: AnalyticsContext | null;
 
 	fillDialog(taskId: TaskId): void
 	{
@@ -35,6 +38,7 @@ export const crmDialog = new class
 		this.#taskId = params.taskId;
 		this.#onClose = params.onClose;
 		this.#onUpdate = params.onUpdate;
+		this.#analyticsContext = params.analyticsContext ?? null;
 
 		this.#syncSelectedItems();
 		this.#dialog.showTo(params.targetNode);
@@ -101,10 +105,32 @@ export const crmDialog = new class
 				return;
 			}
 
+			const taskId = this.#taskId;
+			const idsBefore = this.#ids;
+
 			const items = await this.#fillStore();
 
 			const crmItemIds = items.map(({ id }) => id);
-			void taskService.update(this.#taskId, { crmItemIds });
+			const updatePromise = taskService.update(taskId, { crmItemIds });
+
+			if (this.#hasNewItems(idsBefore, crmItemIds))
+			{
+				const analyticsContext = this.#analyticsContext;
+
+				// The crm items go through their own endpoint, so the errors of Task.update never
+				// describe this call; a rejected promise is an error of the same action.
+				void updatePromise
+					.then((result: Object) => {
+						this.#sendAnalytics(
+							analyticsContext,
+							taskId,
+							taskService.isUpdateConfirmed(taskId, result, Endpoint.TaskCrmItemAdd),
+						);
+					})
+					.catch(() => {
+						this.#sendAnalytics(analyticsContext, taskId, false);
+					});
+			}
 
 			this.#onUpdate?.();
 		}
@@ -113,6 +139,34 @@ export const crmDialog = new class
 			this.#onClose?.();
 		}
 	};
+
+	#hasNewItems(before: string[], after: string[]): boolean
+	{
+		const known = new Set(before);
+
+		return after.some((id: string) => !known.has(id));
+	}
+
+	#sendAnalytics(context: ?AnalyticsContext, taskId: TaskId, isSuccess: boolean): void
+	{
+		if (!context)
+		{
+			return;
+		}
+
+		const task = taskService.getStoreTask(taskId);
+		const group = Core.getStore().getters[`${Model.Groups}/getById`](task?.groupId);
+
+		analytics.sendCrmLink(context.params, {
+			cardType: context.cardType,
+			embedded: context.embedded,
+			isSuccess,
+			taskId,
+			viewersCount: task?.auditorsIds?.length ?? 0,
+			coexecutorsCount: task?.accomplicesIds?.length ?? 0,
+			collabId: group?.type === GroupType.Collab ? group.id : null,
+		});
+	}
 
 	#fillStore = async (): Promise<CrmItemModel[]> => {
 		const crmItems = this.#dialog.getSelectedItems().map((item: Item) => this.#mapItemToModel(item));

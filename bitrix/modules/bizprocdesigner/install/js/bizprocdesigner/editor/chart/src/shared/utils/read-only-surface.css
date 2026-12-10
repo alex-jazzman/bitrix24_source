@@ -1,0 +1,19 @@
+/* The lock disables the buttons of a surface, but most of them are drawn by the legacy forms and by
+   `bp_selector` with no disabled look of their own, so they would keep looking pressable. Fields and
+   selects keep their look, since what they hold has to stay readable. */
+.--read-only-surface :is(button, input[type="button"], input[type="submit"], input[type="reset"], input[type="image"], input[type="file"]):disabled,
+.--read-only-surface :is(button, input[type="button"], input[type="submit"], input[type="reset"], input[type="image"], input[type="file"]):disabled:hover {
+	opacity: var(--ui-opacity-40, 0.4) !important;
+	cursor: not-allowed !important;
+}
+
+/* The selector button asks for full opacity on hover with `!important` at the same specificity as the
+   rule above (`common-settings-form/style.css`), and that sheet comes later in the bundle, so the
+   button is named with its role to outweigh it. */
+.--read-only-surface input[type="button"][data-role="bp-selector-button"]:disabled:hover {
+	opacity: var(--ui-opacity-40, 0.4) !important;
+}
+
+.--read-only-surface select:disabled {
+	cursor: not-allowed;
+}

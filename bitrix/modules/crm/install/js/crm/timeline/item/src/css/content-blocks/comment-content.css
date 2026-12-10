@@ -68,3 +68,143 @@
 	margin-left: -17px;
 	margin-right: -40px;
 }
+
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text_fixed-icon.--copy {
+	width: 18px;
+	height: 18px;
+}
+
+/* Same box as the corner pencil, so the copy button takes its place */
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__text_copy-btn {
+	top: 13px;
+	right: 17px;
+	padding: 1px 6px;
+}
+
+/* A collapsed low block is covered entirely by the ::after fade, which would swallow clicks on the corner buttons */
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text_edit-btn,
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__text_copy-btn {
+	z-index: 1;
+}
+
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--with-copy-pair {
+	--crm-timeline__editable-text_padding-right: 70px;
+}
+
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--with-copy-pair
+.crm-timeline__editable-text_edit-btn {
+	right: 47px;
+}
+
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text_text-buttons {
+	white-space: nowrap;
+}
+
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text_text-copy-btn {
+	display: inline-block;
+	width: 18px;
+	height: 18px;
+	margin-left: 8px;
+	vertical-align: middle;
+	cursor: pointer;
+	padding: 0;
+	border: none;
+	outline: none;
+	background: none;
+}
+
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text_text-copy-btn:hover
+.crm-timeline__editable-text_fixed-icon.--copy {
+	transition-duration: unset;
+	--crm-timeline__editable-text_fixed-icon-opacity: 0.3;
+}
+
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text_text-copy-btn:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link, #0154C8);
+	outline-offset: 2px;
+	border-radius: 4px;
+}
+
+/*region Reflow: the corner pair joins the flow at narrow widths (WCAG 2.1 AA, 1.4.10)*/
+/*
+	Below the breakpoints of editable-text.css the corner buttons are static and line up in a row
+	above the text, so the pair needs neither the shifted pencil nor the wider right padding.
+	The pair rules above outweigh the generic ones by specificity, hence the explicit reset.
+*/
+@media (max-width: 768px) {
+	.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--with-copy-pair {
+		--crm-timeline__editable-text_padding-right: 16px;
+	}
+
+	.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--with-copy-pair
+	.crm-timeline__editable-text_edit-btn {
+		right: auto;
+	}
+}
+
+@container crm-entity-stream (max-width: 480px) {
+	.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--with-copy-pair {
+		--crm-timeline__editable-text_padding-right: 16px;
+	}
+
+	.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--with-copy-pair
+	.crm-timeline__editable-text_edit-btn {
+		right: auto;
+	}
+}
+/*endregion*/
+
+/*region Editing on the text editor: the frame of .ui-text-editor is the only one*/
+/* Goes after the copy pair rules of the same specificity, the pair must not bring its right padding back */
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--is-text-editor {
+	--crm-timeline__editable-text_padding-top: 0;
+	--crm-timeline__editable-text_padding-right: 0;
+	--crm-timeline__editable-text_padding-bottom: 0;
+	--crm-timeline__editable-text_padding-left: 0;
+	border: 0;
+	background-color: transparent;
+}
+
+.crm-timeline__editable-text.--is-text-editor .crm-timeline__editable-text_inner {
+	max-height: none;
+	overflow: unset;
+}
+
+.crm-timeline__editable-text.--is-text-editor::after {
+	display: none;
+}
+
+/* repeats the editor frame with its toolbar, text and footer and the buttons under it */
+.crm-timeline__editable-text_skeleton-frame {
+	border: var(--ui-border-width-thin, 1px) solid var(--ui-color-palette-gray-10, #edeef0);
+	border-radius: var(--ui-border-radius-md, 10px);
+}
+
+.crm-timeline__editable-text_skeleton-toolbar {
+	display: flex;
+	align-items: center;
+	gap: 31px;
+	box-sizing: border-box;
+	height: 43px;
+	padding: 0 8px 0 12px;
+	border-bottom: var(--ui-border-width-thin, 1px) solid var(--ui-color-palette-gray-10, #edeef0);
+}
+
+.crm-timeline__editable-text_skeleton-body {
+	height: 55px;
+}
+
+.crm-timeline__editable-text_skeleton-footer {
+	display: flex;
+	align-items: center;
+	gap: 30px;
+	height: 44px;
+	margin: 0 16px;
+}
+
+.crm-timeline__editable-text_skeleton-actions {
+	display: flex;
+	gap: 3px;
+	margin-top: 12px;
+}
+/*endregion*/

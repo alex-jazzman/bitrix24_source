@@ -2,7 +2,7 @@ import { BIcon, Outline as OutlineIcons } from 'ui.icon-set.api.vue';
 import { hint } from 'ui.vue3.directives.hint';
 
 import { BaseMessage } from 'im.v2.component.message.base';
-import { AudioItem, BaseFileItem, MessageAttach, ReactionList } from 'im.v2.component.message.elements';
+import { AudioItem, BaseFileItem, MessageAttach, ReactionList, Reply } from 'im.v2.component.message.elements';
 import { MediaContent } from 'im.v2.component.message.file';
 import { FileType } from 'im.v2.const';
 import { DateCode, DateFormatter } from 'im.v2.lib.date-formatter';
@@ -16,7 +16,7 @@ const STICKER_MAX_SIZE = 166;
 // @vue/component
 export const HiddenMessage = {
 	name: 'HiddenMessage',
-	components: { BaseMessage, MessageAttach, ReactionList, MediaContent, AudioItem, BaseFileItem, BIcon },
+	components: { BaseMessage, MessageAttach, ReactionList, MediaContent, AudioItem, BaseFileItem, BIcon, Reply },
 	directives: {
 		hint,
 	},
@@ -37,6 +37,14 @@ export const HiddenMessage = {
 		message(): ImModelMessage
 		{
 			return this.item;
+		},
+		isReply(): boolean
+		{
+			return this.message.replyId !== 0;
+		},
+		isForward(): boolean
+		{
+			return this.$store.getters['messages/isForward'](this.message.id);
 		},
 		filesByType(): { audio: Array<ImModelFile>, media: Array<ImModelFile>, other: Array<ImModelFile> }
 		{
@@ -162,6 +170,7 @@ export const HiddenMessage = {
 			class="bx-imol-message-hidden__container"
 		>
 			<div class="bx-imol-message-hidden__content">
+				<Reply v-if="isReply" :dialogId="dialogId" :replyId="message.replyId" :isForward="isForward" />
 				<div class="bx-imol-message-hidden-content__text" v-html="formattedText"></div>
 				<div v-if="isSticker" class="bx-imol-message-hidden-content__block">
 					<div

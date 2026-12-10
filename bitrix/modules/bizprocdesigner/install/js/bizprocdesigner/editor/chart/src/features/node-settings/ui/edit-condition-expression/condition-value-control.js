@@ -1,10 +1,10 @@
 import { ajax, Type } from 'main.core';
-import { EventEmitter } from 'main.core.events';
 import { mapState } from 'ui.vue3.pinia';
 
 import { diagramStore } from '../../../../entities/blocks';
 import { useNodeSettingsStore } from '../../../../entities/node-settings';
-import { BxControl } from '../../directives/bx-control';
+import { useFieldControl } from '../../../../shared/composables';
+import { BxControl } from '../../../../shared/directives';
 import { FormInputTracker } from '../../directives/form-input-tracker';
 import { handleBpSelectorButtonClick } from '../../utils/bp-selector-button';
 import { closeExpressionBuilder, mountExpressionBuilders } from '../../utils/expression-builder-mount';
@@ -55,12 +55,12 @@ export const ConditionValueControl = {
 	},
 	data(): {
 		renderedNode: HTMLElement | null,
-		renderFinishedHandler: (() => void) | null,
+		unsubscribeRenderFinished: (() => void) | null,
 		}
 	{
 		return {
 			renderedNode: null,
-			renderFinishedHandler: null,
+			unsubscribeRenderFinished: null,
 		};
 	},
 	mounted(): void
@@ -69,22 +69,19 @@ export const ConditionValueControl = {
 			? (this.modelValue[this.fieldName] ?? this.modelValue[`${this.fieldName}_text`] ?? '')
 			: this.modelValue;
 
-		this.renderedNode = BX.Bizproc.FieldType.renderControl(
-			this.documentType,
-			this.property,
-			this.fieldName,
-			initialValue,
-			'designer',
-		);
+		const { renderFieldControl, initFieldSelectors, subscribeRenderFinished } = useFieldControl();
 
-		this.renderFinishedHandler = () => {
-			if (typeof BX.Bizproc.Selector !== 'undefined' && this.renderedNode)
-			{
-				BX.Bizproc.Selector.initSelectors(this.renderedNode);
-			}
+		this.renderedNode = renderFieldControl({
+			documentType: this.documentType,
+			property: this.property,
+			fieldName: this.fieldName,
+			value: initialValue,
+		});
+
+		this.unsubscribeRenderFinished = subscribeRenderFinished(() => {
+			initFieldSelectors(this.renderedNode);
 			mountExpressionBuilders(this.$refs.form, { block: this.block, portId: this.targetRulePortId });
-		};
-		EventEmitter.subscribe('BX.Bizproc.FieldType.onDesignerRenderControlFinished', this.renderFinishedHandler);
+		});
 
 		void this.$nextTick(() => {
 			mountExpressionBuilders(this.$refs.form, { block: this.block, portId: this.targetRulePortId });
@@ -94,12 +91,9 @@ export const ConditionValueControl = {
 	{
 		closeExpressionBuilder();
 
-		if (this.renderFinishedHandler)
-		{
-			EventEmitter.unsubscribe('BX.Bizproc.FieldType.onDesignerRenderControlFinished', this.renderFinishedHandler);
-		}
+		this.unsubscribeRenderFinished?.();
 		this.renderedNode = null;
-		this.renderFinishedHandler = null;
+		this.unsubscribeRenderFinished = null;
 	},
 	methods: {
 		onChange(): void

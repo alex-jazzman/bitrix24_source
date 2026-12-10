@@ -26,6 +26,14 @@ export type SenderIdentityState = {
 	mailboxId: number | null,
 };
 
+/** Sender picked in the sender selector: its exact identity and the name and address its item showed. */
+export type SenderChoice = {
+	senderId: number | null,
+	mailboxId: number | null,
+	name: string,
+	email: string,
+};
+
 /**
  * Item of the entity selector, sent back to the server as it came, so nothing is normalised here. Only the
  * identifying pair is named: the remaining values are not plain strings, `title` of a typed node arrives as
@@ -180,6 +188,8 @@ export type ComposeInitialData = {
 		templates?: boolean,
 		saveTemplate?: boolean,
 		subjectGeneration?: boolean,
+		/** Whether the sender selector may offer an SMTP sender; the server follows the rule of the old form. */
+		smtpSender?: boolean,
 	},
 	/** IANA identifier of the zone the author schedules a letter in. */
 	authorTimezoneId?: string,
@@ -343,6 +353,13 @@ export type ComposeState = {
 	senders: SenderDto[],
 	selectedSender: string | null,
 	selectedSenderIdentity: SenderIdentityState,
+	/**
+	 * The sender of the letter the list does not carry as such: the current one removed or disabled meanwhile, or
+	 * one chosen in the selector the list lacks or shows under an old name. It stays the sender of the letter until
+	 * another one is chosen or a refreshed list carries its identity, as in the former form, while the list offers
+	 * only the rest.
+	 */
+	unlistedSender: SenderDto | null,
 
 	recipients: RecipientsState,
 	/** The row of `bcc` is shown once it carries an address or the user opens it; `cc` is always shown. */
@@ -371,6 +388,7 @@ export type ComposeState = {
 		undoSend: boolean,
 		templates: boolean,
 		saveTemplate: boolean,
+		smtpSender: boolean,
 	},
 	subjectGeneration: SubjectGenerationState,
 	authorTimezoneId: string,

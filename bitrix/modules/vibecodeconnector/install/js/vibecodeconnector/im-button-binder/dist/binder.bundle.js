@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, main_core_events, ui_infoHelper, ui_notification, vibecodeconnector_catalogPopup) {
+(function (exports, main_core, main_core_events, ui_infoHelper, ui_notification, vibecodeconnector_catalogPopup, vibecodeconnector_catalogAnalytics) {
 	'use strict';
 
 	const SELECTOR = '.bx-im-list-container-vibe-code-catalog-button__container';
@@ -22,8 +22,7 @@ this.BX = this.BX || {};
 	const OPEN_APP_ANCHOR_BOUND_PANELS = new WeakSet();
 	const CatalogEvent = Object.freeze({
 		request: 'im:vibe-code-catalog:request',
-		stateChanged: 'im:vibe-code-catalog:state-changed',
-		opened: 'im:vibe-code-catalog:opened'
+		stateChanged: 'im:vibe-code-catalog:state-changed'
 	});
 	class ImButtonBinder {
 		#observer = null;
@@ -36,7 +35,7 @@ this.BX = this.BX || {};
 		#loadingPopup = null;
 		#previewUserId = null;
 		#isCatalogAllowed = false;
-		#vibePlusPromoterCode = null;
+		#vibecodePromoterCode = null;
 		#isOpen = false;
 		#mustAutoShow = false;
 		#autoShownInSession = false;
@@ -51,23 +50,22 @@ this.BX = this.BX || {};
 			const settings = main_core.Extension.getSettings(SELF_EXTENSION);
 			// Closed by default: without the key the stub is shown, not an empty catalog.
 			this.#isCatalogAllowed = settings.get('isCatalogAllowed', false) === true;
-			const rawVibePlusPromoterCode = settings.get('vibePlusPromoterCode', null);
-			this.#vibePlusPromoterCode = main_core.Type.isStringFilled(rawVibePlusPromoterCode) ? rawVibePlusPromoterCode : null;
+			const rawVibecodePromoterCode = settings.get('vibecodePromoterCode', null);
+			this.#vibecodePromoterCode = main_core.Type.isStringFilled(rawVibecodePromoterCode) ? rawVibecodePromoterCode : null;
 
 			// Without the allowance every catalog-bound value stays neutral: a leftover
-			// ?previewUserId= would otherwise make #detectIsEmpty() query the catalog.
+			// ?previewUserId= would otherwise make the badge recount query the catalog.
 			const rawPreview = settings.get('previewUserId', null);
-			this.#previewUserId = this.#isCatalogAllowed && typeof rawPreview === 'number' && rawPreview > 0 ? rawPreview : null;
-			this.#mustAutoShow = this.#isCatalogAllowed && this.#vibePlusPromoterCode === null && settings.get('catalog_must_be_shown', false) === true;
-			const rawNewAppsCount = settings.get('newAppsCount', 0);
-			this.#newAppsCount = this.#isCatalogAllowed && main_core.Type.isNumber(rawNewAppsCount) && rawNewAppsCount > 0 ? Math.trunc(rawNewAppsCount) : 0;
+			this.#previewUserId = this.#isCatalogAllowed && main_core.Type.isNumber(rawPreview) && rawPreview > 0 ? rawPreview : null;
+			this.#mustAutoShow = this.#isCatalogAllowed && this.#vibecodePromoterCode === null && settings.get('catalog_must_be_shown', false) === true;
 			// Closed by default as well: the badge on the button is drawn only when the server says
-			// the app chats do not announce the novelties instead (see config.php). The count itself
-			// is kept either way — the catalog popup decides its starting slice by it.
+			// the app chats do not announce the novelties instead (see config.php). The count has no
+			// other reader, so without the badge it is neither kept nor recounted.
 			this.#isNewAppsBadgeAvailable = this.#isCatalogAllowed && settings.get('isNewAppsBadgeAvailable', false) === true;
+			const rawNewAppsCount = settings.get('newAppsCount', 0);
+			this.#newAppsCount = this.#isNewAppsBadgeAvailable && main_core.Type.isNumber(rawNewAppsCount) && rawNewAppsCount > 0 ? Math.trunc(rawNewAppsCount) : 0;
 			this.#bindOpenAppAnchors();
 			main_core_events.EventEmitter.subscribe(CatalogEvent.request, this.#handleRequest);
-			main_core_events.EventEmitter.subscribe(CatalogEvent.opened, this.#handleOpened);
 			this.#observer = new MutationObserver(() => this.#tryAttachInside(window.document));
 			this.#observeDocument();
 			this.#tryAttachInside(window.document);
@@ -89,7 +87,7 @@ this.BX = this.BX || {};
 							return;
 						}
 						event.preventDefault();
-						this.#openCatalogAppById(catalogItemId);
+						this.#openCatalogAppById(catalogItemId, event.target instanceof Element ? event.target : null);
 					}
 				}]
 			});
@@ -112,34 +110,34 @@ this.BX = this.BX || {};
 			}
 			return !main_core.Type.isStringFilled(target) || ['_self', '_blank'].includes(target.toLowerCase());
 		}
-		#openCatalogAppById(catalogItemId) {
+		#openCatalogAppById(catalogItemId, anchor) {
 			const suppressNavigationFallback = () => {};
 			main_core.Runtime.loadExtension(OPEN_APP_EXTENSION).then(exports => {
 				if (!main_core.Type.isFunction(exports?.openCatalogAppById)) {
 					throw new TypeError('vibecodeconnector.open-app has no openCatalogAppById');
 				}
-				return exports.openCatalogAppById(catalogItemId, suppressNavigationFallback);
+				return exports.openCatalogAppById(catalogItemId, suppressNavigationFallback, vibecodeconnector_catalogAnalytics.sourceFromAnchor(anchor));
 			}).catch(() => false).then(opened => {
 				if (opened !== true) {
 					ui_notification.Center.notify({
 						content: main_core.Loc.getMessage('VIBECODECONNECTOR_IM_BUTTON_BINDER_OPEN_APP_ERROR')
 					});
 				}
-			});
+			}).catch(console.error);
 		}
 		#handleRequest = event => {
 			const {
 				open,
 				node
 			} = event.getData();
+			if (node instanceof HTMLElement) {
+				vibecodeconnector_catalogAnalytics.sendCatalogEvent('catalog_button_click', 'attempt', vibecodeconnector_catalogAnalytics.sourceFromAnchor(node));
+			}
 			if (open === true) {
 				void this.#open(node instanceof HTMLElement ? node : null).catch(() => {});
 			} else {
 				this.#close();
 			}
-		};
-		#handleOpened = () => {
-			this.#scheduleRecalcNewAppsCount();
 		};
 		#tryAttachInside(root) {
 			if (this.#boundElement !== null) {
@@ -219,11 +217,12 @@ this.BX = this.BX || {};
 		#markCatalogShown() {
 			try {
 				void main_core.ajax.runAction(MARK_SHOWN_ACTION).catch(() => {});
-			} catch (error) {
+			} catch {
 				// The catalog view is recorded in the background: a network error must not break the UI.
 			}
 		}
 		#handleDomClick = event => {
+			vibecodeconnector_catalogAnalytics.sendCatalogEvent('catalog_button_click', 'attempt', vibecodeconnector_catalogAnalytics.sourceFromAnchor(event.currentTarget instanceof Element ? event.currentTarget : null));
 			const node = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
 			if (this.#isOpen) {
 				this.#close();
@@ -232,8 +231,8 @@ this.BX = this.BX || {};
 			}
 		};
 		async #open(node) {
-			if (this.#vibePlusPromoterCode !== null) {
-				ui_infoHelper.InfoHelper.show(this.#vibePlusPromoterCode);
+			if (this.#vibecodePromoterCode !== null) {
+				ui_infoHelper.InfoHelper.show(this.#vibecodePromoterCode);
 				return;
 			}
 			if (this.#isOpen) {
@@ -276,14 +275,11 @@ this.BX = this.BX || {};
 			if (this.#catalogLoading === null) {
 				const previewUserId = this.#previewUserId;
 				const generation = ++this.#catalogLoadGeneration;
-				this.#catalogLoading = Promise.all([this.#loadCatalogExtension(), this.#loadIsEmpty(previewUserId)]).then(([exports, isEmpty]) => {
+				this.#catalogLoading = this.#loadCatalogExtension().then(exports => {
 					if (generation !== this.#catalogLoadGeneration) {
 						return null;
 					}
 					this.#catalog = new exports.Catalog({
-						...(main_core.Type.isBoolean(isEmpty) ? {
-							isEmpty
-						} : {}),
 						previewUserId,
 						onClose: () => {
 							this.#closeCatalog();
@@ -319,14 +315,6 @@ this.BX = this.BX || {};
 				throw error;
 			}
 		}
-		#loadIsEmpty(previewUserId) {
-			if (previewUserId === null) {
-				return Promise.resolve(null);
-			}
-			return this.#detectIsEmpty(previewUserId).then(({
-				isEmpty
-			}) => main_core.Type.isBoolean(isEmpty) ? isEmpty : null);
-		}
 		#showLoadingPopup(node) {
 			if (this.#loadingPopup !== null) {
 				return;
@@ -350,7 +338,6 @@ this.BX = this.BX || {};
 		}
 		#showCatalog(catalog, node, loadingPopup = null) {
 			if (this.#isCatalogAllowed) {
-				catalog.setNewAppsCount?.(this.#newAppsCount);
 				catalog.show(node, loadingPopup);
 				return;
 			}
@@ -386,32 +373,8 @@ this.BX = this.BX || {};
 				onClose();
 			}
 		}
-		#detectIsEmpty(previewUserId) {
-			return new Promise(resolve => {
-				try {
-					main_core.ajax.runAction('vibecodeconnector.Catalog.isEmpty', {
-						data: previewUserId === null ? {} : {
-							previewUserId
-						}
-					}).then(result => {
-						const isEmpty = result?.data?.isEmpty;
-						resolve({
-							isEmpty
-						});
-					}).catch(() => {
-						resolve({
-							isEmpty: null
-						});
-					});
-				} catch (error) {
-					resolve({
-						isEmpty: null
-					});
-				}
-			});
-		}
 		#renderBadge(node) {
-			if (!this.#isNewAppsBadgeAvailable || this.#vibePlusPromoterCode !== null) {
+			if (!this.#isNewAppsBadgeAvailable || this.#vibecodePromoterCode !== null) {
 				return;
 			}
 			if (this.#badgeNode === null || this.#badgeNode.parentElement !== node) {
@@ -471,10 +434,10 @@ this.BX = this.BX || {};
 			}
 			this.#newAppsCount = normalized;
 			this.#syncBadge();
-			this.#catalog?.setNewAppsCount?.(this.#newAppsCount);
 		}
 		#scheduleRecalcNewAppsCount() {
-			if (!this.#isCatalogAllowed || this.#vibePlusPromoterCode !== null) {
+			// the badge is the only reader of the count: where it is not drawn, there is nothing to recount
+			if (!this.#isNewAppsBadgeAvailable || this.#vibecodePromoterCode !== null) {
 				return;
 			}
 			if (this.#recalcTimer !== null) {
@@ -507,7 +470,7 @@ this.BX = this.BX || {};
 					}).catch(() => {
 						resolve();
 					});
-				} catch (error) {
+				} catch {
 					resolve();
 				}
 			});
@@ -517,5 +480,5 @@ this.BX = this.BX || {};
 
 	exports.ImButtonBinder = ImButtonBinder;
 
-})(this.BX.Vibecodeconnector = this.BX.Vibecodeconnector || {}, BX, BX.Event, BX.UI, BX.UI.Notification, BX.Vibecodeconnector);
+})(this.BX.Vibecodeconnector = this.BX.Vibecodeconnector || {}, BX, BX.Event, BX.UI, BX.UI.Notification, BX.Vibecodeconnector, BX.Vibecodeconnector);
 //# sourceMappingURL=binder.bundle.js.map

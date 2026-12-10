@@ -1318,7 +1318,8 @@ CREATE TABLE b_consent_user_consent
   ORIGINATOR_ID VARCHAR(30) DEFAULT NULL,
   PRIMARY KEY (ID),
   INDEX IX_CONSENT_USER_CONSENT_USER_ORIGIN (USER_ID, ORIGIN_ID),
-  INDEX ix_b_consent_user_consent_agreement_id_user_id (AGREEMENT_ID, USER_ID)
+  INDEX ix_b_consent_user_consent_agreement_id_user_id (AGREEMENT_ID, USER_ID),
+  INDEX IX_CONSENT_USER_CONSENT_ORIGIN_AGREEMENT (ORIGINATOR_ID, ORIGIN_ID, AGREEMENT_ID)
 );
 
 CREATE TABLE b_consent_agreement

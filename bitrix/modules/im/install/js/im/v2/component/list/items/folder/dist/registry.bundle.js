@@ -3,12 +3,11 @@ this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
-(function (exports, ui_vue3, im_v2_component_list_items_base, im_v2_component_list_items_elements_activeCallList, im_v2_lib_draft, im_v2_application_core, im_v2_const, im_v2_provider_service_recent, im_v2_lib_menu, ui_vue3_components_button, im_v2_lib_layout, im_v2_component_list_items_elements_emptyState, main_core_events, im_v2_component_list_items_elements_createChatStatus, im_v2_component_list_items_recent, im_v2_lib_createChat, im_v2_lib_recent, im_v2_lib_user, im_v2_lib_utils, im_v2_lib_unreadMode) {
+(function (exports, ui_vue3, im_v2_component_list_items_base, im_v2_component_list_items_elements_activeCallList, im_v2_lib_draft, im_v2_lib_recent, im_v2_application_core, im_v2_const, im_v2_provider_service_recent, im_v2_lib_menu, ui_vue3_components_button, im_v2_lib_layout, im_v2_component_list_items_elements_emptyState, main_core_events, im_v2_component_list_items_elements_createChatStatus, im_v2_component_list_items_recent, im_v2_lib_createChat, im_v2_lib_user) {
 	'use strict';
 
 	class FolderRecentService extends im_v2_provider_service_recent.BaseRecentService {
 		static #instances = new Map();
-		#folderId;
 		#tailLoaded = false;
 		#firstPageRequest = null;
 		// The composition the tail request went out with: the answer it brings back speaks for these
@@ -17,10 +16,6 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		// Comes from onAfterRequest(), which the base service calls before it saves the response: until
 		// a request says otherwise, the response being saved is the first page.
 		#savingFirstPage = true;
-		constructor(props) {
-			super(props);
-			this.#folderId = props.folderId;
-		}
 
 		// One service per folder: the list component is recreated on every folder entry, so what the
 		// service already knows about the loaded tail has to outlive it.
@@ -100,7 +95,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		// members (both 50): raise the ceiling and the members past the page count as left out by the tail.
 		getQueryParams(firstPage = false) {
 			return {
-				folderId: this.#folderId,
+				folderId: this.getFolderId(),
 				limit: this.getItemsPerPage(),
 				filter: this.getRequestFilter(firstPage)
 			};
@@ -150,7 +145,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		// Only a personal folder has a composition of its own: a system folder gathers its members by
 		// recentSection, so there is no list of dialogIds to compare anything against.
 		#getFolderDialogIds() {
-			const folder = im_v2_application_core.Core.getStore().getters['recent/folders/getById'](this.#folderId);
+			const folder = im_v2_application_core.Core.getStore().getters['recent/folders/getById'](this.getFolderId());
 			if (folder?.type !== im_v2_const.FolderType.personal) {
 				return [];
 			}
@@ -245,6 +240,9 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				const folderDialogIds = this.folder?.definition.chats.map(chat => chat.dialogId) ?? [];
 				return this.$store.getters['recent/getCollectionByIds'](folderDialogIds);
 			},
+			pinnedIds() {
+				return im_v2_lib_recent.RecentManager.getPinnedIds(this.collection, this.folderId);
+			},
 			folder() {
 				return this.$store.getters['recent/folders/getById'](this.folderId);
 			}
@@ -305,7 +303,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				event.preventDefault();
 				const context = {
 					dialogId: item.dialogId,
-					recentItem: item
+					recentItem: item,
+					folderId: this.folderId
 				};
 				this.contextMenuManager.openMenu(context, {
 					left: event.pageX,
@@ -328,6 +327,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		<BaseRecentList
 			:key="folderId"
 			:collection="collection"
+			:pinnedIds="pinnedIds"
+			:folderId="folderId"
 			:showMainLoader="isLoading && !firstPageLoaded"
 			:contextMenuManager="contextMenuManager"
 			data-testid="folder-chat-list"
@@ -349,13 +350,14 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	// The sections the DTO-02 record carries for a row without a chat - the ones a private dialog gets.
 	const ROW_WITHOUT_CHAT_SECTIONS = [im_v2_const.RecentType.default, im_v2_const.RecentType.chat];
 	class AllFolderRecentService extends im_v2_provider_service_recent.BaseRecentService {
-		#folderId;
 		#birthdaysAssembled = false;
-		#deepestCursor = '';
 		#destroyed = false;
-		constructor(props) {
-			super(props);
-			this.#folderId = props.folderId;
+
+		// The only folder that writes the pinned flag of a row as well: its tail is the one that seeds
+		// rows into RecentType.default, the section the compact list of the portal header is drawn from,
+		// and "All" is the main root folder whenever this service runs at all.
+		writesGlobalPinnedFlag() {
+			return true;
 		}
 
 		// The greeting rows of a day are assembled once: the key repeats in every page of the tail, and
@@ -369,7 +371,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		}
 		getQueryParams(firstPage = false) {
 			return {
-				folderId: this.#folderId,
+				folderId: this.getFolderId(),
 				limit: this.getItemsPerPage(),
 				filter: this.getRequestFilter(firstPage)
 			};
@@ -379,20 +381,6 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				lastMessageDate: firstPage ? null : this.getLastMessageDate(),
 				unread: this.getUnreadMode()
 			};
-		}
-
-		// The cursor of the base service is the lower bound of the page it has just read, so rereading the
-		// first page would raise it and cut the list back to one page. What the list shows is the depth it
-		// has already been given, and that depth only grows: the oldest bound of the session wins.
-		handlePaginationField(result) {
-			super.handlePaginationField(result);
-			const cursor = super.getLastMessageDate();
-			if (cursor !== '' && (this.#deepestCursor === '' || cursor < this.#deepestCursor)) {
-				this.#deepestCursor = cursor;
-			}
-		}
-		getLastMessageDate() {
-			return this.#deepestCursor;
 		}
 
 		// Neither the request nor the seeding uses a single section - both are overridden.
@@ -414,19 +402,18 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				return im_v2_application_core.Core.getStore().dispatch('recent/setCollection', {
 					type: section,
 					items,
-					parentChatId: im_v2_const.ParentChatScope.topLevel,
-					unread: this.getUnreadMode()
+					parentChatId: im_v2_const.ParentChatScope.topLevel
 				});
 			});
 			return Promise.all([...seedPromises, this.#saveBirthdayAuthors(birthdayItems)]);
 		}
-		getCollection() {
-			const sections = im_v2_application_core.Core.getStore().getters['recent/folders/getSourceSections'](this.#folderId);
-			const union = im_v2_application_core.Core.getStore().getters['recent/getRootUnionCollection']({
-				sections,
-				unread: this.getUnreadMode()
+		getSectionCollection() {
+			const sections = im_v2_application_core.Core.getStore().getters['recent/folders/getSourceSections'](this.getFolderId());
+
+			// the filter is a slice of the same general list, and its pages are seeded there too
+			return im_v2_application_core.Core.getStore().getters['recent/getRootUnionCollection']({
+				sections
 			});
-			return this.#cutByCursor(union);
 		}
 
 		// The real conversation of a colleague may lie deeper than the page that greeted them, and the model
@@ -542,33 +529,6 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			});
 			return itemsBySection;
 		}
-
-		// The cursor is the lower activity bound of what the tail has already delivered, while source sections
-		// may hold older rows loaded elsewhere. An empty cursor (before the first page) means no cut.
-		// Pinned rows are never cut - the cursor does not account for them either.
-		#cutByCursor(items) {
-			const cursorDate = im_v2_lib_utils.Utils.date.cast(this.getLastMessageDate(), null);
-			if (!cursorDate) {
-				return items;
-			}
-			return items.filter(item => {
-				if (item.pinned) {
-					return true;
-				}
-
-				// activity is the scale the server pages by, so the cut shows exactly the delivered depth
-				const {
-					dialogId,
-					lastActivityDate
-				} = item;
-				if (!lastActivityDate || lastActivityDate >= cursorDate) {
-					return true;
-				}
-
-				// the list shows such a row high regardless of the delivered depth, so the cut must keep it
-				return im_v2_lib_recent.RecentManager.hasFakeActivityDate(dialogId);
-			});
-		}
 	}
 
 	// @vue/component
@@ -600,6 +560,9 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		computed: {
 			collection() {
 				return this.service.getCollection();
+			},
+			pinnedIds() {
+				return im_v2_lib_recent.RecentManager.getPinnedIds(this.collection, this.folderId);
 			}
 		},
 		async created() {
@@ -670,7 +633,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				event.preventDefault();
 				const context = {
 					dialogId: item.dialogId,
-					recentItem: item
+					recentItem: item,
+					folderId: this.folderId
 				};
 				this.contextMenuManager.openMenu(context, {
 					left: event.pageX,
@@ -721,6 +685,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		template: `
 		<BaseRecentList
 			:collection="collection"
+			:pinnedIds="pinnedIds"
+			:folderId="folderId"
 			:showMainLoader="isLoading && !firstPageLoaded"
 			:showBottomLoader="isLoadingNextPage"
 			:contextMenuManager="contextMenuManager"
@@ -775,8 +741,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			collection() {
 				return this.service.getCollection();
 			},
-			sourceSections() {
-				return this.$store.getters['recent/folders/getSourceSections'](this.folderId);
+			pinnedIds() {
+				return im_v2_lib_recent.RecentManager.getPinnedIds(this.collection, this.folderId);
 			}
 		},
 		async created() {
@@ -789,8 +755,6 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			}));
 			this.initLikeManager();
 			this.initCreateChatManager();
-			this.getEmitter().subscribe(im_v2_const.EventType.dialog.onCloseChat, this.onCloseChat);
-			this.clearCollection();
 			await this.loadInitialItems();
 			void im_v2_lib_draft.DraftManager.getInstance().initDraftHistory();
 		},
@@ -799,26 +763,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			this.contextMenuManager.destroy();
 			this.destroyLikeManager();
 			this.destroyCreateChatManager();
-			this.getEmitter().unsubscribe(im_v2_const.EventType.dialog.onCloseChat, this.onCloseChat);
 		},
 		methods: {
-			clearCollection() {
-				this.sourceSections.forEach(section => {
-					void this.$store.dispatch('recent/clearUnreadCollection', {
-						type: section,
-						parentChatId: im_v2_const.ParentChatScope.topLevel
-					});
-				});
-			},
-			onCloseChat(event) {
-				const {
-					dialogId
-				} = event.getData();
-				im_v2_lib_unreadMode.UnreadModeManager.removeItemFromList({
-					recentSections: this.sourceSections,
-					dialogId
-				});
-			},
 			async loadInitialItems() {
 				if (this.firstPageLoaded || this.isLoading) {
 					return;
@@ -850,7 +796,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				event.preventDefault();
 				const context = {
 					dialogId: item.dialogId,
-					recentItem: item
+					recentItem: item,
+					folderId: this.folderId
 				};
 				this.contextMenuManager.openMenu(context, {
 					left: event.pageX,
@@ -894,6 +841,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		template: `
 		<BaseRecentList
 			:collection="collection"
+			:pinnedIds="pinnedIds"
+			:folderId="folderId"
 			:showMainLoader="isLoading && !firstPageLoaded"
 			:showBottomLoader="isLoadingNextPage"
 			:contextMenuManager="contextMenuManager"
@@ -926,5 +875,5 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	exports.AllFolderUnreadList = AllFolderUnreadList;
 	exports.PersonalFolderList = PersonalFolderList;
 
-})(this.BX.Messenger.v2.Component.List = this.BX.Messenger.v2.Component.List || {}, BX.Vue3, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Lib, BX.Messenger.v2.Application, BX.Messenger.v2.Const, BX.Messenger.v2.Service, BX.Messenger.v2.Lib, BX.Vue3.Components, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.List, BX.Event, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
+})(this.BX.Messenger.v2.Component.List = this.BX.Messenger.v2.Component.List || {}, BX.Vue3, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Application, BX.Messenger.v2.Const, BX.Messenger.v2.Service, BX.Messenger.v2.Lib, BX.Vue3.Components, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.List, BX.Event, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
 //# sourceMappingURL=registry.bundle.js.map

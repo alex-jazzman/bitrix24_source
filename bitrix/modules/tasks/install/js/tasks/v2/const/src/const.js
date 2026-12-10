@@ -5,15 +5,19 @@ export { ChatActionParam } from './dictionary/chat-action/chat-action-param';
 export { ChatAction } from './dictionary/chat-action/chat-action';
 export { DurationUnit } from './dictionary/duration-unit';
 export { EntitySelectorEntity } from './dictionary/entity-selector-entity';
-export { EventName, normalizeAddCheckListFromTextPayload } from './dictionary/event';
+export { EntityType } from './dictionary/entity-type';
+export { EventName, PullCommand, normalizeAddCheckListFromTextPayload } from './dictionary/event';
 export { GroupType } from './dictionary/group-type';
 export { Limit } from './dictionary/limit';
 export { Model } from './dictionary/model';
 export { Module } from './dictionary/module';
 export { Option } from './dictionary/option';
 export { PlacementType } from './dictionary/placement-type';
+export { RelationKind } from './dictionary/relation-kind';
 export { RemindTo, RemindBy, RemindVia } from './dictionary/remind';
 export {
+	RegularityType,
+	OffsetDayType,
 	ReplicationPeriod,
 	ReplicationDayType,
 	ReplicationWeekDayNum,
@@ -22,6 +26,7 @@ export {
 	ReplicationYearlyType,
 	ReplicationWeekDayIndex,
 	ReplicationYearlyWeekDayIndex,
+	ReplicationSheetSection,
 } from './dictionary/replication';
 export { TaskStatus } from './dictionary/task-status';
 export { TaskField } from './dictionary/task-field';

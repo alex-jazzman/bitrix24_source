@@ -45,7 +45,7 @@ type UploaderOptions = {
 	imagePreviewMimeTypeMode?: ResizeImageMimeTypeMode;
 	imagePreviewQuality?: number;
 	imagePreviewUpscale?: boolean;
-	imagePreviewFilter?: (file: BX.UI.Uploader.UploaderFile) => true | ResizeImageOptions;
+	imagePreviewFilter?: (file: BX.UI.Uploader.UploaderFile) => boolean | ResizeImageOptions;
 	ignoredFileNames?: string[];
 	serverOptions?: ServerOptions;
 	filters?: Array<{

@@ -693,12 +693,12 @@ this.BX.Tasks = this.BX.Tasks || {};
 		#getDefaultDeadlineCheckerTitle() {
 			return `
 			<div>
-				${main_core.Loc.getMessage('TASKS_DEADLINE_NOTIFICATION_DEFAULT_DEADLINE_CHECKER')}
+				${main_core.Loc.getMessage('TASKS_DEADLINE_NOTIFICATION_DEFAULT_DEADLINE_CHECKER_MSGVER_1')}
 			</div>
 			<span
 				data-id="defaultDeadlineHint"
 				class="ui-hint"
-				data-hint="${main_core.Loc.getMessage('TASKS_DEADLINE_NOTIFICATION_DEFAULT_DEADLINE_HINT')}"
+				data-hint="${main_core.Loc.getMessage('TASKS_DEADLINE_NOTIFICATION_DEFAULT_DEADLINE_HINT_MSGVER_1')}"
 				data-hint-no-icon
 			>
 				<span class="ui-hint-icon">

@@ -7,18 +7,15 @@
 		#selectorNode;
 		#textNode;
 		#dashboardId;
-		#marketCollectionUrl;
-		#isMarketInstalled;
 		#dashboardUrlParams;
 		constructor(props) {
 			this.#selectorNode = document.getElementById(props.containerId);
 			this.#textNode = document.getElementById(props.textNodeId);
 			this.#dashboardId = props.dashboardId;
-			this.#marketCollectionUrl = props.marketCollectionUrl;
-			this.#isMarketInstalled = props.isMarketInstalled;
 			this.#dashboardUrlParams = props.dashboardUrlParams;
 			this.#initDialog(this.#selectorNode);
 			if (this.#selectorNode) {
+				this.#selectorNode.setAttribute('aria-expanded', 'false');
 				main_core.Event.bind(this.#selectorNode, 'click', this.#handleSearchClick.bind(this));
 				main_core_events.EventEmitter.subscribe('BIConnector.DashboardManager:onCopyDashboard', this.#handleCopyDashboard.bind(this));
 			}
@@ -46,6 +43,11 @@
 				clearUnavailableItems: true,
 				preselectedItems: [['biconnector-superset-dashboard', this.#dashboardId]],
 				events: {
+					onShow: () => this.#setExpanded(true),
+					onHide: () => {
+						this.#setExpanded(false);
+						this.#returnFocus();
+					},
 					'Item:onSelect': this.#onSelectItem.bind(this),
 					'Item:onBeforeSelect': event => {
 						if (!event.data.item.getCustomData().get('isAvailable')) {
@@ -67,18 +69,25 @@
 						this.#openTariffSlider();
 						return response;
 					}
+					if (response.data.dashboard.isExpirationSyncPending) {
+						// No credentials yet: the detail page shows its waiting screen and opens the dashboard itself.
+						window.location.href = response.data.dashboard.embeddedUrl;
+						return response;
+					}
 					this.#setTitle(response.data.dashboard.title);
 					main_core_events.EventEmitter.emit('BiConnector:DashboardSelector.onSelectDataLoaded', {
 						item,
 						dashboardId: item.id,
 						credentials: response.data.dashboard
 					});
+					this.#returnFocusAfterLoad();
 				}
 				return response;
 			}).catch(response => {
 				ui_notification.Center.notify({
 					content: biconnector_errorMessage.resolveErrorHtml(response, main_core.Loc.getMessage('BICONNECTOR_DASHBOARD_SELECTOR_LOAD_ERROR'))
 				});
+				this.#returnFocusAfterLoad();
 				throw response;
 			});
 		}
@@ -102,6 +111,32 @@
 		}
 		#handleSearchClick() {
 			this.#dialog.show();
+		}
+		#setExpanded(expanded) {
+			this.#selectorNode?.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+		}
+		#returnFocus() {
+			if (!this.#selectorNode?.isConnected || this.#isFocusElsewhere()) {
+				return;
+			}
+			this.#selectorNode.focus();
+		}
+		#returnFocusAfterLoad() {
+			// The user has reopened the dialog while the report was loading: the focus stays in it.
+			if (this.#dialog?.isOpen()) {
+				return;
+			}
+			this.#returnFocus();
+		}
+		#isFocusElsewhere() {
+			const active = document.activeElement;
+			if (!active || active === document.body || active === document.documentElement || !active.isConnected) {
+				return false;
+			}
+			if (this.#dialog?.isRendered() && this.#dialog.getContainer().contains(active)) {
+				return false;
+			}
+			return active.getClientRects().length > 0;
 		}
 		#setTitle(text) {
 			const title = main_core.Text.encode(text);

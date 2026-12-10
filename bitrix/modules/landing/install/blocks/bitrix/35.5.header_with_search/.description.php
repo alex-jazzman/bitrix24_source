@@ -16,6 +16,7 @@ return [
 		'section' => ['menu'],
 		'dynamic' => false,
 		'type' => $canUseSearch ? 'store' : 'null',
+		'namespace' => 'bitrix',
 	],
 	'cards' => [
 		'.landing-block-node-card' => [
@@ -95,6 +96,7 @@ return [
 						'disallowType' => true,
 					],
 				],
+				'showIf' => 'canUseSearch',
 			],
 		],
 	],

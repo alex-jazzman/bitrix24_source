@@ -69,7 +69,14 @@ jn.define('tasks/layout/checklist/list/src/item/base-item', (require, exports, m
 		 */
 		renderTextField()
 		{
-			const { item, parentWidget, isFocused, showToastNoRights } = this.props;
+			const {
+				item,
+				parentWidget,
+				isFocused,
+				shouldRestoreFocus,
+				onFocusRestored,
+				showToastNoRights,
+			} = this.props;
 
 			return new ItemTextField({
 				ref: (ref) => {
@@ -77,6 +84,8 @@ jn.define('tasks/layout/checklist/list/src/item/base-item', (require, exports, m
 				},
 				item,
 				isFocused,
+				shouldRestoreFocus,
+				onFocusRestored,
 				parentWidget,
 				showToastNoRights,
 				enable: this.canUpdateItem(),
@@ -236,13 +245,17 @@ jn.define('tasks/layout/checklist/list/src/item/base-item', (require, exports, m
 			remove(true);
 		};
 
-		/** @return {void} */
+		/** @return {boolean} false when the field is not mounted and there was nothing to focus */
 		textInputFocus()
 		{
-			if (this.textRef)
+			if (!this.textRef)
 			{
-				this.textRef.focus();
+				return false;
 			}
+
+			this.textRef.focus();
+
+			return true;
 		}
 
 		/** @return {void} */

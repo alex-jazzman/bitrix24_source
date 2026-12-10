@@ -36,6 +36,7 @@ $updateButton = new Buttons\Button([
 ]);
 
 $lastCalcTime = (int) \Bitrix\Main\Config\Option::get('perfmon', 'cacheRateDate', 0);
+/** @var \Bitrix\Main\DB\Connection $connection */
 $connection = \Bitrix\Main\Application::getConnection();
 
 $lastCache = $connection->query('SELECT DATE_HIT FROM b_perf_hit ORDER BY ID DESC LIMIT 1')->fetch();

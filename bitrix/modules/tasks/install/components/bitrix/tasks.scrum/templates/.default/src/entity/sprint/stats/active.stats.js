@@ -2,6 +2,7 @@ import {Loc, Tag, Type} from 'main.core';
 
 import {Stats} from './stats';
 import {Date as HeaderDate} from '../header/date';
+import {initMouseHint} from '../header/hint';
 
 export class ActiveStats extends Stats
 {
@@ -28,13 +29,15 @@ export class ActiveStats extends Stats
 			;
 		}
 
-		const title = HeaderDate.getFormattedTitleDatePeriod(this.sprint);
+		const period = HeaderDate.getFormattedTitleDatePeriod(this.sprint);
 
 		this.node = Tag.render`
-			<div title="${title}">
+			<div data-hint="${period}" data-hint-no-icon data-hint-interactivity>
 				${label}
 			</div>
 		`;
+
+		initMouseHint(this.node);
 
 		return this.node;
 	}

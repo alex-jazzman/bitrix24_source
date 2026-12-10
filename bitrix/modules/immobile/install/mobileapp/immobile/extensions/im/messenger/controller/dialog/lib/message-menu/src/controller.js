@@ -6,6 +6,7 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/controller', (require
 	const { Type } = require('type');
 	const { Haptics } = require('haptics');
 	const { clone } = require('utils/object');
+	const { debounce } = require('utils/function');
 
 	const {
 		EventType,
@@ -25,12 +26,29 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/controller', (require
 	const { MultiLevelMessageMenuManager } = require('im/messenger/controller/dialog/lib/message-menu/src/multi-level/manager');
 
 	const logger = getLogger('dialog--message-menu');
+	const READ_INFO_REFRESH_DEBOUNCE_TIME = 300;
 
 	/**
 	 * @class MessageMenuController
 	 */
 	class MessageMenuController
 	{
+		/**
+		 * @desc The manager whose menu was handed to the native side. The native hide event carries no
+		 * message id, so this is the only way to tell a late hide of the previous menu from the hide of
+		 * the menu that is on the screen now.
+		 * @type {?IOneLevelMessageMenuManager|?IMultiLevelMessageMenuManager}
+		 */
+		#shownMenuManager = null;
+
+		/**
+		 * @desc Hides the native side still owes for menus it has already replaced. The event arrives at
+		 * the end of the dismiss animation, so the user has time to open the menu of another message
+		 * while it is in flight, and by then both managers are the current one.
+		 * @type {number}
+		 */
+		#owedPreviousHideCount = 0;
+
 		/**
 		 * @param {MessageMenuControllerCreateParams} params
 		 */
@@ -47,6 +65,15 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/controller', (require
 			this.messageLongTapHandler = this.onMessageLongTap.bind(this);
 			this.messageMenuActionTapHandler = this.onMessageMenuActionTap.bind(this);
 			this.messageMenuReactionTapHandler = this.onMessageMenuReactionTap.bind(this);
+			this.messageMenuNextMenuEndReachedHandler = this.onMessageMenuNextMenuEndReached.bind(this);
+			this.messageMenuHideHandler = this.onMessageMenuHide.bind(this);
+			this.reactionsSetHandler = this.onReactionsSet.bind(this);
+			this.messagesViewedByOthersHandler = this.onMessagesViewedByOthers.bind(this);
+			this.readInfoRefreshHandler = debounce(
+				this.#refreshReadInfoAfterBurst,
+				READ_INFO_REFRESH_DEBOUNCE_TIME,
+				this,
+			);
 		}
 
 		get dialogId()
@@ -60,17 +87,30 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/controller', (require
 				.on(EventType.dialog.messageMenuActionTap, this.messageMenuActionTapHandler)
 				.on(EventType.dialog.messageMenuReactionTap, this.messageMenuReactionTapHandler)
 				.on(EventType.dialog.messageLongTap, this.messageLongTapHandler)
+				.on(EventType.dialog.messageMenuNextMenuEndReached, this.messageMenuNextMenuEndReachedHandler)
+				.on(EventType.dialog.messageMenuHide, this.messageMenuHideHandler)
 			;
+			serviceLocator.get('core').getStoreManager()
+				.on('messagesModel/reactionsModel/set', this.reactionsSetHandler);
+			BX.addCustomEvent(EventType.message.viewedByOthers, this.messagesViewedByOthersHandler);
 		}
 
 		unsubscribeEvents()
 		{
+			this.#shownMenuManager = null;
+			this.#owedPreviousHideCount = 0;
+			this.menuManager?.deactivate?.();
 			this.menuManager = null;
 			this.dialogLocator.get('view')
 				.off(EventType.dialog.messageMenuActionTap, this.messageMenuActionTapHandler)
 				.off(EventType.dialog.messageMenuReactionTap, this.messageMenuReactionTapHandler)
 				.off(EventType.dialog.messageLongTap, this.messageLongTapHandler)
+				.off(EventType.dialog.messageMenuNextMenuEndReached, this.messageMenuNextMenuEndReachedHandler)
+				.off(EventType.dialog.messageMenuHide, this.messageMenuHideHandler)
 			;
+			serviceLocator.get('core').getStoreManager()
+				.off('messagesModel/reactionsModel/set', this.reactionsSetHandler);
+			BX.removeCustomEvent(EventType.message.viewedByOthers, this.messagesViewedByOthersHandler);
 		}
 
 		/**
@@ -255,13 +295,94 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/controller', (require
 			this.dialogLocator.get('message-service').setReaction(reactionId, message.id, { shouldAnimated: false, isUpdateUi: false });
 		}
 
+		onMessageMenuNextMenuEndReached(messageId, parentItemId, parentItemSectionCode = null)
+		{
+			if (Number(messageId) !== Number(this.menuManager?.messageModel?.id))
+			{
+				return;
+			}
+
+			void this.menuManager.loadNextReadInfoPage?.(parentItemId, parentItemSectionCode);
+		}
+
+		onMessageMenuHide()
+		{
+			// A hide that belongs to a menu already replaced must not deactivate the manager of the menu
+			// on the screen: its pagination and Pull refresh would stop on a menu that is shown.
+			if (this.#owedPreviousHideCount > 0)
+			{
+				this.#owedPreviousHideCount -= 1;
+
+				return;
+			}
+
+			if (this.menuManager !== this.#shownMenuManager)
+			{
+				// The previous menu is closed: its debt is settled here, and showing the next one must
+				// not count it a second time.
+				this.#shownMenuManager = null;
+
+				return;
+			}
+
+			this.#shownMenuManager = null;
+			this.menuManager?.deactivate?.();
+			this.menuManager = null;
+		}
+
+		onReactionsSet({ payload })
+		{
+			if (payload?.actionName !== 'setFromPullEvent' || !this.menuManager?.refreshReadInfo)
+			{
+				return;
+			}
+
+			const messageId = Number(this.menuManager.messageModel.id);
+			const affectsCurrentMessage = payload.data?.reactionList?.some(
+				(reaction) => Number(reaction.messageId) === messageId,
+			);
+			if (affectsCurrentMessage)
+			{
+				this.readInfoRefreshHandler(this.menuManager);
+			}
+		}
+
+		/**
+		 * @param {{ dialogId: string, messageIds: number[] }} params
+		 */
+		onMessagesViewedByOthers({ messageIds })
+		{
+			if (!this.menuManager?.refreshReadInfo || !Type.isArrayFilled(messageIds))
+			{
+				return;
+			}
+
+			const messageId = Number(this.menuManager.messageModel.id);
+			const affectsCurrentMessage = messageIds.some((id) => Number(id) === messageId);
+			if (affectsCurrentMessage)
+			{
+				this.readInfoRefreshHandler(this.menuManager);
+			}
+		}
+
+		#refreshReadInfoAfterBurst(menuManager)
+		{
+			if (menuManager !== this.menuManager)
+			{
+				return;
+			}
+
+			void menuManager.refreshReadInfo();
+		}
+
 		/**
 		 * @param {DialogWidgetItem} message
 		 */
 		async showMenu(message)
 		{
-			const dialogWidgetMessageMenu = await this.menuManager.createMenu();
-			this.show(message, dialogWidgetMessageMenu);
+			const menuManager = this.menuManager;
+			const dialogWidgetMessageMenu = await menuManager.createMenu();
+			this.show(message, dialogWidgetMessageMenu, menuManager);
 		}
 
 		/**
@@ -269,8 +390,9 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/controller', (require
 		 */
 		async showErrorMenu(message)
 		{
-			const dialogWidgetMessageMenu = await this.menuManager.createErrorMenu();
-			this.show(message, dialogWidgetMessageMenu);
+			const menuManager = this.menuManager;
+			const dialogWidgetMessageMenu = await menuManager.createErrorMenu();
+			this.show(message, dialogWidgetMessageMenu, menuManager);
 		}
 
 		/**
@@ -278,19 +400,40 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/controller', (require
 		 */
 		async showSendingMenu(message)
 		{
-			const dialogWidgetMessageMenu = await this.menuManager.createSendingMenu();
-			this.show(message, dialogWidgetMessageMenu);
+			const menuManager = this.menuManager;
+			const dialogWidgetMessageMenu = await menuManager.createSendingMenu();
+			this.show(message, dialogWidgetMessageMenu, menuManager);
 		}
 
 		/**
 		 * @param {DialogWidgetItem} message
 		 * @param {DialogWidgetMessageMenu} dialogWidgetMessageMenu
+		 * @param {MessageMenuManager} [menuManager] the manager the menu was built for
 		 */
-		show(message, dialogWidgetMessageMenu)
+		show(message, dialogWidgetMessageMenu, menuManager = this.menuManager)
 		{
+			// The menu is built asynchronously, and a new long tap replaces the manager meanwhile. A
+			// menu of the replaced manager must not reach the screen: it shows the previous message
+			// and would be recorded as the menu of the manager that is current now.
+			if (menuManager !== this.menuManager)
+			{
+				return;
+			}
+
+			// The previous menu is still marked as shown, so its hide has not arrived yet: exactly one
+			// addressless hide is owed for it before the one of the menu shown now.
+			if (this.#shownMenuManager !== null && this.#shownMenuManager !== menuManager)
+			{
+				this.#owedPreviousHideCount += 1;
+			}
+
+			this.#shownMenuManager = menuManager;
 			if (this.isMultiLevelMenuSupported())
 			{
-				this.dialogLocator.get('view').showMultiLevelMenuForMessage(message, dialogWidgetMessageMenu);
+				this.dialogLocator.get('view').showMultiLevelMenuForMessage(
+					message,
+					this.withTextSelection(dialogWidgetMessageMenu),
+				);
 			}
 			else
 			{
@@ -299,10 +442,32 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/controller', (require
 		}
 
 		/**
+		 * @desc The flag goes into the payload on every show and only in the multi-level format: the
+		 * legacy show does not support the mechanics and must not pretend that it does.
+		 * @param {DialogWidgetMessageMultiLevelMenu} menu
+		 * @return {DialogWidgetMessageMultiLevelMenu}
+		 */
+		withTextSelection(menu)
+		{
+			if (!Feature.isMessageTextSelectionAvailable)
+			{
+				return menu;
+			}
+
+			return { ...menu, textSelection: this.getCurrentActionHelper()?.isPossibleTextSelection() === true };
+		}
+
+		hide()
+		{
+			this.dialogLocator.get('view').hideMenuForMessage();
+		}
+
+		/**
 		 * @param {MessagesModelState} messageModel
 		 */
 		createMenuManager(messageModel)
 		{
+			this.menuManager?.deactivate?.();
 			if (this.isMultiLevelMenuSupported())
 			{
 				this.menuManager = new MultiLevelMessageMenuManager(
@@ -377,6 +542,9 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/controller', (require
 		createMessageMenuActionHelper(messageModel)
 		{
 			const fileModel = clone(this.store.getters['filesModel/getById'](messageModel.files[0]));
+			const transcriptModel = clone(
+				this.store.getters['filesModel/transcriptModel/getById'](messageModel.files[0]),
+			);
 			const dialogModel = clone(this.store.getters['dialoguesModel/getById'](this.dialogId));
 			const userModel = clone(this.store.getters['usersModel/getById'](messageModel.authorId));
 			const commentInfo = clone(this.store.getters['commentModel/getByMessageId'](messageModel.id));
@@ -393,12 +561,18 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/controller', (require
 				isUserSubscribed = true;
 			}
 
+			const isPersonallyPinned = this.store.getters['messagesModel/personalPinModel/isPersonallyPinned'](
+				messageModel.id,
+			);
+
 			return new MessageMenuActionHelper({
 				messageModel,
 				fileModel,
+				transcriptModel,
 				dialogModel,
 				userModel,
 				isPinned: this.store.getters['messagesModel/pinModel/isPinned'](messageModel.id),
+				isPersonallyPinned,
 				isUserSubscribed,
 			});
 		}

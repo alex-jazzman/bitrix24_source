@@ -112,74 +112,6 @@ $APPLICATION->IncludeComponent(
 ?>
 
 <?php
-
-$selectors = [];
-
-foreach ($arResult['FILTER']['FIELDS'] as $filterItem)
-{
-	if (
-		!(isset($filterItem['type'])
-			&& $filterItem['type'] === 'custom_entity'
-			&& isset($filterItem['selector'])
-			&& is_array($filterItem['selector']))
-	)
-	{
-		continue;
-	}
-
-	$selector = $filterItem['selector'];
-	$selectorType = $selector['TYPE'] ?? '';
-	$selectorData = isset($selector['DATA']) && is_array($selector['DATA']) ? $selector['DATA'] : null;
-	$selectorData['MODE'] = $selectorType;
-	$selectorData['MULTI'] = $filterItem['params']['multiple'] && $filterItem['params']['multiple'] == 'Y';
-
-	if (!empty($selectorData) && $selectorType == 'user')
-	{
-		$selectors[] = $selectorData;
-	}
-	if (!empty($selectorData) && $selectorType == 'group')
-	{
-		$selectors[] = $selectorData;
-	}
-}
-
-if (!empty($selectors))
-{
-	CUtil::initJSCore(
-		[
-			'tasks_integration_socialnetwork',
-		]
-	);
-}
-
-if (!empty($selectors))
-{
-	?>
-	<script><?php
-		foreach ($selectors as $groupSelector)
-		{
-		$selectorID = $groupSelector['ID'];
-		$selectorMode = $groupSelector['MODE'];
-		$fieldID = $groupSelector['FIELD_ID'];
-		$multi = $groupSelector['MULTI'];
-		?>BX.ready(
-			function() {
-				BX.FilterEntitySelector.create(
-					"<?= CUtil::JSEscape($selectorID)?>",
-					{
-						fieldId: "<?= CUtil::JSEscape($fieldID)?>",
-						mode: "<?= CUtil::JSEscape($selectorMode)?>",
-						multi: <?= $multi ? 'true' : 'false'?>,
-					},
-				);
-			},
-		);<?php
-		}
-		?></script><?php
-}
-?>
-
-<?php
 $messages = [];
 foreach ($arResult['ENTITY_MESSAGES'] as $type => $data)
 {
@@ -208,12 +140,14 @@ foreach ($arResult['ENTITY_MESSAGES'] as $type => $data)
 
 		const gridId = '<?= CUtil::JSEscape($arParams['GRID_ID']) ?>';
 		const moduleId = '<?= CUtil::JSEscape($arParams['MODULE_ID']) ?>';
+		const entityType = '<?= CUtil::JSEscape((string)($arParams['ENTITY_TYPE'] ?? '')) ?>';
 		BX.Recyclebin.List.gridId = gridId;
 
 		BX.Recyclebin.DeletionManager.getInstance(
 			gridId,
 			{
 				moduleId,
+				entityType,
 				containerId: 'batchDeletionWrapper',
 			}
 		);

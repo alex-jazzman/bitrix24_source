@@ -1,0 +1,2 @@
+<?php
+$MESS['BIZPROC_CONTROLLER_WORKFLOW_LEGACY_COMMENT_TITLE'] = 'Previous comments';

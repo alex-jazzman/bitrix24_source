@@ -42,6 +42,7 @@ $extensions = [
 	'ui.buttons',
 	'ui.fonts.opensans',
 	'biconnector.error-message',
+	'biconnector.focus-hint',
 	'biconnector.grid',
 	'main.ui.filter',
 	'main.core',
@@ -133,11 +134,22 @@ $APPLICATION->IncludeComponent(
 );
 ?>
 <script>
-	function showMore(btn, fullText)
+	function showMore(btn)
 	{
 		const text = btn.previousSibling;
-		text.textContent = fullText;
+		if (text && text.nodeType === Node.TEXT_NODE)
+		{
+			text.textContent = text.textContent.trimEnd();
+		}
+
+		const rest = document.createElement('span');
+		rest.className = 'biconnector-usage-stat-more-fields';
+		rest.tabIndex = -1;
+		rest.textContent = ', ' + (btn.dataset.bicRest || '');
+		btn.before(rest);
 		btn.remove();
+		rest.focus({ preventScroll: true });
+
 		return false;
 	}
 

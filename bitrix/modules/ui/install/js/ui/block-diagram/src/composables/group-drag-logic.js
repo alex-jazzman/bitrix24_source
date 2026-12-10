@@ -6,6 +6,7 @@ import { useBlockPlacement } from './block-placement';
 import { useDisplacedBlocks } from './displaced-blocks';
 import { useGroupable, isCaptureCancelModifier } from './groupable';
 import { useGestureRunner } from './gesture';
+import { isSelectionModifier } from './selection-modifier';
 import { DRAG_START_THRESHOLD } from '../constants';
 import { type PlacementRect } from '../utils';
 import { type DiagramBlock, type DiagramBlockId, type Point } from '../types';
@@ -412,7 +413,18 @@ export function useGroupDragLogic(
 		onClose,
 	});
 
+	// The frame stands over the nodes it surrounds, and the class that lets a press through reaches
+	// the markup a flush later than the browser picks the target of that press. The press itself is
+	// the verdict: with the modifier the frame opens no gesture and leaves the press to bubble.
 	const onGroupMouseDown = (event: MouseEvent): void => {
+		if (isSelectionModifier(event))
+		{
+			return;
+		}
+
+		// A press the frame does take belongs to it alone: the canvas below would otherwise draw a
+		// selection frame over the group.
+		event.stopPropagation();
 		gesture.start(event);
 	};
 

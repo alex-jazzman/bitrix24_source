@@ -6,6 +6,7 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/participants/src/content', (r
 	const { Type } = require('type');
 	const { isEmpty, isEqual } = require('utils/object');
 	const { Color, Corner, Component, Indent } = require('tokens');
+	const { SafeImage } = require('layout/ui/safe-image');
 	const { StatusBlock } = require('ui-system/blocks/status-block');
 	const { Button, ButtonSize, ButtonDesign } = require('ui-system/form/buttons/button');
 	const { DialogType } = require('im/messenger/const');
@@ -14,6 +15,7 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/participants/src/content', (r
 	const { MessengerParams } = require('im/messenger/lib/params');
 	const { SearchInput } = require('im/messenger/lib/ui/search/input');
 	const { makeLibraryImagePath } = require('im/messenger/assets');
+	const { backgroundCache } = require('im/messenger/lib/background-cache');
 	const { Align } = require('utils/enums/style');
 	const logger = LoggerManager.getInstance().getLogger('sidebar--participants-service');
 	const { ParticipantType } = require('im/messenger/controller/sidebar-v2/tabs/participants/src/const');
@@ -29,6 +31,11 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/participants/src/content', (r
 	const ROWS_ANIMATION_NONE = 'none';
 	const EMPTY_SEARCH_IMAGE_SIZE = 160;
 	const EMPTY_SEARCH_TOP_PADDING = 32;
+	const EMPTY_SEARCH_IMAGE = Object.freeze({
+		fallbackName: 'search-people.png',
+		webpName: 'search-people.webp',
+		library: 'sidebar/empty-state',
+	});
 
 	/**
 	 * @class SidebarParticipantsTabContent
@@ -47,6 +54,13 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/participants/src/content', (r
 			}
 
 			return menuFactory(params);
+		}
+
+		componentDidMount()
+		{
+			super.componentDidMount();
+			const webpUri = makeLibraryImagePath(EMPTY_SEARCH_IMAGE.webpName, EMPTY_SEARCH_IMAGE.library);
+			void backgroundCache.warmImages([webpUri]);
 		}
 
 		bindMethods()
@@ -502,21 +516,29 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/participants/src/content', (r
 
 		/**
 		 * @desc Search empty-state illustration. The path is resolved depending on the theme
-		 * via makeLibraryImagePath - sidebar/empty-state/{theme}/search-people.png, the same
-		 * standard resolver of theme-dependent images used by the other sidebar empty-states.
+		 * via makeLibraryImagePath. WebP is used only after its cache is ready; otherwise the
+		 * existing PNG is returned synchronously.
 		 * The 300x300 source is scaled into the EMPTY_SEARCH_IMAGE_SIZE = 160 box via
 		 * resizeMode: 'contain', so the visual size of the illustration is unchanged.
 		 * @return {object}
 		 */
 		renderEmptySearchImage()
 		{
-			return Image({
+			const webpUri = makeLibraryImagePath(EMPTY_SEARCH_IMAGE.webpName, EMPTY_SEARCH_IMAGE.library);
+			const fallbackUri = makeLibraryImagePath(EMPTY_SEARCH_IMAGE.fallbackName, EMPTY_SEARCH_IMAGE.library);
+			const isWebpReady = backgroundCache.isImageReady(webpUri);
+
+			return SafeImage({
+				testId: `${this.props.testId}-empty-search-image`,
+				placeholder: fallbackUri,
+				withShimmer: isWebpReady,
+				clickable: false,
 				style: {
 					width: EMPTY_SEARCH_IMAGE_SIZE,
 					height: EMPTY_SEARCH_IMAGE_SIZE,
 				},
 				resizeMode: 'contain',
-				uri: makeLibraryImagePath('search-people.png', 'sidebar/empty-state'),
+				uri: isWebpReady ? webpUri : fallbackUri,
 			});
 		}
 

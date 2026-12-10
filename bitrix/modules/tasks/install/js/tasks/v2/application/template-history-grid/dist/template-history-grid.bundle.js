@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
-(function (exports, ui_vue3, ui_vue3_mixins_locMixin, main_core, main_core_events, main_popup, ui_system_typography_vue, tasks_v2_lib_apiClient, tasks_v2_const, main_date, tasks_v2_lib_timezone, ui_iconSet_api_vue, tasks_v2_component_elements_hint) {
+(function (exports, ui_vue3, ui_vue3_mixins_locMixin, main_core, tasks_v2_component_replicationAgenda, main_core_events, main_popup, ui_system_typography_vue, tasks_v2_lib_apiClient, tasks_v2_const, main_date, tasks_v2_lib_timezone, ui_iconSet_api_vue, tasks_v2_component_elements_hint) {
 	'use strict';
 
 	const typeLocalizationMap = {
@@ -374,9 +374,13 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 
 	const gridId = 'tasks-template-history-grid';
 
+	/**
+	 * Server-side template history grid (Template.History.*), used as a fallback while the regular
+	 * tasks section is off and its agenda controllers are unavailable.
+	 */
 	// @vue/component
-	const App = {
-		name: 'TemplateHistoryGrid',
+	const HistoryGrid = {
+		name: 'TemplateHistoryGridView',
 		components: {
 			HeadlineXl: ui_system_typography_vue.HeadlineXl,
 			TimeFields,
@@ -444,6 +448,83 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 	`
 	};
 
+	const settings = main_core.Extension.getSettings('tasks.v2.application.template-history-grid');
+
+	/**
+	 * Template history sidepanel: mounts the agenda in drawer variant instead of the server grid
+	 * (Endpoint.TemplateHistoryGetGrid). The agenda runs on the section controllers, so with the section
+	 * disabled the window falls back to that grid: template history must not depend on the section.
+	 */
+	// @vue/component
+	const App = {
+		name: 'TemplateHistoryGrid',
+		components: {
+			ReplicationAgenda: tasks_v2_component_replicationAgenda.ReplicationAgenda,
+			HistoryGrid
+		},
+		props: {
+			templateId: {
+				type: [Number, String],
+				required: true
+			},
+			templateName: {
+				type: String,
+				default: ''
+			}
+		},
+		setup() {
+			return {
+				AgendaScope: tasks_v2_component_replicationAgenda.AgendaScope,
+				AgendaVariant: tasks_v2_component_replicationAgenda.AgendaVariant,
+				AgendaGrouping: tasks_v2_component_replicationAgenda.AgendaGrouping
+			};
+		},
+		data() {
+			return {
+				range: {
+					from: null,
+					to: null
+				},
+				statusFilter: 'all'
+			};
+		},
+		computed: {
+			isAgendaAvailable() {
+				return Boolean(settings.get('isRegularTasksSectionEnabled'));
+			},
+			numericTemplateId() {
+				return Number(this.templateId);
+			},
+			// viewer timezone offset: unix + tzOffset = local time (sec)
+			tzOffset() {
+				return -new Date().getTimezoneOffset() * 60;
+			}
+		},
+		methods: {
+			handleOpenTask(taskId) {
+				BX.Tasks?.V2?.Application?.TaskCard?.showFullCard({
+					taskId
+				});
+			}
+		},
+		template: `
+		<HistoryGrid v-if="!isAgendaAvailable" :templateId/>
+		<div v-else class="tasks-template-history-grid-container">
+			<ReplicationAgenda
+				v-model:range="range"
+				v-model:statusFilter="statusFilter"
+				:scope="AgendaScope.Template"
+				:templateId="numericTemplateId"
+				:title="templateName"
+				:variant="AgendaVariant.Drawer"
+				:grouping="AgendaGrouping.Week"
+				:tzOffset="tzOffset"
+				@open-task="handleOpenTask"
+			/>
+		</div>
+	`
+	};
+
 	class TemplateHistoryGrid {
 		#application;
 		#params;
@@ -469,5 +550,5 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 
 	exports.TemplateHistoryGrid = TemplateHistoryGrid;
 
-})(this.BX.Tasks.V2.Application = this.BX.Tasks.V2.Application || {}, BX.Vue3, BX.Vue3.Mixins, BX, BX.Event, BX.Main, BX.UI.System.Typography.Vue, BX.Tasks.V2.Lib, BX.Tasks.V2.Const, BX.Main, BX.Tasks.V2.Lib, BX.UI.IconSet, BX.Tasks.V2.Component.Elements);
+})(this.BX.Tasks.V2.Application = this.BX.Tasks.V2.Application || {}, BX.Vue3, BX.Vue3.Mixins, BX, BX.Tasks.V2.Component, BX.Event, BX.Main, BX.UI.System.Typography.Vue, BX.Tasks.V2.Lib, BX.Tasks.V2.Const, BX.Main, BX.Tasks.V2.Lib, BX.UI.IconSet, BX.Tasks.V2.Component.Elements);
 //# sourceMappingURL=template-history-grid.bundle.js.map

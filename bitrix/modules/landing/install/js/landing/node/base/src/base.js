@@ -55,14 +55,15 @@ export class Base
 	{
 		if (event.keyCode === 27)
 		{
-			this.onEscapePress();
+			this.onEscapePress(event);
 		}
 	}
 
 	/**
 	 * Handles escape press event
+	 * @param {KeyboardEvent} [event]
 	 */
-	onEscapePress()
+	onEscapePress(event)
 	{}
 
 	/**

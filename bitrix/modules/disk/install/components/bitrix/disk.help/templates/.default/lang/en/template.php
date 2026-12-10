@@ -19,4 +19,9 @@ $MESS["DISK_HELP_16"] = "If you do not have edit permissions but were invited to
 $MESS["DISK_HELP_17"] = "Tracking Document Use";
 $MESS["DISK_HELP_18"] = "Documents inside Bitrix24 can be used in any entity that allows file attachments (Activity Stream, Tasks, Calendar events, CRM). You can view the entities where the file is used and which users have access to it in the document properties (File > Open). Notice that once you delete a file from your Drive, you delete it from all Bitrix24 entities it was attached to as well.";
 $MESS["DISK_HELP_19"] = "The bottom line is this - when it comes to working with documents, <strong>Bitrix24.Drive</strong> is your best friend that you can always rely on. Read more about Drive in the training course.";
+$MESS['DISK_HELP_IMG_ALT_1_ARIA'] = 'My Drive page listing folders and files';
+$MESS['DISK_HELP_IMG_ALT_2_ARIA'] = '"Create document" window in Drive';
+$MESS['DISK_HELP_IMG_ALT_3_ARIA'] = 'Bitrix24 Drive desktop app';
+$MESS['DISK_HELP_IMG_ALT_4_ARIA'] = 'Feed message form with an attached file';
+$MESS['DISK_HELP_IMG_ALT_5_ARIA'] = 'Document page showing its properties and the events it is involved in';
 ?>

@@ -1,4 +1,4 @@
-import { Tag, Type } from 'main.core';
+import { Dom, Tag, Type } from 'main.core';
 import { BasicEditor } from 'ui.text-editor';
 
 export class DescriptionField
@@ -25,7 +25,7 @@ export class DescriptionField
 		`;
 	}
 
-	bind(rootNode: HTMLElement): void
+	bind(rootNode: HTMLElement, labelId: ?string = null): void
 	{
 		if (!Type.isDomNode(rootNode))
 		{
@@ -52,6 +52,14 @@ export class DescriptionField
 			],
 		});
 		this.#editor.renderTo(this.#fieldNode);
+		// The toolbar is shown under the text, so it follows the text in the DOM too: Tab and a screen reader
+		// reach it after the field, as it is seen.
+		Dom.insertAfter(this.#editor.getToolbarContainer(), this.#editor.getScrollerContainer());
+
+		if (Type.isStringFilled(labelId))
+		{
+			Dom.attr(this.#editor.getEditableContainer(), 'aria-labelledby', labelId);
+		}
 	}
 
 	getValue(): string

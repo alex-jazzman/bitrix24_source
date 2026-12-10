@@ -23,7 +23,6 @@ BX.Disk.TileGrid.Item = function(options)
 	this.isSymlink = options.isSymlink;
 	this.image = options.image;
 	this.actions = options.actions;
-	this.link = options.link;
 	this.attributes = options.attributes;
 	this.item = {
 		container: null,
@@ -32,6 +31,7 @@ BX.Disk.TileGrid.Item = function(options)
 		titleWrapper: null,
 		titleLink: null,
 		titleInput: null,
+		renameBlock: null,
 		lock: null,
 		symlink: null,
 		imageBlock: null,
@@ -41,11 +41,6 @@ BX.Disk.TileGrid.Item = function(options)
 	};
 	this.actionsMenu = null;
 	this.imageItemHandler = null;
-
-	BX.addCustomEvent(window, 'TileGrid.Grid:onItemDragStart', function() {
-		if(this.actionsMenu)
-			this.actionsMenu.popupWindow.close();
-	}.bind(this));
 };
 
 BX.Disk.TileGrid.Item.prototype =
@@ -72,7 +67,8 @@ BX.Disk.TileGrid.Item.prototype =
 		{
 			this.item.container = BX.create('div', {
 				attrs: {
-					className: this.isFile ? 'disk-folder-list-item' : 'disk-folder-list-item disk-folder-list-item-folder'
+					className: this.isFile ? 'disk-folder-list-item' : 'disk-folder-list-item disk-folder-list-item-folder',
+					'data-testid': `disk-documents-tile-item-${this.getId()}`
 				},
 				children: [
 					this.getImage(),
@@ -193,13 +189,15 @@ BX.Disk.TileGrid.Item.prototype =
 							className: 'disk-folder-list-item-title-wrapper',
 						},
 						children: [
-							this.getTitleInput(),
-							this.item.titleLink = BX.create('a', {
+							// The document is opened by the handler ui.viewer keeps on the whole
+							// document, and a link without an address takes no focus.
+							this.item.titleLink = BX.create('button', {
 								attrs: {
 									className: 'disk-folder-list-item-title-link',
-									href: this.link,
+									type: 'button',
 									title: this.title,
 									id: `disk_obj_${this.id}`,
+									'data-testid': 'disk-documents-tile-item-title',
 								},
 								text: this.title,
 								dataset: BX.mergeEx({
@@ -213,65 +211,90 @@ BX.Disk.TileGrid.Item.prototype =
 			});
 		},
 
-		getTitleInput: function()
+		/**
+		 * The field and its label live only while the card is being renamed.
+		 *
+		 * @returns {Element}
+		 */
+		createRenameBlock: function()
 		{
+			const inputId = `disk-documents-tile-rename-input-${this.getId()}`;
+
 			this.item.titleInput = BX.create('input', {
 				attrs: {
 					className: 'disk-folder-list-item-title-input',
+					id: inputId,
 					type: 'text',
-					value: this.title
+					value: this.title,
+					'data-testid': 'disk-documents-tile-item-rename-input',
 				}
 			});
 
-			BX.bind(this.item.titleInput, 'click', function(event) {
+			BX.bind(this.item.titleInput, 'click', (event) => {
 				event.stopPropagation();
 			});
 
-			BX.addCustomEvent(window, 'BX.TileGrid.Grid:resetSelectAllItems', this.cancelRenaming.bind(this));
-			BX.addCustomEvent(window, 'BX.TileGrid.Grid:selectItem', this.cancelRenaming.bind(this));
-
-			BX.bind(this.item.titleInput, 'keydown', function(event) {
-				if(event.key === 'Escape')
+			BX.bind(this.item.titleInput, 'keydown', (event) => {
+				if (event.key === 'Escape')
 				{
-					// cancelRenaming() blurs the input, which triggers the 'blur' handler below
-					// and would call runRename() with the new value. Restore the original title
-					// first, so runRename()'s early-return (value === this.title) makes it a no-op.
-					this.item.titleInput.value = this.title;
+					// The value goes away with the node, so there is nothing left to save.
 					this.cancelRenaming();
 
 					event.preventDefault();
 				}
 
-				if(event.key === 'Enter')
+				if (event.key === 'Enter')
 				{
-					this.cancelRenaming();
-					this.runRename();
+					this.runRename(this.cancelRenaming());
 
 					event.preventDefault();
 				}
 
 				event.stopPropagation();
-			}.bind(this));
+			});
 
-			BX.bind(this.item.titleInput, 'blur', function(event){
-				this.cancelRenaming();
-				this.runRename();
-			}.bind(this));
+			BX.bind(this.item.titleInput, 'blur', () => {
+				this.runRename(this.cancelRenaming());
+			});
 
-			return this.item.titleInput
+			return BX.create('span', {
+				children: [
+					BX.create('label', {
+						props: {
+							className: 'disk-folder-list-item-title-input-label',
+						},
+						attrs: {
+							for: inputId,
+						},
+						text: BX.message('DISK_DOCUMENTS_TILE_RENAME_INPUT_LABEL'),
+					}),
+					this.item.titleInput,
+				],
+			});
 		},
 
 		onRename: function()
 		{
+			if (this.item.titleInput)
+			{
+				return;
+			}
+
+			// resetSelection() emits the grid event this card leaves the renaming by, so it runs
+			// before the field exists, not after.
 			this.gridTile.resetSelection();
 			jsDD.Disable();
 
-			this.item.titleInput.value = this.title;
+			this.item.renameBlock = this.createRenameBlock();
+			this.item.titleWrapper.prepend(this.item.renameBlock);
+
 			BX.addClass(this.item.title, 'disk-folder-list-item-title-rename');
 			this.item.titleInput.focus();
 			if (this.isFile)
 			{
-				this.item.titleInput.setSelectionRange(0, this.title.lastIndexOf("."));
+				var lastDot = this.title.lastIndexOf('.');
+				var selectionEnd = lastDot > 0 ? lastDot : this.title.length;
+				this.item.titleInput.setSelectionRange(0, selectionEnd);
 			}
 			else
 			{
@@ -279,12 +302,40 @@ BX.Disk.TileGrid.Item.prototype =
 			}
 		},
 
+		/**
+		 * Leaves the renaming mode and reports the typed value, which the node itself does not
+		 * outlive. Cards nobody renamed answer null: the grid cancels renaming for all of them.
+		 *
+		 * @returns {?string}
+		 */
 		cancelRenaming: function()
 		{
+			if (!this.item.titleInput)
+			{
+				return null;
+			}
+
+			const value = this.item.titleInput.value;
+			const renameBlock = this.item.renameBlock;
+			// A click elsewhere has taken the focus away already, and taking it back would fight for it.
+			const keepsFocus = document.activeElement === this.item.titleInput;
+
+			// Dropping the node may blur it, and the blur handler leaves the mode again: the
+			// references go first, so the second pass finds nothing to save.
+			this.item.titleInput = null;
+			this.item.renameBlock = null;
+
 			BX.removeClass(this.item.title, 'disk-folder-list-item-title-rename');
-			this.item.titleInput.blur();
+			renameBlock.remove();
+
+			if (keepsFocus)
+			{
+				this.item.titleLink.focus();
+			}
 
 			jsDD.Enable();
+
+			return value;
 		},
 
 		rename: function(newName)
@@ -298,36 +349,22 @@ BX.Disk.TileGrid.Item.prototype =
 			this.item.titleLink.textContent = newName;
 			this.item.titleLink.setAttribute('title', newName);
 			this.title = newName;
-			this.rebuildLinkAfterRename(newName);
+			// The button of the menu names the document it acts upon, so it follows the renaming.
+			this.getActionBlock().setAttribute('aria-label', this.getActionsButtonName());
+			this.destroyActionsMenu();
 
 			jsDD.Enable();
 		},
 
-		rebuildLinkAfterRename: function(name)
+		runRename: function(value)
 		{
-			if (this.link !== null && this.link !== '')
-			{
-				this.link = this.link.substring(0, this.link.lastIndexOf('/') + 1) + encodeURIComponent(name);
-				this.item.titleLink.href = this.link;
-				this.actions.forEach(function(action){
-					if (action.id === 'open' && action.href)
-					{
-						action.href = this.link;
-					}
-				}, this);
-			}
-			this.destroyActionsMenu();
-		},
-
-		runRename: function()
-		{
-			if (this.item.titleInput.value === this.title)
+			if (value === null || value === this.title)
 			{
 				return;
 			}
 
 			var oldTitle = this.title;
-			this.rename(this.item.titleInput.value);
+			this.rename(value);
 
 			BX.Disk.Documents.Backend
 				.renameAction(this.getId(), this.title)
@@ -543,19 +580,45 @@ BX.Disk.TileGrid.Item.prototype =
 		{
 			if (!this.item.action)
 			{
-				this.item.action = BX.create('div', {
+				this.item.action = BX.create('button', {
 					attrs: {
-						className: 'disk-folder-list-item-action'
+						className: 'disk-folder-list-item-action',
+						type: 'button',
+						'aria-label': this.getActionsButtonName(),
+						'aria-haspopup': 'true',
+						'aria-expanded': 'false',
+						'data-testid': 'disk-documents-tile-item-actions'
 					},
 					events: {
 						click: function(event) {
 							this.showActionsMenu(event, BX.getEventTarget(event));
-						}.bind(this)
+						}.bind(this),
+						keydown: function(event) {
+							// The grid opens its current card on Enter pressed anywhere inside the
+							// tile, and the button lives inside one. The keys the button acts on
+							// itself stop here; its activation stays native.
+							if (event.key === 'Enter' || event.key === ' ')
+							{
+								event.stopPropagation();
+							}
+						}
 					}
 				});
 			}
 
 			return this.item.action;
+		},
+
+		getActionsButtonName: function()
+		{
+			// A replacer function puts the name in as it is: a string replacement would expand
+			// $&, $` and the like, and the name of an object comes from the user.
+			return BX.message('DISK_DOCUMENTS_TILE_ACTIONS_BUTTON').replace('#NAME#', () => this.title);
+		},
+
+		setActionsExpanded: function(expanded)
+		{
+			this.getActionBlock().setAttribute('aria-expanded', expanded ? 'true' : 'false');
 		},
 
 		getActions: function ()
@@ -583,14 +646,30 @@ BX.Disk.TileGrid.Item.prototype =
 				return this.actionsMenu;
 			}
 
+			const menuId = 'disk-tile-grid-actions-menu-' + this.getId();
+			// BX.PopupMenu keeps a menu by its id until it is destroyed, and a redraw of the grid takes
+			// the cards off the page without destroying anything: a menu left under our id belongs to a
+			// card that is gone and would report the state of the menu to the button of that card.
+			BX.PopupMenu.destroy(menuId);
+
 			this.actionsMenu = BX.PopupMenu.create(
-				'disk-tile-grid-actions-menu-' + this.getId(),
+				menuId,
 				target,
 				this.actions,
 				{
 					autoHide: true,
 					offsetLeft: 20,
-					angle: true
+					angle: true,
+					ariaLabel: this.getActionsButtonName(),
+					// The trap of ui.a11y brings the focus back to the button that opened the menu.
+					// Passed explicitly: by default main.popup adds it only when the portal keeps
+					// useFocusTrapInDialogs on, and without the trap there is no way back.
+					focusTrap: { initialFocus: 'container' },
+					events: {
+						onPopupShow: () => this.setActionsExpanded(true),
+						onPopupClose: () => this.setActionsExpanded(false),
+						onPopupDestroy: () => this.setActionsExpanded(false)
+					}
 				}
 			);
 			BX.onCustomEvent('Disk:Documents:TileGrid:MenuAction:FirstShow', [this, this.id, this.actionsMenu]);
@@ -634,4 +713,31 @@ BX.Disk.TileGrid.Item.prototype =
 				actionsMenu.popupWindow.adjustPosition(pos);
 			}
 		}
-	}
+	};
+
+(function() {
+	// One subscription per page, not per card: a card never unsubscribes, so subscriptions of its own
+	// would pile up with every card and every redraw of the grid.
+	const forEachCard = (grid, callback) => {
+		(grid?.items || []).forEach((item) => {
+			if (typeof item.cancelRenaming === 'function')
+			{
+				callback(item);
+			}
+		});
+	};
+
+	// The grid takes every card out of the renaming at once, and the field of a card lives only
+	// while it is being renamed.
+	const leaveRenaming = (card) => card.runRename(card.cancelRenaming());
+
+	BX.addCustomEvent(window, 'TileGrid.Grid:onItemDragStart', (dragDrop) => {
+		forEachCard(dragDrop?.gridTile, (card) => card.actionsMenu?.popupWindow.close());
+	});
+	BX.addCustomEvent(window, 'BX.TileGrid.Grid:resetSelectAllItems', (grid) => {
+		forEachCard(grid, leaveRenaming);
+	});
+	BX.addCustomEvent(window, 'BX.TileGrid.Grid:selectItem', (item, grid) => {
+		forEachCard(grid, leaveRenaming);
+	});
+})();

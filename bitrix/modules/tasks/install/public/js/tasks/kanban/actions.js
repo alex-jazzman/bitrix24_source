@@ -4,6 +4,8 @@
 
 	BX.namespace("BX.Tasks.Kanban");
 
+	const MOVE_TASKS_CHUNK_SIZE = 50;
+
 	/**
 	 * Multiple actions for CRM Kanban.
 	 * @constructor
@@ -49,7 +51,7 @@
 		{
 			const action = params.action;
 			params.groupAction = "Y";
-			params.taskId = this.getMapKeys(grid.getSelectedItems());
+			params.taskId = grid.getSelectedItemIds();
 
 			grid.ajax(action, params).then(
 				(response) => {
@@ -58,11 +60,11 @@
 
 					if (data && !error)
 					{
+						grid.clearSelection();
 						if (!disableNotify)
 						{
 							grid.onApplyFilter();
 						}
-						grid.stopActionPanel();
 						this.notifySimpleAction(
 							params.action.toUpperCase(),
 							params
@@ -80,17 +82,72 @@
 		},
 
 		/**
-		 * Returns keys array for the map.
-		 * @param {Map} map
-		 * @return {Array}
+		 * Moves selected tasks to a stage.
+		 * @param {BX.Tasks.Kanban.Grid} grid
+		 * @param {Array<number|string>} taskIds
+		 * @param {number|string} columnId
+		 * @param {string} eventGuid
+		 * @param {boolean} completeWithChecklist
+		 * @returns {Promise}
 		 */
-		getMapKeys: function(map)
+		moveTasks(grid, taskIds, columnId, eventGuid = '', completeWithChecklist = false)
 		{
-			var result = [];
-			map.forEach(function(value, key) {
-				result.push(key);
-			});
-			return result;
+			const normalizedTaskIds = [...new Set(
+				(Array.isArray(taskIds) ? taskIds : [])
+					.map((taskId) => parseInt(taskId, 10))
+					.filter((taskId) => taskId > 0),
+			)];
+			const chunks = [];
+			for (let index = 0; index < normalizedTaskIds.length; index += MOVE_TASKS_CHUNK_SIZE)
+			{
+				chunks.push(normalizedTaskIds.slice(index, index + MOVE_TASKS_CHUNK_SIZE));
+			}
+
+			const result = {
+				data: {
+					notAllowedTaskIds: [],
+					warningText: '',
+				},
+				errors: [],
+			};
+
+			return chunks.reduce((sequence, chunk) => {
+				return sequence.then(() => {
+					if (result.errors.length > 0)
+					{
+						return result;
+					}
+
+					const requestData = {
+						itemId: chunk,
+						columnId,
+						groupAction: 'Y',
+					};
+					if (eventGuid !== '')
+					{
+						requestData.eventGuid = eventGuid;
+					}
+					if (completeWithChecklist)
+					{
+						requestData.completeWithChecklist = true;
+					}
+
+					return grid.ajax('moveTask', requestData).then((response) => {
+						const data = response && response.data ? response.data : {};
+						const errors = response && Array.isArray(response.errors) ? response.errors : [];
+						result.data.notAllowedTaskIds.push(...(
+							Array.isArray(data.notAllowedTaskIds) ? data.notAllowedTaskIds : []
+						));
+						if (data.warningText)
+						{
+							result.data.warningText = String(data.warningText);
+						}
+						result.errors.push(...errors);
+
+						return result;
+					});
+				});
+			}, Promise.resolve(result));
 		},
 
 		/**

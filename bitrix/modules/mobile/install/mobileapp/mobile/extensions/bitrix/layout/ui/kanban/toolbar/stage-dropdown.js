@@ -6,6 +6,7 @@ jn.define('layout/ui/kanban/toolbar/stage-dropdown', (require, exports, module) 
 	const { Loc } = require('loc');
 	const { Filler } = require('layout/ui/kanban/toolbar/filler');
 	const { PureComponent } = require('layout/pure-component');
+	const { Typography } = require('tokens');
 	const nothing = () => {};
 
 	const StageDropdown = ({ onClick, activeStage, counter, title, loading }) => {
@@ -145,8 +146,7 @@ jn.define('layout/ui/kanban/toolbar/stage-dropdown', (require, exports, module) 
 		},
 		categoryName: {
 			color: AppTheme.colors.base4,
-			fontSize: 14,
-			fontWeight: '500',
+			...Typography.text5Accent.getStyle(),
 			marginBottom: Application.getPlatform() === 'android' ? 0 : 2,
 		},
 		stageInfoWrapper: {
@@ -162,8 +162,7 @@ jn.define('layout/ui/kanban/toolbar/stage-dropdown', (require, exports, module) 
 		},
 		stageName: {
 			color: AppTheme.colors.base2,
-			fontSize: 16,
-			fontWeight: '500',
+			...Typography.text3Accent.getStyle(),
 			flexShrink: 2,
 		},
 		stageCount: {

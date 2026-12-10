@@ -2,6 +2,7 @@ import { Page } from 'main.core';
 import { SidePanel, type SliderManager } from 'main.sidepanel';
 
 import { createAppPageRule } from './app-page-rule';
+import { createBlackholeLinkRules } from './blackhole-link-rule';
 
 import './sidepanel-binder.css';
 
@@ -35,7 +36,7 @@ export function bindAppPageAnchorsTo(rootWindow: RootWindow | null, sliderManage
 
 	const bindingWindow = rootWindow;
 	bindingWindow[ANCHORS_BOUND_FLAG] = true;
-	sliderManager.bindAnchors({ rules: [createAppPageRule()] });
+	sliderManager.bindAnchors({ rules: [createAppPageRule(), ...createBlackholeLinkRules()] });
 
 	return true;
 }

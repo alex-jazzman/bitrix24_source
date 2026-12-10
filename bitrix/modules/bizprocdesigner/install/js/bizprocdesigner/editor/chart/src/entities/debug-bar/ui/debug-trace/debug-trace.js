@@ -1,10 +1,13 @@
 import './style.css';
 
+import { TextXs } from 'ui.system.typography.vue';
 import { computed, ref } from 'ui.vue3';
+import { TestRunIntent, testRunDecisionOf, type TestRunNodeDecision } from '../../../test-run';
 import { formatTimestamp, formatTraceIndex } from '../../utils';
 
 export const DebugTrace = {
 	name: 'debug-trace',
+	components: { TextXs, TestRunIntent },
 	props: {
 		trace: {
 			type: Object,
@@ -20,6 +23,9 @@ export const DebugTrace = {
 		const isDataExpanded = ref(false);
 		const isContextExpanded = ref(false);
 
+		// Only a node of a protected trace carries the label, null while its link to the node is not proven.
+		const hasNodeLabel = computed((): boolean => props.trace.displayLabel !== undefined);
+
 		const hasData = computed(() => {
 			return props.trace.data && Object.keys(props.trace.data).length > 0;
 		});
@@ -27,6 +33,8 @@ export const DebugTrace = {
 		const hasContext = computed(() => {
 			return props.trace.context && Object.keys(props.trace.context).length > 0;
 		});
+
+		const decision = computed((): TestRunNodeDecision | null => testRunDecisionOf(props.trace));
 
 		function formatJson(obj: Object): string
 		{
@@ -56,8 +64,10 @@ export const DebugTrace = {
 			formatTraceIndex,
 			isDataExpanded,
 			isContextExpanded,
+			hasNodeLabel,
 			hasData,
 			hasContext,
+			decision,
 			toggleData,
 			toggleContext,
 		};
@@ -72,8 +82,13 @@ export const DebugTrace = {
 						[{{ trace.type }}]
 					</span>
 					<span v-if="trace.key" class="debug-bar-trace-key">{{ trace.key }}</span>
+					<TextXs v-if="hasNodeLabel" data-testid="bizprocdesigner-debug-trace-node-label">
+						{{ trace.displayLabel ?? '—' }}
+					</TextXs>
 					<span v-if="trace.message" class="debug-bar-trace-message">{{ trace.message }}</span>
 				</div>
+
+				<TestRunIntent v-if="decision" :decision="decision"/>
 
 				<!-- CONTEXT Section -->
 				<div v-if="hasContext" class="debug-bar-trace-section">

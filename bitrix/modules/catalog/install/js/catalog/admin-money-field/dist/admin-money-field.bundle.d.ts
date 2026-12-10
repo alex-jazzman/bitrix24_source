@@ -20,7 +20,7 @@ declare namespace BX.Catalog {
 	 * handlers and the actual submit run.
 	 *
 	 * Behaviour:
-	 *   - on user change of the input: `data-money-raw` is updated with the typed full-precision value;
+	 *   - on user input: `data-money-raw` is updated with the typed full-precision value;
 	 *   - on change of the bound currency control: the displayed value is reformatted by the new DECIMALS;
 	 *   - on form submit: for fields whose displayed value still represents `data-money-raw` at the
 	 *     current precision (untouched), the full-precision raw value is restored, so the server

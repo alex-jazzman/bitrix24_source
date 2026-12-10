@@ -1,6 +1,7 @@
 <?php
 
 $MESS['BIZPROC_AI_AGENTS_BUTTON_LAUNCH'] = 'Запустить';
+$MESS['BIZPROC_AI_AGENTS_GRID_LAUNCH_ACCESS_DENIED_HINT'] = 'Недостаточно прав для запуска AI-агента. Обратитесь к сотруднику, который настраивает права бизнес-процессов';
 $MESS['BIZPROC_AI_AGENTS_LAUNCHED_BY_PLACEHOLDER'] = 'Сотрудник';
 
 $MESS['BIZPROC_AI_AGENTS_BUTTON_LAUNCH_ERROR'] = 'Не удалось запустить AI-агента. Попробуйте позже';
@@ -50,10 +51,19 @@ $MESS['BIZPROC_AI_AGENTS_GRID_DEFAULT_AJAX_ERROR'] = 'Не удалось вып
 
 $MESS['BIZPROC_AI_AGENTS_GRID_USED_BY_DEPARTMENT'] = 'Отдел «#NAME#»';
 $MESS['BIZPROC_AI_AGENTS_GRID_USED_BY_SHOW_MORE'] = 'Показать полный список';
+$MESS['BIZPROC_AI_AGENTS_GRID_ACCESS_REQUEST_AGENT_RUNNING'] = 'Этот агент уже настроен и работает. Пользуйтесь им, чтобы не настраивать нового';
+$MESS['BIZPROC_AI_AGENTS_GRID_ACCESS_REQUEST_BUTTON'] = 'Запросить доступ';
+$MESS['BIZPROC_AI_AGENTS_GRID_ACCESS_REQUEST_BUTTON_CANCEL'] = 'Отмена';
+$MESS['BIZPROC_AI_AGENTS_GRID_ACCESS_REQUEST_OWNER_DECIDES'] = 'Запрос получит #OWNER#. Доступ откроется, если владелец агента его одобрит';
+$MESS['BIZPROC_AI_AGENTS_GRID_ACCESS_REQUEST_SENT_NOTIFICATION'] = 'Запрос отправлен владельцу агента';
+$MESS['BIZPROC_AI_AGENTS_GRID_ACCESS_REQUEST_TITLE'] = 'Доступ к агенту «#NAME#»';
+$MESS['BIZPROC_AI_AGENTS_GRID_ACCESS_STATE_DECLINED'] = 'Доступ не предоставлен';
+$MESS['BIZPROC_AI_AGENTS_GRID_ACCESS_STATE_JOINED'] = 'У вас есть доступ';
+$MESS['BIZPROC_AI_AGENTS_GRID_ACCESS_STATE_REQUESTED'] = 'Запрос отправлен';
+$MESS['BIZPROC_AI_AGENTS_GRID_UPGRADE_ACTION_CONFIRM_CHANGELOG_TITLE'] = 'Что нового';
 $MESS['BIZPROC_AI_AGENTS_GRID_USED_BY_OPEN_CHAT'] = 'Открыть чат «#NAME#»';
 $MESS['BIZPROC_AI_AGENTS_GRID_USED_BY_SHOW_ALL_CHATS'] = 'Показать все чаты';
 $MESS['BIZPROC_AI_AGENTS_GRID_VERSION_CUSTOMIZED'] = 'Логика изменена';
-$MESS['BIZPROC_AI_AGENTS_GRID_VERSION_CUSTOMIZED_UPGRADE_AVAILABLE'] = 'Логика изменена, доступна новая версия';
 $MESS['BIZPROC_AI_AGENTS_GRID_VERSION_MANUAL_BUILD'] = 'Собран вручную';
 $MESS['BIZPROC_AI_AGENTS_GRID_VERSION_UNDETERMINED'] = 'Не определена';
 $MESS['BIZPROC_AI_AGENTS_GRID_VERSION_UPGRADE_AVAILABLE'] = 'Доступна новая версия';

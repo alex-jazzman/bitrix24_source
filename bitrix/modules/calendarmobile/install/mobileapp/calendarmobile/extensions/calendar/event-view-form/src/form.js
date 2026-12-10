@@ -26,6 +26,7 @@ jn.define('calendar/event-view-form/form', (require, exports, module) => {
 	const { RemindersField } = require('calendar/event-view-form/fields/reminders');
 	const { IcsField } = require('calendar/event-view-form/fields/ics');
 	const { UserWithChatButtonsField } = require('calendar/event-view-form/fields/user-with-chat-buttons');
+	const { GuestLinkButtonsField } = require('calendar/event-view-form/fields/guest-link-buttons');
 	const { AccessibilityField } = require('calendar/event-view-form/fields/accessibility');
 	const { SpecialField } = require('calendar/event-view-form/fields/special');
 	const { EntityRelationField } = require('calendar/event-view-form/fields/entity-relation');
@@ -146,6 +147,21 @@ jn.define('calendar/event-view-form/form', (require, exports, module) => {
 							selectorTitle: Loc.getMessage('M_CALENDAR_EVENT_VIEW_FORM_ATTENDEES'),
 							textMultiple: Loc.getMessage('M_CALENDAR_EVENT_VIEW_FORM_ATTENDEES_COUNT'),
 						},
+					},
+				},
+				event.guestLinkAvailable && {
+					factory: GuestLinkButtonsField,
+					props: {
+						id: EventFormFields.GUEST_LINK,
+						testId: 'calendar-event-view-form-guest-link',
+						// The organizer's own event has no parent (parentEventId === 0):
+						// fall back to its own id so the resolver gets a valid event.
+						eventId: event.parentEventId || event.id,
+						storeEventId: event.id,
+						guestLinkAvailable: event.guestLinkAvailable,
+						guestLinkUrl: event.guestLinkUrl,
+						readOnly: true,
+						title: Loc.getMessage('M_CALENDAR_EVENT_VIEW_FORM_GUEST_LINK_TITLE'),
 					},
 				},
 				hasToShowDecisionButtons(event.meetingStatus, event.meetingHost, event.ownerId, event.calType) && {
@@ -454,6 +470,8 @@ jn.define('calendar/event-view-form/form', (require, exports, module) => {
 				permissions: event.permissions,
 				collabId: event.collabId,
 				chatId: event.chatId,
+				guestLinkAvailable: event.guestLinkAvailable ?? false,
+				guestLinkUrl: event.guestLinkUrl ?? null,
 				accessibility: event.accessibility,
 				importance: event.importance,
 				privateEvent: event.privateEvent,

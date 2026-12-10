@@ -1,5 +1,4 @@
 <?php
-$MESS['LANDING_CMP_SITE_NOT_ALLOWED'] = 'Доступ закрыт';
 $MESS['LANDING_CMP_SITE_NOT_ALLOWED_KNOWLEDGE'] = 'База знаний закрыта для публичного просмотра. Отправьте запрос на предоставление доступа.';
 $MESS['LANDING_CMP_SITE_NOT_ALLOWED_2_GROUP'] = 'База знаний закрыта для публичного просмотра';
 $MESS['LANDING_CMP_SITE_NOT_ALLOWED'] = 'Доступ закрыт';

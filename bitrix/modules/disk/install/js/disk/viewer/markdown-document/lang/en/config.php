@@ -1,0 +1,4 @@
+<?php
+$MESS['DISK_VIEWER_MARKDOWN_DIAGRAM_NAME'] = 'Diagram #NUMBER#';
+$MESS['DISK_VIEWER_MARKDOWN_DIAGRAM_SOURCE'] = 'Diagram source';
+$MESS['DISK_VIEWER_MARKDOWN_FRAME_TITLE'] = 'Markdown file contents';

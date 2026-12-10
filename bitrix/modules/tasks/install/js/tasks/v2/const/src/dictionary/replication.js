@@ -1,3 +1,14 @@
+export const RegularityType = Object.freeze({
+	Schedule: 0,
+	Deadline: 1,
+	AfterCompletion: 2,
+});
+
+export const OffsetDayType = Object.freeze({
+	Calendar: 'calendar',
+	Workday: 'workday',
+});
+
 export const ReplicationPeriod = Object.freeze({
 	Daily: 'daily',
 	Weekly: 'weekly',
@@ -52,4 +63,11 @@ export const ReplicationYearlyWeekDayIndex = Object.freeze({
 	Friday: 5,
 	Saturday: 6,
 	Sunday: 7,
+});
+
+// Section of the replication sheet an opener can point at (scrolled to and highlighted).
+// Cadence is the rhythm card, whose title depends on the regularity type.
+export const ReplicationSheetSection = Object.freeze({
+	Cadence: 'cadence',
+	Common: 'common',
 });

@@ -31,6 +31,14 @@
 	height: 100%;
 }
 
+/* History sheet host: fill the sheet so the agenda's own scroll area is bounded */
+.tasks-field-replication-sheet__history-agenda-container {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+}
+
 .tasks-field-replication-sheet-body {
 	display: flex;
 	flex: 1;
@@ -39,31 +47,6 @@
 	padding-bottom: var(--ui-space-stack-md2);
 	overflow-y: auto;
 	scrollbar-width: thin;
-}
-
-.tasks-field-replication-sheet-description-text {
-	color: var(--ui-color-base-3);
-	line-height: var(--ui-font-size-2xl);
-	font-size: var(--ui-font-size-lg);
-}
-
-/* helpdesk button reset */
-.tasks-field-replication-helpdesk {
-	display: inline;
-	font: inherit;
-	color: inherit;
-	text-align: left;
-	background-color: transparent;
-	padding: 0;
-	border: none;
-	cursor: pointer;
-}
-/* helpdesk button reset end */
-
-.tasks-field-replication-helpdesk:focus-visible {
-	outline: 1px solid var(--ui-color-accent-main-link);
-	outline-offset: 2px;
-	border-radius: 4px;
 }
 
 .tasks-field-replication-section {
@@ -155,8 +138,156 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--ui-space-inline-sm);
+}
+
+/* Section card — white rounded block with a title (like the task card sections) */
+.tasks-field-replication-card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-inline-sm);
+	font-size: 15px;
 	background: var(--ui-color-bg-content-primary);
 	padding: 18px;
 	border-radius: var(--ui-border-radius-lg);
 	box-shadow: 0px 1px 1px 0px var(--ui-color-area-box-shadow-default-color);
+	/* the card an opener points at is scrolled to its top - keep it off the sheet's edge */
+	scroll-margin-top: var(--ui-space-stack-xs);
+}
+
+.tasks-field-replication-card-title {
+	color: var(--ui-color-base-1);
+}
+
+/* Card the opener pointed at. The highlighter paints the gradient behind the element and masks
+   it into a ring with ::before, so the card has to hand its own background over to that mask -
+   an opaque card background would hide the ring completely. Offsets keep the ring on the card
+   edge instead of outside it: the sheet body scrolls and would clip it on the sides. */
+.tasks-field-replication-card.element-highlight {
+	position: relative;
+	background: transparent;
+	--highlight-background: var(--ui-color-bg-content-primary);
+	--highlight-offset-x: var(--ui-border-width-thick);
+	--highlight-offset-y: var(--ui-border-width-thick);
+	--border-radius: calc(var(--ui-border-radius-lg) - var(--ui-border-width-thick));
+}
+
+/* The mask is a positioned ::before overlay, so the card content has to be lifted above it -
+   otherwise the highlight blanks the card out. */
+.tasks-field-replication-card.element-highlight > * {
+	position: relative;
+}
+
+/* Sheet header: title/subtitle left, close button right */
+.tasks-field-replication-sheet-header {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-sm);
+	margin-bottom: var(--ui-space-stack-md2);
+}
+
+.tasks-field-replication-sheet-close {
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	background: none;
+	border: none;
+	cursor: pointer;
+}
+
+.tasks-field-replication-sheet-close:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+	border-radius: 4px;
+}
+
+/* Header: title + subtitle column */
+.tasks-field-replication-sheet-header-text {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+}
+
+.tasks-field-replication-sheet-subtitle {
+	color: var(--ui-color-base-3);
+}
+
+/* Setting rows (general settings) — icon + label left, value right, dividers */
+.tasks-field-replication-rows {
+	display: flex;
+	flex-direction: column;
+}
+
+.tasks-field-replication-setting-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-sm);
+	min-height: 56px;
+}
+
+.tasks-field-replication-rows > .tasks-field-replication-setting-row + .tasks-field-replication-setting-row {
+	border-top: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
+}
+
+.tasks-field-replication-setting-row-label {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	flex: 0 1 auto;
+	min-width: 0;
+}
+
+.tasks-field-replication-setting-row-icon {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+	flex: 0 0 auto;
+}
+
+.tasks-field-replication-setting-row-label-text {
+	color: var(--ui-color-base-3);
+}
+
+.tasks-field-replication-setting-row-value {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs2);
+	margin-left: auto;
+	flex: 0 0 auto;
+	color: var(--ui-color-base-1);
+}
+
+.tasks-field-replication-rich-value {
+	display: inline-flex;
+	align-items: center;
+	gap: inherit;
+}
+
+.tasks-field-replication-work-time-control {
+	display: inline-flex;
+	border-radius: var(--ui-border-radius-pill);
+	cursor: pointer;
+}
+
+.tasks-field-replication-work-time-control:focus-visible {
+	outline: 2px solid var(--ui-color-design-outline-a1-content-divider);
+	outline-offset: 2px;
+}
+
+/* Naked select-style value (finish/deadline/start/time): hug content, flush right */
+.tasks-field-replication-value-select .ui-system-input-container {
+	gap: var(--ui-space-inline-2xs);
+	cursor: pointer;
+}
+
+.tasks-field-replication-value-select .ui-system-input-value {
+	field-sizing: content;
+	text-align: right;
+	cursor: pointer;
+}
+
+/* Datepicker mount node is a non-visual placeholder — its popup renders in body */
+.tasks-field-replication-value-picker {
+	display: none;
 }

@@ -42,6 +42,13 @@ jn.define('tariff-plan-checkout/src/checkout-component', (require, exports, modu
 				return;
 			}
 
+			if (name === BridgeEvent.SHARE_LINK)
+			{
+				this.shareLink(payload);
+
+				return;
+			}
+
 			if (name === BridgeEvent.STEP_CHANGED)
 			{
 				this.currentStep = payload.step;
@@ -55,6 +62,25 @@ jn.define('tariff-plan-checkout/src/checkout-component', (require, exports, modu
 				this.isTerminalMode = payload.mode === 'terminal';
 				this.closeStrategy = payload.closeStrategy;
 				this.updateLeftButton(this.currentStep);
+			}
+		}
+
+		// The page shares a link (e.g. the payment link), not a file, through the system share sheet.
+		shareLink({ url, title, text })
+		{
+			const options = { message: text ? `${text}\n${url}` : url };
+			if (title)
+			{
+				options.title = title;
+			}
+
+			try
+			{
+				Promise.resolve(dialogs.showSharingDialog(options)).catch(console.error);
+			}
+			catch (error)
+			{
+				console.error(error);
 			}
 		}
 

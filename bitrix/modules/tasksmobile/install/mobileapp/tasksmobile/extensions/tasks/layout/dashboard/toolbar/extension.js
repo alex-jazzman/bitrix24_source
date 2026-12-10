@@ -2,6 +2,7 @@
  * @module tasks/layout/dashboard/toolbar
  */
 jn.define('tasks/layout/dashboard/toolbar', (require, exports, module) => {
+	const { requireLazy } = require('require-lazy');
 	const { KanbanToolbar } = require('layout/ui/kanban/toolbar');
 	const { StageDropdown } = require('tasks/layout/dashboard/toolbar/src/stage-dropdown');
 	const { connect } = require('statemanager/redux/connect');

@@ -4,8 +4,80 @@ this.BX.IM = this.BX.IM || {};
 this.BX.IM.V2 = this.BX.IM.V2 || {};
 this.BX.IM.V2.Component = this.BX.IM.V2.Component || {};
 this.BX.IM.V2.Component.List = this.BX.IM.V2.Component.List || {};
-(function (exports, main_core, main_core_events, ui_vue3, im_v2_component_list_container_elements_filterRow, im_v2_component_list_items_vibecodeApp, im_v2_component_search, im_v2_const, im_v2_lib_analytics, im_v2_lib_feature, im_v2_lib_logger) {
+(function (exports, main_core, main_core_events, ui_vue3, im_v2_component_list_container_elements_filterRow, im_v2_component_list_container_elements_readAllButton, im_v2_component_list_container_elements_vibeCodeCatalogButton, im_v2_component_list_items_vibecodeApp, im_v2_component_search, im_v2_const, im_v2_lib_analytics, im_v2_lib_feature, im_v2_lib_logger, ui_iconSet_api_vue, ui_system_skeleton_vue, im_v2_lib_vibecodeCatalog) {
 	'use strict';
+
+	// @vue/component
+	const VibecodeCreateSlot = {
+		name: 'VibecodeCreateSlot',
+		components: {
+			BIcon: ui_iconSet_api_vue.BIcon,
+			BLine: ui_system_skeleton_vue.BLine
+		},
+		data() {
+			return {
+				isLoading: true,
+				isAvailable: false
+			};
+		},
+		computed: {
+			OutlineIcons: () => ui_iconSet_api_vue.Outline
+		},
+		created() {
+			void this.loadAppCreation();
+		},
+		methods: {
+			async loadAppCreation() {
+				try {
+					const {
+						isAvailable,
+						functions
+					} = await im_v2_lib_vibecodeCatalog.loadAppCreationFunctions(['isAppCreationAvailable', 'openAppCreation']);
+					if (!isAvailable) {
+						return;
+					}
+					this.openAppCreation = functions.openAppCreation;
+					this.isAvailable = functions.isAppCreationAvailable();
+				} catch (error) {
+					im_v2_lib_logger.Logger.error('VibecodeCreateSlot: failed to check app creation availability', error);
+				} finally {
+					this.isLoading = false;
+				}
+			},
+			handleCreateClick() {
+				try {
+					this.openAppCreation();
+				} catch (error) {
+					im_v2_lib_logger.Logger.error('VibecodeCreateSlot: failed to open app creation', error);
+				}
+			},
+			loc(phraseCode) {
+				return this.$Bitrix.Loc.getMessage(phraseCode);
+			}
+		},
+		// The button must not carry the catalog icon marker: the Vibecode binder would take it for the catalog icon.
+		template: `
+		<BLine
+			v-if="isLoading"
+			:width="44"
+			:height="34"
+			:radius="80"
+			aria-hidden="true"
+			data-testid="im-list-vibecode-app-create-slot-indicator"
+		/>
+		<button
+			v-else-if="isAvailable"
+			type="button"
+			class="bx-im-list-container-vibecode-app-create-slot__button --ui-hoverable --focus-visible"
+			:aria-label="loc('IM_LIST_CONTAINER_VIBECODE_APP_CREATE_BUTTON')"
+			:title="loc('IM_LIST_CONTAINER_VIBECODE_APP_CREATE_BUTTON')"
+			data-testid="im-list-vibecode-app-create-button"
+			@click="handleCreateClick"
+		>
+			<BIcon :name="OutlineIcons.PLUS_L" :size="24" aria-hidden="true" />
+		</button>
+	`
+	};
 
 	// The layout resolver only carries the folder code, while the list works with the folder id,
 	// so the container is the place where the code is turned into the identifier.
@@ -21,7 +93,10 @@ this.BX.IM.V2.Component.List = this.BX.IM.V2.Component.List || {};
 			VibecodeAppUnreadList: im_v2_component_list_items_vibecodeApp.VibecodeAppUnreadList,
 			ChatSearchInput: im_v2_component_search.ChatSearchInput,
 			FilterRow: im_v2_component_list_container_elements_filterRow.FilterRow,
-			RecentSearch: im_v2_component_search.RecentSearch
+			ReadAllButton: im_v2_component_list_container_elements_readAllButton.ReadAllButton,
+			RecentSearch: im_v2_component_search.RecentSearch,
+			VibeCodeCatalogButton: im_v2_component_list_container_elements_vibeCodeCatalogButton.VibeCodeCatalogButton,
+			VibecodeCreateSlot
 		},
 		provide() {
 			return {
@@ -120,14 +195,16 @@ this.BX.IM.V2.Component.List = this.BX.IM.V2.Component.List || {};
 			}
 		},
 		// No folder means the gate is off or the code did not pass validation: nothing to render.
-		// There is no chat creation control on purpose: the composition of the system folder is not
-		// filled by hand, it follows the application chats the user has access to (AC-025).
+		// The create button leads to Vibecode and adds nothing to this folder: the composition of the system
+		// folder is not filled by hand, it follows the application chats the user has access to.
 		template: `
 		<div v-if="folder" class="bx-im-list-container-vibecode-app__container" data-testid="im-list-vibecode-app" ref="vibecode-app-container">
 			<div
 				class="bx-im-list-container-vibecode-app__header_container"
 				:class="{ '--with-filter-row': isShellNavigationAvailable }"
 			>
+				<VibeCodeCatalogButton />
+				<ReadAllButton :folderId="folder.id" />
 				<div class="bx-im-list-container-vibecode-app__search-input_container">
 					<ChatSearchInput
 						data-testid="im-list-vibecode-app-search-input"
@@ -140,12 +217,13 @@ this.BX.IM.V2.Component.List = this.BX.IM.V2.Component.List || {};
 						@updateSearch="onUpdateSearch"
 					/>
 				</div>
+				<VibecodeCreateSlot class="bx-im-list-container-vibecode-app__create-slot" />
 			</div>
 			<FilterRow
 				v-if="isShellNavigationAvailable"
 				:mode="filterMode"
 				:counter="unreadCounter"
-				:readAllSection="RecentType.vibecodeApp"
+				:folderId="folder.id"
 				@changeMode="onChangeFilterMode"
 			/>
 			<div class="bx-im-list-container-vibecode-app__elements_container">
@@ -158,6 +236,7 @@ this.BX.IM.V2.Component.List = this.BX.IM.V2.Component.List || {};
 						:recentSectionType="RecentType.vibecodeApp"
 						:withKeyboardNavigation="true"
 						:searchAreaId="searchAreaId"
+						:folderId="folder.id"
 						@loading="onSearchLoading"
 						@openItem="onOpenSearchItem"
 						@closeSearch="onCloseSearch"
@@ -171,6 +250,7 @@ this.BX.IM.V2.Component.List = this.BX.IM.V2.Component.List || {};
 					<VibecodeAppUnreadList
 						v-if="unreadMode"
 						v-show="!searchMode"
+						:folderId="folder.id"
 						@selectChat="onSelectChat"
 					/>
 				</div>
@@ -181,5 +261,5 @@ this.BX.IM.V2.Component.List = this.BX.IM.V2.Component.List || {};
 
 	exports.VibecodeAppListContainer = VibecodeAppListContainer;
 
-})(this.BX.IM.V2.Component.List.Container = this.BX.IM.V2.Component.List.Container || {}, BX, BX.Event, BX.Vue3, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
+})(this.BX.IM.V2.Component.List.Container = this.BX.IM.V2.Component.List.Container || {}, BX, BX.Event, BX.Vue3, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.UI.IconSet, BX.UI.System.Skeleton.Vue, BX.Messenger.v2.Lib);
 //# sourceMappingURL=vibecode-app.bundle.js.map

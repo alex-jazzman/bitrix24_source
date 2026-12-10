@@ -13,11 +13,13 @@
 
 	BX.onViewLoaded(() => {
 		const highlight = BX.componentParameters.get('highlight', '');
+		const entryPoint = BX.componentParameters.get('entryPoint', '');
+		const ahaType = BX.componentParameters.get('ahaType', '');
 
 		point.startPoint('Show Component');
 		// the native side names the root widget of the section `layout` in this very context, so the
 		// component is the one boundary where that global turns into a prop
-		layout.showComponent(new MyCompanyScreen({ highlight, layout }));
+		layout.showComponent(new MyCompanyScreen({ highlight, entryPoint, ahaType, layout }));
 		point.endPoint('Show Component');
 		point.end();
 

@@ -1,11 +1,11 @@
-import { Button } from 'ui.vue3.components.button';
+import { Button as UiButton } from 'ui.vue3.components.button';
 import { ButtonSize, AirButtonStyle } from 'ui.buttons';
 
 // @vue/component
 export const AbortButton = {
 	name: 'AbortButton',
 	components: {
-		Button,
+		UiButton,
 	},
 	props: {
 		editor: {
@@ -33,7 +33,7 @@ export const AbortButton = {
 		},
 	},
 	template: `
-		<Button
+		<UiButton
 			:text="buttonText"
 			:style="buttonStyle.OUTLINE"
 			:size="buttonSize.SMALL"

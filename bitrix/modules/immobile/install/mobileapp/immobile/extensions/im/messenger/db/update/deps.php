@@ -4,6 +4,7 @@ return [
 	'extensions' => [
 		'type',
 		'im:messenger/lib/logger',
+		'im:messenger/lib/feature',
 		'im:messenger/db/const',
 		'im:messenger/db/repository',
 		'im:messenger/db/table',
@@ -51,5 +52,13 @@ return [
 		'./src/version/36',
 		'./src/version/37',
 		'./src/version/38',
+		'./src/version/39',
+		'./src/version/40',
+		'./src/version/41',
+		'./src/version/42',
+		'./src/version/43',
+		'./src/version/44',
+		'./src/version/45',
+		'./src/version/46',
 	],
 ];

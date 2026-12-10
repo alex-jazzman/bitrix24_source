@@ -34,4 +34,6 @@ $MESS["MAIN_UI_FILTER__RESET"] = "Reset";
 $MESS["MAIN_UI_FILTER__RESET_LINK"] = "Reset to default";
 $MESS["MAIN_UI_FILTER__RESTORE_FIELDS"] = "Restore default fields";
 $MESS["MAIN_UI_FILTER__RESTORE_PRESET"] = "Restore filter";
+$MESS["MAIN_UI_FILTER__SEARCH_COLLAPSED_BUTTON_ARIA_LABEL"] = "Search and filter";
+$MESS["MAIN_UI_FILTER__SEARCH_COLLAPSED_BUTTON_ARIA_LABEL_COUNT"] = "Search and filter, active filters: #COUNT#";
 $MESS["MAIN_UI_FILTER__SET_AS_DEFAULT_PRESET"] = "Set as default filter";

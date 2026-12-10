@@ -17,9 +17,22 @@ declare const COUNTER_TYPES_TO_LOAD: string[];
 declare const READ_ALL_BUTTON_ID: 'readAll';
 
 type ProjectListSearchParams = {
-	searchString: string,
+	searchString?: string,
 	presetId: string,
+	tmpFields?: object,
 	counterFilterId?: ProjectListCounterFilterId,
+};
+
+/**
+ * The filter of the list as the screen sees it: saved presets behind the magnifier
+ * (ProjectListSearch) or the unified drawer (ProjectListUnifiedFilter). The mode is chosen once,
+ * in the constructor of the screen.
+ */
+type ProjectListFilter = {
+	getParams(): ProjectListSearchParams,
+	isActive(): boolean,
+	getButtons(): object[],
+	close(): void,
 };
 
 type ProjectListCounters = {
@@ -34,6 +47,7 @@ type ProjectListLoadItemsResponse = {
 	users?: object[],
 	meta?: {
 		isPortalProjectsEmpty?: boolean,
+		canCreateProject?: boolean,
 	},
 };
 
@@ -70,12 +84,21 @@ declare class TasksProjectListV2
 	reload(): void;
 }
 
-declare class ProjectListSearch
+declare class ProjectListSearch implements ProjectListFilter
 {
 	constructor(config: ProjectListSearchConfig);
 	getParams(): ProjectListSearchParams;
 	isActive(): boolean;
-	getButton(): object;
+	getButtons(): object[];
+	close(): void;
+}
+
+declare class ProjectListUnifiedFilter implements ProjectListFilter
+{
+	constructor(config: ProjectListSearchConfig);
+	getParams(): ProjectListSearchParams;
+	isActive(): boolean;
+	getButtons(): object[];
 	close(): void;
 }
 

@@ -48,11 +48,15 @@ interface IAudioPlayerController {
 
 	start(audioFile: AudioFile): void;
 
-	play(): void;
+	/** A file id addresses the call: a row must not drive the audio of another one. */
+	play(fileId?: string | number): void;
 
-	pause(): void;
+	pause(fileId?: string | number): void;
 
 	stop(): void;
+
+	/** File loaded in the native player, null when it holds none. */
+	getCurrentFileId(): string | number | null;
 
 	destructor(): void;
 
@@ -66,6 +70,14 @@ interface IAudioPlayerController {
 
 	/** Brings the panel back when no row of the tab can stand in for it. */
 	restorePanel?(): void;
+
+	/**
+	 * The tab hands the player the way to learn whether a row is on screen; null drops
+	 * it when the tab goes away. The resolver answers null when the list cannot be
+	 * asked, and then no decision about the panel is made. Only the player of the
+	 * floating panel implements this.
+	 */
+	setRowVisibilityResolver?(resolver: ((itemKey: string) => Promise<boolean | null>) | null): void;
 }
 
 type SidebarAudioTabContentProps = {

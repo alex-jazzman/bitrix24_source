@@ -3,6 +3,7 @@ jn.define('tasks/layout/checklist/list', (require, exports, module) => {
 	const { Color } = require('tokens');
 	const { unique } = require('utils/array');
 	const { throttle, debounce } = require('utils/function');
+	const { WarnLogger } = require('utils/logger/warn-logger');
 	const { UserField } = require('layout/ui/fields/user');
 	const { UserListManager } = require('layout/ui/user-list');
 	const { ListViewQueueWorker } = require('layout/list-view-queue-worker');
@@ -58,6 +59,10 @@ jn.define('tasks/layout/checklist/list', (require, exports, module) => {
 			this.delayedScroll = null;
 			this.isShowKeyboard = false;
 			this.setSaveFocus(false);
+			/** @type {number | string | null} */
+			this.restoreFocusItemId = null;
+			/** @type {number | string | null} */
+			this.overlayFocusOwnerId = null;
 			this.toastEmptyPersonalList = null;
 
 			this.initialKeyboardHandlers();
@@ -191,6 +196,8 @@ jn.define('tasks/layout/checklist/list', (require, exports, module) => {
 				this.setSaveFocus(saveFocus);
 			}
 
+			this.takeFocusIntentForUpdate(itemIds);
+
 			const items = [];
 			this.prepareArray(itemIds).forEach((id) => {
 				const treeItem = this.checklist.getItemById(id);
@@ -209,9 +216,17 @@ jn.define('tasks/layout/checklist/list', (require, exports, module) => {
 				.updateRows(items, animation, shouldRender)
 				.catch(console.error);
 
-			const focusedItem = this.getFocusedItem();
+			// the intent counts as a focus owner here too, otherwise the attempt is skipped in exactly
+			// the case it is needed: the focused item already lost on the way back from an overlay
+			const targetItemId = this.getFocusTargetItemId();
+			const targetItem = targetItemId ? this.checklist.getItemById(targetItemId) : null;
 
-			if (saveFocus && focusedItem)
+			if (saveFocus && targetItemId && !targetItem)
+			{
+				this.#logFocusAttemptMiss('the item is no longer in the list');
+			}
+
+			if (saveFocus && targetItem)
 			{
 				return updater().then(() => {
 					this.handleOnFocusItem();
@@ -444,6 +459,10 @@ jn.define('tasks/layout/checklist/list', (require, exports, module) => {
 					this.itemRefMap.set(checklistItem.getId(), itemRef);
 				}),
 				isFocused,
+				// deliberately not gated by isFocused: the focused item is exactly what gets lost on the way
+				// back from an overlay, so gating the intent on it would repeat the defect it works around
+				shouldRestoreFocus: this.restoreFocusItemId === checklistItem.getId(),
+				onFocusRestored: this.handleOnFocusRestored,
 				diskConfig,
 				showToastNoRights: this.showToastNoRights,
 				selectedOptions: this.state,
@@ -508,6 +527,19 @@ jn.define('tasks/layout/checklist/list', (require, exports, module) => {
 			}
 
 			this.setSaveFocus(false);
+
+			// The intent is spent only when the focus lands on another item. An arrival on the intent item
+			// itself is not the end of the story: the row update this intent exists for is still ahead,
+			// and its remount blurs the field once more.
+			if (this.restoreFocusItemId !== focusedItem.getId())
+			{
+				this.setRestoreFocusItem(null);
+			}
+
+			if (this.overlayFocusOwnerId !== focusedItem.getId())
+			{
+				this.overlayFocusOwnerId = null;
+			}
 		}
 
 		/**
@@ -563,6 +595,7 @@ jn.define('tasks/layout/checklist/list', (require, exports, module) => {
 
 		handleOnAddFile = () => {
 			this.setSaveFocus(true);
+			this.rememberFocusOwnerForOverlay();
 			this.getFocusedItemRef()?.addFile();
 		};
 
@@ -855,7 +888,14 @@ jn.define('tasks/layout/checklist/list', (require, exports, module) => {
 			this.updateActionMenu(item);
 			this.handleOnChange();
 
-			return this.updateRows({ itemIds: [item.getId()], animation: 'automatic', shouldRender });
+			// only the successful pick reaches this handler, and it has to say so: opening the picker
+			// blurred the field, and that blur already dropped the saved focus
+			return this.updateRows({
+				itemIds: [item.getId()],
+				animation: 'automatic',
+				saveFocus: true,
+				shouldRender,
+			});
 		};
 
 		/** @param {ChecklistItemView} item */
@@ -932,6 +972,10 @@ jn.define('tasks/layout/checklist/list', (require, exports, module) => {
 			}
 
 			this.setSaveFocus(true);
+			// the members block belongs to every row that has members, not only to the focused one, so the
+			// owner is the focused row rather than the tapped one - and with nothing focused there is no
+			// focus to bring back, so nothing is remembered at all
+			this.rememberFocusOwnerForOverlay();
 			const userFieldInstance = UserField({
 				id: memberType,
 				value: userIds,
@@ -953,6 +997,8 @@ jn.define('tasks/layout/checklist/list', (require, exports, module) => {
 
 		/** @param {ChecklistMemberType} memberType */
 		openTariffRestrictionWidget = (memberType) => {
+			// no intent here: the widget rebuilds no row, so nothing would ever spend it, and saveFocus
+			// already keeps the focused item through the blur
 			this.setSaveFocus(true);
 
 			MEMBER_TYPE_RESTRICTION_FEATURE_META[memberType].showRestriction({
@@ -1000,6 +1046,29 @@ jn.define('tasks/layout/checklist/list', (require, exports, module) => {
 			}
 
 			return null;
+		}
+
+		/**
+		 * The row reports that it has taken the focus back on its own mount, so the intent is done.
+		 * Reported by the row rather than deduced from event order: the order of the remount and of the
+		 * update promise is not guaranteed.
+		 *
+		 * @return {void}
+		 */
+		handleOnFocusRestored = () => {
+			this.setRestoreFocusItem(null);
+		};
+
+		/**
+		 * Which item the focus belongs to right now. The focused item is the answer while it is known;
+		 * once it is lost - and losing it on the way back from an overlay is what the intent exists for -
+		 * the intent answers instead.
+		 *
+		 * @return {number | string | null}
+		 */
+		getFocusTargetItemId()
+		{
+			return this.focusedItemId ?? this.restoreFocusItemId ?? null;
 		}
 
 		/**
@@ -1085,18 +1154,58 @@ jn.define('tasks/layout/checklist/list', (require, exports, module) => {
 			return Boolean(this.getItemRef(itemId)?.syncTitleText?.(shouldSave, force));
 		}
 
-		/** @return {void} */
+		/**
+		 * The immediate attempt only speeds up the typical case: the row may be remounting right now,
+		 * and then the focus is taken by the field on its own mount.
+		 *
+		 * @return {void}
+		 */
 		handleOnFocusItem = () => {
-			const focusedItem = this.getFocusedItemRef();
-			if (focusedItem)
+			const itemId = this.getFocusTargetItemId();
+
+			if (!itemId)
 			{
-				focusedItem.textInputFocus();
+				this.#logFocusAttemptMiss('no item holds the focus');
+
+				return;
+			}
+
+			const focusedItem = this.getItemRef(itemId);
+
+			if (!focusedItem)
+			{
+				this.#logFocusAttemptMiss('the row is not mounted');
+
+				return;
+			}
+
+			if (!focusedItem.textInputFocus())
+			{
+				this.#logFocusAttemptMiss('the text field is not mounted');
 			}
 		};
+
+		/**
+		 * Records a focus attempt that did not reach the text field.
+		 *
+		 * @private
+		 * @param {string} reason
+		 * @return {void}
+		 */
+		#logFocusAttemptMiss(reason)
+		{
+			const logger = new WarnLogger();
+
+			logger.warn(`Checklist: focus attempt on item ${this.getFocusTargetItemId()} skipped, ${reason}`);
+		}
 
 		/** @return {void} */
 		handleOnBlurFocusedItem = () => {
 			const focusedItem = this.getFocusedItemRef();
+
+			// the focus leaves on purpose here, so nothing has to bring it back
+			this.setRestoreFocusItem(null);
+			this.overlayFocusOwnerId = null;
 
 			if (focusedItem)
 			{
@@ -1142,6 +1251,58 @@ jn.define('tasks/layout/checklist/list', (require, exports, module) => {
 		setSaveFocus(save)
 		{
 			this.saveFocus = save;
+		}
+
+		/**
+		 * Marks the item the focus was handed over from into a nested overlay and has to come back to.
+		 * Unlike saveFocus, which only guards the item while it loses focus, the intent outlives the
+		 * blur and is read by the text field on every mount of the row.
+		 *
+		 * @param {number | string | null} itemId
+		 * @return {void}
+		 */
+		setRestoreFocusItem(itemId)
+		{
+			this.restoreFocusItemId = itemId ?? null;
+		}
+
+		/**
+		 * Remembers which row an overlay was opened from. On its own this grants nothing: the row keeps
+		 * the focus while the overlay is open, and an overlay closed without changes leaves nothing to
+		 * bring back.
+		 *
+		 * @return {void}
+		 */
+		rememberFocusOwnerForOverlay()
+		{
+			this.overlayFocusOwnerId = this.focusedItemId;
+		}
+
+		/**
+		 * Turns the remembered owner into the intent, but only for the update that rebuilds its very row:
+		 * such an update is the one that blurs the field and loses the focused item, and it is also the
+		 * only one able to spend the intent through the mount of the row. Deciding here rather than when
+		 * the overlay closes is what keeps an intent from outliving its own reason - the selector reports
+		 * its closing before the change it may carry, so at that moment nobody knows yet whether any
+		 * update is coming.
+		 *
+		 * @param {Array<number | string> | number | string} itemIds
+		 * @return {void}
+		 */
+		takeFocusIntentForUpdate(itemIds)
+		{
+			if (!this.saveFocus || this.overlayFocusOwnerId === null)
+			{
+				return;
+			}
+
+			if (!this.prepareArray(itemIds).includes(this.overlayFocusOwnerId))
+			{
+				return;
+			}
+
+			this.setRestoreFocusItem(this.overlayFocusOwnerId);
+			this.overlayFocusOwnerId = null;
 		}
 
 		/**

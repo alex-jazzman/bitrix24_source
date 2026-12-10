@@ -292,45 +292,7 @@ export default class Dom
 
 			if (Type.isString(prop))
 			{
-				if (Type.isUndefined(value) && element.nodeType !== Node.DOCUMENT_NODE)
-				{
-					const computedStyle = getComputedStyle(element);
-
-					if (prop in computedStyle)
-					{
-						return computedStyle[prop as any];
-					}
-
-					return computedStyle.getPropertyValue(prop);
-				}
-
-				if (Type.isNull(value) || value === '' || value === 'null')
-				{
-					if (String(prop).startsWith('--'))
-					{
-						element.style.removeProperty(prop);
-
-						return element;
-					}
-
-					(element.style as any)[prop] = '';
-
-					return element;
-				}
-
-				if (Type.isString(value) || Type.isNumber(value))
-				{
-					if (String(prop).startsWith('--'))
-					{
-						element.style.setProperty(prop, String(value));
-
-						return element;
-					}
-
-					(element.style as any)[prop] = value;
-
-					return element;
-				}
+				return styleProperty(element, prop, value);
 			}
 		}
 
@@ -361,25 +323,7 @@ export default class Dom
 		{
 			if (Type.isPlainObject(data.attrs))
 			{
-				const attrs = data.attrs as Record<string, string>;
-				Object.keys(attrs).forEach((key) => {
-					if (key === 'class' || key.toLowerCase() === 'classname')
-					{
-						element.className = attrs[key];
-
-						return;
-					}
-
-					// eslint-disable-next-line eqeqeq
-					if (attrs[key] == '')
-					{
-						element.removeAttribute(key);
-
-						return;
-					}
-
-					element.setAttribute(key, attrs[key]);
-				});
+				adjustAttrs(element, data.attrs as Record<string, string>);
 			}
 
 			if (Type.isPlainObject(data.style))
@@ -389,58 +333,20 @@ export default class Dom
 
 			if (Type.isPlainObject(data.props))
 			{
-				const props = data.props as Record<string, unknown>;
-				Object.keys(props).forEach((key) => {
-					(element as any)[key] = props[key];
-				});
+				adjustProps(element, data.props as Record<string, unknown>);
 			}
 
 			if (Type.isPlainObject(data.events))
 			{
-				const events = data.events as Record<string, EventListenerOrEventListenerObject>;
-				Object.keys(events).forEach((key) => {
-					Event.bind(element, key, events[key] as (event: globalThis.Event) => void);
-				});
+				adjustEvents(element, data.events as Record<string, EventListenerOrEventListenerObject>);
 			}
 
 			if (Type.isPlainObject(data.dataset))
 			{
-				const dataset = data.dataset as Record<string, string>;
-				Object.keys(dataset).forEach((key) => {
-					element.dataset[key] = dataset[key];
-				});
+				adjustDataset(element, data.dataset as Record<string, string>);
 			}
 
-			const children = Type.isString(data.children) ? [data.children] : data.children;
-
-			if (Type.isArray(children) && children.length > 0)
-			{
-				children.forEach((item) => {
-					if (Type.isDomNode(item))
-					{
-						Dom.append(item as HTMLElement, element);
-					}
-
-					if (Type.isString(item))
-					{
-						element.insertAdjacentHTML('beforeend', item);
-					}
-				});
-
-				return element;
-			}
-
-			if ('text' in data && !Type.isNil(data.text))
-			{
-				element.textContent = data.text as string;
-
-				return element;
-			}
-
-			if ('html' in data && !Type.isNil(data.html))
-			{
-				element.innerHTML = data.html as string;
-			}
+			adjustContent(element, data);
 		}
 
 		return element;
@@ -623,4 +529,135 @@ export default class Dom
 
 		return null;
 	}
+}
+
+function styleProperty(
+	element: HTMLElement,
+	prop: string,
+	value?: string | number | null,
+): string | number | Element | null | undefined
+{
+	if (Type.isUndefined(value) && element.nodeType !== Node.DOCUMENT_NODE)
+	{
+		const computedStyle = getComputedStyle(element);
+
+		if (prop in computedStyle)
+		{
+			return computedStyle[prop as any];
+		}
+
+		return computedStyle.getPropertyValue(prop);
+	}
+
+	if (Type.isNull(value) || value === '' || value === 'null')
+	{
+		if (String(prop).startsWith('--'))
+		{
+			element.style.removeProperty(prop);
+
+			return element;
+		}
+
+		(element.style as any)[prop] = '';
+
+		return element;
+	}
+
+	if (Type.isString(value) || Type.isNumber(value))
+	{
+		if (String(prop).startsWith('--'))
+		{
+			element.style.setProperty(prop, String(value));
+
+			return element;
+		}
+
+		(element.style as any)[prop] = value;
+
+		return element;
+	}
+
+	return null;
+}
+
+function adjustAttrs(element: HTMLElement, attrs: Record<string, string>): void
+{
+	Object.keys(attrs).forEach((key) => {
+		if (key === 'class' || key.toLowerCase() === 'classname')
+		{
+			element.className = attrs[key];
+
+			return;
+		}
+
+		// eslint-disable-next-line eqeqeq -- loose on purpose: 0, false and [] also remove the attribute
+		if (attrs[key] == '')
+		{
+			element.removeAttribute(key);
+
+			return;
+		}
+
+		element.setAttribute(key, attrs[key]);
+	});
+}
+
+function adjustProps(element: HTMLElement, props: Record<string, unknown>): void
+{
+	Object.keys(props).forEach((key) => {
+		(element as any)[key] = props[key];
+	});
+}
+
+function adjustEvents(element: HTMLElement, events: Record<string, EventListenerOrEventListenerObject>): void
+{
+	Object.keys(events).forEach((key) => {
+		Event.bind(element, key, events[key] as (event: globalThis.Event) => void);
+	});
+}
+
+function adjustDataset(element: HTMLElement, dataset: Record<string, string>): void
+{
+	Object.keys(dataset).forEach((key) => {
+		element.dataset[key] = dataset[key];
+	});
+}
+
+function adjustContent(element: HTMLElement, data: AdjustData): void
+{
+	const children = Type.isString(data.children) ? [data.children] : data.children;
+
+	if (Type.isArray(children) && children.length > 0)
+	{
+		appendChildren(element, children);
+
+		return;
+	}
+
+	if ('text' in data && !Type.isNil(data.text))
+	{
+		element.textContent = data.text as string;
+
+		return;
+	}
+
+	if ('html' in data && !Type.isNil(data.html))
+	{
+		element.innerHTML = data.html as string;
+	}
+}
+
+function appendChildren(element: HTMLElement, children: unknown[]): void
+{
+	children.forEach((item) => {
+		if (Type.isDomNode(item))
+		{
+			Dom.append(item as HTMLElement, element);
+		}
+
+		if (Type.isString(item))
+		{
+			element.insertAdjacentHTML('beforeend', item);
+		}
+	});
 }

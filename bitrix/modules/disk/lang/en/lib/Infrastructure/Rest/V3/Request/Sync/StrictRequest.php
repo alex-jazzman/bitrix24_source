@@ -1,7 +1,7 @@
 <?php
 $MESS['DISK_SYNC_REQUEST_CHECK_MODE_AMBIGUOUS'] = 'The request specifies both "objectIds" and "scopeRootId". Leave one check mode: the object ID list "objectIds" or the scope root "scopeRootId".';
 $MESS['DISK_SYNC_REQUEST_CHECK_MODE_MISSING'] = 'The request does not specify a check mode. Pass one parameter: the object ID list "objectIds" or the scope root "scopeRootId".';
-$MESS['DISK_SYNC_REQUEST_CHECK_TOKEN_OTHER_SCOPE'] = 'The check token was issued for a different scope.';
+$MESS['DISK_SYNC_REQUEST_CHECK_TOKEN_OTHER_SCOPE'] = 'The sync token was issued for a different scope.';
 $MESS['DISK_SYNC_REQUEST_DOWNLOAD_ID_REQUIRED'] = 'The download ID is missing. Pass it unchanged from the object card.';
 $MESS['DISK_SYNC_REQUEST_HISTORY_DEPTH_INVALID'] = 'History depth is invalid. Specify an integer number of days greater than zero.';
 $MESS['DISK_SYNC_REQUEST_LIMIT_INVALID'] = 'Page size is invalid. Specify an integer greater than zero.';

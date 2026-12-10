@@ -7,8 +7,14 @@ import { BaseRecentList } from 'im.v2.component.list.items.base';
 import { ActiveCallList } from 'im.v2.component.list.items.elements.active-call-list';
 import { CreateChatStatus } from 'im.v2.component.list.items.elements.create-chat-status';
 import { DraftManager } from 'im.v2.lib.draft';
+import { RecentManager } from 'im.v2.lib.recent';
 import { type ImModelCallItem, type ImModelRecentItem } from 'im.v2.model';
-import { TaskRecentService, CalendarRecentService, CopilotRecentV2Service, type BaseRecentService } from 'im.v2.provider.service.recent';
+import {
+	CalendarRecentService,
+	CopilotRecentV2Service,
+	TaskRecentService,
+	type BaseRecentService,
+} from 'im.v2.provider.service.recent';
 import { CreateChatManager } from 'im.v2.lib.create-chat';
 import { Notifier } from 'im.v2.lib.notifier';
 
@@ -61,10 +67,11 @@ export const BaseCollabNestedList = {
 	computed: {
 		collection(): ImModelRecentItem[]
 		{
-			return this.$store.getters['recent/getSortedCollection']({
-				parentChatId: this.parentChatId,
-				type: this.type,
-			});
+			return this.getRecentService().getCollection();
+		},
+		pinnedIds(): Set<string>
+		{
+			return RecentManager.getPinnedIds(this.collection);
 		},
 		showCreationStatus(): boolean
 		{
@@ -190,6 +197,7 @@ export const BaseCollabNestedList = {
 	template: `
 		<BaseRecentList
 			:collection="collection"
+			:pinnedIds="pinnedIds"
 			:showMainLoader="isLoading && !firstPageLoaded"
 			:showBottomLoader="isLoadingNextPage"
 			:contextMenuManager="contextMenuManager"

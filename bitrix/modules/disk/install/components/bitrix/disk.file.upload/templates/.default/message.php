@@ -27,6 +27,11 @@ $m = array(
 		DFU_CHANGE_BP_PARAMETERS: '<?= getMessageJS('DFU_CHANGE_BP_PARAMETERS') ?>',
 		DFU_CLOSE : '<?=getMessageJS("DFU_CLOSE")?>',
 		DFU_UPLOAD : '<?=getMessageJS("DFU_UPLOAD")?>',
+		DFU_CANCEL_UPLOAD_ARIA : '<?=getMessageJS("DFU_CANCEL_UPLOAD_ARIA")?>',
+		DFU_REMOVE_FROM_LIST_ARIA : '<?=getMessageJS("DFU_REMOVE_FROM_LIST_ARIA")?>',
+		DFU_RETRY_UPLOAD_ARIA : '<?=getMessageJS("DFU_RETRY_UPLOAD_ARIA")?>',
+		DFU_REPLACE_FILE_ARIA : '<?=getMessageJS("DFU_REPLACE_FILE_ARIA")?>',
+		DFU_FILE_UPLOADED : '<?=getMessageJS("DFU_FILE_UPLOADED")?>',
 		DFU_UPLOAD_TITLE1 : '<?=getMessageJS("DFU_UPLOAD_TITLE1")?>',
 		DFU_DND_TEMPLATE : '<?=CUtil::JSEscape(str_replace(array("\n", "\t"), "",
 <<<HTML
@@ -42,7 +47,7 @@ HTML
 		))?>',
 		DFU_TEMPLATE : '<?=CUtil::JSEscape(str_replace(array("\n", "\t"), "",
 <<<HTML
-	<div class="bx-disk-popup-upload-title">{$title}</div>
+	<div class="bx-disk-popup-upload-title" role="status" aria-atomic="true">{$title}</div>
 	<div class="bx-disk-upload-file-section">
 		<table class="bx-disk-upload-file-list" id="#id#PlaceHolder">
 		</table>
@@ -54,12 +59,12 @@ HTML
 <tr>
 	<td class="bx-disk-popup-upload-file-progress-container-td">
 		<div class="bx-disk-popup-upload-file-progress-container">
-			<div class="bx-disk-popup-upload-file-progress-line" id="#id#Progress"></div>
+			<div class="bx-disk-popup-upload-file-progress-line" id="#id#Progress" role="progressbar" aria-valuemin="0" aria-valuemax="100"></div>
 			<div class="bx-disk-popup-upload-file-progress-filename">#name#</div>
 		</div>
 	</td>
 	<td class="bx-disk-popup-upload-file-progress-container-lasttd">
-		<span class="bx-disk-popup-upload-file-progress-btn-cencel" id="#id#Cancel"></span>
+		<button type="button" class="bx-disk-popup-upload-file-progress-btn-cencel" id="#id#Cancel"></button>
 	</td>
 </tr>
 HTML
@@ -74,7 +79,7 @@ HTML
 		</div>
 	</td>
 	<td class="bx-disk-popup-upload-file-progress-container-lasttd">
-		<span class="bx-disk-popup-upload-file-progress-btn-end" id="#id#Done"></span>
+		<span class="bx-disk-popup-upload-file-progress-btn-end" id="#id#Done" aria-hidden="true"></span>
 	</td>
 </tr>
 HTML
@@ -89,8 +94,8 @@ HTML
 		</div>
 	</td>
 	<td class="bx-disk-popup-upload-file-progress-container-lasttd">
-		<span class="bx-disk-popup-upload-file-progress-btn-cencel" id="#id#Cancel"></span>
-		<span class="bx-disk-popup-upload-file-progress-btn-decencel" id="#id#Restore"></span>
+		<button type="button" class="bx-disk-popup-upload-file-progress-btn-cencel" id="#id#Cancel"></button>
+		<button type="button" class="bx-disk-popup-upload-file-progress-btn-decencel" id="#id#Restore"></button>
 	</td>
 </tr>
 HTML
@@ -100,13 +105,13 @@ HTML
 <tr class="bx-disk-popup-upload-file-progress-event">
 	<td class="bx-disk-popup-upload-file-progress-container-td">
 		<div class="bx-disk-popup-upload-file-progress-container">
-			<div class="bx-disk-popup-upload-file-progress-line-error">#error#</div>
 			<div class="bx-disk-popup-upload-file-progress-filename error">#name#</div>
 		</div>
+		<div class="bx-disk-popup-upload-file-progress-line-error" role="alert">#error#</div>
 	</td>
-	<td class="bx-disk-popup-upload-file-progress-container-lasttd">
-		<span class="bx-disk-popup-upload-file-progress-btn-error" id="#id#Cancel"></span>
-		<span class="bx-disk-popup-upload-file-progress-btn-decencel" id="#id#Restore"></span>
+	<td class="bx-disk-popup-upload-file-progress-container-lasttd bx-disk-popup-upload-file-progress-container-error-lasttd">
+		<button type="button" class="bx-disk-popup-upload-file-progress-btn-error" id="#id#Cancel"></button>
+		<button type="button" class="bx-disk-popup-upload-file-progress-btn-decencel" id="#id#Restore"></button>
 	</td>
 </tr>
 HTML
@@ -116,13 +121,13 @@ HTML
 <tr class="bx-disk-popup-upload-file-progress-event">
 	<td class="bx-disk-popup-upload-file-progress-container-td mess">
 		<div class="bx-disk-popup-upload-file-progress-container">
-			<div class="bx-disk-popup-upload-file-progress-line-error">{$m["DFU_DUPLICATE"]}</div>
 			<div class="bx-disk-popup-upload-file-progress-filename">#name#</div>
 		</div>
+		<div class="bx-disk-popup-upload-file-progress-line-error" role="alert">{$m["DFU_DUPLICATE"]}</div>
 	</td>
-	<td class="bx-disk-popup-upload-file-progress-container-lasttd">
-		<a class="bx-disk-btn bx-disk-btn-small bx-disk-btn-gray mb0" href="#" id="#id#Replace">{$m["DFU_REPLACE"]}</a>
-		<span class="bx-disk-popup-upload-file-progress-btn-cencel" id="#id#Cancel"></span>
+	<td class="bx-disk-popup-upload-file-progress-container-lasttd bx-disk-popup-upload-file-progress-container-error-lasttd">
+		<button type="button" class="bx-disk-btn bx-disk-btn-small bx-disk-btn-gray mb0" id="#id#Replace">{$m["DFU_REPLACE"]}</button>
+		<button type="button" class="bx-disk-popup-upload-file-progress-btn-cencel" id="#id#Cancel"></button>
 	</td>
 </tr>
 HTML

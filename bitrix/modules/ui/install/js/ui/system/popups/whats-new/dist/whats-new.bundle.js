@@ -3974,7 +3974,7 @@ this.BX.UI.System = this.BX.UI.System || {};
 				return '';
 			}
 			const chip = new ui_system_chip.Chip({
-				text: main_core.Text.encode(this.#label),
+				text: this.#label,
 				size: ui_system_chip.ChipSize.Xs,
 				design: ui_system_chip.ChipDesign.Outline
 			});

@@ -76,6 +76,16 @@ jn.define('im/messenger/controller/recent/service/render/dummy', (require, expor
 			this.logger.log('upsertPreparedItems', itemList, options);
 		}
 
+		registerSelfInjectedRowProvider(provider)
+		{
+			this.logger.log('registerSelfInjectedRowProvider');
+		}
+
+		unregisterSelfInjectedRowProvider(provider)
+		{
+			this.logger.log('unregisterSelfInjectedRowProvider');
+		}
+
 		getSections()
 		{
 			this.logger.log('getSections: return empty array');
@@ -106,6 +116,20 @@ jn.define('im/messenger/controller/recent/service/render/dummy', (require, expor
 		getItemCollectionSize()
 		{
 			this.logger.log('getItemCollectionSize');
+
+			return 0;
+		}
+
+		getItemCollectionSizeWithoutCallRows()
+		{
+			this.logger.log('getItemCollectionSizeWithoutCallRows');
+
+			return 0;
+		}
+
+		getCallRowCount()
+		{
+			this.logger.log('getCallRowCount');
 
 			return 0;
 		}

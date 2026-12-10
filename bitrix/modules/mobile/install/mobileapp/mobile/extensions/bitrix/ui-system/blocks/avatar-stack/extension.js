@@ -81,7 +81,7 @@ jn.define('ui-system/blocks/avatar-stack', (require, exports, module) => {
 				borderRadius: AvatarClass.resolveBorderRadius(this.isCircle(), size),
 			};
 			const restText = restCount > 99 ? '99+' : `+${restCount}`;
-			const fontSize = size >= 22 || restText.length < 3 ? (size / 2) : (size / 2) - 1;
+			const fontSize = (size / 2) - 3;
 
 			return View(
 				{
@@ -106,6 +106,7 @@ jn.define('ui-system/blocks/avatar-stack', (require, exports, module) => {
 						color: Color.base4,
 						style: {
 							fontSize,
+							textAlign: 'center',
 						},
 					}),
 				),

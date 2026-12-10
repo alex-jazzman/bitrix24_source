@@ -4,4 +4,7 @@ export interface CallCapabilities
 {
 	getUserLimit(): number;
 	isWebRTCSupported(): boolean;
+	// Whether a chat call started now would go to the classic (non-JWT) scheme. The answer follows
+	// the scheme switched while the page is open, so it is asked at the moment of the start.
+	isClassicChatCall(): boolean;
 }

@@ -3,7 +3,7 @@ import { BaseEvent, EventEmitter } from 'main.core.events';
 
 import { toRaw } from 'ui.vue3';
 import { FileEvent, getFilesFromDataTransfer, isFilePasted, type UploaderFile, type UploaderFileInfo } from 'ui.uploader.core';
-import { COMMAND_PRIORITY_NORMAL, PASTE_COMMAND } from 'ui.lexical.core';
+import { COMMAND_PRIORITY_NORMAL, PASTE_COMMAND, type PasteCommandType } from 'ui.lexical.core';
 import { TextEditor, Plugins, Commands, type TextEditorOptions } from 'ui.text-editor';
 import { type VueUploaderAdapter } from 'ui.uploader.vue';
 import { type Store } from 'ui.vue3.vuex';
@@ -12,7 +12,7 @@ import { Core } from 'tasks.v2.core';
 import { EntitySelectorEntity } from 'tasks.v2.const';
 import { fileService, type FileService } from 'tasks.v2.provider.service.file-service';
 
-import { ExtendedEditorOptions } from './default-editor-options';
+import { ExtendedEditorOptions, filterUnavailableToolbarItems } from './default-editor-options';
 import { CheckListPlugin, CHECK_LIST_BUTTON } from './editor-plugins/check-list-plugin';
 
 export const EntityTextTypes = Object.freeze({
@@ -27,12 +27,17 @@ export type EntityTextEditorOptions = {
 	blockSpaceInline?: string | number,
 };
 
+const CHANGE_EMIT_DELAY = 500;
+const HIGHLIGHT_SYNC_DELAY = 500;
+
 export class EntityTextEditor extends EventEmitter
 {
 	#editor: TextEditor;
 	#fileService: FileService;
 	#uploaderAdapter: VueUploaderAdapter;
 	#syncHighlightsDebounced: Function;
+	#changeTimeoutId: number | null = null;
+	#changePending: boolean = false;
 	#entityId: number | string;
 	#entityType: EntityTextType;
 
@@ -52,7 +57,7 @@ export class EntityTextEditor extends EventEmitter
 		this.#subscribeToEvents();
 		this.#registerCommands();
 
-		this.#syncHighlightsDebounced = Runtime.debounce(this.#syncHighlights, 500, this);
+		this.#syncHighlightsDebounced = Runtime.debounce(this.#syncHighlights, HIGHLIGHT_SYNC_DELAY, this);
 
 		this.isTabHidden = false;
 	}
@@ -142,7 +147,7 @@ export class EntityTextEditor extends EventEmitter
 			);
 		}
 
-		this.#editor = new TextEditor(editorOptions);
+		this.#editor = new TextEditor(filterUnavailableToolbarItems(editorOptions));
 	}
 
 	setEditorText(content): void
@@ -161,8 +166,23 @@ export class EntityTextEditor extends EventEmitter
 		return this.#uploaderAdapter.getItems();
 	}
 
+	// 'editorChanged' is deferred by CHANGE_EMIT_DELAY: flush before reading state that it feeds.
+	flushChanges(): void
+	{
+		if (!this.#changePending)
+		{
+			return;
+		}
+
+		clearTimeout(this.#changeTimeoutId);
+		this.#emitChange();
+	}
+
 	destroy(): void
 	{
+		clearTimeout(this.#changeTimeoutId);
+		this.#changePending = false;
+
 		this.#unsubscribeToEvents();
 		this.#editor?.destroy();
 		this.#editor = null;
@@ -200,7 +220,12 @@ export class EntityTextEditor extends EventEmitter
 	{
 		this.#editor.registerCommand(
 			PASTE_COMMAND,
-			(clipboardEvent: ClipboardEvent) => {
+			(clipboardEvent: PasteCommandType) => {
+				if (!(clipboardEvent instanceof ClipboardEvent))
+				{
+					return false;
+				}
+
 				const clipboardData: DataTransfer = clipboardEvent.clipboardData;
 				if (!clipboardData || !isFilePasted(clipboardData))
 				{
@@ -232,6 +257,14 @@ export class EntityTextEditor extends EventEmitter
 			},
 			COMMAND_PRIORITY_NORMAL,
 		);
+	}
+
+	#emitChange(): void
+	{
+		this.#changeTimeoutId = null;
+		this.#changePending = false;
+
+		this.emit('editorChanged');
 	}
 
 	#syncHighlights(): void
@@ -313,7 +346,10 @@ export class EntityTextEditor extends EventEmitter
 
 	handleEditorChange = (): void => {
 		this.#syncHighlightsDebounced();
-		this.emit('editorChanged');
+
+		this.#changePending = true;
+		clearTimeout(this.#changeTimeoutId);
+		this.#changeTimeoutId = setTimeout(() => this.#emitChange(), CHANGE_EMIT_DELAY);
 	};
 
 	handleEditorBlur = (): void => {
@@ -392,6 +428,13 @@ export const entityTextEditor = {
 		}
 
 		return instances[key];
+	},
+	peek(
+		entityId: number | string,
+		entityType: EntityTextType = EntityTextTypes.Task,
+	): ?EntityTextEditor
+	{
+		return instances[getKey(entityId, entityType)] ?? null;
 	},
 	replace(
 		tempId: number | string,

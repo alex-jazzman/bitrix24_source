@@ -43,6 +43,7 @@ Extension::load([
 	'ui.dialogs.messagebox',
 	'ui.buttons.icons',
 	'loader',
+	'salescenter.a11y',
 ]);
 ?>
 
@@ -55,7 +56,7 @@ Extension::load([
 		<input type="hidden" name="PS_MODE" id="PS_MODE" value="<?=htmlspecialcharsbx($arResult['PAYSYSTEM_PS_MODE'])?>">
 		<input id="salescenter-form-is-saved" type="hidden" value="n">
 
-		<div class="ui-slider-section ui-slider-section-icon">
+		<div class="ui-slider-section ui-slider-section-icon salescenter-paysystem-header">
 			<span class="ui-icon ui-slider-icon">
 				<?php
 				$imageName = $imagePsModeName = $arResult['PAYSYSTEM_HANDLER'];
@@ -74,24 +75,28 @@ Extension::load([
 					<div class="salescenter-default-icon ui-icon"><i></i></div>
 				<?php endif; ?>
 			</span>
-			<div class="ui-slider-content-box">
+			<div class="ui-slider-content-box salescenter-paysystem-header-content">
 				<?php
 				$title =
 					$arResult['PAYSYSTEM']['HANDLER_DESCRIPTION']['FULL_NAME']
 					?: $arResult['PAYSYSTEM_HANDLER_FULL']
 					?: $arResult['PAYSYSTEM_HANDLER'];
 				?>
-				<div style="display: flex; align-items: center" class="ui-slider-heading-4">
+				<div style="display: flex; align-items: center" class="ui-slider-heading-4 salescenter-paysystem-title">
 					<?=htmlspecialcharsbx($title)?>
 					<div class="salescenter-main-header-feedback-container">
 						<?Bitrix\SalesCenter\Integration\Bitrix24Manager::getInstance()->renderFeedbackButton();?>
 					</div>
-					<div
-						id="settings-menu"
-						onclick="BX.SalecenterPaySystem.showExpertSettingsMenu(event)"
-						class="ui-toolbar-right-buttons salescenter-settings-menu"
-					>
-						<button class="ui-btn ui-btn-light-border ui-btn-icon-setting ui-btn-themes"></button>
+					<div class="ui-toolbar-right-buttons salescenter-settings-menu">
+						<button
+							type="button"
+							id="settings-menu"
+							onclick="BX.SalecenterPaySystem.showExpertSettingsMenu(event)"
+							aria-haspopup="menu"
+							aria-expanded="false"
+							class="ui-btn ui-btn-light-border ui-btn-icon-setting ui-btn-themes"
+							aria-label="<?= htmlspecialcharsbx(Loc::getMessage('SALESCENTER_SP_SETTINGS_MENU_ARIA')) ?>"
+						></button>
 					</div>
 				</div>
 				<div class="ui-slider-inner-box">
@@ -114,13 +119,21 @@ Extension::load([
 						<?php
 						$docCode = $arResult['HELPDESK_DOCUMENTATION_CODE'];
 						if (mb_strtolower($arResult['PAYSYSTEM_HANDLER_CLASS_NAME']) === mb_strtolower(\Sale\Handlers\PaySystem\SkbHandler::class)):?>
-							<a class="ui-link ui-link-dashed" onclick="BX.Salescenter.Manager.openHowToConfigPaySystem(event, <?=$docCode?>);">
+							<button
+								type="button"
+								class="ui-link ui-link-dashed salescenter-paysystem-link-button salescenter-a11y-focusable"
+								onclick="BX.Salescenter.Manager.openHowToConfigPaySystem(event, <?= (int)$docCode ?>);"
+							>
 								<?=Loc::getMessage('SALESCENTER_SP_LINK_SBP_CONNECT')?>
-							</a>
+							</button>
 						<?php else:?>
-							<a class="ui-link ui-link-dashed" onclick="BX.Salescenter.Manager.openHowToConfigPaySystem(event, <?=$docCode?>);">
+							<button
+								type="button"
+								class="ui-link ui-link-dashed salescenter-paysystem-link-button salescenter-a11y-focusable"
+								onclick="BX.Salescenter.Manager.openHowToConfigPaySystem(event, <?= (int)$docCode ?>);"
+							>
 								<?=Loc::getMessage('SALESCENTER_SP_LINK_CONNECT')?>
-							</a>
+							</button>
 						<?php endif;?>
 					</div>
 					<?php if (
@@ -132,22 +145,40 @@ Extension::load([
 								<div class="salescenter-auth-popup-social salescenter-auth-popup-social-yandex">
 									<div class="salescenter-auth-popup-social-delimiter"></div>
 									<div class="salescenter-auth-popup-social-user">
-										<a target="_top" data-bx-salescenter-auth-link="" data-bx-salescenter-auth-name="" class="salescenter-auth-popup-social-user-link" title=""></a>
+										<a target="_top" data-bx-salescenter-auth-link="" data-bx-salescenter-auth-name="" class="salescenter-auth-popup-social-user-link" title="" style="display: none;"></a>
 									</div>
 									<div class="salescenter-auth-popup-social-shutoff">
-										<span data-bx-salescenter-auth-logout="" class="salescenter-auth-popup-social-shutoff-link"><?=Loc::getMessage('SALESCENTER_SP_YANDEX_LOGOUT_MSGVER_1')?></span>
+										<button
+											type="button"
+											data-bx-salescenter-auth-logout=""
+											class="salescenter-auth-popup-social-shutoff-link salescenter-a11y-focusable"
+										>
+											<?=Loc::getMessage('SALESCENTER_SP_YANDEX_LOGOUT_MSGVER_1')?>
+										</button>
 									</div>
 								</div>
 							</div>
 						</div>
 						<div data-bx-salescenter-block="auth" style="display: none;" class="salescenter-button-container">
 							<div class="ui-text-2"><?=Loc::getMessage('SALESCENTER_SP_CONNECT_HINT')?></div>
-							<a id="bx-salescenter-create-button" href="https://yookassa.ru/joinups/?source=bitrix24" target="_blank" class="ui-btn ui-btn-md ui-btn-primary">
+							<a
+								id="bx-salescenter-create-button"
+								href="<?= htmlspecialcharsbx('https://yookassa.ru/joinups/?source=bitrix24') ?>"
+								target="_blank"
+								rel="noopener"
+								class="ui-btn ui-btn-md ui-btn-primary
+									salescenter-paysystem-wrapping-button salescenter-a11y-focusable"
+							>
 								<?=Loc::getMessage('SALESCENTER_SP_CREATE_YOOKASSA_PAYMENT_BUTTON')?>
 							</a>
-							<a id="bx-salescenter-connect-button" href="javascript: void(0);" class="ui-btn ui-btn-md ui-btn-light-border">
+							<button
+								type="button"
+								id="bx-salescenter-connect-button"
+								class="ui-btn ui-btn-md ui-btn-light-border
+									salescenter-paysystem-wrapping-button salescenter-a11y-focusable"
+							>
 								<?=Loc::getMessage('SALESCENTER_SP_CONNECT_YOOKASSA_PAYMENT_BUTTON')?>
-							</a>
+							</button>
 						</div>
 					<?php endif; ?>
 					<?php if ($arResult['PAY_SYSTEM_ROBOKASSA_SETTINGS']['IS_SUPPORT_SETTINGS']): ?>
@@ -166,21 +197,25 @@ Extension::load([
 									!$arResult['PAY_SYSTEM_ROBOKASSA_SETTINGS']['IS_SETTINGS_EXISTS']
 									|| $arResult['PAY_SYSTEM_ROBOKASSA_SETTINGS']['IS_ONLY_COMMON_SETTINGS_EXISTS']
 								): ?>
-								<a
-									href="javascript:void(0);"
-									onclick="BX.SalecenterPaySystem.openSettingsForm('<?= $arResult['PAY_SYSTEM_ROBOKASSA_SETTINGS']['FORM_LINK'] ?>')"
+								<button
+									type="button"
+									onclick="BX.SalecenterPaySystem.openSettingsForm('<?= htmlspecialcharsbx(CUtil::JSEscape((string)$arResult['PAY_SYSTEM_ROBOKASSA_SETTINGS']['FORM_LINK'])) ?>')"
 									id="salescenter-settings-paysystem-form-link"
-									class="ui-btn ui-btn-md ui-btn-light-border ui-btn-width"
+									class="ui-btn ui-btn-md ui-btn-light-border ui-btn-width salescenter-a11y-focusable"
 								>
 									<?= $arResult['SETTINGS_FORM_LINK_NAME'] ?>
-								</a>
+								</button>
 							<?php endif; ?>
 						</div>
 					<?php elseif ($arResult['IS_PS_INNER_SETUP']): ?>
 						<div id="salescenter-settings-block" class="salescenter-button-container">
-							<a id="bx-salescenter-add-button" class="ui-btn ui-btn-md ui-btn-light-border ui-btn-width">
+							<button
+								type="button"
+								id="bx-salescenter-add-button"
+								class="ui-btn ui-btn-md ui-btn-light-border ui-btn-width"
+							>
 								<?=Loc::getMessage('SALESCENTER_SP_ADD_PAYMENT_BUTTON')?>
-							</a>
+							</button>
 						</div>
 					<?php endif; ?>
 				</div>
@@ -208,7 +243,7 @@ Extension::load([
 						</div>
 					</div>
 					<div class="salescenter-paysystem-business-company-action">
-						<a id="bx-salescenter-business-company-create-button" href="javascript: void(0);" class="ui-btn ui-btn-xs ui-btn-success ui-btn-round"><?= Loc::getMessage('SALESCENTER_SP_CONNECT_CREATE_COMPANY_SHORT') ?></a>
+						<button type="button" id="bx-salescenter-business-company-create-button" class="ui-btn ui-btn-xs ui-btn-success ui-btn-round salescenter-a11y-focusable"><?= Loc::getMessage('SALESCENTER_SP_CONNECT_CREATE_COMPANY_SHORT') ?></button>
 					</div>
 				</div>
 				<div data-bx-salescenter-company-list="selector" style="display: none;" class="salescenter-paysystem-business-company">
@@ -228,14 +263,19 @@ Extension::load([
 						<div class="salescenter-paysystem-business-company-selector-icon"></div>
 					</div>
 					<div class="salescenter-paysystem-business-company-action">
-						<a data-bx-salescenter-action="edit" id="bx-salescenter-business-company-edit-button" href="javascript: void(0);" style="display: none;" class="ui-btn ui-btn-xs ui-btn-light-border ui-btn-round"><?= Loc::getMessage('SALESCENTER_SP_CONNECT_COMPANY_EDIT_BUTTON') ?></a>
-						<a data-bx-salescenter-action="fill" id="bx-salescenter-business-company-fill-button" href="javascript: void(0);" style="display: none;" class="ui-btn ui-btn-xs ui-btn-success ui-btn-round"><?= Loc::getMessage('SALESCENTER_SP_CONNECT_COMPANY_FILL_BUTTON') ?></a>
+						<button type="button" data-bx-salescenter-action="edit" id="bx-salescenter-business-company-edit-button" style="display: none;" class="ui-btn ui-btn-xs ui-btn-light-border ui-btn-round salescenter-a11y-focusable"><?= Loc::getMessage('SALESCENTER_SP_CONNECT_COMPANY_EDIT_BUTTON') ?></button>
+						<button type="button" data-bx-salescenter-action="fill" id="bx-salescenter-business-company-fill-button" style="display: none;" class="ui-btn ui-btn-xs ui-btn-success ui-btn-round salescenter-a11y-focusable"><?= Loc::getMessage('SALESCENTER_SP_CONNECT_COMPANY_FILL_BUTTON') ?></button>
 					</div>
 				</div>
 				<div class="salescenter-paysystem-business-connect">
-					<a id="bx-salescenter-business-connect-button" href="javascript: void(0);" class="ui-btn ui-btn-md ui-btn-primary ui-btn-disabled">
+					<button
+						type="button"
+						id="bx-salescenter-business-connect-button"
+						aria-disabled="true"
+						class="ui-btn ui-btn-md ui-btn-primary ui-btn-disabled salescenter-a11y-focusable"
+					>
 						<?= Loc::getMessage('SALESCENTER_SP_CONNECT_TBANK_BUSINESS_CONNECT_BUTTON') ?>
-					</a>
+					</button>
 				</div>
 			</div>
 			<div data-bx-salescenter-block="profile" class="ui-slider-section" style="display: none;">
@@ -264,14 +304,119 @@ Extension::load([
 					</div>
 				</div>
 				<div class="salescenter-paysystem-business-connect">
-					<a href="javascript: void(0);" data-bx-salescenter-auth-logout="" class="ui-btn ui-btn-md ui-btn-light-border">
+					<button
+						type="button"
+						data-bx-salescenter-auth-logout=""
+						class="ui-btn ui-btn-md ui-btn-light-border salescenter-a11y-focusable"
+					>
 						<?= Loc::getMessage('SALESCENTER_SP_CONNECT_TBANK_BUSINESS_DISCONNECT_BUTTON') ?>
-					</a>
+					</button>
 				</div>
 			</div>
 		<?php
 			endif;
 		?>
+
+		<?php if (!empty($arResult['AUTH']['IS_SBER_B2B'])): ?>
+			<div data-bx-salescenter-block="auth" class="ui-slider-section" style="display: none;">
+				<div class="ui-slider-heading-4"><?= Loc::getMessage('SALESCENTER_SP_PARAMS_CONNECT_TITLE') ?></div>
+				<div class="salescenter-paysystem-information-block">
+					<div class="salescenter-paysystem-information-block-description">
+						<?= Loc::getMessage('SALESCENTER_SP_CONNECT_SBERB2B_DESCRIPTION') ?>
+					</div>
+				</div>
+				<div id="bx-salescenter-sberb2b-reauth" class="ui-alert ui-alert-warning" style="display: none;">
+					<span class="ui-alert-message">
+						<?= Loc::getMessage('SALESCENTER_SP_CONNECT_SBERB2B_REAUTH_TEXT') ?>
+					</span>
+				</div>
+				<div id="bx-salescenter-sberb2b-auth-error" class="ui-alert ui-alert-danger" style="display: none;">
+					<span class="ui-alert-message"></span>
+				</div>
+				<div class="salescenter-paysystem-business-connect salescenter-paysystem-sberb2b-actions">
+					<button
+						type="button"
+						id="bx-salescenter-sberb2b-reauth-disconnect-button"
+						class="ui-btn ui-btn-md ui-btn-light-border salescenter-a11y-focusable"
+						style="display: none;"
+					>
+						<?= Loc::getMessage('SALESCENTER_SP_CONNECT_SBERB2B_DISCONNECT_BUTTON') ?>
+					</button>
+					<button
+						type="button"
+						id="bx-salescenter-sberb2b-auth-button"
+						class="ui-btn ui-btn-md ui-btn-primary salescenter-a11y-focusable"
+					>
+						<?= Loc::getMessage('SALESCENTER_SP_CONNECT_SBERB2B_AUTH_BUTTON') ?>
+					</button>
+				</div>
+			</div>
+			<div data-bx-salescenter-block="profile" class="ui-slider-section" style="display: none;">
+				<div class="ui-slider-heading-4"><?= Loc::getMessage('SALESCENTER_SP_PARAMS_CONNECT_TITLE') ?></div>
+				<div class="ui-ctl-label-text">
+					<label><?= Loc::getMessage('SALESCENTER_SP_CONNECT_SBERB2B_COMPANY_TITLE') ?></label>
+				</div>
+				<div class="salescenter-paysystem-business-company">
+					<div class="salescenter-paysystem-business-company-profile">
+						<div type="selected" class="salescenter-paysystem-business-company-icon"></div>
+						<div class="salescenter-paysystem-business-company-info">
+							<div class="salescenter-paysystem-business-company-title">
+								<span
+									id="bx-salescenter-sberb2b-company-name"
+									class="salescenter-paysystem-business-company-name"
+								></span>
+							</div>
+							<div
+								id="bx-salescenter-sberb2b-company-details"
+								class="salescenter-paysystem-business-company-details"
+							></div>
+						</div>
+					</div>
+				</div>
+				<div class="ui-ctl-label-text">
+					<span id="bx-salescenter-sberb2b-account-title">
+						<?= Loc::getMessage('SALESCENTER_SP_CONNECT_SBERB2B_ACCOUNT_TITLE') ?>
+					</span>
+				</div>
+				<div id="bx-salescenter-sberb2b-account-container" class="salescenter-paysystem-sberb2b-account">
+					<div
+						class="salescenter-paysystem-sberb2b-accounts"
+						id="bx-salescenter-sberb2b-account"
+						role="radiogroup"
+						aria-labelledby="bx-salescenter-sberb2b-account-title"
+						aria-describedby="bx-salescenter-sberb2b-account-error"
+					></div>
+				</div>
+				<div
+					id="bx-salescenter-sberb2b-account-empty"
+					class="salescenter-paysystem-warning-block"
+					style="display: none;"
+					role="alert"
+				>
+					<div class="salescenter-paysystem-warning-block-icon"></div>
+					<div class="salescenter-paysystem-warning-block-description">
+						<?= Loc::getMessage('SALESCENTER_SP_CONNECT_SBERB2B_ACCOUNT_EMPTY_LIST') ?>
+					</div>
+				</div>
+				<div
+					id="bx-salescenter-sberb2b-account-error"
+					class="ui-alert ui-alert-danger"
+					style="display: none;"
+					role="alert"
+				>
+					<span class="ui-alert-message"></span>
+				</div>
+				<div class="salescenter-paysystem-business-connect salescenter-paysystem-sberb2b-actions">
+					<button
+						type="button"
+						data-bx-salescenter-auth-logout=""
+						class="ui-btn ui-btn-md ui-btn-light-border salescenter-a11y-focusable"
+					>
+						<?= Loc::getMessage('SALESCENTER_SP_CONNECT_SBERB2B_DISCONNECT_BUTTON') ?>
+					</button>
+				</div>
+			</div>
+		<?php endif; ?>
 
 		<div class="ui-alert ui-alert-danger" style="display: none;">
 			<span class="ui-alert-message" id="salescenter-paysystem-error"></span>
@@ -306,7 +451,7 @@ Extension::load([
 								type="checkbox"
 								name="ACTIVE"
 								id="ACTIVE"
-								class="ui-ctl-element salescenter-paysystem-checkbox-input"
+								class="ui-ctl-element salescenter-paysystem-checkbox-input salescenter-a11y-focusable"
 								value="Y"
 								<?= ($arResult['PAYSYSTEM']['ACTIVE'] === 'Y') ? ' checked' : '' ?>
 							>
@@ -345,7 +490,7 @@ Extension::load([
 								type="checkbox"
 								name="CAN_PRINT_CHECK"
 								id="CAN_PRINT_CHECK"
-								class="ui-ctl-element"
+								class="ui-ctl-element salescenter-a11y-focusable"
 								value="Y"
 								<?= ($arResult['IS_FISCALIZATION_ENABLE'] || $arResult['PAYSYSTEM']['CAN_PRINT_CHECK'] === 'Y') ? ' checked' : '' ?>
 							>
@@ -417,13 +562,15 @@ Extension::load([
 
 							<div id="salescenter-paysystem-cashbox-block" class="salescenter-paysystem-cashbox-block <?= ($arResult['IS_FISCALIZATION_ENABLE']) ? '' : ' salescenter-paysystem-cashbox-block--disabled' ?>">
 								<div class="salescenter-paysystem-cashbox-block-inner">
-									<div class="salescenter-paysystem-cashbox-block-title"><?= $cashboxTitle ?></div>
+									<div class="salescenter-paysystem-cashbox-block-title" id="salescenter-paysystem-cashbox-title"><?= $cashboxTitle ?></div>
 									<div class="salescenter-main-cashbox-switcher-container">
 									<span data-switcher="<?=htmlspecialcharsbx(Json::encode([
 										'id' => 'salescenter-paysystem-cashbox',
 										'checked' => $arResult['IS_FISCALIZATION_ENABLE'],
 										'inputName' => 'CAN_PRINT_CHECK_SELF',
 										'color' => 'green',
+										'accessible' => true,
+										'ariaLabelledBy' => 'salescenter-paysystem-cashbox-title',
 									]))?>" class="js-cashbox-ui-switcher"></span>
 									</div>
 								</div>
@@ -431,7 +578,11 @@ Extension::load([
 								<div class="salescenter-paysystem-cashbox-block-description"><?= $cashboxDescription ?></div>
 								<?php endif; ?>
 								<?php if ($cashboxLinkText && $cashboxDocCode): ?>
-								<a class="ui-link ui-link-solid" onclick="BX.Salescenter.Manager.openHowToConfigCashboxPaySystem(event, <?= $cashboxDocCode ?>);"><?= $cashboxLinkText ?></a>
+								<button
+									type="button"
+									class="ui-link ui-link-solid salescenter-paysystem-link-button salescenter-a11y-focusable"
+									onclick="BX.Salescenter.Manager.openHowToConfigCashboxPaySystem(event, <?= (int)$cashboxDocCode ?>);"
+								><?= $cashboxLinkText ?></button>
 								<?php endif; ?>
 							</div>
 						<?php } ?>

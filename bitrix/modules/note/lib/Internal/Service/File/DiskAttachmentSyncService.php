@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Bitrix\Note\Internal\Service\File;
 
+use Bitrix\Main\Type\DateTime;
 use Bitrix\Note\Internal\Configuration;
 use Bitrix\Note\Internal\Integration\Disk\DiskGateway;
+use Bitrix\Note\Internal\Service\Collaboration\DocumentLockService;
 use Bitrix\Note\Internal\Repository\DocumentRepository;
+use Bitrix\Note\Internal\Repository\DocumentUpdateRepository;
 
 /**
  * Brings a document's Disk attachments in line with what its markdown actually references.
@@ -43,9 +46,17 @@ use Bitrix\Note\Internal\Repository\DocumentRepository;
  */
 final class DiskAttachmentSyncService
 {
+	/**
+	 * How long an attachment is out of reach of a write without an actor. The picker attaches a file before the
+	 * block that names it reaches the journal, so for a while no stored text can know about it.
+	 */
+	private const BACKGROUND_DETACH_GRACE_SECONDS = 600;
+
 	public function __construct(
 		private readonly DocumentRepository $documentRepository = new DocumentRepository(),
 		private readonly DiskGateway $diskGateway = new DiskGateway(),
+		private readonly DocumentUpdateRepository $journal = new DocumentUpdateRepository(),
+		private readonly DocumentLockService $lockService = new DocumentLockService(),
 	)
 	{
 	}
@@ -107,6 +118,10 @@ final class DiskAttachmentSyncService
 			return;
 		}
 
+		// Read before the text: a cursor that moved on after the text was read can only make the check below
+		// stricter, never let an older text pass for the newer one.
+		$materializedUptoId = $actorId > 0 ? null : $this->materializedUptoId($documentId);
+
 		$markdown ??= $this->documentRepository->getRawMarkdown($documentId);
 		if ($markdown === null)
 		{
@@ -164,7 +179,14 @@ final class DiskAttachmentSyncService
 		// find no room for the new file, then drop the old one — and the new file would stay closed to the
 		// document's readers until some later write. Nothing is lost by going in this order either, because
 		// what is detached here is exactly what the text no longer names.
-		$this->diskGateway->detach($stale);
+		if ($actorId > 0 || $stale === [])
+		{
+			$this->diskGateway->detach($stale);
+		}
+		else
+		{
+			$this->detachInBackground($documentId, $stale, (int)$materializedUptoId);
+		}
 
 		// Attaching is creation, and creation is exactly what the flag gates (see Configuration). A token
 		// can reach the text with the feature off — an import, a REST write, a paste out of a document
@@ -178,6 +200,70 @@ final class DiskAttachmentSyncService
 				array_values(array_diff($attachable, array_keys($existing))),
 				$actorId,
 			);
+		}
+	}
+
+	private function materializedUptoId(int $documentId): int
+	{
+		$document = $this->documentRepository->getMetaById(
+			$documentId,
+			['ID', 'MATERIALIZED_UPTO_ID'],
+			useCache: false,
+		);
+
+		return (int)$document?->getMaterializedUptoId();
+	}
+
+	/**
+	 * What a write without an actor takes away. Nobody attaches anything back after it, so a file it detaches
+	 * by mistake stays closed to the readers of the document: it detaches nothing while the journal holds rows
+	 * the stored text does not cover yet or the text was stored anew after it was read - a compaction that did it
+	 * also takes the rows it folded out of the journal - and no attachment made too recently for any stored text
+	 * to know of. A write that stores the text raises the dirty flag on its own, the age of an attachment does not:
+	 * one kept for its age puts the document back to the freshness agent, so that the file the text never came to
+	 * name does not stay attached once nobody writes the document any more.
+	 *
+	 * The checks and the detaching hold the lock of the projection: a materialization stores its text and keeps
+	 * the attachments the text names under that lock, and must not store a text naming a file between the checks
+	 * and the detaching. A held lock is a write of the text right now, so the pass leaves the detaching to the
+	 * next one.
+	 *
+	 * @param list<int> $stale attachedObjectIds
+	 */
+	private function detachInBackground(int $documentId, array $stale, int $materializedUptoId): void
+	{
+		if (!$this->lockService->acquireLock($documentId))
+		{
+			$this->documentRepository->markDerivedStale([$documentId]);
+
+			return;
+		}
+
+		try
+		{
+			if (
+				$this->materializedUptoId($documentId) !== $materializedUptoId
+				|| ($this->journal->getLastId($documentId) ?? 0) > $materializedUptoId
+			)
+			{
+				return;
+			}
+
+			$recent = $this->diskGateway->attachedSince(
+				$documentId,
+				DateTime::createFromTimestamp(time() - self::BACKGROUND_DETACH_GRACE_SECONDS),
+			);
+			$detachable = array_values(array_diff($stale, $recent));
+			if (count($detachable) < count($stale))
+			{
+				$this->documentRepository->markDerivedStale([$documentId]);
+			}
+
+			$this->diskGateway->detach($detachable);
+		}
+		finally
+		{
+			$this->lockService->releaseLock($documentId);
 		}
 	}
 

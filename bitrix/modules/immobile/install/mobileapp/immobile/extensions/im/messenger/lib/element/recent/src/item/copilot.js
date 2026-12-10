@@ -25,7 +25,7 @@ jn.define('im/messenger/lib/element/recent/item/copilot', (require, exports, mod
 
 		createTitleStyle()
 		{
-			if (this.isMute)
+			if (this.hasOwnMute)
 			{
 				this.styles.title = merge(this.styles.title, {
 					additionalImage: {

@@ -1,5 +1,8 @@
 <?php
 
+use Bitrix\Bizproc\Public\Service\Analytics\EditorLink;
+use Bitrix\Bizproc\Public\Service\Analytics\EntryPoint;
+
 require_once($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/main/include/prolog_admin_before.php");
 \Bitrix\Main\Loader::includeModule('bizproc');
 require_once($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/bizproc/prolog.php");
@@ -176,9 +179,15 @@ while ($arResultItem = $dbResultList->NavNext(true, "f_"))
 {
 	$row =& $lAdmin->AddRow($f_ID, $arResultItem);
 
+	$editUrl = EditorLink::withEntryPoint(
+		$editPage.'?ID='.$f_ID.'&document_type='.urlencode($documentType[2]).'&lang='.LANGUAGE_ID
+			.'&back_url_list='.urlencode($backUrl),
+		EntryPoint::Admin,
+	);
+
 	$row->AddField(
 		"ID",
-		'<a href="'.$editPage.'?ID='.$f_ID.'&document_type='.urlencode($documentType[2]).'&lang='.LANGUAGE_ID.'&back_url_list='.urlencode($backUrl).'" title="'.GetMessage("BPATT_DO_EDIT").'">'.$f_ID.'</a>'
+		'<a href="'.$editUrl.'" title="'.GetMessage("BPATT_DO_EDIT").'">'.$f_ID.'</a>'
 	);
 	$row->AddInputField("NAME", Array("SIZE"=>"35"));
 	$row->AddField("MODIFIED", $f_MODIFIED);
@@ -213,7 +222,7 @@ while ($arResultItem = $dbResultList->NavNext(true, "f_"))
 	$arActions[] = array(
 		"ICON" => "edit",
 		"TEXT" => GetMessage("BPATT_DO_EDIT1"),
-		"ACTION" => $lAdmin->ActionRedirect($editPage.'?ID='.$f_ID.'&document_type='.urlencode($documentType[2]).'&lang='.LANGUAGE_ID.'&back_url_list='.urlencode($backUrl)),
+		"ACTION" => $lAdmin->ActionRedirect($editUrl),
 		"DEFAULT" => true
 	);
 	$arActions[] = array("SEPARATOR" => true);
@@ -259,16 +268,28 @@ if ($backUrl <> '')
 
 $arSubMenu = Array();
 
+$stateMachineCreateUrl = EditorLink::withEntryPoint(
+	"/bitrix/admin/".MODULE_ID."_bizproc_workflow_edit.php?lang=".LANGUAGE_ID
+		."&init=statemachine&entity=".urlencode(ENTITY)."&document_type=".urlencode($documentType[2])
+		.'&back_url_list='.urlencode($backUrl),
+	EntryPoint::Admin,
+);
 $arSubMenu[] = array(
 	"TEXT"	=> GetMessage("BPATT_SUBMENU1_TEXT_1"),
 	"TITLE"	=> GetMessage("BPATT_SUBMENU1_TEXT_TITLE_MSGVER_1"),
-	"ACTION"	=> "window.location='/bitrix/admin/".MODULE_ID."_bizproc_workflow_edit.php?lang=".LANGUAGE_ID."&init=statemachine&entity=".urlencode(ENTITY)."&document_type=".urlencode($documentType[2]).'&back_url_list='.urlencode($backUrl)."';"
+	"ACTION"	=> "window.location='".$stateMachineCreateUrl."';"
 );
 
+$sequentialCreateUrl = EditorLink::withEntryPoint(
+	"/bitrix/admin/".MODULE_ID."_bizproc_workflow_edit.php?lang=".LANGUAGE_ID
+		."&entity=".urlencode(ENTITY)."&document_type=".urlencode($documentType[2])
+		.'&back_url_list='.urlencode($backUrl),
+	EntryPoint::Admin,
+);
 $arSubMenu[] = array(
 	"TEXT"	=> GetMessage("BPATT_SUBMENU2_TEXT"),
 	"TITLE"	=> GetMessage("BPATT_SUBMENU2_TEXT_TITLE_MSGVER_1"),
-	"ACTION"	=> "window.location='/bitrix/admin/".MODULE_ID."_bizproc_workflow_edit.php?lang=".LANGUAGE_ID."&entity=".urlencode(ENTITY)."&document_type=".urlencode($documentType[2]).'&back_url_list='.urlencode($backUrl)."';"
+	"ACTION"	=> "window.location='".$sequentialCreateUrl."';"
 );
 
 $aContext[] = array(

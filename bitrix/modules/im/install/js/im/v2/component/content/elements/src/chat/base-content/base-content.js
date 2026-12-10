@@ -33,6 +33,7 @@ type ProvidedContext = {
 	withSidebar: boolean,
 	sidebarAreaId: string,
 	chatDetailFocusContext: ChatDetailFocusContext,
+	'im.v2.chat.bulkActionsPanel': typeof BulkActionsPanel,
 };
 
 /**
@@ -77,6 +78,7 @@ export const BaseChatContent = {
 		return {
 			currentSidebarPanel: computed(() => this.currentSidebarPanel),
 			withSidebar: computed(() => this.withSidebar),
+			'im.v2.chat.bulkActionsPanel': BulkActionsPanel,
 			// A control names the area it opens only while that area is really rendered: an `aria-controls`
 			// pointing at nothing is worse than no attribute at all.
 			sidebarAreaId: computed(() => (this.showSidebar ? this.sidebarAreaElementId : '')),
@@ -170,8 +172,22 @@ export const BaseChatContent = {
 		containerClasses(): string[]
 		{
 			const alignment = this.$store.getters['application/settings/get'](Settings.appearance.alignment);
+			const classes = [`--${alignment}-align`];
+			if (this.isThreadExpanded)
+			{
+				classes.push('--thread-expanded');
+			}
 
-			return [`--${alignment}-align`];
+			return classes;
+		},
+		/**
+		 * The thread of this chat is shown at the full width of the content area: the sidebar takes the
+		 * whole row and the feed below gives its column away. One panel at two widths - nothing is
+		 * mounted over the chat.
+		 */
+		isThreadExpanded(): boolean
+		{
+			return this.$store.getters['messages/comments/isThreadPanelExpandedForParent'](this.dialogId);
 		},
 		backgroundStyle(): BackgroundStyle
 		{
@@ -301,7 +317,14 @@ export const BaseChatContent = {
 			:style="backgroundStyle"
 			data-testid="im-content-chat-container"
 		>
-			<div class="bx-im-content-chat__content" ref="content" data-testid="im-content-chat-content">
+			<!-- the collapsed feed keeps its DOM, so it is taken out of the tab order and of the
+				accessibility tree by hand while the thread holds the width -->
+			<div
+				class="bx-im-content-chat__content"
+				ref="content"
+				:inert="isThreadExpanded || null"
+				data-testid="im-content-chat-content"
+			>
 				<div v-if="withHeader" ref="headerArea">
 					<slot name="header">
 						<ChatHeader :dialogId="dialogId" :key="dialogId" />
@@ -331,6 +354,7 @@ export const BaseChatContent = {
 								<ChatTextarea
 									:dialogId="dialogId"
 									:withKeyboardNavigation="true"
+									:withScheduledMessages="true"
 									:key="dialogId"
 								/>
 							</slot>

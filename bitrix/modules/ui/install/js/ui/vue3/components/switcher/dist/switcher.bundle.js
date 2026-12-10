@@ -2,28 +2,11 @@
 this.BX = this.BX || {};
 this.BX.UI = this.BX.UI || {};
 this.BX.UI.Vue3 = this.BX.UI.Vue3 || {};
-(function (exports, main_core, ui_switcher) {
+(function (exports, main_core, ui_switcher, ui_vue3) {
 	'use strict';
 
-	/*
-	Example:
-
-	<Switcher
-		:is-checked="myBoolData"
-		:is-disabled="isDisabled"
-		@check="myBoolData = true"
-		@uncheck="myBoolData = false"
-		:options="{
-			size: 'extra-small',
-			color: 'green',
-		}"
-	/>
-	 */
-
-	// @vue/component
-	const Switcher = {
+	const Switcher = ui_vue3.defineComponent({
 		name: 'Switcher',
-		emits: ['check', 'uncheck'],
 		props: {
 			isChecked: {
 				type: Boolean,
@@ -34,24 +17,18 @@ this.BX.UI.Vue3 = this.BX.UI.Vue3 || {};
 				default: false
 			},
 			options: {
-				/** @type SwitcherOptions */
 				type: Object,
-				default: {}
+				default: () => ({})
 			}
 		},
-		switcher: null,
-		mounted() {
-			this.renderSwitcher();
-		},
-		beforeUnmount() {
-			// UI.Switcher keeps every instance in a static list, so an unmounted wrapper has to
-			// release its own — otherwise the detached node and this component stay reachable.
-			this.switcher?.destroy();
-			this.switcher = null;
+		emits: ['check', 'uncheck'],
+		setup() {
+			return {
+				switcher: null
+			};
 		},
 		watch: {
 			isChecked() {
-				// The instance is gone between beforeUnmount and a re-render on changed options.
 				this.switcher?.check(this.isChecked, false);
 			},
 			isDisabled() {
@@ -61,36 +38,38 @@ this.BX.UI.Vue3 = this.BX.UI.Vue3 || {};
 				if (this.isOptionsEqual(newOptions, oldOptions)) {
 					return;
 				}
-
-				// re-render switcher since options has changed
 				this.switcher?.destroy();
 				this.switcher = null;
 				main_core.Dom.clean(this.$refs.container);
 				this.renderSwitcher();
 			}
 		},
+		mounted() {
+			this.renderSwitcher();
+		},
+		beforeUnmount() {
+			this.switcher?.destroy();
+			this.switcher = null;
+		},
 		methods: {
 			renderSwitcher() {
-				this.switcher = new ui_switcher.Switcher({
+				const switcher = ui_vue3.markRaw(new ui_switcher.Switcher({
 					...this.options,
 					checked: this.isChecked,
 					disabled: this.isDisabled,
 					handlers: {
-						// checked for when the switcher is made off and unchecked for when the switcher is made on
-						// it looks like a bug, but I'm not sure
 						checked: () => {
-							// switch it back until the state is muted and we reactively change it to a new state
-							this.switcher.check(this.isChecked, false);
+							switcher.check(this.isChecked, false);
 							this.$emit('uncheck');
 						},
 						unchecked: () => {
-							// switch it back until the state is muted and we reactively change it to a new state
-							this.switcher.check(this.isChecked, false);
+							switcher.check(this.isChecked, false);
 							this.$emit('check');
 						}
 					}
-				});
-				this.switcher.renderTo(this.$refs.container);
+				}));
+				this.switcher = switcher;
+				switcher.renderTo(this.$refs.container);
 			},
 			isOptionsEqual(newOptions, oldOptions) {
 				if (Object.keys(newOptions).length !== Object.keys(oldOptions).length) {
@@ -104,21 +83,13 @@ this.BX.UI.Vue3 = this.BX.UI.Vue3 || {};
 						return false;
 					}
 				}
-				for (const [key, value] of Object.entries(oldOptions)) {
-					if (!Object.hasOwn(newOptions, key)) {
-						return false;
-					}
-					if (value !== newOptions[key]) {
-						return false;
-					}
-				}
 				return true;
 			}
 		},
 		template: '<a ref="container"></a>'
-	};
+	});
 
 	exports.Switcher = Switcher;
 
-})(this.BX.UI.Vue3.Components = this.BX.UI.Vue3.Components || {}, BX, BX.UI);
+})(this.BX.UI.Vue3.Components = this.BX.UI.Vue3.Components || {}, BX, BX.UI, BX.Vue3);
 //# sourceMappingURL=switcher.bundle.js.map

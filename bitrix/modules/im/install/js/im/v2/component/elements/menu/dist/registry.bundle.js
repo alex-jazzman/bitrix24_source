@@ -125,8 +125,12 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		conference: 'conference',
 		upload: 'upload',
 		file: 'file',
+		// One drawing in two palettes: the attach menu takes the grey icon, the create menu the
+		// coloured one.
 		task: 'task',
+		taskColored: 'task-colored',
 		meeting: 'meeting',
+		meetingColored: 'meeting-colored',
 		summary: 'summary',
 		vote: 'vote',
 		aiText: 'ai-text',
@@ -137,7 +141,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		b24: 'b24',
 		aiAssistant: 'ai-assistant',
 		lock: 'lock',
-		folder: 'folder'
+		folder: 'folder',
+		checkIn: 'check-in'
 	};
 
 	// @vue/component

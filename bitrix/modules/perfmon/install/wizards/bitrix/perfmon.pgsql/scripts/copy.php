@@ -25,8 +25,10 @@ $wizard = new CWizard('bitrix:perfmon.pgsql');
 $wizard->IncludeWizardLang('scripts/convert.php', $lang);
 require_once $_SERVER['DOCUMENT_ROOT'] . $wizard->path . '/wizard.php';
 
+/** @var \Bitrix\Main\DB\Connection $myConnection */
 $myConnection = \Bitrix\Main\Application::getConnection();
 $mySqlHelper = $myConnection->getSqlHelper();
+/** @var \Bitrix\Main\DB\PgsqlConnection $pgConnection */
 $pgConnection = \Bitrix\Main\Application::getConnection($_REQUEST['connection']);
 
 $error = '';
@@ -108,7 +110,7 @@ else
 
 				foreach ($arSource as $key => $value)
 				{
-					if (!isset($value) || is_null($value))
+					if (!isset($value))
 					{
 						$arSource[$key] = 'NULL';
 					}

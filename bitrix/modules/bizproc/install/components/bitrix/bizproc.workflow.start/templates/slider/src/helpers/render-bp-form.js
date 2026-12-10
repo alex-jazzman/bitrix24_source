@@ -20,6 +20,8 @@ const DEFAULT_TITLE_LEVEL = 2;
 type RenderBpFormOptions = {
 	description?: ?string,
 	signedDocumentId?: ?string,
+	// the server decides the access to the fields of a template started by hand by the policy of that template
+	templateId?: ?number,
 	onSubmit?: ?Function,
 	// heading level of the form title; null keeps the title out of the accessibility tree
 	titleLevel?: ?number,
@@ -36,6 +38,7 @@ export function renderBpForm(
 	const {
 		description = null,
 		signedDocumentId = null,
+		templateId = null,
 		onSubmit = null,
 		titleLevel = DEFAULT_TITLE_LEVEL,
 	} = options;
@@ -43,7 +46,7 @@ export function renderBpForm(
 	let context = {};
 	if (Type.isStringFilled(signedDocumentId))
 	{
-		context = { isStartWorkflow: true, signedDocumentId };
+		context = { isStartWorkflow: true, signedDocumentId, templateId };
 	}
 
 	const controls = BX.Bizproc.FieldType.renderControlCollection(

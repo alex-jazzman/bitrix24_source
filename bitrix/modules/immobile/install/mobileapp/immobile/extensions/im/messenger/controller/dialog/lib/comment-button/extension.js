@@ -136,7 +136,7 @@ jn.define('im/messenger/controller/dialog/lib/comment-button', (require, exports
 
 			const dialogHelper = DialogHelper.createByDialogId(this.dialogId);
 
-			return Boolean(dialogHelper?.isChannel);
+			return Boolean(dialogHelper?.hostsDiscussions);
 		}
 
 		onButtonTap()

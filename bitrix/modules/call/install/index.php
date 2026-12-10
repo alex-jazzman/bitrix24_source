@@ -62,6 +62,15 @@ class call extends \CModule
 		],
 	];
 
+	/**
+	 * The steppers of the im -> call migration by the cursor each one keeps, with the last step of the cursor as
+	 * \Bitrix\Call\Update\MigrationState counts it. Spelled out rather than asked of MigrationState: the classes
+	 * of the module do not load in the installer, and ::class loads nothing.
+	 */
+	private const IM_CALL_MIGRATION_STEPPERS = [
+		'call_db_migrated' => [\Bitrix\Call\Update\ImCallMigration::class, 5],
+		'userlogs_call_db_migrated' => [\Bitrix\Call\Update\UserlogCallMigration::class, 1],
+	];
 
 	public function __construct()
 	{
@@ -95,6 +104,31 @@ class call extends \CModule
 	{
 		global $APPLICATION;
 
+		// Asked before the declarations run: a table of calls that is there already was kept by an uninstall of an
+		// earlier install, and with it the im -> call migration of that install, over or not.
+		$tablesKeptByEarlierInstall = \Bitrix\Main\Application::getConnection()->isTableExists('b_call_session');
+
+		// The schema steps go ahead of the declarations: on PostgreSQL create() over a kept table still renders each
+		// declared index the table lacks, and the index of the side of the journal and the owner index of the search
+		// table name the columns only these steps add. A failed step fails the install as a failed declaration does:
+		// the code of this version reads the column of the side on every event of the journal and in every list of
+		// it, and writes the owner into every row of the search table.
+		$schemaResult = $this->installJournalSchema();
+		if (!$schemaResult->isSuccess())
+		{
+			$APPLICATION->throwException(implode('', $schemaResult->getErrorMessages()));
+
+			return false;
+		}
+
+		$searchSchemaResult = $this->installSearchSchema();
+		if (!$searchSchemaResult->isSuccess())
+		{
+			$APPLICATION->throwException(implode('', $searchSchemaResult->getErrorMessages()));
+
+			return false;
+		}
+
 		// Intentional: install now fails on fulltext index errors too. The legacy install_ft.sql
 		// batch swallowed them; the only newly fatal case is a storage engine without FULLTEXT,
 		// which is already below the platform minimum.
@@ -107,9 +141,10 @@ class call extends \CModule
 
 		\Bitrix\Main\ModuleManager::registerModule('call');
 
-		// Value above the last migration step: marks the migration as not needed for a fresh
-		// install and keeps ImCallMigration idle if it ever gets registered.
-		\Bitrix\Main\Config\Option::set('call', 'call_db_migrated', 6);
+		$this->installImCallMigration($tablesKeptByEarlierInstall);
+
+		$this->installJournalDirectionPass();
+		$this->installSearchOwnerPass();
 
 		if (\Bitrix\Main\ORM\Fields\CryptoField::cryptoAvailable())
 		{
@@ -121,6 +156,270 @@ class call extends \CModule
 		$this->installTemplateRules();
 
 		return true;
+	}
+
+	/**
+	 * Settles the im -> call migration for this install. A fresh install has nothing to migrate. An install over
+	 * the tables an uninstall kept finds the data and the cursors of the earlier install, while the uninstall took
+	 * the agents of the steppers away: the stepper of a cursor short of its last step is attached again and
+	 * resumes from that cursor. Without b_im_call, the source of both steppers, there is nothing to migrate either,
+	 * and a cursor short of its last step is raised to it, as update 26.1000.0 does: a stepper bound there would
+	 * fail on the missing table.
+	 *
+	 * A cursor the portal holds is otherwise left alone: set to the end here, it would drop a migration stopped
+	 * halfway for good, and the pass of the journal would take it for over.
+	 *
+	 * @param bool $tablesKeptByEarlierInstall whether the table of calls was there before this install
+	 * @param bool|null $legacyCallsExist whether the portal holds b_im_call; the database is asked unless an
+	 *     answer is handed in
+	 */
+	public function installImCallMigration(bool $tablesKeptByEarlierInstall, ?bool $legacyCallsExist = null): void
+	{
+		if (!$tablesKeptByEarlierInstall)
+		{
+			// Each cursor set to its last step or above: a fresh install has nothing to migrate, and this keeps
+			// both steppers idle if either one ever gets bound to a new portal.
+			\Bitrix\Main\Config\Option::set('call', 'call_db_migrated', 6);
+			\Bitrix\Main\Config\Option::set('call', 'userlogs_call_db_migrated', 1);
+
+			return;
+		}
+
+		foreach (self::IM_CALL_MIGRATION_STEPPERS as $cursor => [$stepper, $lastStep])
+		{
+			if ((int)\Bitrix\Main\Config\Option::get('call', $cursor, 0) >= $lastStep)
+			{
+				continue;
+			}
+
+			$legacyCallsExist ??= \Bitrix\Main\Application::getConnection()->isTableExists('b_im_call');
+			if ($legacyCallsExist)
+			{
+				// The delay Migration\Stepper gives a stepper attached on a module install.
+				\Bitrix\Main\Update\Stepper::bindClass($stepper, 'call', 60);
+			}
+			else
+			{
+				\Bitrix\Main\Config\Option::set('call', $cursor, $lastStep);
+			}
+		}
+	}
+
+	/**
+	 * Attaches the pass that gives a side to the journal rows collected before the journal kept one, unless
+	 * its option says the journal is filled. A fresh install has declared it filled in
+	 * install/migrations/tables.php by now. A reinstall over the tables an uninstall kept finds the pending
+	 * state of the earlier install instead, while the uninstall took the agent of the pass away.
+	 *
+	 * The option and its state are spelled out as in tables.php: the module is registered here but not
+	 * included, so its classes do not load, and ::class loads nothing. Binding a pass that is bound already
+	 * adds no second agent, and a pass stopped halfway resumes from the state it saved.
+	 */
+	public function installJournalDirectionPass(): void
+	{
+		if (\Bitrix\Main\Config\Option::get('call', 'call_userlog_direction_filled') === 'Y')
+		{
+			return;
+		}
+
+		// The delay Migration\Stepper gives a pass attached on a module install.
+		\Bitrix\Main\Update\Stepper::bindClass(
+			\Bitrix\Call\Update\CallUserLogDirectionBackfill::class,
+			'call',
+			60
+		);
+	}
+
+	/**
+	 * Attaches the pass that gives an owner to the rows of the search table indexed before the table kept one,
+	 * unless its option says the table is filled. A fresh install has declared it filled in
+	 * install/migrations/tables.php by now; a reinstall over the table an uninstall kept finds the state the earlier
+	 * install left, while the uninstall took the agent of the pass away. Spelled out and bound the way
+	 * installJournalDirectionPass() is, for the same reasons.
+	 */
+	public function installSearchOwnerPass(): void
+	{
+		if (\Bitrix\Main\Config\Option::get('call', 'call_userlog_index_owner_filled') === 'Y')
+		{
+			return;
+		}
+
+		// The delay Migration\Stepper gives a pass attached on a module install.
+		\Bitrix\Main\Update\Stepper::bindClass(
+			\Bitrix\Call\Update\CallUserLogOwnerBackfill::class,
+			'call',
+			60
+		);
+	}
+
+	/**
+	 * Brings a journal an uninstall kept to the schema of update 26.1100.0: create() in
+	 * install/migrations/tables.php does not look into a table that is there already. The step declares what that
+	 * update declares for the journal and nothing else of it: the column of the side, the index of the side
+	 * IX_CALL_USERLOG_DIRECTION_USER_TIME, the index of the status in the order of the journal
+	 * IX_CALL_USERLOG_STATUS_USER_TIME, and the drop of IX_USER_STATUS, whose place the latter takes, under the name
+	 * the dialect gave it.
+	 *
+	 * It runs whenever the journal is there, the column or not: an earlier build of the update left the journal with
+	 * the column and without the indexes. The platform leaves out what the journal already holds - the column by its
+	 * name, an index by its columns under any name - and skips the drop of an index that is gone, so a journal with
+	 * the whole schema gets no statement. Both indexes in the order of earlier builds, led by the user, were never
+	 * released and are left as the update leaves them.
+	 *
+	 * Only the column is asked about again afterwards: the code of this version reads it on every event of the
+	 * journal. Without an index the code is right, only slower, so an index the journal did not take leaves the
+	 * step successful, and on MySQL the site checker builds it from tables.php.
+	 *
+	 * It runs before the declarations: on PostgreSQL create() over a kept journal renders no column but each declared
+	 * index the journal lacks, and IX_CALL_USERLOG_DIRECTION_USER_TIME would name a column the journal does not have
+	 * yet. A fresh install has no journal to bring, and the declarations create it with the whole schema.
+	 *
+	 * It runs before the pass is attached {@see installJournalDirectionPass()}, so that the pass does not wait for the
+	 * column; the pass keeps that wait all the same {@see \Bitrix\Call\Update\CallUserLogDirectionBackfill}.
+	 *
+	 * @param \Bitrix\Main\UpdateSystem\Migration|null $migration the migration to alter the journal with; one that
+	 *     alters the live schema is built unless it is handed in {@see self::tableAlteringMigration()}
+	 */
+	public function installJournalSchema(?\Bitrix\Main\UpdateSystem\Migration $migration = null): \Bitrix\Main\Result
+	{
+		$result = new \Bitrix\Main\Result();
+
+		$migration ??= $this->tableAlteringMigration();
+		$schema = $migration->context();
+		if (!$schema->tableExists('b_call_userlog'))
+		{
+			return $result;
+		}
+
+		// The name update 25.1400.0 and the normalisation of tables.php gave the old index on PostgreSQL.
+		$oldStatusIndex = $schema->isPostgreSql() ? 'ix_b_call_userlog_user_status' : 'IX_USER_STATUS';
+		try
+		{
+			$migration->table('b_call_userlog')->alter(
+				static function (
+					\Bitrix\Main\UpdateSystem\Migration\AlterTableBuilder $table,
+				) use ($oldStatusIndex): void {
+					$table->addColumn()->varchar('DIRECTION', 16);
+					$table->addIndex(
+						'IX_CALL_USERLOG_DIRECTION_USER_TIME',
+						['DIRECTION', 'USER_ID', 'STATUS_TIME', 'ID'],
+					);
+					$table->addIndex(
+						'IX_CALL_USERLOG_STATUS_USER_TIME',
+						['STATUS', 'USER_ID', 'STATUS_TIME', 'ID'],
+					);
+					$table->dropIndex($oldStatusIndex, ['USER_ID', 'STATUS']);
+				},
+			);
+		}
+		catch (\Bitrix\Main\UpdateSystem\Migration\Exception $exception)
+		{
+			return $result->addError(new \Bitrix\Main\Error($exception->getMessage(), $exception->getCode()));
+		}
+
+		// Asked again rather than taken for done: where the updater of the kernel is loaded, the platform hands a
+		// failed query to it instead of throwing {@see \Bitrix\Main\UpdateSystem\Migration\Table::executeQuery()}.
+		if (!$schema->columnExists('b_call_userlog', 'DIRECTION'))
+		{
+			$result->addError(new \Bitrix\Main\Error('The column DIRECTION could not be added to b_call_userlog'));
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Brings the tables the search of the journal reads, kept by an uninstall, to the schema of update 26.1100.0:
+	 * create() in install/migrations/tables.php does not look into a table that is there already. The step declares
+	 * what that update declares for the search and nothing else of it: the owner of a row of b_call_userlog_index -
+	 * the column USER_ID and IX_CALL_USERLOG_INDEX_USER (USER_ID, USERLOG_ID) - and IX_CALL_USER_USER_CALL
+	 * (USER_ID, CALL_ID), the mirror of the primary key of b_call_user, by which the search by a participant finds
+	 * the calls of people.
+	 *
+	 * The platform leaves out a column the table already has by its name and an index by its columns under any name,
+	 * so tables with the whole schema get no statement. A query the database refuses fails the step, and so does an
+	 * owner column the search table did not take: the write path of the index names the owner of every row, and a
+	 * table without the column would refuse each of them. An index a table did not take does not - the code of this
+	 * version is right without it, only slower, and on MySQL the site checker builds it from tables.php.
+	 *
+	 * It runs before the declarations, right after the step of the journal and for the same reason: on PostgreSQL
+	 * create() over a kept table renders no column but each declared index the table lacks, and
+	 * IX_CALL_USERLOG_INDEX_USER would name a column the table does not have yet. A fresh install has no table to
+	 * bring, and the declarations create both with the whole schema.
+	 *
+	 * @param \Bitrix\Main\UpdateSystem\Migration|null $migration the migration to alter the tables with; one that
+	 *     alters the live schema is built unless it is handed in {@see self::tableAlteringMigration()}
+	 */
+	public function installSearchSchema(?\Bitrix\Main\UpdateSystem\Migration $migration = null): \Bitrix\Main\Result
+	{
+		$result = new \Bitrix\Main\Result();
+
+		$migration ??= $this->tableAlteringMigration();
+		$schema = $migration->context();
+		$searchTableKept = $schema->tableExists('b_call_userlog_index');
+		try
+		{
+			if ($searchTableKept)
+			{
+				$migration->table('b_call_userlog_index')->alter(
+					static function (\Bitrix\Main\UpdateSystem\Migration\AlterTableBuilder $table): void {
+						$table->addColumn()->int('USER_ID');
+						$table->addIndex('IX_CALL_USERLOG_INDEX_USER', ['USER_ID', 'USERLOG_ID']);
+					},
+				);
+			}
+			if ($schema->tableExists('b_call_user'))
+			{
+				$migration->table('b_call_user')->alter(
+					static function (\Bitrix\Main\UpdateSystem\Migration\AlterTableBuilder $table): void {
+						$table->addIndex('IX_CALL_USER_USER_CALL', ['USER_ID', 'CALL_ID']);
+					},
+				);
+			}
+		}
+		catch (\Bitrix\Main\UpdateSystem\Migration\Exception $exception)
+		{
+			return $result->addError(new \Bitrix\Main\Error($exception->getMessage(), $exception->getCode()));
+		}
+
+		// Asked again rather than taken for done, as the step of the journal asks about its column.
+		if ($searchTableKept && !$schema->columnExists('b_call_userlog_index', 'USER_ID'))
+		{
+			$result->addError(
+				new \Bitrix\Main\Error('The column USER_ID could not be added to b_call_userlog_index'),
+			);
+		}
+
+		return $result;
+	}
+
+	/**
+	 * A migration that alters the tables the portal holds, which the one of installMigrations() does not do: its
+	 * mode, ModuleInstall, only builds tables and leaves Table::alter() a no-op. DdlOnly runs the DDL of a
+	 * declaration and leaves the options, agents and events of the module alone. The registry of migrations keys it
+	 * apart from the ModuleInstall one of the same installer, which it would otherwise hand back.
+	 */
+	private function tableAlteringMigration(): \Bitrix\Main\UpdateSystem\Migration
+	{
+		$config = new \Bitrix\Main\UpdateSystem\Migration\Config(
+			$this->MODULE_ID,
+			getLocalPath('modules/' . $this->MODULE_ID) . '/install/index.php',
+			false,
+			false,
+		);
+		$config->setDatabaseUpdateMode(\Bitrix\Main\UpdateSystem\Migration\DatabaseUpdateMode::DdlOnly);
+
+		try
+		{
+			\Bitrix\Main\UpdateSystem\Migration\ConfigFactory::setDefaultConfig($config);
+			$migration = \Bitrix\Main\UpdateSystem\Migration::getInstance();
+		}
+		finally
+		{
+			\Bitrix\Main\UpdateSystem\Migration\ConfigFactory::clearDefaultConfig();
+		}
+		$this->configureMigrationContext($migration->context());
+
+		return $migration;
 	}
 
 	public function installFiles()

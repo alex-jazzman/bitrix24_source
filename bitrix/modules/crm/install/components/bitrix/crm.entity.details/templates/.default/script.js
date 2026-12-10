@@ -546,16 +546,11 @@ if(typeof BX.Crm.EntityDetailManager === "undefined")
 				return;
 			}
 
-			var main = this._tabManager._items[0];
+			// The fields of the editor live on the "main" tab, whichever tab the user put first in the menu.
+			var main = this._tabManager.findItemById("main") || this._tabManager._items[0];
 			if (main instanceof BX.Crm.EntityDetailTab && !main.isActive())
 			{
-				main.setActive(true);
-
-				for(var i = 1, length = this._tabManager._items.length; i < length; i++)
-				{
-					var currentItem = this._tabManager._items[i];
-					currentItem.setActive(false);
-				}
+				this._tabManager.selectItem(main);
 
 				var field = eventArgs.getTopmostField();
 				if(field)
@@ -1315,8 +1310,53 @@ if(typeof BX.Crm.EntityDetailTab === "undefined")
 			showTab.animate();
 
 		},
+		resetGridRowMenus: function()
+		{
+			if (!this._container || typeof this._container.querySelectorAll !== 'function'
+				|| !BX.Main || !BX.Main.gridManager
+				|| typeof BX.Main.gridManager.getInstanceById !== 'function')
+			{
+				return;
+			}
+
+			var containers = this._container.querySelectorAll('.main-grid[id]');
+			for (var i = 0; i < containers.length; i++)
+			{
+				var container = containers[i];
+				var grid = BX.Main.gridManager.getInstanceById(container.id);
+				if (!grid || typeof grid.getContainer !== 'function' || grid.getContainer() !== container
+					|| typeof grid.getRows !== 'function')
+				{
+					continue;
+				}
+
+				var rows = grid.getRows();
+				if (!rows || typeof rows.getBodyChild !== 'function')
+				{
+					continue;
+				}
+
+				var bodyRows = rows.getBodyChild();
+				if (!Array.isArray(bodyRows))
+				{
+					continue;
+				}
+
+				for (var j = 0; j < bodyRows.length; j++)
+				{
+					var row = bodyRows[j];
+					if (row && typeof row.hasActionsButton === 'function' && row.hasActionsButton()
+						&& typeof row.getActions === 'function' && typeof row.setActions === 'function')
+					{
+						row.setActions(row.getActions());
+					}
+				}
+			}
+		},
 		hideTab: function ()
 		{
+			this.resetGridRowMenus();
+
 			BX.addClass(this._container, "crm-entity-section-tab-content-hide");
 			BX.removeClass(this._container, "crm-entity-section-tab-content-show");
 			BX.removeClass(this._menuContainer, "main-buttons-item-active");
@@ -2767,4 +2807,170 @@ if(typeof(BX.Crm.EditorTabLazyLoader) === "undefined")
 
 	BX.ready(init);
 })();
+//endregion
+
+//region Focus source (#257435)
+/*
+	Tells style.css how the focus reached a field: data-crm-focus-source on .crm-entity-wrap is
+	"pointer" after a mouse, pen or touch press anywhere in the document and "keyboard" after Tab or
+	Shift+Tab. Other keys leave it alone on purpose: typing into a field clicked with the mouse is still
+	mouse work, and ui.a11y's html[data-input-modality] flipping on any key is why it is not used here.
+	The attribute is absent until the first press - style.css reads that as the keyboard.
+	Only a field in the error state asks (see "A field in the error state" in style.css): a failed save
+	focuses it by script, and the frame must not show there after a click on "Save".
+*/
+(function() {
+	"use strict";
+
+	var ATTR = "data-crm-focus-source";
+	var FLAG = "crmEntityFocusSourceTracked";
+
+	if (document.documentElement.dataset[FLAG])
+	{
+		return;
+	}
+	document.documentElement.dataset[FLAG] = "Y";
+
+	function mark(source)
+	{
+		var wraps = document.querySelectorAll(".crm-entity-wrap");
+		for (var i = 0; i < wraps.length; i++)
+		{
+			if (wraps[i].getAttribute(ATTR) !== source)
+			{
+				wraps[i].setAttribute(ATTR, source);
+			}
+		}
+	}
+
+	// Capture phase: the press has to be recorded before a handler of the target moves the focus.
+	document.addEventListener("pointerdown", function() { mark("pointer"); }, true);
+	document.addEventListener("keydown", function(event) {
+		if (event.key === "Tab")
+		{
+			mark("keyboard");
+		}
+	}, true);
+})();
+//endregion
+
+//region Focus mark of the tag selectors (#258090)
+/*
+	Inside the card a tag selector (ui.entity-selector, the "Add" of the user and iblock bindings
+	among others) and the legacy tile selector (ui.tile.selector behind main.user.selector, the "Add"
+	of the CRM element binding) show their focus ring for Tab / Shift+Tab only.
+
+	Two things put a ring there that nobody asked for. A click on "Add" hides the button and focuses
+	the search box (the tile selector does the same with its input), and the card frames any focused
+	text field (#255182). And on Esc, on a pick in
+	the dialog and on the box's blur the selector itself moves focus back to "Add", programmatically,
+	which the browser answers with :focus-visible.
+
+	So the card marks these elements with --keyboard-focus, the class the timeline note uses
+	(#257996), and style.css shows the ring by the mark alone. How focus arrived is read once, on
+	focus, from the ui.a11y tracker — a live reading would let arrows typed in the dialog bring the
+	ring back. Enter and Space on "Add" are a click too, so the search box they open stays unmarked.
+
+	A focus returned to "Add" is no Tab of its own, yet a keyboard user must not be left without a
+	visible focus after Tab, Enter, Esc (WCAG 2.4.7). It inherits how the selector was entered: the
+	selector whose "Add" was last reached by Tab keeps the ring on the way back until any pointer
+	press ends that.
+
+	The tile selector's "Add" is a plain span out of the tab order, so its input is only ever opened
+	by a pointer and stays unmarked; it is listed all the same, should Tab ever reach it.
+
+	The elements are recognised by the markup of ui.entity-selector and ui.tile.selector; the e2e spec
+	crm/tests/chef/e2e/tag-selector-focus-ring.spec.ts runs on the real code and catches a rename.
+*/
+// The card can be loaded into the same document more than once; the listeners go on it once.
+if (BX.Crm.EntityDetailTagSelectorFocusBound !== true)
+{
+	BX.Crm.EntityDetailTagSelectorFocusBound = true;
+
+	(function() {
+		"use strict";
+
+		var CARD_SELECTOR = ".crm-entity-wrap :is(.crm-entity-card-container, .crm-entity-stream-container, .crm-entity-section-status-container)";
+		var SELECTOR_ROOT = ".ui-tag-selector-outer-container";
+		var SEARCH_BOX = "ui-tag-selector-text-box";
+		var ADD_BUTTON = "ui-tag-selector-add-button-caption";
+		var TILE_INPUT = "ui-tile-selector-input";
+		var MARK = "--keyboard-focus";
+
+		// The selector whose "Add" was last reached by Tab, until the next pointer press.
+		var keyboardSelector = null;
+
+		function isMarkable(element)
+		{
+			return (
+				element instanceof Element
+				&& (
+					element.classList.contains(SEARCH_BOX)
+					|| element.classList.contains(ADD_BUTTON)
+					|| element.classList.contains(TILE_INPUT)
+				)
+				&& element.closest(CARD_SELECTOR) !== null
+			);
+		}
+
+		function isFocusedByTab()
+		{
+			var a11y = BX.UI && BX.UI.Accessibility;
+			if (!a11y || !a11y.FocusMonitor)
+			{
+				return false;
+			}
+
+			return a11y.FocusMonitor.Instance.getModalityTracker().getLastNavigationKey() === "Tab";
+		}
+
+		function onFocusIn(event)
+		{
+			var target = event.target;
+			if (!isMarkable(target))
+			{
+				return;
+			}
+
+			var byTab = isFocusedByTab();
+			if (target.classList.contains(ADD_BUTTON))
+			{
+				var selector = target.closest(SELECTOR_ROOT);
+				if (byTab)
+				{
+					keyboardSelector = selector;
+				}
+
+				target.classList.toggle(MARK, byTab || (selector !== null && selector === keyboardSelector));
+			}
+			else
+			{
+				target.classList.toggle(MARK, byTab);
+			}
+		}
+
+		function onFocusOut(event)
+		{
+			if (isMarkable(event.target))
+			{
+				event.target.classList.remove(MARK);
+			}
+		}
+
+		function onPointerDown(event)
+		{
+			keyboardSelector = null;
+
+			var focused = document.activeElement;
+			if (isMarkable(focused) && focused.contains(event.target))
+			{
+				focused.classList.remove(MARK);
+			}
+		}
+
+		document.addEventListener("focusin", onFocusIn, true);
+		document.addEventListener("focusout", onFocusOut, true);
+		document.addEventListener("pointerdown", onPointerDown, true);
+	})();
+}
 //endregion

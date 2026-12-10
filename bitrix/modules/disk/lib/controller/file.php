@@ -7,9 +7,13 @@ use Bitrix\Disk\Configuration;
 use Bitrix\Disk\Controller\Response\PreviewResponseBuilder;
 use Bitrix\Disk\Driver;
 use Bitrix\Disk\Infrastructure\Controller\HtmlViewerRefusalResponse;
-use Bitrix\Disk\Integration\Bitrix24Manager;
 use Bitrix\Disk\Internal\Command\BaseObject\CreateByContentCommand;
 use Bitrix\Disk\Internal\Service\HtmlViewerService;
+use Bitrix\Disk\Internal\Service\HtmlEditor\SessionService;
+use Bitrix\Disk\Internal\Service\HtmlEditor\SessionState;
+use Bitrix\Disk\Internal\Service\HtmlEditor\AiLockService;
+use Bitrix\Disk\Internal\Service\HtmlEditor\SourceResolver;
+use Bitrix\Disk\Internal\Service\HtmlEditor\StoredHtmlReader;
 use Bitrix\Disk\Internal\Service\MarkdownRenderService;
 use Bitrix\Disk\Internal\Service\TiffPreviewService;
 use Bitrix\Disk\Internals\Engine;
@@ -70,8 +74,176 @@ class File extends BaseObject
 		$configureActions['showTiffPreview']['+prefilters'][] = new Main\Engine\ActionFilter\HttpMethod([
 			Main\Engine\ActionFilter\HttpMethod::METHOD_GET,
 		]);
-
+		foreach ([
+			'acquireHtmlEditingSession',
+			'finishHtmlEditingSession',
+			'getHtmlAiLockState',
+		] as $actionName)
+		{
+			$configureActions[$actionName] = [
+				'-prefilters' => [Engine\ActionFilter\CheckReadPermission::class],
+				'+prefilters' => [new Main\Engine\ActionFilter\HttpMethod([
+					Main\Engine\ActionFilter\HttpMethod::METHOD_POST,
+				])],
+			];
+		}
 		return $configureActions;
+	}
+
+	public function acquireHtmlEditingSessionAction(
+		Disk\File $file,
+		?int $attachedObjectId = null,
+		?string $uniqueCode = null,
+	): ?array
+	{
+		$realFile = $file->getRealObject();
+		$shouldCheckUnifiedLink = $realFile instanceof Disk\File
+			&& $this->hasMatchingUniqueCode($realFile, $uniqueCode)
+		;
+		$sourceResult = (new SourceResolver())->resolve(
+			$file,
+			(int)$this->getCurrentUser()->getId(),
+			$attachedObjectId,
+			$shouldCheckUnifiedLink,
+		);
+		if (!$sourceResult->isSuccess())
+		{
+			$this->addErrors($sourceResult->getErrors());
+
+			return null;
+		}
+
+		$source = $sourceResult->getData();
+		/** @var Disk\File $realFile */
+		$realFile = $source['file'];
+		$result = (new SessionService())->acquire(
+			$realFile,
+			$source['securityContext'],
+			$source['attachedObject'],
+			$shouldCheckUnifiedLink,
+		);
+		if (!$result->isSuccess())
+		{
+			$this->addErrors($result->getErrors());
+
+			return null;
+		}
+
+		return [
+			'state' => $result->getData()['state']->toArray(),
+			'aiLock' => (new AiLockService())->getSnapshot((int)$realFile->getId()),
+		];
+	}
+
+	public function getHtmlAiLockStateAction(
+		Disk\File $file,
+		?int $attachedObjectId = null,
+		?string $uniqueCode = null,
+		?string $sessionHash = null,
+		bool $includeHistorySnapshot = false,
+	): ?array
+	{
+		$realFile = $file->getRealObject();
+		$shouldCheckUnifiedLink = $realFile instanceof Disk\File
+			&& $this->hasMatchingUniqueCode($realFile, $uniqueCode);
+		$source = (new SourceResolver())->resolve(
+			$file,
+			(int)$this->getCurrentUser()->getId(),
+			$attachedObjectId,
+			$shouldCheckUnifiedLink,
+		);
+		if (!$source->isSuccess())
+		{
+			$this->addErrors($source->getErrors());
+
+			return null;
+		}
+		$resolved = $source->getData();
+		$realFile = $resolved['file'];
+		if (!Configuration::isEnabledHtmlEditor())
+		{
+			$this->addError(new Main\Error('feature_disabled', 'feature_disabled'));
+
+			return null;
+		}
+		if (!Disk\Internal\Service\HtmlViewerPolicy::isViewableFile($realFile))
+		{
+			$this->addError(new Main\Error('unsupported_format', 'unsupported_format'));
+
+			return null;
+		}
+		$session = null;
+		if ($sessionHash !== null)
+		{
+			$state = (new SessionService())->getOwnedState(
+				$realFile, $resolved['securityContext'], $sessionHash, $attachedObjectId, $shouldCheckUnifiedLink,
+			);
+			if (!$state->isSuccess())
+			{
+				$this->addErrors($state->getErrors());
+
+				return null;
+			}
+			$session = $state->getData()['session'];
+		}
+		try
+		{
+			$aiLock = (new AiLockService())->getSnapshot((int)$realFile->getId());
+		}
+		catch (\Throwable $exception)
+		{
+			Main\Application::getInstance()->getExceptionHandler()->writeToLog($exception);
+			$this->addError(new Main\Error(AiLockService::ERROR_UNAVAILABLE, AiLockService::ERROR_UNAVAILABLE));
+
+			return null;
+		}
+
+		$response = ['aiLock' => $aiLock, 'session' => $session];
+		if ($includeHistorySnapshot && $aiLock === null && ($session['status'] ?? null) === SessionState::STATUS_ACTIVE)
+		{
+			$snapshot = (new StoredHtmlReader())->read($realFile)->getData();
+			if (isset($snapshot['meta']['diskVersionId']))
+			{
+				$response['historySnapshot'] = [
+					'diskVersionId' => $snapshot['meta']['diskVersionId'],
+					'expectedVersion' => substr(sha1($snapshot['content']), 0, 12),
+				];
+			}
+		}
+
+		return $response;
+	}
+
+	public function finishHtmlEditingSessionAction(Disk\File $file, string $sessionHash): ?array
+	{
+		$result = $this->finishHtmlSession($file, $sessionHash);
+
+		return $result?->getData();
+	}
+
+	private function finishHtmlSession(Disk\File $file, string $sessionHash): ?Main\Result
+	{
+		$realFile = $file->getRealObject();
+		$securityContext = $realFile instanceof Disk\File
+			? $realFile->getStorage()?->getSecurityContext((int)$this->getCurrentUser()->getId())
+			: null
+		;
+		if (!$realFile instanceof Disk\File || $securityContext === null)
+		{
+			$this->addError(new Main\Error('access_denied', 'access_denied'));
+
+			return null;
+		}
+
+		$result = (new SessionService())->finishOwned($realFile, $securityContext, $sessionHash);
+		if (!$result->isSuccess())
+		{
+			$this->addErrors($result->getErrors());
+
+			return null;
+		}
+
+		return $result;
 	}
 
 	public function getPrimaryAutoWiredParameter()
@@ -311,6 +483,14 @@ class File extends BaseObject
 		);
 	}
 
+	private function hasMatchingUniqueCode(Disk\File $file, ?string $uniqueCode): bool
+	{
+		return $uniqueCode !== null
+			&& $uniqueCode !== ''
+			&& hash_equals((string)$file->getUniqueCode(), $uniqueCode)
+		;
+	}
+
 	public function showMarkdownAction(Disk\File $file): ?array
 	{
 		if (!Configuration::isEnabledMarkdownViewer())
@@ -384,7 +564,11 @@ class File extends BaseObject
 		return $this->restore($file);
 	}
 
-	public function restoreFromVersionAction(Disk\File $file, Disk\Version $version)
+	public function restoreFromVersionAction(
+		Disk\File $file,
+		Disk\Version $version,
+		?string $expectedBaseVersion = null,
+	): ?array
 	{
 		$securityContext = $file->getStorage()->getCurrentUserSecurityContext();
 		if (!$file->canManageVersions($securityContext))
@@ -394,7 +578,7 @@ class File extends BaseObject
 			return null;
 		}
 
-		if (!$file->restoreFromVersion($version, $this->getCurrentUser()->getId()))
+		if (!$file->restoreFromVersion($version, $this->getCurrentUser()->getId(), $expectedBaseVersion))
 		{
 			$this->addErrors($file->getErrors());
 
@@ -406,13 +590,6 @@ class File extends BaseObject
 
 	public function generateExternalLinkAction(Disk\File $file)
 	{
-		if (!$this->checkExternalLinkFeature($file))
-		{
-			$this->addError(new Error('Could not generate external link. Feature is disabled by tarif.'));
-
-			return null;
-		}
-
 		return $this->generateExternalLink($file);
 	}
 

@@ -22,6 +22,7 @@ jn.define('more-menu/block/company/specialists', (require, exports, module) => {
 	const { PureComponent } = require('layout/pure-component');
 
 	const { getCardBorderColor } = require('more-menu/block/company/card-border');
+	const { CardHighlight } = require('more-menu/block/company/card-highlight');
 	const { SpecialistsInviteBox } = require('more-menu/block/company/specialists/src/invite-box');
 
 	const VISIBLE_ENTITY_COUNT = 3;
@@ -53,6 +54,8 @@ jn.define('more-menu/block/company/specialists', (require, exports, module) => {
 		 * @param {string} props.testId
 		 * @param {Function} [props.onRefresh] reloads the section after a successful invite
 		 * @param {Function} [props.onCardClick] the tile was tapped, whichever of its states drew it
+		 * @param {boolean} [props.highlighted] the section asks for the highlight, once and for good
+		 * @param {Function} [props.onHighlightComplete] the highlight is over, or is never going to run
 		 */
 		constructor(props)
 		{
@@ -62,6 +65,8 @@ jn.define('more-menu/block/company/specialists', (require, exports, module) => {
 				prefix: props.testId,
 			});
 
+			this.highlight = new CardHighlight();
+
 			this.openList = this.openList.bind(this);
 			this.openInvite = this.openInvite.bind(this);
 			this.handleInviteSuccess = this.handleInviteSuccess.bind(this);
@@ -69,18 +74,63 @@ jn.define('more-menu/block/company/specialists', (require, exports, module) => {
 			this.openListRequest = null;
 		}
 
+		componentDidMount()
+		{
+			if (this.props.highlighted)
+			{
+				this.highlight.play(this.props.onHighlightComplete);
+			}
+		}
+
+		componentWillUnmount()
+		{
+			this.highlight.stop();
+		}
+
 		render()
 		{
-			const { section } = this.props;
+			const { section, highlighted } = this.props;
 			if (!section)
 			{
 				return View({ style: { height: 0 } });
 			}
 
+			const tile = this.isPromoState() ? this.renderPromo() : this.renderSpecialists();
+
 			// JaNative keeps the previously rendered native views when a mounted component re-renders
 			// into null, so the card would stay on screen until the app restarts. An empty View gives
 			// the reconciliation something to replace - same reason as in SpecialistsList slots.
-			return (this.isPromoState() ? this.renderPromo() : this.renderSpecialists()) ?? View({ style: { height: 0 } });
+			if (!tile)
+			{
+				return View({ style: { height: 0 } });
+			}
+
+			return highlighted ? this.#renderHighlighted(tile) : tile;
+		}
+
+		/**
+		 * The ring of the highlight is a sibling of the tile and not a child of it: it lies over the
+		 * border of the tile, and a child would be drawn inside that border. The wrapper takes the place
+		 * of the tile in the row - the half-width slot of the pair of the partners - and the tile fills it.
+		 *
+		 * @param {object} tile
+		 * @return {object}
+		 */
+		#renderHighlighted(tile)
+		{
+			return View(
+				{
+					style: {
+						flexGrow: 1,
+						position: 'relative',
+					},
+				},
+				tile,
+				this.highlight.render({
+					testId: this.getTestId('highlight'),
+					borderRadius: Corner.XL.toNumber(),
+				}),
+			);
 		}
 
 		isPromoState()
@@ -378,6 +428,8 @@ jn.define('more-menu/block/company/specialists', (require, exports, module) => {
 		onRefresh: PropTypes.func,
 		// the row of the section listens to the tap; the menu mounting the tile hands no handler over
 		onCardClick: PropTypes.func,
+		highlighted: PropTypes.bool,
+		onHighlightComplete: PropTypes.func,
 	};
 
 	module.exports = { ImplementationSpecialists };

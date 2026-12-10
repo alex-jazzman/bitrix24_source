@@ -4,7 +4,7 @@
 jn.define('background/notifications/open-desktop', (require, exports, module) => {
 	const { BaseNotificationHandler } = require('background/notifications/base');
 	const { Loc } = require('loc');
-	const { AnalyticsEvent } = require('analytics');
+	const { campaignClickEvent } = require('background/notifications/campaign-analytics');
 	const { qrauth } = require('qrauth/utils');
 
 	const NOTIFICATION_EVENT = 'PushNotifications::OpenDesktop';
@@ -30,12 +30,9 @@ jn.define('background/notifications/open-desktop', (require, exports, module) =>
 			return SUBSCRIPTION_EVENT;
 		}
 
-		getAnalytics()
+		getAnalytics(message)
 		{
-			return new AnalyticsEvent()
-				.setEvent('push_mobile_1-8d_web')
-				.setCategory('1-8d')
-				.setTool('mobile');
+			return campaignClickEvent(message, 'push_mobile_1-8d_web', '1-8d');
 		}
 
 		static bindOpenDesktopEvent()

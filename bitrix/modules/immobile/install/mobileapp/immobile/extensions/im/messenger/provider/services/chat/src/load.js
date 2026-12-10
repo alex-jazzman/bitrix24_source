@@ -8,8 +8,9 @@ jn.define('im/messenger/provider/services/chat/load', (require, exports, module)
 
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { RestManager } = require('im/messenger/lib/rest-manager');
-	const { RestMethod, EventType, DialogType } = require('im/messenger/const');
+	const { RestMethod, EventType, DialogType, MessageStatus } = require('im/messenger/const');
 	const { ChatDataExtractor } = require('im/messenger/provider/services/lib/chat-data-extractor');
+	const { PinTailService } = require('im/messenger/provider/services/chat/pin-tail');
 	const { MessageService } = require('im/messenger/provider/services/message');
 	const { MessengerEmitter } = require('im/messenger/lib/emitter');
 	const { getLogger } = require('im/messenger/lib/logger');
@@ -18,6 +19,7 @@ jn.define('im/messenger/provider/services/chat/load', (require, exports, module)
 	const { MessageContextCreator } = require('im/messenger/provider/services/lib/message-context-creator');
 	const { StickerDataProvider } = require('im/messenger/provider/data');
 	const { CallManager } = require('im/messenger/lib/integration/callmobile/call-manager');
+	const { Feature } = require('im/messenger/lib/feature');
 
 	const logger = getLogger('dialog--chat-service');
 
@@ -34,6 +36,7 @@ jn.define('im/messenger/provider/services/chat/load', (require, exports, module)
 			this.store = serviceLocator.get('core').getStore();
 			this.restManager = new RestManager();
 			this.contextCreator = new MessageContextCreator();
+			this.pinTailService = new PinTailService();
 		}
 
 		async loadChatWithMessages(dialogId)
@@ -83,9 +86,10 @@ jn.define('im/messenger/provider/services/chat/load', (require, exports, module)
 
 		/**
 		 * @param {number} postId
+		 * @param {PerfPoint} [perfPoint] of the gesture that asked for the thread
 		 * @return {Promise<DialogId>}
 		 */
-		async loadCommentChatWithMessagesByPostId(postId)
+		async loadCommentChatWithMessagesByPostId(postId, perfPoint = null)
 		{
 			if (!Type.isNumber(postId) || postId <= 0)
 			{
@@ -102,7 +106,7 @@ jn.define('im/messenger/provider/services/chat/load', (require, exports, module)
 				ignoreMark: true, // TODO: remove when we support look later to start receiving messages from the flagged one
 			};
 
-			await this.requestChat(RestMethod.imV2ChatLoad, params);
+			await this.requestChat(RestMethod.imV2ChatLoad, params, perfPoint);
 
 			const dialog = this.store.getters['dialoguesModel/getByParentMessageId'](postId);
 			if (!dialog)
@@ -146,23 +150,35 @@ jn.define('im/messenger/provider/services/chat/load', (require, exports, module)
 				.catch((error) => logger.error(`${this.constructor.name}.restMemberEntitiesList.error:`, error));
 		}
 
-		async requestChat(actionName, params)
+		/**
+		 * @param {string} actionName
+		 * @param {object} params
+		 * @param {PerfPoint} [perfPoint] - splits the wait into the answer of the server and the
+		 *        write of the models it triggers
+		 */
+		async requestChat(actionName, params, perfPoint = null)
 		{
 			let { dialogId } = params;
 
 			logger.log('ChatLoadService.requestChat: request', actionName, params);
 
+			perfPoint?.startPoint('server-load');
 			const actionResult = await runAction(actionName, { data: params })
 				.catch((error) => {
+					perfPoint?.endPoint('server-load', { error: error?.message });
 					logger.error('ChatLoadService.requestChat.catch:', error);
 
 					throw error;
 				})
 			;
+			perfPoint?.endPoint('server-load');
 
 			logger.log('ChatLoadService.requestChat: response', actionName, params, actionResult);
 
-			const chatId = await this.updateModels(actionResult);
+			perfPoint?.startPoint('update-models');
+			const chatId = await this.updateModels(actionResult)
+				.finally(() => perfPoint?.endPoint('update-models'))
+			;
 
 			const { callInfo } = actionResult;
 			this.updateCallToken(callInfo.chatId, callInfo.token);
@@ -276,10 +292,7 @@ jn.define('im/messenger/provider/services/chat/load', (require, exports, module)
 					messages: sendingMessages,
 					clearCollection: true,
 				}),
-				this.store.dispatch('messagesModel/pinModel/setChatCollection', {
-					pins: extractor.getPins(),
-					messages: extractor.getPinnedMessages(),
-				}),
+				...this.getPinPromises(extractor),
 			];
 
 			await Promise.all([
@@ -293,8 +306,121 @@ jn.define('im/messenger/provider/services/chat/load', (require, exports, module)
 			]);
 
 			await Promise.all(messagesPromise);
+			await this.updateRecentMessageStatus(extractor);
+
+			// deliberately not awaited: the rest of a truncated pin block is read in the background
+			this.pinTailService.readIncompleteBlocks(extractor);
 
 			return extractor.getChatId();
+		}
+
+		/**
+		 * The loaded messages carry their read state, so the row of the chat list takes from them the status of its
+		 * last message and of its own message (a collab row). A load in context without these messages changes
+		 * nothing, and no row is created. A failure here must not fail the load of the chat.
+		 *
+		 * @param {ChatDataExtractor} extractor
+		 * @return {Promise<void>}
+		 */
+		async updateRecentMessageStatus(extractor)
+		{
+			try
+			{
+				const dialogId = extractor.getDialogId();
+				const recentItem = this.store.getters['recentModel/getById'](dialogId);
+				if (!recentItem)
+				{
+					return;
+				}
+
+				const rowMessageIds = new Set(
+					[recentItem.message?.id, recentItem.ownMessage?.id]
+						.map(Number)
+						.filter((id) => id > 0),
+				);
+				if (rowMessageIds.size === 0)
+				{
+					return;
+				}
+
+				const facts = extractor.getMessages()
+					.filter((message) => rowMessageIds.has(Number(message?.id)))
+					.map((message) => ({
+						id: dialogId,
+						messageId: Number(message.id),
+						status: message.viewedByOthers === true ? MessageStatus.delivered : MessageStatus.received,
+					}))
+				;
+				if (facts.length === 0)
+				{
+					return;
+				}
+
+				await this.store.dispatch('recentModel/updateMessageStatus', facts);
+			}
+			catch (error)
+			{
+				logger.error(`${this.constructor.name}.updateRecentMessageStatus.error:`, error);
+			}
+		}
+
+		/**
+		 * Both kinds of marks come from the same answer and are stored apart: the pins key keeps its
+		 * meaning of the shared set only (CONTRACT-DTO-02). Beside every set goes the completeness of
+		 * its block: the answer is capped by the controller limit, so in a chat over the pin ceiling
+		 * it arrives truncated, and until the rest is read the set must not be numbered.
+		 *
+		 * @param {ChatDataExtractor} extractor
+		 * @return {Array<Promise>}
+		 */
+		getPinPromises(extractor)
+		{
+			const chatId = extractor.getChatId();
+
+			const pinPromises = [
+				this.store.dispatch('messagesModel/pinModel/setChatCollection', {
+					pins: extractor.getPins(),
+					messages: extractor.getPinnedMessages(),
+				}),
+				this.store.dispatch('messagesModel/pinModel/setHasNextPage', {
+					chatId,
+					hasNextPage: extractor.hasNextPinsPage(),
+				}),
+			];
+
+			// boundary of the personal pin switch (CONTRACT-FEAT-01): with the flag down the personal
+			// set is not filled from the chat load answer at all
+			if (!Feature.isPersonalPinAvailable)
+			{
+				return pinPromises;
+			}
+
+			// An empty block empties the set of the chat, so an answer that carries no block at all
+			// (a server older than the client) must not reach the model: it says nothing about the
+			// marks of the chat, and neither the set raised from the local base nor its completeness
+			// may be overwritten by such an answer.
+			const personalPromises = extractor.hasPersonalPinsBlock()
+				? [
+					this.store.dispatch('messagesModel/personalPinModel/setChatCollection', {
+						chatId,
+						pins: extractor.getPersonalPins(),
+						messages: extractor.getPersonalPinnedMessages(),
+						// the writer of the local base takes rows off only by a set that covered the
+						// whole chat, so completeness goes with the set and not after it
+						hasNextPage: extractor.hasNextPersonalPinsPage(),
+					}),
+					this.store.dispatch('messagesModel/personalPinModel/setHasNextPage', {
+						chatId,
+						hasNextPage: extractor.hasNextPersonalPinsPage(),
+					}),
+				]
+				: []
+			;
+
+			return [
+				...pinPromises,
+				...personalPromises,
+			];
 		}
 
 		/**
@@ -372,10 +498,7 @@ jn.define('im/messenger/provider/services/chat/load', (require, exports, module)
 					messages: sendingMessages,
 					clearCollection: true,
 				}),
-				this.store.dispatch('messagesModel/pinModel/setChatCollection', {
-					pins: extractor.getPins(),
-					messages: extractor.getPinnedMessages(),
-				}),
+				...this.getPinPromises(extractor),
 			];
 
 			await Promise.all([
@@ -387,6 +510,9 @@ jn.define('im/messenger/provider/services/chat/load', (require, exports, module)
 			await Promise.all(messagesPromise);
 
 			await this.updateCounters([dialogData]);
+
+			// deliberately not awaited: the rest of a truncated pin block is read in the background
+			this.pinTailService.readIncompleteBlocks(extractor);
 
 			return extractor.getChatId();
 		}

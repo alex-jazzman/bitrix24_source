@@ -896,6 +896,15 @@
 			},
 			{
 				condition: [
+					new RegExp("/bi/settings/permissions/"),
+				],
+				options: {
+					cacheable: false,
+					customLeftBoundary: 0,
+				}
+			},
+			{
+				condition: [
 					new RegExp("/hr/structure"),
 				],
 				options: {
@@ -1508,6 +1517,15 @@
 			},
 			{
 				condition: [
+					new RegExp('^' + siteDir + 'stafftrack/check-in/', 'i'),
+				],
+				options: {
+					cacheable: false,
+					allowChangeHistory: false,
+				},
+			},
+			{
+				condition: [
 					/^\/bitrix\/components\/bitrix\/sign.document.list\/slider.php\?type=document&entity_id=\d+&apply_filter=Y/,
 				],
 				options: {
@@ -1642,6 +1660,34 @@
 			},
 			{
 				condition: [
+					new RegExp(
+						'^(?:https?://[^/]+)?/performan/perf-review/'
+						+ '(?:peer-approval|peer-reviews|history|calibration-session|campaign-history)/',
+						'i',
+					),
+				],
+				loader: 'default-loader',
+				handler(event, link)
+				{
+					event.preventDefault();
+
+					const openAsPage = function() {
+						window.location.assign(link.url);
+					};
+
+					BX.Runtime.loadExtension('performan.lib.review-link')
+						.then(function() {
+							const reviewLink = BX.Performan?.Lib?.ReviewLink;
+							if (!reviewLink || reviewLink.openUrl(link.url) === false)
+							{
+								openAsPage();
+							}
+						})
+						.catch(openAsPage);
+				},
+			},
+			{
+				condition: [
 					new RegExp('/performan/perf-review/(\\d+)/'),
 				],
 				loader: 'default-loader',
@@ -1677,75 +1723,112 @@
 			},
 			{
 				condition: [
-					new RegExp('^/performan/campaign/\\d+/', 'i'),
+					new RegExp(
+						'^(?:https?://[^/]+)?/performan/campaign/\\d+(?:/section/\\w+)?/?(?:[?#].*)?$',
+						'i',
+					),
 				],
 				loader: 'default-loader',
 				handler(event, link)
 				{
 					event.preventDefault();
 
-					const match = link.url.match(/\/performan\/campaign\/(\d+)(?:\/section\/(\w+))?\/?$/);
-					const campaignId = match[1];
-					const section = match[2];
-
-					if (campaignId) {
-						BX.Runtime.loadExtension('performan.application.perf-review.campaign')
-							.then(function() {
-								(new BX.Performan.Application.PerfReview.Campaign({
-									campaignId: parseInt(campaignId),
-									section: section
-								})).show();
-							});
-					}
-				},
-			},
-			{
-				condition: [
-					new RegExp('^/performan/campaign/relation/(\\d+)/edit/?$', 'i'),
-				],
-				loader: 'default-loader',
-				handler(event, link)
-				{
-					event.preventDefault();
-
-					const match = link.url.match(/\/performan\/campaign\/relation\/(\d+)\/edit\/?$/);
-					const relationId = match && match[1] ? parseInt(match[1], 10) : null;
-					if (!relationId)
+					const url = new URL(link.url, window.location.origin);
+					const match = url.pathname.match(/^\/performan\/campaign\/(\d+)(?:\/section\/(\w+))?\/?$/i);
+					const campaignId = match ? parseInt(match[1], 10) : 0;
+					if (!campaignId)
 					{
 						return;
 					}
 
-					BX.Runtime.loadExtension('performan.application.answer-card')
+					const params = {
+						campaignId,
+						section: match[2] || 'members',
+					};
+
+					const calibrationSessionId = parseInt(url.searchParams.get('calibrationSessionId'), 10);
+					if (calibrationSessionId > 0)
+					{
+						params.calibrationSessionId = calibrationSessionId;
+					}
+
+					const tab = url.searchParams.get('tab');
+					if (tab)
+					{
+						params.tab = tab;
+					}
+
+					BX.Runtime.loadExtension('performan.application.perf-review.campaign')
 						.then(function() {
-							BX.Performan.Application.AnswerCard.showInstance({
-								relationId: relationId,
-								mode: 'fill',
-							});
+							(new BX.Performan.Application.PerfReview.Campaign(params)).show();
 						});
 				},
 			},
 			{
 				condition: [
-					new RegExp('^/performan/perf-review/relation/(\\d+)/?$', 'i'),
+					new RegExp('^(?:https?://[^/]+)?/performan/campaign/relation/(\\d+)/edit/?(?:[?#].*)?$', 'i'),
 				],
 				loader: 'default-loader',
 				handler(event, link)
 				{
 					event.preventDefault();
 
-					const match = link.url.match(/\/performan\/perf-review\/relation\/(\d+)\/?$/);
-					const relationId = match && match[1] ? parseInt(match[1], 10) : null;
+					const url = new URL(link.url, window.location.origin);
+					const match = url.pathname.match(/\/performan\/campaign\/relation\/(\d+)\/edit\/?$/i);
+					const relationId = match ? parseInt(match[1], 10) : 0;
 					if (!relationId)
 					{
 						return;
 					}
 
+					const options = {
+						relationId,
+						mode: 'fill',
+					};
+
+					const tab = url.searchParams.get('tab');
+					if (tab)
+					{
+						options.tab = tab;
+					}
+
 					BX.Runtime.loadExtension('performan.application.answer-card')
 						.then(function() {
-							BX.Performan.Application.AnswerCard.showInstance({
-								relationId: relationId,
-								mode: 'view',
-							});
+							BX.Performan.Application.AnswerCard.showInstance(options);
+						});
+				},
+			},
+			{
+				condition: [
+					new RegExp('^(?:https?://[^/]+)?/performan/perf-review/relation/(\\d+)/?(?:[?#].*)?$', 'i'),
+				],
+				loader: 'default-loader',
+				handler(event, link)
+				{
+					event.preventDefault();
+
+					const url = new URL(link.url, window.location.origin);
+					const match = url.pathname.match(/\/performan\/perf-review\/relation\/(\d+)\/?$/i);
+					const relationId = match ? parseInt(match[1], 10) : 0;
+					if (!relationId)
+					{
+						return;
+					}
+
+					const options = {
+						relationId,
+						mode: 'view',
+					};
+
+					const tab = url.searchParams.get('tab');
+					if (tab)
+					{
+						options.tab = tab;
+					}
+
+					BX.Runtime.loadExtension('performan.application.answer-card')
+						.then(function() {
+							BX.Performan.Application.AnswerCard.showInstance(options);
 						});
 				},
 			},

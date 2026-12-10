@@ -1,75 +1,116 @@
 import { ajax, Type } from 'main.core';
 
-import { type TabConfig } from './catalog';
-import { CatalogState, type CatalogStateValue } from './components/popup-state-dropdown';
+import {
+	type CatalogNavigationKey,
+	type CatalogOverview,
+	type CatalogSelection,
+	type TabConfig,
+} from './catalog';
+import { type CatalogItem, CatalogItemStore, normalizeCount } from './catalog-item-store';
 
-export type CatalogItem = {
-	id: number,
-	title: string,
-	description: string | null,
-	isDescriptionDefault: boolean,
-	iconUrl: string | null,
-	editUrl: string | null,
-	viewUrl: string | null,
-	externalId: string | null,
-	color: string | null,
-	counter: number | null,
-	isPinned: boolean,
-	isHidden: boolean,
-	isFavorite: boolean,
-	isMine: boolean,
-	isPublished: boolean,
-	isNew: boolean,
-	// set on the client when the item is opened from the catalog; the badge reads it, the
-	// New slice does not
-	isOpened?: boolean,
-	canShare: boolean,
-	ownerId: number,
-	ownerName: string | null,
-	kind: string,
-	chatId: number | null,
-	appChatId: number | null,
-	appChatAccessible: boolean,
-	appChatCreatable: boolean,
-	appChatWritingAllowed: boolean | null,
+export type { CatalogItem } from './catalog-item-store';
+export { normalizeCount };
+
+export type CatalogSelectionResponse = {
+	items: Array<mixed>,
+	nextCursor: string | null,
+	total: number | null,
 };
 
-type ActionOptions = {
-	data: { [string]: any },
-	navigation?: {
-		page: number,
-		size: number,
-	},
+export type CatalogLoadError = { code: string, message: string };
+export type CatalogRequestError = {
+	errors?: Array<{ code?: string, message?: string }>,
+	code?: string,
+	message?: string,
+};
+export type CatalogActionContext = { tab: TabConfig, archive: boolean };
+export type CatalogItemAction = { itemId: number, isHidden: boolean, isPinned?: boolean };
+export type CatalogItemActionCallbacks = {
+	onItemActionPending?: (action: CatalogItemAction) => void,
+	onItemActionCommitted?: (action: CatalogItemAction) => void,
+	onItemActionError?: (action: CatalogItemAction, error: CatalogRequestError) => void,
 };
 
+export type CatalogListGroup = {
+	key: CatalogSelection,
+	controller: TabController,
+	items: Array<CatalogItem>,
+	loading: boolean,
+	loaded: boolean,
+	error: CatalogLoadError | null,
+	nextCursor: string | null,
+	total: number | null,
+	actionContext: CatalogActionContext,
+};
+
+export type CatalogListState = {
+	selectedKey: CatalogNavigationKey,
+	query: string,
+	groups: Array<CatalogListGroup>,
+	overview: CatalogOverview,
+	overviewLoading: boolean,
+	overviewError: CatalogLoadError | null,
+	scrollRevision: number,
+	scrollReason: 'open' | 'navigation' | 'query',
+};
+
+// the server clamps the discovery page limit to the same bound
+const DISCOVERY_MAX_LIMIT = 200;
+
+export const CATALOG_SELECTIONS: Set<CatalogSelection> = new Set([
+	'all', 'mine', 'favorite', 'archive', 'department', 'new', 'popular', 'search', 'search_archive',
+]);
+
+const ARCHIVE_SELECTIONS: Set<CatalogSelection> = new Set(['archive', 'search_archive']);
+
+// the size of a page the web asks a selection for: its page size within the server bound
+export function discoveryPageLimit(pageSize: mixed): number
+{
+	return Math.min(DISCOVERY_MAX_LIMIT, Math.max(1, normalizeCount(pageSize)));
+}
+
+export function normalizeError(error: CatalogRequestError): CatalogLoadError
+{
+	const errors = Type.isArray(error?.errors) ? error.errors : [];
+	const firstError = errors.find((entry) => ['CATALOG_UNAVAILABLE', 'ACCESS_DENIED'].includes(entry?.code))
+		?? errors[0] ?? error
+	;
+
+	return {
+		code: Type.isStringFilled(firstError?.code) ? firstError.code : 'LOAD_FAILED',
+		message: Type.isString(firstError?.message) ? firstError.message : '',
+	};
+}
+
+/**
+ * One server selection: the ordered item keys and the cursor of the loaded range. The items
+ * themselves live in the shared CatalogItemStore, which every page read writes into.
+ */
 export class TabController
 {
 	#config: TabConfig;
 	#pageSize: number;
-	#items: Array<CatalogItem> = [];
-	#pendingFavorites: Map<number, { request: Promise<void> | null, desired: boolean, settledAtLoad: number | null }> = new Map();
-	#loadSequence: number = 0;
-	#offset: number = 0;
+	#store: CatalogItemStore;
+	#ownsStore: boolean;
+	#keys: Array<number> = [];
+	#resolved: { keys: Array<number>, items: Array<CatalogItem> } | null = null;
+
 	#hasMore: boolean = true;
 	#loaded: boolean = false;
 	#loading: boolean = false;
-	#failed: boolean = false;
 	#generation: number = 0;
 	#query: string = '';
-	#state: CatalogStateValue = CatalogState.Active;
-	#viewSession: number | null = null;
-	#newAppsCount: number | null = null;
-	#openedIds: Set<number> = new Set();
+	#nextCursor: string | null = null;
+	#total: number | null = null;
+	#error: CatalogLoadError | null = null;
+	#needsRefresh: boolean = false;
 
-	constructor(config: TabConfig, pageSize: number)
+	constructor(config: TabConfig, pageSize: number, store: CatalogItemStore | null = null)
 	{
 		this.#config = config;
 		this.#pageSize = pageSize;
-	}
-
-	isStub(): boolean
-	{
-		return this.#config.action === null;
+		this.#ownsStore = store === null;
+		this.#store = store ?? new CatalogItemStore();
 	}
 
 	getConfig(): TabConfig
@@ -77,32 +118,59 @@ export class TabController
 		return this.#config;
 	}
 
-	resortForPin(itemId: number): void
+	getActionContext(): CatalogActionContext
 	{
-		const idx = this.#items.findIndex((row) => row.id === itemId);
-		if (idx < 0)
+		return { tab: this.#config, archive: this.#isArchive() };
+	}
+
+	#isArchive(): boolean
+	{
+		return ARCHIVE_SELECTIONS.has(this.#config.selection);
+	}
+
+	getNextCursor(): string | null
+	{
+		return this.#nextCursor;
+	}
+
+	getTotal(): number | null
+	{
+		return this.#total;
+	}
+
+	getError(): CatalogLoadError | null
+	{
+		return this.#error;
+	}
+
+	cancelPendingLoad(): void
+	{
+		this.#generation += 1;
+		this.#loading = false;
+	}
+
+	removeItem(itemId: number): void
+	{
+		this.#keys = this.#keys.filter((key) => key !== itemId);
+	}
+
+	retry(): Promise<void>
+	{
+		this.#error = null;
+
+		return this.loadNext();
+	}
+
+	/**
+	 * The archive mark of an item has changed: it leaves the selection whose side of the
+	 * archive it no longer belongs to.
+	 */
+	applyHiddenState(action: CatalogItemAction): void
+	{
+		if (action.isHidden !== this.#isArchive())
 		{
-			return;
+			this.removeItem(action.itemId);
 		}
-
-		const [picked] = this.#items.splice(idx, 1);
-
-		if (picked.isPinned)
-		{
-			this.#items.unshift(picked);
-
-			return;
-		}
-
-		const firstUnpinned = this.#items.findIndex((row) => !row.isPinned);
-		if (firstUnpinned < 0)
-		{
-			this.#items.push(picked);
-
-			return;
-		}
-
-		this.#items.splice(firstUnpinned, 0, picked);
 	}
 
 	isLoading(): boolean
@@ -112,173 +180,42 @@ export class TabController
 
 	isLoaded(): boolean
 	{
-		return this.#loaded;
-	}
-
-	hasFailed(): boolean
-	{
-		return this.#failed;
-	}
-
-	countNewItems(): number
-	{
-		return this.#items.filter((item) => item.isNew).length;
-	}
-
-	/**
-	 * The New slice is a subset of the Active listing: when everything the server counted is
-	 * already loaded, switching to it is a filter change and not another round to the server.
-	 * Paging is over by definition: there is nothing new left beyond what is in hand.
-	 */
-	switchToLoadedNewSlice(): void
-	{
-		this.#state = CatalogState.New;
-		this.#hasMore = false;
+		return this.#loaded && !this.#needsRefresh;
 	}
 
 	getItems(): Array<CatalogItem>
 	{
-		return this.#items.filter((item) => this.#matchesState(item));
-	}
+		if (this.#resolved?.keys !== this.#keys)
+		{
+			this.#resolved = { keys: this.#keys, items: this.#store.resolve(this.#keys) };
+		}
 
-	getState(): CatalogStateValue
-	{
-		return this.#state;
-	}
-
-	setState(state: CatalogStateValue): void
-	{
-		// The view session belongs to the whole catalog session, not to a load cycle or to a
-		// slice: dropping it here would restart the session on the way back to New and put
-		// the apps just shown in another slice into it.
-		this.#state = state;
-	}
-
-	getNewAppsCount(): number | null
-	{
-		return this.#newAppsCount;
-	}
-
-	reset(): void
-	{
-		this.#reset();
+		return this.#resolved.items;
 	}
 
 	/**
-	 * The badge of an opened app must stay off for the rest of the catalog session, but the
-	 * item itself does not survive it: a slice change resets the list and a refresh replaces
-	 * it with server copies, and the server keeps reporting the app as new until the session
-	 * ends. So the ids live on the controller and outlive both.
+	 * The catalog session is over. Everything the session owns goes with it: the loaded list
+	 * with its query, so the next opening loads the list anew instead of rendering what is
+	 * left in memory.
 	 */
-	markOpened(itemId: number): void
+	endSession(): void
 	{
-		if (!Number.isInteger(itemId) || itemId <= 0)
-		{
-			return;
-		}
-
-		this.#openedIds.add(itemId);
-
-		const item = this.#items.find((row) => row.id === itemId);
-		if (item)
-		{
-			item.isOpened = true;
-		}
-	}
-
-	/**
-	 * The catalog session is over. Everything the session owns goes with it: the view
-	 * session, so the next opening asks the server for a fresh one instead of holding the
-	 * apps it has already shown in the New slice, and the loaded list with its query, so
-	 * the next opening loads the list anew instead of rendering what is left in memory.
-	 */
-	endViewSession(): void
-	{
-		this.#viewSession = null;
 		this.#query = '';
-		this.#openedIds.clear();
 		this.#reset();
-	}
-
-	#matchesState(item: CatalogItem): boolean
-	{
-		if (this.#state === CatalogState.Hidden)
+		if (this.#ownsStore)
 		{
-			return item.isHidden;
+			this.#store.clear();
 		}
-
-		if (this.#state === CatalogState.All)
-		{
-			return true;
-		}
-
-		if (this.#state === CatalogState.New)
-		{
-			return item.isNew;
-		}
-
-		if (this.#state === CatalogState.Favorite)
-		{
-			return item.isFavorite || this.#pendingFavorites.get(item.id)?.request != null;
-		}
-
-		return !item.isHidden;
-	}
-
-	getPendingFavorite(itemId: number): Promise<void> | null
-	{
-		return this.#pendingFavorites.get(itemId)?.request ?? null;
-	}
-
-	trackPendingFavorite(itemId: number, request: Promise<void>, desired: boolean): void
-	{
-		this.#pendingFavorites.set(itemId, { request, desired, settledAtLoad: null });
-	}
-
-	settlePendingFavorite(itemId: number, value: boolean): void
-	{
-		this.#pendingFavorites.set(itemId, {
-			request: null,
-			desired: value,
-			settledAtLoad: this.#loadSequence,
-		});
-
-		const item = this.#items.find((row) => row.id === itemId);
-		if (item)
-		{
-			item.isFavorite = value;
-		}
-	}
-
-	#dropSettledFavorites(sequence: number): void
-	{
-		for (const [itemId, pending] of this.#pendingFavorites)
-		{
-			if (pending.settledAtLoad !== null && pending.settledAtLoad < sequence)
-			{
-				this.#pendingFavorites.delete(itemId);
-			}
-		}
-	}
-
-	hasItem(itemId: number): boolean
-	{
-		return this.#items.some((row) => row.id === itemId);
-	}
-
-	hasQuery(): boolean
-	{
-		return this.#query !== '';
 	}
 
 	shouldLoadMore(): boolean
 	{
-		if (this.isStub() || this.#loading)
+		if (this.#loading || this.#error !== null)
 		{
 			return false;
 		}
 
-		return !this.#loaded || this.#hasMore;
+		return !this.isLoaded() || this.#hasMore;
 	}
 
 	// whether the listing in hand is the whole thing, regardless of a load being in flight
@@ -299,127 +236,62 @@ export class TabController
 
 	async loadNext(): Promise<void>
 	{
-		if (this.isStub() || this.#loading || (this.#loaded && !this.#hasMore))
-		{
-			return;
-		}
-
-		this.#loading = true;
-		this.#failed = false;
-		const generation = this.#generation;
-		const sequence = ++this.#loadSequence;
-		try
-		{
-			const actionOptions = this.#config.paginated === false
-				? { data: this.#buildData() }
-				: this.#buildPagedActionOptions();
-
-			const sentSession = actionOptions.data?.viewSession ?? null;
-			const response = await ajax.runAction(this.#config.action, actionOptions);
-
-			if (generation !== this.#generation)
-			{
-				return;
-			}
-
-			this.#rememberViewSession(response?.data?.viewSession, sentSession);
-			this.#rememberNewAppsCount(response?.data?.newAppsCount);
-			this.#dropSettledFavorites(sequence);
-
-			const rawItems = response?.data?.items ?? [];
-			const newItems = rawItems.map((raw: any) => this.#mapItem(raw));
-
-			this.#appendPage(newItems);
-
-			if (this.#config.paginated === false)
-			{
-				this.#hasMore = false;
-			}
-			else
-			{
-				this.#offset = this.#resolveNextOffset(response?.data?.pagination, newItems.length);
-				this.#hasMore = this.#resolveHasMore(response?.data?.pagination, newItems.length);
-			}
-
-			this.#loaded = true;
-		}
-		catch (error)
-		{
-			if (generation === this.#generation)
-			{
-				this.#failed = true;
-			}
-
-			throw error;
-		}
-		finally
-		{
-			if (generation === this.#generation)
-			{
-				this.#loading = false;
-			}
-		}
+		await this.#loadDiscoveryPage(this.#needsRefresh);
 	}
 
-	async refresh(): Promise<boolean>
+	/**
+	 * The first page of the selection came with another answer, read under the given token.
+	 * It is taken as a page of its own only while the selection has neither read nor started
+	 * reading anything: a read in flight or done keeps its result.
+	 */
+	applyFirstPage(page: mixed, readToken: number): boolean
 	{
-		if (this.isStub())
+		if (this.#loaded || this.#loading || this.#error !== null)
 		{
 			return false;
 		}
 
-		const generation = ++this.#generation;
-		const sequence = ++this.#loadSequence;
+		this.#applyDiscoveryPage({ data: page }, true, readToken);
+
+		return true;
+	}
+
+	async refresh(): Promise<boolean>
+	{
+		this.cancelPendingLoad();
+		this.#needsRefresh = true;
+
+		return this.#loadDiscoveryPage(true);
+	}
+
+	async #loadDiscoveryPage(replace: boolean = false): Promise<boolean>
+	{
+		if (this.#loading || (!replace && this.#loaded && !this.#hasMore))
+		{
+			return false;
+		}
+
 		this.#loading = true;
-		this.#failed = false;
+		this.#error = null;
+		const generation = this.#generation;
+		const readToken = this.#store.beginRead();
 		try
 		{
-			const size = Math.max(this.#getPageSize(), this.#items.length);
-			const actionOptions = this.#config.paginated === false
-				? { data: this.#buildData() }
-				: { data: this.#buildData(), navigation: { page: 1, size } };
-
-			const sentSession = actionOptions.data?.viewSession ?? null;
-			const response = await ajax.runAction(this.#config.action, actionOptions);
-
-			if (generation !== this.#generation)
+			const page = await this.#requestDiscoveryRange(replace, generation);
+			if (page === null || generation !== this.#generation)
 			{
 				return false;
 			}
-
-			this.#rememberViewSession(response?.data?.viewSession, sentSession);
-			this.#rememberNewAppsCount(response?.data?.newAppsCount);
-
-			const rawItems = response?.data?.items ?? [];
-			this.#dropSettledFavorites(sequence);
-			this.#items = this.#dedupePage(rawItems.map((raw: any) => this.#mapItem(raw)));
-
-			if (this.#config.paginated === false)
-			{
-				this.#offset = 0;
-				this.#hasMore = false;
-			}
-			else
-			{
-				// the server has served rawItems.length rows: paging moves by what it sent,
-				// not by what is left after the duplicates are dropped
-				this.#offset = this.#resolveNextOffset(response?.data?.pagination, rawItems.length);
-				this.#hasMore = this.#resolveHasMore(response?.data?.pagination, rawItems.length);
-			}
-
-			this.#loaded = true;
+			this.#applyDiscoveryPage(page.response, page.replaceItems, readToken);
 
 			return true;
 		}
 		catch (error)
 		{
-			const hasNothingToShow = !this.#loaded;
-			if (generation === this.#generation && hasNothingToShow)
+			if (generation === this.#generation)
 			{
-				this.#failed = true;
+				this.#error = normalizeError(error);
 			}
-
-			console.error('[vibecodeconnector.catalog] failed to refresh tab', this.#config.id, error);
 
 			return false;
 		}
@@ -432,274 +304,136 @@ export class TabController
 		}
 	}
 
-	/**
-	 * Opening an app moves it in the server order, so a page loaded afterwards can bring an
-	 * item the previous pages already had. The fresh copy wins - it carries the current pin,
-	 * counter and novelty, but keeps its place in the list and the flags the client owns.
-	 */
-	#appendPage(newItems: Array<CatalogItem>): void
+	async #requestDiscoveryRange(replace: boolean, generation: number): Promise<{
+		response: { data?: CatalogSelectionResponse },
+		replaceItems: boolean,
+	} | null>
 	{
-		const positions = new Map();
-
-		this.#items.forEach((item, index) => {
-			// an item without an id is an anomaly of the response, not a duplicate of another
-			if (item.id > 0)
-			{
-				positions.set(item.id, index);
-			}
-		});
-
-		const appended = [];
-		const appendedIds = new Set();
-
-		for (const item of newItems)
+		let replaceItems = replace;
+		let cursor = replaceItems ? null : this.#nextCursor;
+		const targetCount = Math.max(this.#getDiscoveryLimit(), this.#keys.length);
+		let rawItems = [];
+		let restarted = false;
+		while (true)
 		{
-			if (item.id > 0 && appendedIds.has(item.id))
+			let response: { data?: CatalogSelectionResponse } | null = null;
+			try
 			{
-				continue;
+				const limit = replaceItems
+					? Math.min(DISCOVERY_MAX_LIMIT, targetCount - rawItems.length)
+					: this.#getDiscoveryLimit();
+				// eslint-disable-next-line no-await-in-loop -- Each page depends on the previous cursor.
+				response = await this.#requestDiscoveryPage(cursor, limit);
 			}
-
-			const position = item.id > 0 ? positions.get(item.id) : undefined;
-
-			if (position === undefined)
+			catch (error)
 			{
-				appended.push(item);
-
-				if (item.id > 0)
+				if (
+					generation !== this.#generation || cursor === null
+					|| restarted || normalizeError(error).code !== 'INVALID_CURSOR'
+				)
 				{
-					appendedIds.add(item.id);
+					throw error;
 				}
 
+				cursor = null;
+				replaceItems = true;
+				rawItems = [];
+				restarted = true;
 				continue;
 			}
 
-			const loaded = this.#items[position];
-
-			this.#items[position] = { ...item, isOpened: loaded.isOpened === true ? true : item.isOpened };
-		}
-
-		this.#items = [...this.#items, ...appended];
-	}
-
-	#dedupePage(items: Array<CatalogItem>): Array<CatalogItem>
-	{
-		const seen = new Set();
-
-		// an item without an id is an anomaly of the response, not a duplicate of another
-		return items.filter((item) => {
-			if (item.id <= 0 || !seen.has(item.id))
+			if (generation !== this.#generation)
 			{
-				seen.add(item.id);
-
-				return true;
+				return null;
 			}
 
-			return false;
+			const page = this.#normalizeDiscoveryPage(response);
+			rawItems.push(...page.items);
+			cursor = page.nextCursor;
+			if (!replaceItems || rawItems.length >= targetCount || cursor === null)
+			{
+				return { response: { data: { ...page, items: rawItems } }, replaceItems };
+			}
+		}
+	}
+
+	#normalizeDiscoveryPage(response: { data?: CatalogSelectionResponse } | null): CatalogSelectionResponse
+	{
+		return {
+			items: Type.isArray(response?.data?.items) ? response.data.items : [],
+			nextCursor: Type.isStringFilled(response?.data?.nextCursor) ? response.data.nextCursor : null,
+			total: Number.isInteger(response?.data?.total) && response.data.total >= 0 ? response.data.total : null,
+		};
+	}
+
+	#applyDiscoveryPage(
+		response: { data?: CatalogSelectionResponse },
+		replaceItems: boolean,
+		readToken: number,
+	): void
+	{
+		const page = this.#normalizeDiscoveryPage(response);
+		const keys = this.#store.writeServerItems(page.items, readToken);
+		if (replaceItems)
+		{
+			this.#keys = keys;
+		}
+		else
+		{
+			this.#appendPage(keys);
+		}
+
+		this.#nextCursor = page.nextCursor;
+		this.#total = page.total;
+		this.#hasMore = this.#nextCursor !== null;
+		this.#loaded = true;
+		this.#needsRefresh = false;
+	}
+
+	#getDiscoveryLimit(): number
+	{
+		return discoveryPageLimit(this.#pageSize);
+	}
+
+	#requestDiscoveryPage(cursor: string | null, limit: number): Promise<{ data?: CatalogSelectionResponse }>
+	{
+		const previewUserId = this.#config.extraData?.previewUserId;
+
+		return ajax.runAction(this.#config.action, {
+			method: 'POST',
+			data: {
+				selection: this.#config.selection,
+				q: this.#query,
+				cursor,
+				limit,
+				// paging goes by the cursor and the web shows no total, so the server skips counting it
+				withTotal: false,
+				...(Number.isInteger(previewUserId) && previewUserId > 0 ? { previewUserId } : {}),
+			},
 		});
+	}
+
+	/**
+	 * Opening an app moves it in the server order, so a page loaded afterwards can bring an
+	 * item the previous pages already had. The store has taken its fresh data; the item keeps
+	 * its place in the list.
+	 */
+	#appendPage(keys: Array<number>): void
+	{
+		const loaded = new Set(this.#keys);
+		this.#keys = [...this.#keys, ...keys.filter((key) => !loaded.has(key))];
 	}
 
 	#reset(): void
 	{
-		this.#failed = false;
-		this.#items = [];
-		this.#offset = 0;
+		this.#nextCursor = null;
+		this.#total = null;
+		this.#error = null;
+		this.#needsRefresh = false;
+		this.#keys = [];
 		this.#hasMore = true;
 		this.#loaded = false;
 		this.#loading = false;
 		this.#generation += 1;
-	}
-
-	#rememberViewSession(value: mixed, sentSession: number | null): void
-	{
-		if (!Number.isInteger(value) || value <= 0)
-		{
-			return;
-		}
-
-		// A stamp we sent has been judged by the server: answering with another one means
-		// ours is no longer accepted, so its value wins. An unsolicited stamp only fills an
-		// empty slot - the listing that starts the session carries one whatever slice it
-		// serves, while a later slice must not restart the session under the user.
-		if (sentSession !== null || this.#viewSession === null)
-		{
-			this.#viewSession = value;
-		}
-	}
-
-	#rememberNewAppsCount(value: mixed): void
-	{
-		if (Number.isInteger(value) && value >= 0)
-		{
-			this.#newAppsCount = value;
-		}
-	}
-
-	#buildData(): { [string]: any }
-	{
-		const data = { ...this.#config.extraData, state: this.#state };
-		if (this.#query !== '')
-		{
-			data.q = this.#query;
-		}
-
-		if (this.#state === CatalogState.New && this.#viewSession !== null)
-		{
-			data.viewSession = this.#viewSession;
-		}
-
-		return data;
-	}
-
-	#buildPagedActionOptions(): ActionOptions
-	{
-		const pageSize = this.#getPageSize();
-
-		return {
-			data: this.#buildData(),
-			navigation: {
-				page: Math.floor(this.#offset / pageSize) + 1,
-				size: pageSize,
-			},
-		};
-	}
-
-	#resolveNextOffset(pagination: mixed, loadedItemsCount: number): number
-	{
-		if (!Type.isPlainObject(pagination))
-		{
-			return this.#offset + loadedItemsCount;
-		}
-
-		const responseOffset = this.#normalizeInteger(pagination.offset);
-
-		return responseOffset + loadedItemsCount;
-	}
-
-	#resolveHasMore(pagination: mixed, loadedItemsCount: number): boolean
-	{
-		if (Type.isPlainObject(pagination) && Type.isBoolean(pagination.hasNext))
-		{
-			return pagination.hasNext;
-		}
-
-		return loadedItemsCount >= this.#getPageSize();
-	}
-
-	#normalizeInteger(value: mixed): number
-	{
-		if (Type.isNumber(value))
-		{
-			return Math.max(0, value);
-		}
-
-		if (Type.isString(value))
-		{
-			const parsed = Number.parseInt(value, 10);
-
-			return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-		}
-
-		return 0;
-	}
-
-	#getPageSize(): number
-	{
-		return Math.max(1, this.#pageSize);
-	}
-
-	#mapItem(raw: any): CatalogItem
-	{
-		const id = Type.isNumber(raw?.id) ? raw.id : Number.parseInt(raw?.id, 10) || 0;
-
-		return {
-			id,
-			isOpened: this.#openedIds.has(id),
-			title: Type.isString(raw?.title) ? raw.title : '',
-			description: Type.isString(raw?.description) ? raw.description : null,
-			isDescriptionDefault: Boolean(raw?.isDescriptionDefault),
-			iconUrl: Type.isString(raw?.iconUrl) ? raw.iconUrl : null,
-			editUrl: this.#normalizeUrl(raw?.editUrl ?? raw?.EDIT_URL),
-			viewUrl: this.#normalizeUrl(raw?.viewUrl ?? raw?.VIEW_URL),
-			externalId: Type.isString(raw?.externalId) ? raw.externalId : null,
-			color: this.#normalizeColor(raw?.color ?? raw?.COLOR),
-			counter: Type.isNumber(raw?.counter) ? raw.counter : null,
-			isPinned: Boolean(raw?.isPinned),
-			isHidden: Boolean(raw?.isHidden),
-			isFavorite: this.#pendingFavorites.get(id)?.desired ?? Boolean(raw?.isFavorite),
-			isMine: Boolean(raw?.isMine),
-			isPublished: Boolean(raw?.isPublished),
-			isNew: Boolean(raw?.isNew),
-			canShare: Type.isBoolean(raw?.canShare) ? raw.canShare : false,
-			ownerId: Type.isNumber(raw?.ownerId) ? raw.ownerId : Number.parseInt(raw?.ownerId, 10) || 0,
-			ownerName: Type.isStringFilled(raw?.ownerName) ? raw.ownerName : null,
-			kind: Type.isString(raw?.kind) ? raw.kind : '',
-			chatId: this.#normalizeChatId(raw?.chatId),
-			appChatId: this.#normalizeChatId(raw?.appChatId),
-			appChatAccessible: Boolean(raw?.appChatAccessible),
-			appChatCreatable: Boolean(raw?.appChatCreatable),
-			appChatWritingAllowed: Type.isBoolean(raw?.appChatWritingAllowed) ? raw.appChatWritingAllowed : null,
-		};
-	}
-
-	#normalizeChatId(value: mixed): number | null
-	{
-		if (Type.isNumber(value) && value > 0)
-		{
-			return value;
-		}
-
-		if (Type.isString(value))
-		{
-			const parsed = Number.parseInt(value, 10);
-
-			return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
-		}
-
-		return null;
-	}
-
-	#normalizeColor(value: mixed): string | null
-	{
-		if (!Type.isString(value))
-		{
-			return null;
-		}
-
-		return /^#[\dA-Fa-f]{6}$/.test(value) ? value : null;
-	}
-
-	#normalizeUrl(value: mixed): string | null
-	{
-		if (!Type.isString(value))
-		{
-			return null;
-		}
-
-		const normalized = value.trim();
-		if (normalized === '')
-		{
-			return null;
-		}
-
-		if (normalized.startsWith('//'))
-		{
-			return null;
-		}
-
-		if (!/^[A-Za-z][\d+.A-Za-z-]*:/.test(normalized))
-		{
-			return normalized.startsWith('/') ? normalized : null;
-		}
-
-		try
-		{
-			const url = new URL(normalized);
-
-			return ['http:', 'https:'].includes(url.protocol) ? normalized : null;
-		}
-		catch
-		{
-			return null;
-		}
 	}
 }

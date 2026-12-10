@@ -10,6 +10,10 @@
 	var Page = BX.Sender.Page;
 	var Helper = BX.Sender.Helper;
 
+	// How long the form waits for the notification of a finished build before it gives up waiting:
+	// ten minutes, sixty ticks of the build agent and well past any build seen on a stand.
+	var REFRESH_WAIT_TIMEOUT = 10 * 60 * 1000;
+
 
 	/**
 	 * Form.
@@ -151,6 +155,17 @@
 		this.pathToContactImport = params.pathToContactImport || '';
 		this.segmentTile = params.segmentTile || {};
 		this.filterCounterTag = params.filterCounterTag || null;
+		this.refreshFilterIds = params.refreshFilterIds || [];
+		this.isRefreshRequested = false;
+		this.isRefreshWaiting = false;
+		this.isRefreshOwnPress = false;
+		this.isSegmentHeld = false;
+		this.isSnapshotRequested = false;
+		this.refreshTimeoutId = null;
+		this.refreshWaitTimeout = REFRESH_WAIT_TIMEOUT;
+		// the counters come back over the pull channel and over nothing else: with no channel
+		// there is no notification to wait for
+		this.hasLiveUpdates = typeof BX.PULL !== 'undefined' && this.filterCounterTag !== null;
 
 		this.uiToolbar = BX.UI.ToolbarManager.get(this.toolbarId);
 		this.titleNode = Helper.getNode('segment-title', this.context);
@@ -160,6 +175,8 @@
 
 		this.initUi();
 		this.initItems();
+		this.subscribeRefreshCompletion();
+		this.initRefreshState(params.isBuilding === true, params.isInQueue === true);
 
 		this.contactList = new ContactList({manager: this});
 		Helper.hint.init(this.context);
@@ -198,30 +215,277 @@
 		return this;
 	};
 
-	Manager.prototype.actualizeSegment = function (event)
+	Manager.prototype.actualizeSegment = function ()
 	{
-		var slider = event.getSlider();
-		var _this = this;
-		if(typeof slider.data.close === 'undefined' || slider.data.close === false)
+		if (this.isRefreshRequested)
 		{
-			this.ajaxAction.request({
-				action: 'actualizeSegment',
-				data: {
-					'groupId': this.groupId
-				},
-				onsuccess: function()
-				{
-					BX.removeCustomEvent("SidePanel.Slider::onClose", _this.actualizeSegment);
-					event.allowAction();
-					slider.close();
-					slider.data.close = true;
-					setTimeout(function() {
-						slider.destroy();
-					}, 1);
-				}
-			});
+			return;
+		}
 
-			event.denyAction();
+		this.setRefreshRequested(true);
+
+		this.ajaxAction.request({
+			action: 'actualizeSegment',
+			data: {
+				// the name the server action reads; the previous client sent it in another case
+				'GROUP_ID': this.groupId
+			},
+			showErrors: false,
+			onsuccess: this.onSegmentRefreshStarted.bind(this),
+			onfailure: this.onSegmentRefreshRefused.bind(this)
+		});
+	};
+
+	Manager.prototype.onSegmentRefreshStarted = function ()
+	{
+		// nothing is polled from here: the counters come back with the pull notification
+		this.setRefreshRequested(false);
+
+		if (!this.hasLiveUpdates)
+		{
+			// no channel carries the counters to this form: waiting for them would never end
+			this.notifyRefreshUnreported();
+
+			return;
+		}
+
+		this.enterRefreshWaiting(true);
+	};
+
+	/**
+	 * The form of a segment that is already being built waits for the same build a press of its own
+	 * button would have started, and the same notification ends the wait. Nobody pressed anything
+	 * here though, so the button keeps its caption and only dims - the alert above the form is what
+	 * says a build is running.
+	 * A segment held by the mailing queue is not being built - its button only says the refresh is
+	 * unavailable for now.
+	 */
+	Manager.prototype.initRefreshState = function (isBuilding, isInQueue)
+	{
+		this.setSegmentHeld(isInQueue);
+
+		if (isBuilding && this.hasLiveUpdates)
+		{
+			this.enterRefreshWaiting(false);
+		}
+	};
+
+	Manager.prototype.enterRefreshWaiting = function (isOwnPress)
+	{
+		this.setRefreshWaiting(true, isOwnPress);
+		this.announce(this.mess.refreshStarted);
+		this.getRefreshedItems().forEach(function (item) {
+			this.setCount(item, { waiting: true });
+		}, this);
+	};
+
+	/**
+	 * Connectors a refresh rebuilds. The counter of any other connector is a live one the server
+	 * answered with, and no notification will ever come to put it back - it has to stay on screen.
+	 */
+	Manager.prototype.getRefreshedItems = function ()
+	{
+		return this.list.filter(function (item) {
+			return this.refreshFilterIds.includes(item.getFilterId());
+		}, this);
+	};
+
+	Manager.prototype.onSegmentRefreshRefused = function (response)
+	{
+		// the waiting state belongs to the refresh that was accepted, not to this request:
+		// a refusal of a second press leaves the build it reports on running
+		this.setRefreshRequested(false);
+
+		var text = (response || {}).text || '';
+		BX.UI.Notification.Center.notify({
+			content: BX.util.htmlspecialchars(text),
+			position: 'top-right',
+		});
+		this.announce(text, 'assertive');
+	};
+
+	/**
+	 * A build has finished: the one this form asked for, or one it merely walked in on. The date of
+	 * the snapshot and the alert above the form were rendered by the server, so the server is asked
+	 * for them anew instead of the form composing them itself - the date is formatted in the
+	 * language and the time zone of the user reading it, and the build that reports itself finished
+	 * runs in an agent, on behalf of nobody.
+	 */
+	Manager.prototype.onSegmentRefreshCompleted = function ()
+	{
+		this.requestSnapshotState();
+
+		if (!this.isRefreshWaiting)
+		{
+			return;
+		}
+
+		this.setRefreshWaiting(false);
+		this.announce(Helper.replace(this.mess.refreshDone, { count: this.ui.counter.textContent }));
+	};
+
+	// every rebuilt connector reports the same finished build, and the answer to the first of them
+	// already describes the whole segment
+	Manager.prototype.requestSnapshotState = function ()
+	{
+		if (this.isSnapshotRequested)
+		{
+			return;
+		}
+
+		this.isSnapshotRequested = true;
+		this.ajaxAction.request({
+			action: 'getSnapshotState',
+			data: {
+				'GROUP_ID': this.groupId
+			},
+			showErrors: false,
+			onsuccess: this.onSnapshotState.bind(this),
+			onfailure: this.onSnapshotStateRefused.bind(this)
+		});
+	};
+
+	/**
+	 * The snapshot could not be read: the date and the alert stay the way the server rendered them,
+	 * and the next finished build asks again.
+	 */
+	Manager.prototype.onSnapshotStateRefused = function ()
+	{
+		this.isSnapshotRequested = false;
+	};
+
+	/**
+	 * The build the notification reports is over whatever the answer says about builds: the rows of
+	 * its threads are dropped right after the notification goes out, and an answer that overtakes
+	 * that would leave the alert up for good. Only the hold of the mailing queue survives the build
+	 * and keeps the alert - with the text of its own state.
+	 */
+	Manager.prototype.onSnapshotState = function (snapshot)
+	{
+		this.isSnapshotRequested = false;
+		snapshot = snapshot || {};
+
+		var isHeld = snapshot.IS_IN_QUEUE === true;
+
+		this.setLastBuildDate(snapshot.LAST_BUILD_DATE || '');
+		this.setSegmentHeld(isHeld);
+		this.setBusyAlert(isHeld);
+	};
+
+	Manager.prototype.setLastBuildDate = function (date)
+	{
+		if (!this.ui.lastBuild)
+		{
+			return;
+		}
+
+		this.ui.lastBuildText.textContent = date === ''
+			? ''
+			: Helper.replace(this.mess.lastBuild, { date: date }, true);
+		this.ui.lastBuild.hidden = (date === '');
+	};
+
+	Manager.prototype.setBusyAlert = function (isHeld)
+	{
+		if (!this.ui.busyAlert)
+		{
+			return;
+		}
+
+		if (isHeld)
+		{
+			this.ui.busyText.textContent = this.mess.refreshHeld;
+		}
+
+		this.ui.busyAlert.hidden = !isHeld;
+	};
+
+	// a refresh of ours is being built: from the answer that accepted it to the notification that
+	// reports the build finished
+	Manager.prototype.setRefreshWaiting = function (isWaiting, isOwnPress)
+	{
+		this.isRefreshWaiting = isWaiting;
+		this.isRefreshOwnPress = isWaiting && isOwnPress === true;
+		this.updateRefreshAppearance();
+		this.resetRefreshTimeout(isWaiting);
+	};
+
+	/**
+	 * The spinner answers a press of the button and hides its caption, so it is shown only for a
+	 * build this form asked for; aria-busy goes with it. A wait the form merely walked in on, and a
+	 * segment held by the queue, leave the caption readable and dim the button instead.
+	 */
+	Manager.prototype.updateRefreshAppearance = function ()
+	{
+		var showsSpinner = this.isRefreshOwnPress;
+		var isDimmed = !showsSpinner && (this.isRefreshWaiting || this.isSegmentHeld);
+
+		Helper.changeClass(this.ui.refresh, 'ui-btn-wait', showsSpinner);
+		Helper.changeClass(this.ui.refresh, 'ui-btn-disabled', isDimmed);
+		this.setRefreshAttribute('aria-busy', showsSpinner);
+	};
+
+	// the notification of the finished build is the only way out of the waiting state, and the
+	// server has paths on which it never arrives
+	Manager.prototype.resetRefreshTimeout = function (isWaiting)
+	{
+		clearTimeout(this.refreshTimeoutId);
+		this.refreshTimeoutId = isWaiting
+			? setTimeout(this.onRefreshWaitExpired.bind(this), this.refreshWaitTimeout)
+			: null;
+	};
+
+	Manager.prototype.onRefreshWaitExpired = function ()
+	{
+		// the build is neither cancelled nor failed: it is the form that stopped waiting for it
+		this.setRefreshWaiting(false);
+		this.notifyRefreshUnreported();
+	};
+
+	// the build goes on without the form: no channel to report it, or the report never came
+	Manager.prototype.notifyRefreshUnreported = function ()
+	{
+		var text = this.mess.refreshReload;
+		BX.UI.Notification.Center.notify({
+			content: BX.util.htmlspecialchars(text),
+			position: 'top-right',
+		});
+		this.announce(text);
+	};
+
+	/**
+	 * The mailing queue holds the segment: the server refuses a refresh until the mailing is over,
+	 * and the button is dimmed to say so. Only dimmed: the press still reaches the server, the
+	 * refusal and its text come from there, and a control that works must not be announced as
+	 * unavailable. The reason is already in the alert above the form.
+	 */
+	Manager.prototype.setSegmentHeld = function (isHeld)
+	{
+		this.isSegmentHeld = isHeld;
+		this.updateRefreshAppearance();
+	};
+
+	// a request is in flight: the client swallows a repeated press until the answer is in. Once the
+	// server has answered, a second press has to reach it again - the refusal comes from the server
+	Manager.prototype.setRefreshRequested = function (isRequested)
+	{
+		this.isRefreshRequested = isRequested;
+		this.setRefreshAttribute('aria-disabled', isRequested);
+	};
+
+	Manager.prototype.setRefreshAttribute = function (name, isOn)
+	{
+		if (this.ui.refresh)
+		{
+			this.ui.refresh.setAttribute(name, isOn ? 'true' : 'false');
+		}
+	};
+
+	Manager.prototype.announce = function (message, politeness)
+	{
+		if (message)
+		{
+			BX.UI.Accessibility.LiveAnnouncer.announce(message, politeness || 'polite');
 		}
 	};
 
@@ -231,12 +495,20 @@
 			counter: this.context.querySelector('[data-bx-counter]'),
 			countInfo: this.context.querySelector('[data-bx-count-info]'),
 			button: this.context.querySelector('[data-bx-button]'),
+			refresh: this.context.querySelector('[data-bx-segment-refresh]'),
+			lastBuild: this.context.querySelector('[data-bx-segment-last-build]'),
+			lastBuildText: this.context.querySelector('[data-bx-segment-last-build-text]'),
+			busyAlert: this.context.querySelector('[data-bx-segment-busy-alert]'),
+			busyText: this.context.querySelector('[data-bx-segment-busy-text]'),
 			list: this.context.querySelector('[data-bx-list]'),
 			title: this.titleNode,
 		};
 
 		BX.unbindAll(this.ui.button);
 		BX.bind(this.ui.button, 'click', this.showMenuAdd.bind(this));
+
+		BX.unbindAll(this.ui.refresh);
+		BX.bind(this.ui.refresh, 'click', this.actualizeSegment.bind(this));
 	};
 
 	Manager.prototype.initItems = function()
@@ -409,6 +681,34 @@
 
 		return item;
 	};
+	/**
+	 * The waiting state belongs to the segment, not to a row of it: the notification that reports
+	 * the build finished may well name a row this form does not carry. A connector row saved
+	 * without a filter identifier reports under the template one the client replaces in the markup,
+	 * and it matches nothing on screen - the button would wait on forever.
+	 *
+	 * Subscribed after the rows are: their counters are then already set when the button announces
+	 * the total.
+	 */
+	Manager.prototype.subscribeRefreshCompletion = function ()
+	{
+		if (typeof BX.PULL === 'undefined')
+		{
+			return;
+		}
+
+		BX.PULL.subscribe({
+			type: BX.PullClient.SubscriptionType.Server,
+			moduleId: 'sender',
+			command: 'updateFilterCounter',
+			callback: function (params) {
+				if (params.groupId === this.groupId && params.completed)
+				{
+					this.onSegmentRefreshCompleted();
+				}
+			}.bind(this)
+		});
+	};
 	Manager.prototype.onMenuAddClick = function (id)
 	{
 		this.createItem(id);
@@ -513,6 +813,7 @@
 		this.ajaxAction.request({
 			action: 'getFilterData',
 			onsuccess: this.onFilterData.bind(this, filterId, callback),
+			onfailure: function () { callback(); },
 			data: {
 				'filterId': filterId,
 				'groupId': this.groupId,
@@ -528,6 +829,13 @@
 		if (!response.num)
 		{
 			return;
+		}
+
+		// the applied filter got a build state of its own: a refresh rebuilds this row from now on,
+		// and the set the form was rendered with does not know about it yet
+		if (response.waiting && !this.refreshFilterIds.includes(filterId))
+		{
+			this.refreshFilterIds.push(filterId);
 		}
 
 		var item = this.getItemById(response.num);
@@ -550,8 +858,14 @@
 		this.ajaxAction.request({
 			action: 'getCount',
 			onsuccess: this.setCount.bind(this, item),
+			onfailure: this.onCountFailure.bind(this, item),
 			data: item.getFields()
 		});
+	};
+	Manager.prototype.onCountFailure = function (item)
+	{
+		item.animateCounter(false, true);
+		this.updateCounter();
 	};
 	Manager.prototype.setCount = function (item, response)
 	{
@@ -559,20 +873,18 @@
 
 		item.animateCounter(false, true);
 
-		if (typeof response.waiting !== 'undefined' && response.waiting)
+		// a partial answer carries a number counted over part of the segment. The server stopped
+		// sending those, but one can still arrive from an old server during a rollout, and such a
+		// number must never reach the form: the element waits on instead.
+		if (response.waiting || response.completed === false)
 		{
 			item.showLoadingInfo();
-		}
-		else
-		{
-			item.setCount(response.count || {});
-			this.updateCounter();
 
-			if(typeof response.completed !== 'undefined' && !response.completed)
-			{
-				item.animateCounter(true, false);
-			}
+			return;
 		}
+
+		item.setCount(response.count || {});
+		this.updateCounter();
 	};
 	Manager.prototype.getItemById = function (id)
 	{

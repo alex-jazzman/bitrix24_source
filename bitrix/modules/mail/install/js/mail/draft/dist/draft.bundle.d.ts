@@ -114,6 +114,7 @@ type CoordinatorOptions = {
 	debounceDelay?: number;
 	draft?: DraftView | null;
 	onFlushError?: (error: Error) => Promise<FlushDecision>;
+	onSubmitFlushError?: (error: Error) => void;
 	onStateChange?: (state: {
 		draftId: number | null;
 		revision: number | null;

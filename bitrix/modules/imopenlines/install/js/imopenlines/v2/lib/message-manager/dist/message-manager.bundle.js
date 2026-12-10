@@ -5,7 +5,7 @@ this.BX.OpenLines.v2 = this.BX.OpenLines.v2 || {};
 (function (exports, im_v2_const, imopenlines_v2_const) {
 	'use strict';
 
-	const OpenLinesComponentList = new Set([imopenlines_v2_const.OpenLinesMessageComponent.StartDialogMessage, imopenlines_v2_const.OpenLinesMessageComponent.HiddenMessage, imopenlines_v2_const.OpenLinesMessageComponent.FeedbackFormMessage, imopenlines_v2_const.OpenLinesMessageComponent.ImOpenLinesForm, imopenlines_v2_const.OpenLinesMessageComponent.ImOpenLinesMessage]);
+	const OpenLinesComponentList = new Set([imopenlines_v2_const.OpenLinesMessageComponent.StartDialogMessage, imopenlines_v2_const.OpenLinesMessageComponent.HiddenMessage, imopenlines_v2_const.OpenLinesMessageComponent.FeedbackFormMessage, imopenlines_v2_const.OpenLinesMessageComponent.NetworkStickerMessage, imopenlines_v2_const.OpenLinesMessageComponent.MultiDialogErrorMessage, imopenlines_v2_const.OpenLinesMessageComponent.ImOpenLinesForm, imopenlines_v2_const.OpenLinesMessageComponent.ImOpenLinesMessage]);
 	const componentForReplace = new Set([imopenlines_v2_const.OpenLinesMessageComponent.ImOpenLinesForm, imopenlines_v2_const.OpenLinesMessageComponent.ImOpenLinesMessage]);
 	class OpenLinesMessageManager {
 		#message;

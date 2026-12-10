@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Call = this.BX.Call || {};
-(function (exports, ui_vue3, main_core) {
+(function (exports, ui_vue3, main_core, main_core_events, call_lib_backgroundBlur, call_lib_mediaLog) {
 	'use strict';
 
 	const BAR_COUNT = 20;
@@ -121,6 +121,11 @@ this.BX.Call = this.BX.Call || {};
 			LobbyMicLevel
 		},
 		props: {
+			// the camera is wanted, but somebody else is showing it right now; see the watcher
+			videoPaused: {
+				type: Boolean,
+				default: false
+			},
 			cameraEnabled: {
 				type: Boolean,
 				default: true
@@ -166,11 +171,36 @@ this.BX.Call = this.BX.Call || {};
 		watch: {
 			cameraEnabled(enabled) {
 				if (enabled) {
-					this.getLocalVideoStream();
-				} else {
+					// Turning the camera back on is what the user asked for, whether or not this screen can
+					// act on it right now: while the background dialog holds the camera the preview does not
+					// take it back, and videoPaused honours the request on release. Saying "camera off" in
+					// the meantime would answer the click with the opposite of what it did.
+					this.userDisabledCamera = false;
+					if (!this.videoPaused) {
+						this.getLocalVideoStream();
+					}
+					return;
+				}
+				this.stopLocalVideo();
+				this.userDisabledCamera = true;
+				this.noVideo = true;
+			},
+			/**
+			 * The background dialog opens a preview of the same camera, and one device is one
+			 * capture: this preview steps aside for as long as the dialog is up. It is not a change
+			 * of what the user asked for - the camera stays "on" - so the state behind the button
+			 * is left alone and the stream comes back when the dialog goes.
+			 */
+			videoPaused(paused) {
+				if (paused) {
 					this.stopLocalVideo();
-					this.userDisabledCamera = true;
+					// and the placeholder takes the place of the picture, instead of the empty video
+					// element it was playing in; playLocalVideo() puts this back on the way in
 					this.noVideo = true;
+					return;
+				}
+				if (this.cameraEnabled) {
+					this.getLocalVideoStream();
 				}
 			},
 			micEnabled(enabled) {
@@ -240,8 +270,9 @@ this.BX.Call = this.BX.Call || {};
 						}
 						throw error;
 					}).then(stream => {
-						// If component is destroyed or camera was disabled while getting stream — stop tracks
-						if (this.isDestroyed || !this.cameraEnabled) {
+						// If component is destroyed, the camera was disabled, or the background dialog took
+						// the device while this capture was on its way — stop tracks
+						if (this.isDestroyed || !this.cameraEnabled || this.videoPaused) {
 							stream.getTracks().forEach(track => track.stop());
 							resolve();
 							return;
@@ -530,7 +561,10 @@ this.BX.Call = this.BX.Call || {};
 			// and the unmount flag that stops it from building one for a dead component
 			return {
 				deviceSelector: null,
-				isUnmounted: false
+				isUnmounted: false,
+				// the background dialog opens itself as a standalone popup, so the panel keeps the
+				// loaded extension to be able to close it when the lobby goes away
+				backgroundDialog: null
 			};
 		},
 		computed: {
@@ -585,13 +619,18 @@ this.BX.Call = this.BX.Call || {};
 					this.deviceSelector.destroy();
 					this.deviceSelector = null;
 				}
+
+				// the dialog lives outside the selector: left alone it would hang over the next
+				// screen and keep its camera and worker pipeline running
+				this.backgroundDialog?.closeWeb();
 			},
 			async showDeviceSelector(arrowElement) {
 				this.destroyDeviceSelector();
 				const viewElement = this.$el.closest('.call-lobby-overlay');
 				const {
-					DeviceSelector
-				} = await main_core.Runtime.loadExtension('call.view');
+					DeviceSelector,
+					BackgroundDialog
+				} = await main_core.Runtime.loadExtension(['call.view', 'call.lib.background-dialog']);
 
 				// The lobby could have been left while the extension was loading: a popup built now
 				// would belong to a dead component, and nobody would be left to release it
@@ -602,6 +641,7 @@ this.BX.Call = this.BX.Call || {};
 				// A click on the other arrow could have opened its own selector while the extension
 				// was loading, so the field is re-checked after the wait, not only before it
 				this.destroyDeviceSelector();
+				this.backgroundDialog = BackgroundDialog;
 				const selector = new DeviceSelector({
 					parentElement: arrowElement,
 					viewElement,
@@ -611,6 +651,16 @@ this.BX.Call = this.BX.Call || {};
 					cameraId: BX.Call.Hardware.defaultCamera,
 					switchMicrophoneBlocked: this.micBlocked,
 					switchCameraBlocked: this.cameraBlocked,
+					// The lobby shows the item on the same condition as the call window, and with the same
+					// user context: it is only ever shown to a guest (Controller#isGuestUser), whom the
+					// portal never counts as intranet or extranet. Deciding it here on its own is how the
+					// item used to appear in the lobby and disappear on entering the call.
+					// The desktop application composes before the browser ever sees the camera, so its dialog
+					// works here as it always did - a guest could pick a native background before entering and
+					// keep it in the call, and this task has no business taking that away. What is new is the
+					// web effect, and it is offered where it can actually run.
+					allowBackground: BackgroundDialog.isWebAvailable() || BackgroundDialog.isAvailable(),
+					allowMask: BackgroundDialog.isMaskAvailable(),
 					callbacks: {
 						onMicrophoneSelect: deviceId => {
 							this.$emit('micSelected', deviceId);
@@ -719,6 +769,19 @@ this.BX.Call = this.BX.Call || {};
 		Ready: 'ready'
 	});
 
+	// Each attempt is logged: the lobby narrows the request step by step, and the last one decides.
+	function logCaptureFailure(constraints, error, isLastAttempt) {
+		call_lib_mediaLog.MediaLog.write({
+			event: constraints.video ? call_lib_mediaLog.MediaLogEvent.CameraGumFailed : call_lib_mediaLog.MediaLogEvent.MicGumFailed,
+			level: isLastAttempt ? call_lib_mediaLog.MediaLogLevel.Error : call_lib_mediaLog.MediaLogLevel.Warning,
+			kind: constraints.video ? call_lib_mediaLog.MediaKind.Camera : call_lib_mediaLog.MediaKind.Microphone,
+			source: call_lib_mediaLog.MediaSource.System,
+			phase: 'lobby',
+			constraints: JSON.stringify(constraints),
+			error: call_lib_mediaLog.MediaLog.describeError(error)
+		});
+	}
+
 	// @vue/component
 	const CallLobby = {
 		name: 'CallLobby',
@@ -753,7 +816,9 @@ this.BX.Call = this.BX.Call || {};
 				cameraEnabled: true,
 				micEnabled: true,
 				cameraBlocked: false,
-				micBlocked: false
+				micBlocked: false,
+				// the background dialog shows the same camera and cannot share it; see LobbyDeviceCheck
+				backgroundDialogOpen: false
 			};
 		},
 		computed: {
@@ -770,8 +835,24 @@ this.BX.Call = this.BX.Call || {};
 				});
 			}
 		},
+		created() {
+			// The background dialog opens a preview of the same camera, and one device is one
+			// capture: this screen lets go of it while the dialog is up and takes it back after.
+			this.backgroundDialogOpenHandler = () => {
+				this.backgroundDialogOpen = true;
+			};
+			this.backgroundDialogCloseHandler = () => {
+				this.backgroundDialogOpen = false;
+			};
+			main_core_events.EventEmitter.subscribe(call_lib_backgroundBlur.BackgroundDialogEvent.opened, this.backgroundDialogOpenHandler);
+			main_core_events.EventEmitter.subscribe(call_lib_backgroundBlur.BackgroundDialogEvent.closed, this.backgroundDialogCloseHandler);
+		},
 		mounted() {
 			this.requestPermissions();
+		},
+		beforeUnmount() {
+			main_core_events.EventEmitter.unsubscribe(call_lib_backgroundBlur.BackgroundDialogEvent.opened, this.backgroundDialogOpenHandler);
+			main_core_events.EventEmitter.unsubscribe(call_lib_backgroundBlur.BackgroundDialogEvent.closed, this.backgroundDialogCloseHandler);
 		},
 		methods: {
 			requestPermissions() {
@@ -789,7 +870,11 @@ this.BX.Call = this.BX.Call || {};
 				}).then(stream => {
 					stream.getTracks().forEach(track => track.stop());
 					this.step = LobbyStep.Ready;
-				}).catch(() => {
+				}).catch(fullCaptureError => {
+					logCaptureFailure({
+						audio: true,
+						video: true
+					}, fullCaptureError, false);
 					navigator.mediaDevices.getUserMedia({
 						audio: true,
 						video: false
@@ -798,7 +883,11 @@ this.BX.Call = this.BX.Call || {};
 						this.cameraEnabled = false;
 						this.cameraBlocked = true;
 						this.step = LobbyStep.Ready;
-					}).catch(() => {
+					}).catch(audioCaptureError => {
+						logCaptureFailure({
+							audio: true,
+							video: false
+						}, audioCaptureError, false);
 						navigator.mediaDevices.getUserMedia({
 							audio: false,
 							video: true
@@ -807,7 +896,11 @@ this.BX.Call = this.BX.Call || {};
 							this.micEnabled = false;
 							this.micBlocked = true;
 							this.step = LobbyStep.Ready;
-						}).catch(() => {
+						}).catch(videoCaptureError => {
+							logCaptureFailure({
+								audio: false,
+								video: true
+							}, videoCaptureError, true);
 							this.cameraEnabled = false;
 							this.cameraBlocked = true;
 							this.micEnabled = false;
@@ -862,6 +955,7 @@ this.BX.Call = this.BX.Call || {};
 						ref="deviceCheck"
 						:cameraEnabled="cameraEnabled"
 						:micEnabled="micEnabled"
+						:videoPaused="backgroundDialogOpen"
 						@cameraStateChanged="cameraEnabled = $event"
 						@micStateChanged="micEnabled = $event"
 					/>
@@ -994,5 +1088,5 @@ this.BX.Call = this.BX.Call || {};
 
 	exports.LobbyManager = LobbyManager;
 
-})(this.BX.Call.Lobby = this.BX.Call.Lobby || {}, BX.Vue3, BX);
+})(this.BX.Call.Lobby = this.BX.Call.Lobby || {}, BX.Vue3, BX, BX.Event, BX.Call.Lib, BX.Call.Lib);
 //# sourceMappingURL=lobby.bundle.js.map

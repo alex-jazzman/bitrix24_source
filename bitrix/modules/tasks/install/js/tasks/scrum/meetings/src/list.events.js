@@ -1,8 +1,10 @@
-import {Loc, Tag, Event, Dom, Text} from 'main.core';
-import {EventEmitter} from 'main.core.events';
+import { Dom, Event, Loc, Tag, Text, Type } from 'main.core';
+import { EventEmitter, type BaseEvent } from 'main.core.events';
 
-import {CreatedEvent, CreatedEventType} from './created.event';
-import {Culture} from './culture';
+import { CreatedEvent, CreatedEventType } from './created.event';
+import { Culture } from './culture';
+
+const LIST_TRANSITION_DURATION_MS = 200;
 
 export class ListEvents extends EventEmitter
 {
@@ -19,6 +21,10 @@ export class ListEvents extends EventEmitter
 		this.node = null;
 		this.listNode = null;
 		this.buttonNode = null;
+		this.listNodeId = `tasks-scrum-meetings-scheduled-${Text.getRandom()}`;
+
+		this.transitionGeneration = 0;
+		this.transitionTimer = null;
 	}
 
 	setTodayEvent(todayEvent: ?CreatedEventType)
@@ -33,14 +39,19 @@ export class ListEvents extends EventEmitter
 
 	render(listEvents: Array<CreatedEventType>): HTMLElement
 	{
-		const visibility = listEvents.length === 0 ? '' : '--visible';
+		this.cancelTransitionCompletion();
+		this.listNode = null;
+		this.buttonNode = null;
 
-		this.listIsShown = listEvents.length > 0 && !this.existsTodayEvent();
+		const hasEvents = listEvents.length > 0;
+		const visibility = hasEvents ? '--visible' : '';
+
+		this.listIsShown = hasEvents && !this.existsTodayEvent();
 
 		this.node = Tag.render`
 			<div class="tasks-scrum__widget-meetings--plan-content  ${visibility}">
-				${this.renderList(listEvents)}
-				${this.renderButton()}
+				${hasEvents ? this.renderList(listEvents) : ''}
+				${hasEvents ? this.renderButton() : ''}
 			</div>
 		`;
 
@@ -67,17 +78,14 @@ export class ListEvents extends EventEmitter
 			})
 		;
 
-		const visibility = this.existsTodayEvent() ? '' : '--visible';
-
 		this.listNode = Tag.render`
-			<div class="tasks-scrum__widget-meetings--plan ${visibility}">
+			<div class="tasks-scrum__widget-meetings--plan" id="${this.listNodeId}">
 				${this.renderSeparator()}
 				${this.renderEvents(list)}
 			</div>
-			
 		`;
 
-		Event.bind(this.listNode, 'transitionend', this.onTransitionEnd.bind(this));
+		this.applyListStateWithoutAnimation();
 
 		return this.listNode;
 	}
@@ -104,80 +112,206 @@ export class ListEvents extends EventEmitter
 		}
 
 		return Tag.render`
-			<div class="tasks-scrum__widget-meetings--timetable-wrapper">
+			<ul class="tasks-scrum__widget-meetings--timetable-wrapper" role="list">
 				${
-					[...list.values()].map((group: Set<CreatedEventType>, index: number) => {
+					[...list.entries()].map(([date, group], index: number) => {
+						const dateTitleId = `${this.listNodeId}-date-${index}`;
+
 						return Tag.render`
-							<div class="tasks-scrum__widget-meetings--timetable-day">
-								<div class="tasks-scrum__widget-meetings--timetable-title">
-									${Text.encode([...list.keys()][index])}
+							<li class="tasks-scrum__widget-meetings--timetable-day">
+								<div class="tasks-scrum__widget-meetings--timetable-title" id="${dateTitleId}">
+									${Text.encode(date)}
 								</div>
-								${
-									[...group.values()]
-										.map((event: CreatedEventType) => {
-											const createdEvent = new CreatedEvent();
-											createdEvent.subscribe('showView', () => this.emit('showView'))
-											return createdEvent.render(event)
-										})
-								}
-							</div>
+								<ul
+									class="tasks-scrum__widget-meetings--timetable-list"
+									role="list"
+									aria-labelledby="${dateTitleId}"
+								>
+									${
+										[...group.values()]
+											.map((event: CreatedEventType) => {
+												const createdEvent = new CreatedEvent();
+												createdEvent.subscribe('showView', (baseEvent: BaseEvent) => {
+													this.emit('showView', baseEvent.getData());
+												});
+
+												return Tag.render`
+													<li class="tasks-scrum__widget-meetings--timetable-item">
+														${createdEvent.render(event)}
+													</li>
+												`;
+											})
+									}
+								</ul>
+							</li>
 						`;
 					})
 				}
-			</div>
+			</ul>
 		`;
 	}
 
 	renderButton(): ?HTMLElement
 	{
-		this.buttonNode = Tag.render`
+		const buttonBox = Tag.render`
 			<div class="tasks-scrum__widget-meetings-btn-box-center ">
 				<button
+					type="button"
 					class="tasks-scrum__widget-meetings--plan-btn ui-qr-popupcomponentmaker__btn --border --visible"
 					data-role="toggle-list-events"
+					data-testid="scrum-meetings-scheduled-toggle"
+					aria-controls="${this.listNodeId}"
+					aria-expanded="${this.listIsShown ? 'true' : 'false'}"
 				>
 					${this.getButtonText()}
 				</button>
 			</div>
 		`;
 
-		Event.bind(this.buttonNode, 'click', () => {
-			this.listIsShown = !this.listIsShown;
-			if (this.listIsShown)
-			{
-				this.showList();
-			}
-			else
-			{
-				this.hideList();
-			}
-			this.buttonNode.querySelector('button').textContent = this.getButtonText();
-		});
+		this.buttonNode = buttonBox.querySelector('button');
+		Event.bind(this.buttonNode, 'click', this.toggleList.bind(this));
 
-		return this.buttonNode;
+		return buttonBox;
+	}
+
+	toggleList()
+	{
+		this.listIsShown = !this.listIsShown;
+		this.syncButtonState();
+		this.cancelTransitionCompletion();
+
+		if (this.listIsShown)
+		{
+			this.showList();
+		}
+		else
+		{
+			this.hideList();
+		}
+	}
+
+	syncButtonState()
+	{
+		this.buttonNode.textContent = this.getButtonText();
+		this.buttonNode.setAttribute('aria-expanded', this.listIsShown ? 'true' : 'false');
+	}
+
+	applyListStateWithoutAnimation()
+	{
+		if (this.listIsShown)
+		{
+			this.listNode.hidden = false;
+			this.listNode.removeAttribute('inert');
+			this.listNode.setAttribute('aria-hidden', 'false');
+			Dom.style(this.listNode, 'height', 'auto');
+			Dom.addClass(this.listNode, '--visible');
+
+			return;
+		}
+
+		this.listNode.setAttribute('inert', '');
+		this.listNode.setAttribute('aria-hidden', 'true');
+		Dom.style(this.listNode, 'height', '0');
+		Dom.removeClass(this.listNode, '--visible');
+		this.listNode.hidden = true;
 	}
 
 	showList()
 	{
-		this.listNode.style.height = `${ this.listNode.scrollHeight }px`
+		this.listNode.hidden = false;
+		this.listNode.removeAttribute('inert');
+		this.listNode.setAttribute('aria-hidden', 'false');
+
+		if (this.prefersReducedMotion())
+		{
+			Dom.addClass(this.listNode, '--visible');
+			Dom.style(this.listNode, 'height', 'auto');
+
+			return;
+		}
+
+		const currentHeight = this.listNode.getBoundingClientRect().height;
+		Dom.style(this.listNode, 'height', `${currentHeight}px`);
+		this.listNode.getBoundingClientRect();
 
 		Dom.addClass(this.listNode, '--visible');
+		Dom.style(this.listNode, 'height', `${this.listNode.scrollHeight}px`);
+		this.scheduleTransitionCompletion(() => {
+			if (this.listIsShown)
+			{
+				Dom.style(this.listNode, 'height', 'auto');
+			}
+		});
 	}
 
 	hideList()
 	{
-		this.listNode.style.height = `${ this.listNode.scrollHeight }px`;
-		this.listNode.clientHeight;
-		this.listNode.style.height = '0';
+		this.listNode.setAttribute('inert', '');
+		this.listNode.setAttribute('aria-hidden', 'true');
+
+		if (this.prefersReducedMotion())
+		{
+			Dom.removeClass(this.listNode, '--visible');
+			Dom.style(this.listNode, 'height', '0');
+			this.listNode.hidden = true;
+
+			return;
+		}
+
+		const currentHeight = this.listNode.getBoundingClientRect().height;
+		Dom.style(this.listNode, 'height', `${currentHeight}px`);
+		this.listNode.getBoundingClientRect();
 
 		Dom.removeClass(this.listNode, '--visible');
+		Dom.style(this.listNode, 'height', '0');
+		this.scheduleTransitionCompletion(() => {
+			if (!this.listIsShown)
+			{
+				this.listNode.hidden = true;
+			}
+		});
 	}
 
-	onTransitionEnd()
+	prefersReducedMotion(): boolean
 	{
-		if (this.listNode.style.height !== '0px')
+		return Type.isFunction(window.matchMedia)
+			&& window.matchMedia('(prefers-reduced-motion: reduce)').matches
+		;
+	}
+
+	scheduleTransitionCompletion(completion: () => void)
+	{
+		const transitionGeneration = this.transitionGeneration;
+		this.transitionTimer = window.setTimeout(
+			() => this.completeTransition(transitionGeneration, completion),
+			LIST_TRANSITION_DURATION_MS,
+		);
+	}
+
+	completeTransition(transitionGeneration: number, completion: () => void)
+	{
+		if (transitionGeneration !== this.transitionGeneration)
 		{
-			this.listNode.style.height = 'auto'
+			return;
+		}
+
+		this.transitionGeneration++;
+		this.clearTransitionTimer();
+		completion();
+	}
+
+	cancelTransitionCompletion()
+	{
+		this.transitionGeneration++;
+		this.clearTransitionTimer();
+	}
+
+	clearTransitionTimer()
+	{
+		if (this.transitionTimer !== null)
+		{
+			window.clearTimeout(this.transitionTimer);
+			this.transitionTimer = null;
 		}
 	}
 

@@ -14,9 +14,11 @@ class perfmon extends CModule
 	public $MODULE_DESCRIPTION;
 	public $MODULE_CSS;
 	public $MODULE_GROUP_RIGHTS = 'Y';
+	public $errors = false;
 
 	public function __construct()
 	{
+		/** @var array{VERSION: string, VERSION_DATE: string} $arModuleVersion */
 		$arModuleVersion = [];
 
 		include __DIR__ . '/version.php';
@@ -30,14 +32,13 @@ class perfmon extends CModule
 
 	public function InstallDB($arParams = [])
 	{
-		global $DB, $APPLICATION;
-		$connection = \Bitrix\Main\Application::getConnection();
+		global $APPLICATION;
 		$this->errors = false;
 
-		// Database tables creation
-		if (!$DB->TableExists('b_perf_hit'))
+		$this->installMigrations();
+		if (CUpdater::$migrationErrors)
 		{
-			$this->errors = $DB->RunSQLBatch($_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/perfmon/install/db/' . $connection->getType() . '/install.sql');
+			$this->errors = CUpdater::$migrationErrors;
 		}
 
 		if ($this->errors !== false)
@@ -49,15 +50,13 @@ class perfmon extends CModule
 		{
 			RegisterModule('perfmon');
 			CModule::IncludeModule('perfmon');
-			RegisterModuleDependences('perfmon', 'OnGetTableSchema', 'perfmon', 'perfmon', 'OnGetTableSchema');
 			return true;
 		}
 	}
 
 	public function UnInstallDB($arParams = [])
 	{
-		global $DB, $APPLICATION;
-		$connection = \Bitrix\Main\Application::getConnection();
+		global $APPLICATION;
 		$this->errors = false;
 
 		UnRegisterModuleDependences('main', 'OnPageStart', 'perfmon', 'CPerfomanceKeeper', 'OnPageStart');
@@ -65,11 +64,13 @@ class perfmon extends CModule
 		UnRegisterModuleDependences('main', 'OnAfterEpilog', 'perfmon', 'CPerfomanceKeeper', 'OnBeforeAfterEpilog');
 		UnRegisterModuleDependences('main', 'OnAfterEpilog', 'perfmon', 'CPerfomanceKeeper', 'OnAfterAfterEpilog');
 		UnRegisterModuleDependences('main', 'OnLocalRedirect', 'perfmon', 'CPerfomanceKeeper', 'OnAfterAfterEpilog');
-		UnRegisterModuleDependences('perfmon', 'OnGetTableSchema', 'perfmon', 'perfmon', 'OnGetTableSchema');
 
-		if (!array_key_exists('savedata', $arParams) || $arParams['savedata'] != 'Y')
+		$dropTables = !array_key_exists('savedata', $arParams) || $arParams['savedata'] != 'Y';
+
+		$migrationResult = $this->uninstallMigrations($dropTables);
+		if (!$migrationResult->isSuccess())
 		{
-			$this->errors = $DB->RunSQLBatch($_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/perfmon/install/db/' . $connection->getType() . '/uninstall.sql');
+			$this->errors = $migrationResult->getErrorMessages();
 		}
 
 		UnRegisterModule('perfmon');
@@ -180,6 +181,7 @@ class perfmon extends CModule
 						'b_perf_sql' => 'HIT_ID',
 						'b_perf_cache' => 'HIT_ID',
 						'b_perf_error' => 'HIT_ID',
+						'b_perf_agent' => 'HIT_ID',
 					],
 					'DATE_HIT' => [
 						'~edit_mode' => 'datetime', //"date"
@@ -218,6 +220,11 @@ class perfmon extends CModule
 						'b_perf_index_suggest_sql' => 'SQL_ID',
 					],
 				],
+				'b_perf_agent' => [
+					'ID' => [
+						'b_perf_sql' => 'AGENT_ID',
+					],
+				],
 				'b_perf_index_suggest' => [
 					'ID' => [
 						'b_perf_index_suggest_sql' => 'SUGGEST_ID',
@@ -228,6 +235,13 @@ class perfmon extends CModule
 				'b_cluster_dbnode' => [
 					'ID' => [
 						'b_perf_sql' => 'NODE_ID',
+					]
+				],
+			],
+			'main' => [
+				'b_agent' => [
+					'ID' => [
+						'b_perf_agent' => 'MAIN_AGENT_ID',
 					]
 				],
 			],

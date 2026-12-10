@@ -81,4 +81,21 @@ final class CollaborationEligibility
 		return self::isEnabled($contentFormat, $materializedUptoId)
 			|| self::hasRebuildSource($markdown);
 	}
+
+	/**
+	 * Whether the server may build the Yjs state of a document from its markdown itself. Unlike the client, the
+	 * server reads the current text under the lock of the document, so it needs no proof of what the state was
+	 * built from: any plain markdown document qualifies, demoted or not, empty text included. A collaborative
+	 * document qualifies only while it holds neither a state nor a journal - a journal without the state it was
+	 * written on top of is a damaged document, not a new one. The legacy `json` never does.
+	 */
+	public static function canServerGenesis(string $contentFormat, bool $hasState, bool $hasJournalRows): bool
+	{
+		return match ($contentFormat)
+		{
+			DocumentTable::CONTENT_FORMAT_MD => true,
+			DocumentTable::CONTENT_FORMAT_YJS => !$hasState && !$hasJournalRows,
+			default => false,
+		};
+	}
 }

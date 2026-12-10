@@ -39,6 +39,11 @@ export const EmoteSelector = {
 	{
 		return {
 			showPopup: false,
+			openedByKeyboard: false,
+			// Set by the emoji panel while the search is the surface a keyboard open belongs in. It is the
+			// panel that knows it: the feature flag, the tab it is rendered for and the fate of the search
+			// asset all live there.
+			searchOwnsInitialFocus: false,
 		};
 	},
 	computed: {
@@ -59,6 +64,17 @@ export const EmoteSelector = {
 		this.cancelPopupFocus?.();
 	},
 	methods: {
+		onOpenerPointerDown(): void
+		{
+			this.openedByKeyboard = false;
+		},
+		onOpenerKeyDown(event: KeyboardEvent): void
+		{
+			if (event.key === 'Enter' || event.key === ' ')
+			{
+				this.openedByKeyboard = true;
+			}
+		},
 		openSelector(event: MouseEvent): void
 		{
 			this.showPopup = true;
@@ -68,13 +84,42 @@ export const EmoteSelector = {
 			// the mouse leaves focus in the input field, where the click handler put it.
 			if (event.detail === 0)
 			{
+				this.openedByKeyboard = true;
 				void this.$nextTick(() => {
 					this.focusPopupContent();
 				});
 			}
 		},
+		/**
+		 * The emoji panel takes the initial focus of a keyboard open while its search is the surface to
+		 * land in, and hands it back when the search asset never arrives.
+		 *
+		 * Two owners moving focus one after another is what made the outcome depend on which of them was
+		 * first, so there is only ever one: the grid entry below runs when the search does not.
+		 */
+		onSearchFocusOwner(searchOwnsFocus: boolean): void
+		{
+			this.searchOwnsInitialFocus = searchOwnsFocus;
+			if (searchOwnsFocus)
+			{
+				// A wait already running would land on a cell the search is about to take focus from.
+				this.cancelPopupFocus?.();
+
+				return;
+			}
+
+			if (this.showPopup && this.openedByKeyboard)
+			{
+				this.focusPopupContent();
+			}
+		},
 		focusPopupContent(): void
 		{
+			if (this.searchOwnsInitialFocus)
+			{
+				return;
+			}
+
 			// The popup content is rendered at the end of the document, so Tab does not lead into it:
 			// without this move the grid is unreachable from the keyboard.
 			const popup = PopupManager.getPopupById(PopupType.emoteSelector) ?? null;
@@ -95,6 +140,13 @@ export const EmoteSelector = {
 					// that is the state this move exists to replace - so the container itself does not count
 					// as "already inside". Order does not matter: the trap applies its initial focus only
 					// while nothing inside the dialog holds it.
+					// Rechecked here and not only on entry: the claim of the panel may land while the wait
+					// for the cell is still running.
+					if (this.searchOwnsInitialFocus)
+					{
+						return;
+					}
+
 					const activeElement = document.activeElement;
 					if (activeElement !== container && container.contains(activeElement))
 					{
@@ -108,6 +160,9 @@ export const EmoteSelector = {
 		},
 		focusGridEntry(container: HTMLElement): void
 		{
+			// Our own move: the popup must not read the focusin it raises as the user going elsewhere.
+			this.$refs?.popup?.markOwnFocusMove?.();
+
 			const gridEntry = getGridEntry(container);
 			if (gridEntry !== null)
 			{
@@ -127,6 +182,9 @@ export const EmoteSelector = {
 			this.cancelPopupFocus?.();
 			this.returnFocusToTrigger();
 			this.showPopup = false;
+			// The next opening asks the panel again: the tab, the flag and the state of the asset may all
+			// have changed by then.
+			this.searchOwnsInitialFocus = false;
 		},
 		returnFocusToTrigger(): void
 		{
@@ -164,13 +222,18 @@ export const EmoteSelector = {
 				aria-haspopup="dialog"
 				class="bx-im-textarea__icon"
 				data-testid="im-textarea-emote-btn"
+				@pointerdown="onOpenerPointerDown"
+				@keydown="onOpenerKeyDown"
 				@click="openSelector"
 			/>
 		</div>
 		<EmotePopup
 			v-if="showPopup"
+			ref="popup"
 			:bindElement="$refs.stickerSelectorIcon"
 			:dialogId="dialogId"
+			:autofocusSearch="openedByKeyboard"
+			@searchFocusOwner="onSearchFocusOwner"
 			@close="onPopupClose"
 		/>
 	`,

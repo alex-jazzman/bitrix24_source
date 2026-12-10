@@ -22,3 +22,5 @@ $MESS["IBLOCK_AT_FILE_NAME_TRANSLIT"] = "Transliterate";
 $MESS["IBLOCK_AT_FILE_NAME_LOWER"] = "Make lowercase";
 $MESS["IBLOCK_AT_FILE_NAME_SPACE"] = "Replace spaces";
 $MESS["IBLOCK_AT_POPUP_EDIT"] = "Edit";
+$MESS["IBLOCK_AT_TEMPLATE_MENU_ARIA"] = "Insert placeholder into \"#FIELD#\" field";
+$MESS["IBLOCK_AT_RIGHTS_DELETE_ARIA"] = "Remove access: #NAME#";

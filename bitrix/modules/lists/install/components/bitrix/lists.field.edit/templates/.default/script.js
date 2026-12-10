@@ -17,6 +17,23 @@ BX.Lists.ListsFieldEditClass = (function ()
 
 	ListsFieldEditClass.prototype.init = function()
 	{
+		var listTable = BX('tblLIST');
+		this.listRowTemplate = listTable && listTable.rows.length
+			? listTable.rows[listTable.rows.length - 1].cloneNode(true)
+			: null;
+		if (listTable)
+		{
+			BX.bind(listTable, 'input', BX.delegate(this.updateDefaultOptions, this));
+			BX.bind(listTable, 'change', BX.delegate(this.updateDefaultOptions, this));
+			BX.bind(listTable, 'mouseup', BX.delegate(this.updateDefaultOptions, this));
+			var multiple = document.querySelector('#form_lists_field_edit input[name="MULTIPLE"][type="checkbox"]');
+			if (multiple)
+			{
+				BX.bind(multiple, 'change', BX.delegate(this.updateDefaultOptions, this));
+			}
+			this.updateDefaultOptions();
+		}
+
 		this.transliterate();
 		if(this.generateCode && BX(this.prefixFieldId+'name'))
 		{
@@ -96,12 +113,17 @@ BX.Lists.ListsFieldEditClass = (function ()
 				var table = tableRow.parentNode;
 				table.parentNode.appendChild(hidden);
 				table.removeChild(tableRow);
+				this.updateDefaultOptions();
 			}
 		}
 	};
 
 	ListsFieldEditClass.prototype.toggleInput = function(inputId)
 	{
+		if (inputId === 'defaults')
+		{
+			this.updateDefaultOptions();
+		}
 		var _input = BX(inputId);
 		if (_input)
 		{
@@ -112,16 +134,82 @@ BX.Lists.ListsFieldEditClass = (function ()
 		}
 	};
 
+	ListsFieldEditClass.prototype.updateDefaultOptions = function()
+	{
+		var table = BX('tblLIST');
+		var defaults = BX('LIST_DEF');
+		if (!table || !defaults)
+		{
+			return;
+		}
+		var multiple = document.querySelector('#form_lists_field_edit input[name="MULTIPLE"][type="checkbox"]');
+		if (multiple)
+		{
+			defaults.multiple = multiple.checked;
+			defaults.size = multiple.checked ? 10 : 1;
+		}
+
+		var selected = Object.create(null);
+		var emptyOption = null;
+		for (var i = 0; i < defaults.options.length; i++)
+		{
+			var option = defaults.options[i];
+			if (option.value === '')
+			{
+				emptyOption = option;
+			}
+			else if (option.selected)
+			{
+				selected[option.value] = true;
+			}
+		}
+
+		defaults.options.length = 0;
+		if (emptyOption)
+		{
+			defaults.add(emptyOption);
+		}
+
+		var inputs = table.querySelectorAll('input.value-input');
+		var hasSelection = false;
+		for (var index = 0; index < inputs.length; index++)
+		{
+			var input = inputs[index];
+			var match = input.name.match(/^LIST\[([^\]]+)\]\[VALUE\]$/);
+			if (!match || input.value.trim() === '')
+			{
+				continue;
+			}
+
+			var isSelected = selected[match[1]] === true;
+			defaults.add(new Option(input.value, match[1], false, isSelected));
+			hasSelection = hasSelection || isSelected;
+		}
+
+		if (emptyOption)
+		{
+			emptyOption.selected = !hasSelection;
+		}
+		else if (!hasSelection)
+		{
+			defaults.selectedIndex = -1;
+		}
+	};
+
 	ListsFieldEditClass.prototype.addNewTableRow = function(tableId, regexp, rindex)
 	{
 		var tbl = BX(tableId);
 		var cnt = tbl.rows.length;
+		var sourceRow = tbl.rows[cnt - 1] || this.listRowTemplate;
+		if (!sourceRow)
+			return;
+
 		var oRow = tbl.insertRow(cnt);
-		var col_count = tbl.rows[cnt - 1].cells.length;
+		var col_count = sourceRow.cells.length;
 
 		if (!this.maxSort)
 		{
-			var inpSort = BX.findChild(tbl.rows[cnt - 1], {'tag': 'input', 'class': 'sort-input'}, true);
+			var inpSort = BX.findChild(sourceRow, {'tag': 'input', 'class': 'sort-input'}, true);
 			if (inpSort)
 				this.maxSort = parseInt(inpSort.value) + 10;
 		}
@@ -129,12 +217,12 @@ BX.Lists.ListsFieldEditClass = (function ()
 		for (var i = 0; i < col_count; i++)
 		{
 			var oCell = oRow.insertCell(i);
-			var html = tbl.rows[cnt - 1].cells[i].innerHTML;
-			oCell.align = tbl.rows[cnt - 1].cells[i].align;
+			var html = sourceRow.cells[i].innerHTML;
+			oCell.align = sourceRow.cells[i].align;
 			if (i == 0)
 				oCell.style.display = 'none';
 			else
-				oCell.className = tbl.rows[cnt - 1].cells[i].className;
+				oCell.className = sourceRow.cells[i].className;
 			oCell.innerHTML = html.replace(regexp,
 				function (html)
 				{
@@ -149,6 +237,7 @@ BX.Lists.ListsFieldEditClass = (function ()
 			newSort.value = this.maxSort;
 			this.maxSort += 10;
 		}
+		this.updateDefaultOptions();
 	};
 
 	return ListsFieldEditClass;

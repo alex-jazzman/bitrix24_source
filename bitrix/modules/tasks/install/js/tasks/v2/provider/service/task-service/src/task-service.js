@@ -5,9 +5,10 @@ import { type Store } from 'ui.vue3.vuex';
 
 import { Core } from 'tasks.v2.core';
 import { Model, EventName, Endpoint } from 'tasks.v2.const';
-import { idUtils } from 'tasks.v2.lib.id-utils';
+import { idUtils, type TaskId } from 'tasks.v2.lib.id-utils';
 import { calendar } from 'tasks.v2.lib.calendar';
 import { apiClient } from 'tasks.v2.lib.api-client';
+import { groupService } from 'tasks.v2.provider.service.group-service';
 import { templateService } from 'tasks.v2.provider.service.template-service';
 import { replicationService } from 'tasks.v2.provider.service.replication-service';
 import { fileService } from 'tasks.v2.provider.service.file-service';
@@ -26,9 +27,6 @@ import { TaskGetExtractor } from './task-get-extractor';
 import { mapModelToDto } from './mappers';
 import { type TaskDto, type SeparateFieldsMeta, type TaskSelect, type UpdateResult } from './types';
 
-const STAGE_SYNC_FAILED_EVENT = EventName.TaskStageSyncFailed ?? 'tasks:card:taskStageSyncFailed';
-const STAGE_SYNC_RESTORED_EVENT = EventName.TaskStageSyncRestored ?? 'tasks:card:taskStageSyncRestored';
-
 type propsTaskServiceAdd = {
 	task: TaskModel,
 	view?: boolean,
@@ -45,34 +43,10 @@ type SetStageOptions = {
 	completeWithChecklist?: boolean,
 };
 
-type StageMoveState = {
-	latestStageId: number,
-	latestRequestId: number,
-	pendingMoves: Map<number, { stageId: number, echoed: boolean }>,
+type TaskRead = {
 	invalidated: boolean,
-	tail: Promise<void>,
+	stageChanged: boolean,
 };
-
-type StageReadBarrier = {
-	stageId: ?number,
-	hasConfirmedMove: boolean,
-	uncertain: boolean,
-	reported: boolean,
-	conflictGeneration: number,
-	reconciliationPromise: ?Promise<?Error>,
-};
-
-type StageReadSnapshot = {
-	generation: number,
-	changedTaskIds: Set<number>,
-	deletedTaskIds: Set<number>,
-};
-
-const stageMoveStates: Map<number, StageMoveState> = new Map();
-const stageReadBarriers: Map<number, StageReadBarrier> = new Map();
-const stageChangeGenerations: Map<number, number> = new Map();
-const activeStageReads: Set<StageReadSnapshot> = new Set();
-let stageChangeGeneration = 0;
 
 const separateFields: SeparateFieldsMeta[] = [
 	{
@@ -100,7 +74,7 @@ const separateFields: SeparateFieldsMeta[] = [
 		endpoint: 'Task.Stakeholder.Accomplice.set',
 	},
 	{
-		fields: new Set(['creatorId']),
+		fields: new Set(['creator']),
 		service: creatorService,
 	},
 	{
@@ -137,26 +111,62 @@ export const taskService = new class
 	{
 		if (idUtils.isTemplate(id))
 		{
-			await templateService.get(id);
+			try
+			{
+				const task = await templateService.get(id);
 
-			await this.$store.dispatch(`${Model.Tasks}/removePartiallyLoaded`, id);
+				await this.$store.dispatch(`${Model.Tasks}/removePartiallyLoaded`, id);
 
-			return {
-				task: this.getStoreTask(id),
-				error: null,
-			};
+				return {
+					task,
+					error: null,
+				};
+			}
+			catch (error)
+			{
+				if (!this.#silentErrorMode)
+				{
+					console.error(Endpoint.TemplateGet, error);
+				}
+
+				return {
+					task: null,
+					error: new Error(error.errors?.[0]?.code),
+				};
+			}
 		}
+
+		const reads = this.#taskReads.get(id) ?? new Set();
+		const read = { invalidated: false, stageChanged: this.#stageMoves.has(id) };
+		reads.add(read);
+		this.#taskReads.set(id, reads);
 
 		try
 		{
-			await this.withStageSnapshot(async (snapshot: StageReadSnapshot): Promise<void> => {
-				const data = await apiClient.post(Endpoint.TaskGet, { task: { id }, taskSelect });
+			const data = await apiClient.post(Endpoint.TaskGet, { task: { id }, taskSelect });
+			if (read.invalidated)
+			{
+				return { task: null, error: null };
+			}
 
-				if (this.extractTask(data, ignoreContains, snapshot))
-				{
-					await this.$store.dispatch(`${Model.Tasks}/removePartiallyLoaded`, id);
-				}
-			});
+			const taskData = data && read.stageChanged ? { ...data, stage: undefined } : data;
+			if (!Type.isNil(taskData?.stage?.id))
+			{
+				this.extractTask(taskData, ignoreContains, read);
+			}
+			else
+			{
+				this.extractTask(taskData, ignoreContains);
+			}
+			if (!read.invalidated && !Type.isNil(taskData?.stage?.id))
+			{
+				this.noteStagePulled(id);
+			}
+
+			if (!read.invalidated)
+			{
+				await this.$store.dispatch(`${Model.Tasks}/removePartiallyLoaded`, id);
+			}
 		}
 		catch (error)
 		{
@@ -171,8 +181,17 @@ export const taskService = new class
 			};
 		}
 
+		finally
+		{
+			reads.delete(read);
+			if (reads.size === 0)
+			{
+				this.#taskReads.delete(id);
+			}
+		}
+
 		return {
-			task: this.getStoreTask(id),
+			task: read.invalidated ? null : this.getStoreTask(id),
 			error: null,
 		};
 	}
@@ -201,7 +220,7 @@ export const taskService = new class
 		const fields = {
 			title: task.title,
 			description: task.description,
-			creatorId: Core.getParams().currentUser.id,
+			creator: task.creator,
 			responsibleIds: task.responsibleIds,
 			deadlineTs: task.deadlineTs,
 			needsControl: task.needsControl,
@@ -299,7 +318,7 @@ export const taskService = new class
 	{
 		void this.insertStoreTask({ ...initialTask, id: data.id });
 
-		this.extractTask(data);
+		this.extractTask(data, false);
 
 		if (initialTask.checklist?.length > 0)
 		{
@@ -407,9 +426,10 @@ export const taskService = new class
 		try
 		{
 			const checkLists = this.$store.getters[`${Model.CheckList}/getByIds`](task.checklist);
+			const checkListSnapshot = checkListService.getCopySnapshot(task.id, checkLists);
 
 			const data = await apiClient.post(Endpoint.TaskCopy, {
-				task: mapModelToDto({ ...task, id: task.copiedFromId, checklist: checkLists }),
+				task: mapModelToDto({ ...task, id: task.copiedFromId, checklist: checkListSnapshot }),
 				withSubTasks,
 				view: Boolean(view),
 			});
@@ -474,6 +494,27 @@ export const taskService = new class
 
 		this.#recalculateReplicationDeadlineOffset(taskBeforeUpdate, fields);
 
+		const needsGroupUpdate = idUtils.isReal(id)
+			&& !Type.isUndefined(fields.groupId)
+			&& (this.hasChanges(taskBeforeUpdate, { groupId: fields.groupId }) || this.#pendingGroupUpdates[id] > 0)
+		;
+		const groupUpdate = needsGroupUpdate ? new Resolvable() : null;
+		if (needsGroupUpdate)
+		{
+			if (!this.#pendingGroupUpdates[id])
+			{
+				this.#confirmedGroupFields[id] = this.#getGroupFields(taskBeforeUpdate);
+			}
+			this.#pendingGroupUpdates[id] = (this.#pendingGroupUpdates[id] ?? 0) + 1;
+			this.#groupUpdateVersions[id] = (this.#groupUpdateVersions[id] ?? 0) + 1;
+			groupService.setPendingGroupUpdate(id, groupUpdate);
+		}
+
+		this.#updateFieldVersions[id] ??= {};
+		const fieldVersions = this.#updateFieldVersions[id];
+		Object.keys(fields).forEach((field) => {
+			fieldVersions[field] = (fieldVersions[field] ?? 0) + 1;
+		});
 		this.updateStoreTask(id, fields);
 
 		if (!idUtils.isReal(id))
@@ -489,11 +530,31 @@ export const taskService = new class
 			});
 		}
 
-		const result = await this.#updateTaskDebounced(id, fields, taskBeforeUpdate);
+		try
+		{
+			const result = await this.#updateTaskDebounced(id, fields, taskBeforeUpdate);
 
-		EventEmitter.emit(EventName.TaskAfterUpdate, { task: this.getStoreTask(id) });
+			const storeTask = this.getStoreTask(id);
+			if (storeTask)
+			{
+				EventEmitter.emit(EventName.TaskAfterUpdate, { task: storeTask });
+			}
 
-		return result;
+			return result;
+		}
+		finally
+		{
+			if (groupUpdate)
+			{
+				this.#pendingGroupUpdates[id] -= 1;
+				if (this.#pendingGroupUpdates[id] === 0)
+				{
+					delete this.#pendingGroupUpdates[id];
+					delete this.#confirmedGroupFields[id];
+				}
+				groupUpdate.resolve();
+			}
+		}
 	}
 
 	async setFavorite(taskId: number, isFavorite: boolean): Promise<void>
@@ -518,327 +579,240 @@ export const taskService = new class
 		}
 	}
 
+	#stageMoves: Map<number, { tail: Promise<void>, pullRevision: number }> = new Map();
+
+	noteStagePulled(taskId: number): void
+	{
+		const stageMove = this.#stageMoves.get(taskId);
+		if (stageMove)
+		{
+			stageMove.pullRevision += 1;
+		}
+	}
+
 	async setStage(taskId: number, stageId: number, options: SetStageOptions = {}): Promise<?Error>
 	{
-		const barrier: StageReadBarrier = stageReadBarriers.get(taskId) ?? {
-			stageId: this.getStoreTask(taskId)?.stageId,
-			hasConfirmedMove: false,
-			uncertain: false,
-			reported: false,
-			conflictGeneration: 0,
-			reconciliationPromise: null,
-		};
-		if (barrier.uncertain)
-		{
-			return this.#buildStageSyncError();
-		}
+		const queued = this.#stageMoves.has(taskId);
+		const stageMove = this.#stageMoves.get(taskId) ?? { tail: Promise.resolve(), pullRevision: 0 };
+		const previousMove = stageMove.tail;
+		const currentMove = new Resolvable();
+		stageMove.tail = currentMove;
+		this.#stageMoves.set(taskId, stageMove);
 
-		const state: StageMoveState = stageMoveStates.get(taskId) ?? {
-			latestStageId: stageId,
-			latestRequestId: 0,
-			pendingMoves: new Map(),
-			invalidated: false,
-			tail: Promise.resolve(),
-		};
-		const previousLatestStageId = state.latestStageId;
-		state.latestStageId = stageId;
-		const requestId = ++state.latestRequestId;
-		state.pendingMoves.set(requestId, { stageId, echoed: false });
-		stageReadBarriers.set(taskId, barrier);
-		stageMoveStates.set(taskId, state);
-		const isCurrent = () => (
-			!state.invalidated
-			&& stageMoveStates.get(taskId) === state
-			&& stageReadBarriers.get(taskId) === barrier
-		);
+		let previousStageId = null;
+		let previousPlacement = null;
+		let placementGen = 0;
+		let placementMoveInFlightAtStart = false;
+		let pullRevision = 0;
+		let optimisticUpdateApplied = false;
 		try
 		{
+			if (queued)
+			{
+				await previousMove;
+			}
+
+			const taskBeforeMove = this.getStoreTask(taskId);
+			previousStageId = taskBeforeMove?.stageId;
+			previousPlacement = taskBeforeMove?.placement;
+			placementGen = this.getPlacementMoveGen(taskId);
+			placementMoveInFlightAtStart = this.hasPlacementMoveInFlight(taskId);
+			pullRevision = stageMove.pullRevision;
 			this.updateStoreTask(taskId, { stageId });
+			optimisticUpdateApplied = true;
+
+			const response = await apiClient.postComponent(
+				'bitrix:tasks.task',
+				'moveStage',
+				{ taskId, stageId, ...options },
+			);
+			// moveStage answers a plain false for a move it refused, and the refusal does not always
+			// carry an error to throw on: KanbanService::moveTask returns false for an item of the
+			// backlog without adding one (kanbanservice.php:636-639), so the optimistic write above
+			// would stand for a stage the server never stored, and the card would keep it until a
+			// reload. A backlog task reaches this path whenever its place is not known - the chip
+			// degrades to the interactive one after a failed Scrum.getTaskInfo - so false is a
+			// refusal for every caller here, not only for the checklist path.
+			if (response === false)
+			{
+				throw new Error('The task stage was not moved');
+			}
+
+			return null;
 		}
 		catch (error)
 		{
-			state.latestStageId = previousLatestStageId;
-			state.pendingMoves.delete(requestId);
-			if (state.latestRequestId === requestId)
+			const currentTask = this.getStoreTask(taskId);
+			const currentStageId = currentTask?.stageId;
+			if (
+				optimisticUpdateApplied
+				&& previousStageId !== undefined
+				&& currentStageId !== undefined
+				&& currentTask?.placement === previousPlacement
+				&& this.getPlacementMoveGen(taskId) === placementGen
+				&& !placementMoveInFlightAtStart
+				&& stageMove.pullRevision === pullRevision
+				&& (currentStageId === stageId || currentStageId === previousStageId)
+			)
 			{
-				state.latestRequestId -= 1;
+				this.updateStoreTask(taskId, { stageId: previousStageId });
 			}
-			if (state.pendingMoves.size === 0)
-			{
-				stageMoveStates.delete(taskId);
-				if (!barrier.hasConfirmedMove && !barrier.uncertain)
-				{
-					stageReadBarriers.delete(taskId);
-				}
-			}
+			console.error('bitrix:tasks.task.moveStage', error);
 
-			throw error;
-		}
-
-		const execute = async (): Promise<?Error> => {
-			if (!isCurrent())
-			{
-				return this.#buildStageMoveStaleError();
-			}
-
-			try
-			{
-				const response = await apiClient.postComponent(
-					'bitrix:tasks.task',
-					'moveStage',
-					{ taskId, stageId, ...options },
-				);
-				if (!isCurrent())
-				{
-					return this.#buildStageMoveStaleError();
-				}
-				if (response === false)
-				{
-					throw new Error('The task stage was not moved');
-				}
-
-				barrier.stageId = stageId;
-				barrier.hasConfirmedMove = true;
-				this.#noteStageChange(taskId);
-				if (
-					state.pendingMoves.size === 1
-					&& barrier.stageId !== state.latestStageId
-					&& this.getStoreTask(taskId)?.stageId === state.latestStageId
-				)
-				{
-					this.updateStoreTask(taskId, { stageId: barrier.stageId });
-				}
-
-				return null;
-			}
-			catch (error)
-			{
-				if (!isCurrent())
-				{
-					return this.#buildStageMoveStaleError();
-				}
-				if (state.pendingMoves.get(requestId)?.echoed)
-				{
-					barrier.uncertain = true;
-				}
-				if (state.latestRequestId === requestId)
-				{
-					this.updateStoreTask(taskId, { stageId: barrier.stageId });
-				}
-				console.error('bitrix:tasks.task.moveStage', error);
-
-				const moveError = new Error(error.errors?.[0]?.message ?? error.message);
-				moveError.code = error.errors?.[0]?.code ?? error.code;
-
-				return moveError;
-			}
-			finally
-			{
-				state.pendingMoves.delete(requestId);
-				if (isCurrent() && state.pendingMoves.size === 0)
-				{
-					stageMoveStates.delete(taskId);
-					if (!barrier.hasConfirmedMove && !barrier.uncertain)
-					{
-						stageReadBarriers.delete(taskId);
-					}
-				}
-			}
-		};
-
-		const result = state.tail.then(execute);
-		state.tail = result.then(() => undefined, () => undefined);
-
-		return result.then(async (error): Promise<?Error> => {
-			if (state.invalidated)
-			{
-				return this.#buildStageMoveStaleError();
-			}
-			if (state.pendingMoves.size === 0 && barrier.uncertain)
-			{
-				const reconciliationError = await this.reconcileStage(taskId);
-				if (stageReadBarriers.get(taskId) !== barrier)
-				{
-					return this.#buildStageMoveStaleError();
-				}
-
-				if (error?.code && error.code !== 'STAGE_SYNC_UNCERTAIN')
-				{
-					return error;
-				}
-
-				return reconciliationError ?? error;
-			}
-
-			return error;
-		});
-	}
-
-	async reconcileStage(taskId: number): Promise<?Error>
-	{
-		const barrier = stageReadBarriers.get(taskId);
-		if (!barrier?.uncertain || !this.hasStoreTask(taskId))
-		{
-			return null;
-		}
-		if (stageMoveStates.get(taskId)?.pendingMoves.size > 0)
-		{
-			return this.#buildStageSyncError();
-		}
-		if (barrier.reconciliationPromise)
-		{
-			return barrier.reconciliationPromise;
-		}
-
-		let lastReadGeneration = barrier.conflictGeneration;
-		let acceptedReply = false;
-		const promise = (async (): Promise<?Error> => {
-			while (stageReadBarriers.get(taskId) === barrier && this.hasStoreTask(taskId))
-			{
-				lastReadGeneration = barrier.conflictGeneration;
-				try
-				{
-					const data = await apiClient.post(Endpoint.TaskGet, { task: { id: taskId } });
-					if (stageReadBarriers.get(taskId) !== barrier || !this.hasStoreTask(taskId))
-					{
-						return null;
-					}
-					if (lastReadGeneration !== barrier.conflictGeneration)
-					{
-						continue;
-					}
-					if (
-						!data
-						|| Number(data.id) !== taskId
-						|| data.rights?.read === false
-						|| !Object.prototype.hasOwnProperty.call(data, 'stage')
-					)
-					{
-						throw new Error('Task.get did not return the current stage');
-					}
-
-					const stageId = data.stage?.id ?? 0;
-					this.updateStoreTask(taskId, { stageId });
-					barrier.stageId = stageId;
-					barrier.uncertain = false;
-					barrier.reported = false;
-					acceptedReply = true;
-
-					return null;
-				}
-				catch (error)
-				{
-					if (stageReadBarriers.get(taskId) !== barrier || !this.hasStoreTask(taskId))
-					{
-						return null;
-					}
-					if (lastReadGeneration !== barrier.conflictGeneration)
-					{
-						continue;
-					}
-					if (!barrier.reported)
-					{
-						barrier.reported = true;
-						EventEmitter.emit(STAGE_SYNC_FAILED_EVENT, { taskId });
-					}
-
-					return this.#buildStageSyncError();
-				}
-			}
-
-			return null;
-		})();
-		barrier.reconciliationPromise = promise;
-		try
-		{
-			return await promise;
+			return new Error(error.errors?.[0]?.message ?? error.message);
 		}
 		finally
 		{
-			if (barrier.reconciliationPromise === promise)
+			currentMove.resolve();
+			if (stageMove.tail === currentMove)
 			{
-				barrier.reconciliationPromise = null;
-				if (
-					acceptedReply
-					&& stageReadBarriers.get(taskId) === barrier
-					&& this.hasStoreTask(taskId)
-					&& !barrier.uncertain
-				)
-				{
-					EventEmitter.emit(STAGE_SYNC_RESTORED_EVENT, { taskId });
-				}
-				if (
-					barrier.uncertain
-					&& barrier.conflictGeneration !== lastReadGeneration
-					&& stageReadBarriers.get(taskId) === barrier
-					&& !stageMoveStates.get(taskId)?.pendingMoves.size
-				)
-				{
-					void this.reconcileStage(taskId);
-				}
+				this.#stageMoves.delete(taskId);
 			}
 		}
 	}
 
-	isStageSyncUncertain(taskId: number): boolean
+	async moveToBacklog(taskId: number): Promise<?Error>
 	{
-		return stageReadBarriers.get(taskId)?.uncertain === true;
+		// Outside a sprint a scrum task has no stage at all, hence the empty one.
+		return this.#movePlacement(taskId, Endpoint.ScrumMoveTaskToBacklog, 'backlog', 0);
 	}
 
-	#observeServerStage(taskId: number, stageId: number, barrier: StageReadBarrier): void
+	/**
+	 * @param stageId a guess that only fills the frame until the answer lands: the system initial
+	 *                stage is the server's to pick, and a second calculation here would diverge.
+	 */
+	async moveToActiveSprint(taskId: number, stageId: number): Promise<?Error>
 	{
-		let isExpected = stageId === barrier.stageId;
-		const state = stageMoveStates.get(taskId);
-		for (const move of state?.pendingMoves.values() ?? [])
+		return this.#movePlacement(taskId, Endpoint.ScrumMoveTaskToActiveSprint, 'activeSprint', stageId);
+	}
+
+	// Monotonic generation per task, bumped synchronously before the request of every move. With
+	// the project the move started from it is the ordering guard of both writes below: the place
+	// now decides whether the row of the stage exists at all, so neither a late answer nor the
+	// rollback of one may land on a task the card has meanwhile moved to another project - or moved
+	// again. The shape is the one of #scrumInfoGen in group-service, which guards the same two
+	// fields on the way in; last writer wins.
+	#movePlacementGen: { [taskId: number]: number } = {};
+
+	/**
+	 * Both moves change the place and the stage together, so the optimistic write, the answer and
+	 * the rollback all carry the same pair: restoring one of the two would leave the field in an
+	 * impossible state, with the place saying one thing and the stage another.
+	 */
+	async #movePlacement(
+		taskId: number,
+		endpoint: string,
+		placement: 'backlog' | 'activeSprint',
+		stageId: number,
+	): Promise<?Error>
+	{
+		const taskBeforeMove = this.getStoreTask(taskId);
+		const previous = { placement: taskBeforeMove?.placement, stageId: taskBeforeMove?.stageId };
+		const groupId = taskBeforeMove?.groupId;
+
+		this.#movePlacementGen[taskId] = (this.#movePlacementGen[taskId] ?? 0) + 1;
+		const gen = this.#movePlacementGen[taskId];
+
+		this.updateStoreTask(taskId, { placement, stageId });
+
+		this.#movePlacementInFlight[taskId] = (this.#movePlacementInFlight[taskId] ?? 0) + 1;
+
+		try
 		{
-			if (move.stageId === stageId)
+			const data = await apiClient.post(endpoint, { taskId });
+
+			if (!this.#isCurrentMove(taskId, groupId, gen))
 			{
-				move.echoed = true;
-				isExpected = true;
+				return this.#buildStaleMoveResult();
 			}
-		}
 
-		if (!isExpected || barrier.reconciliationPromise)
-		{
-			barrier.conflictGeneration += 1;
+			this.updateStoreTask(taskId, {
+				placement: data?.placement ?? placement,
+				stageId: data?.stageId ?? stageId,
+			});
+
+			return null;
 		}
-		if (!isExpected)
+		catch (error)
 		{
-			barrier.uncertain = true;
+			console.error(endpoint, error);
+
+			if (!this.#isCurrentMove(taskId, groupId, gen))
+			{
+				return this.#buildStaleMoveResult();
+			}
+
+			this.updateStoreTask(taskId, previous);
+
+			return this.#buildMoveError(error);
 		}
-		if (barrier.uncertain && (!state || state.pendingMoves.size === 0))
+		finally
 		{
-			void this.reconcileStage(taskId);
+			this.#movePlacementInFlight[taskId] -= 1;
 		}
 	}
 
-	#buildStageSyncError(): Error
+	#isCurrentMove(taskId: number, groupId: ?number, gen: number): boolean
 	{
-		const error = new Error('The task stage could not be verified');
-		error.code = 'STAGE_SYNC_UNCERTAIN';
-
-		return error;
+		return this.#movePlacementGen[taskId] === gen
+			&& this.getStoreTask(taskId)?.groupId === groupId
+		;
 	}
 
-	#buildStageMoveStaleError(): Error
+	/**
+	 * The answer of a move the guard above dropped: the card has meanwhile moved to another project,
+	 * or a second move has taken the task over. Neither the store nor the screen belongs to this
+	 * operation any more, so its outcome must not be read out loud and must not take the focus
+	 * either - the newer state owns both, and its own handler is the one that hands the focus over.
+	 * A refusal of that kind is a refusal of nothing the user can see, and a success of that kind
+	 * writes nothing, so both leave through the same marker and the caller returns on it (stage.js
+	 * handleAddClick, moveToBacklog). The message is for a console alone and is never announced.
+	 */
+	#buildStaleMoveResult(): Error
 	{
-		const error = new Error('The task was removed during a stage move');
-		error.code = 'STAGE_MOVE_STALE';
+		const staleResult = new Error('The scrum placement move was superseded before its answer');
 
-		return error;
+		staleResult.isStale = true;
+
+		return staleResult;
 	}
 
-	releaseStageMoveBarrier(taskId: number): void
+	// Moves in flight per task, counted for the push handler: the stage push of a move of the card's
+	// own must not start a parallel re-read of the place (task-pull-handler #refreshScrumPlacement),
+	// because the request of that re-read can be answered from a state the server held before the move
+	// committed, and its write is not covered by the guard of the move. Counted and not flagged, so
+	// two moves of the same task in a row cannot clear each other's mark.
+	#movePlacementInFlight: { [taskId: number]: number } = {};
+
+	hasPlacementMoveInFlight(taskId: number): boolean
 	{
-		const state = stageMoveStates.get(taskId);
-		if (state)
-		{
-			state.invalidated = true;
-		}
-		stageMoveStates.delete(taskId);
-		stageReadBarriers.delete(taskId);
+		return (this.#movePlacementInFlight[taskId] ?? 0) > 0;
 	}
 
+	// The other half of the same protection, for a re-read that was already on its way when the move
+	// started: the generation is read before the request and after the answer, and a value that has
+	// moved means a move of the card's own has happened in between and owns the pair now
+	// (group-service getScrumPlacement).
+	getPlacementMoveGen(taskId: number): number
+	{
+		return this.#movePlacementGen[taskId] ?? 0;
+	}
+
+	/**
+	 * The code of a refusal travels with its message: the card announces the message assertively,
+	 * and only the code tells a refusal the server wrote for a human (Scrum.php
+	 * buildPlacementError) from a failure of the transport or of an engine filter, whose text is
+	 * internal.
+	 */
+	#buildMoveError(error: Object): Error
+	{
+		const serverError = error?.errors?.[0];
+		const moveError = new Error(serverError?.message ?? error?.message);
+
+		moveError.code = serverError?.code ?? '';
+
+		return moveError;
+	}
 
 	async setMark(taskId: number, mark: string): Promise<void>
 	{
@@ -880,15 +854,18 @@ export const taskService = new class
 		}
 	}
 
-	async delete(id: number, analyticsParams: Object = {}): Promise<void>
+	async delete(id: number, analyticsParams: Object = {}): Promise<boolean>
 	{
 		const taskBeforeDelete = this.getStoreTask(id);
 
-		this.deleteStore(id);
+		if (taskBeforeDelete)
+		{
+			this.deleteStore(id);
+		}
 
 		if (!idUtils.isReal(id))
 		{
-			return;
+			return false;
 		}
 
 		try
@@ -897,6 +874,8 @@ export const taskService = new class
 
 			analytics.sendDeleteTask(analyticsParams, {
 				taskId: id,
+				// The store entry is already gone by now, so the snapshot can only come from this copy.
+				task: taskBeforeDelete,
 			});
 
 			EventEmitter.emit(EventName.TaskDeleted, { id });
@@ -912,12 +891,19 @@ export const taskService = new class
 					},
 				],
 			}));
+
+			return true;
 		}
 		catch (error)
 		{
-			void this.insertStoreTask(taskBeforeDelete);
+			if (taskBeforeDelete)
+			{
+				void this.insertStoreTask(taskBeforeDelete);
+			}
 
 			console.error(Endpoint.TaskDelete, error);
+
+			return false;
 		}
 	}
 
@@ -963,94 +949,18 @@ export const taskService = new class
 		}
 	}
 
-	async withStageSnapshot<T>(read: (snapshot: StageReadSnapshot) => Promise<T>): Promise<T>
-	{
-		const snapshot: StageReadSnapshot = {
-			generation: stageChangeGeneration,
-			changedTaskIds: new Set(),
-			deletedTaskIds: new Set(),
-		};
-		activeStageReads.add(snapshot);
-
-		try
-		{
-			return await read(snapshot);
-		}
-		finally
-		{
-			activeStageReads.delete(snapshot);
-			if (activeStageReads.size === 0)
-			{
-				stageChangeGenerations.clear();
-			}
-		}
-	}
-
-	#noteStageChange(id: number): void
-	{
-		if (activeStageReads.size === 0)
-		{
-			return;
-		}
-
-		stageChangeGeneration += 1;
-		stageChangeGenerations.set(id, stageChangeGeneration);
-		for (const snapshot of activeStageReads)
-		{
-			snapshot.changedTaskIds.add(id);
-		}
-	}
-
-	#rollbackStoreTask(
-		id: number,
-		taskBefore: TaskModel,
-		updatedFields: TaskModel,
-		snapshot: ?StageReadSnapshot,
-	): void
-	{
-		const fields = Object.fromEntries(Object.keys(updatedFields)
-			.filter((field) => field !== 'id')
-			.map((field) => [field, taskBefore[field]]));
-		if (snapshot?.changedTaskIds.has(id))
-		{
-			delete fields.stageId;
-		}
-
-		if (Object.keys(fields).length > 0)
-		{
-			this.updateStoreTask(id, fields);
-		}
-	}
-
-	#preserveStoreStage(task: TaskModel, currentTask: ?TaskModel): void
-	{
-		if (Type.isUndefined(currentTask?.stageId))
-		{
-			delete task.stageId;
-		}
-		else
-		{
-			task.stageId = currentTask.stageId;
-		}
-	}
-
-	extractTask(data: TaskDto, ignoreContains: boolean = true, stageSnapshot: ?StageReadSnapshot = null): boolean
+	extractTask(data: TaskDto, ignoreContains: boolean = true, sourceRead: ?TaskRead = null): void
 	{
 		if (!data)
 		{
-			return false;
-		}
-
-		if (stageSnapshot?.deletedTaskIds.has(data.id))
-		{
-			return false;
+			return;
 		}
 
 		if (data?.rights?.read === false)
 		{
 			this.deleteStore(data.id);
 
-			return false;
+			return;
 		}
 
 		const extractor = new TaskGetExtractor(data);
@@ -1059,22 +969,6 @@ export const taskService = new class
 		const currentTask = this.getStoreTask(task.id);
 
 		task = this.#mergeExtractedTaskWithStoreTask(task, currentTask);
-		if (!Type.isUndefined(task.stageId))
-		{
-			if (stageSnapshot !== null && (stageChangeGenerations.get(task.id) ?? 0) > stageSnapshot.generation)
-			{
-				this.#preserveStoreStage(task, currentTask);
-			}
-			else
-			{
-				const barrier = stageReadBarriers.get(task.id);
-				if (barrier)
-				{
-					this.#observeServerStage(task.id, task.stageId, barrier);
-					this.#preserveStoreStage(task, currentTask);
-				}
-			}
-		}
 
 		if (ignoreContains)
 		{
@@ -1084,6 +978,11 @@ export const taskService = new class
 				'containsGanttLinks',
 				'containsPlacements',
 			].forEach((prop) => delete task[prop]);
+		}
+
+		if (!Type.isUndefined(task.stageId))
+		{
+			this.#markTaskReadStagesChanged(task.id, sourceRead);
 		}
 
 		void Promise.all([
@@ -1100,8 +999,6 @@ export const taskService = new class
 		}
 
 		void fileService.get(data.id).list(data.fileIds);
-
-		return true;
 	}
 
 	#mergeExtractedTaskWithStoreTask(task: TaskModel, currentTask: ?TaskModel): TaskModel
@@ -1158,13 +1055,25 @@ export const taskService = new class
 		};
 	}
 
+	#taskReads: Map<number, Set<TaskRead>> = new Map();
+
+	#markTaskReadStagesChanged(id: number, sourceRead: ?TaskRead = null): void
+	{
+		// A GET supersedes only earlier reads; other stage writes supersede every pending read.
+		for (const read of this.#taskReads.get(id) ?? [])
+		{
+			if (read === sourceRead)
+			{
+				break;
+			}
+
+			read.stageChanged = true;
+		}
+	}
+
 	deleteStore(id: number): void
 	{
-		this.releaseStageMoveBarrier(id);
-		for (const snapshot of activeStageReads)
-		{
-			snapshot.deletedTaskIds.add(id);
-		}
+		this.#taskReads.get(id)?.forEach((read) => { read.invalidated = true; });
 		subTasksService.unlinkStore(id);
 		relatedTasksService.unlinkStore(id);
 		ganttService.unlinkStore(id);
@@ -1207,6 +1116,8 @@ export const taskService = new class
 		const task = { id, ...fields };
 
 		const result = await this.#updateTaskFields(task, taskBefore);
+
+
 		const results = await Promise.all(separateFields.map((meta) => this.#updateSeparateFields(
 			task,
 			taskBefore,
@@ -1219,7 +1130,8 @@ export const taskService = new class
 	#updateTaskFields(task: TaskModel, taskBefore: TaskModel): Promise<UpdateResult>
 	{
 		const fields = this.#getTaskFields(task);
-		if (!this.hasChanges(taskBefore, fields))
+		const hasPendingGroup = !Type.isUndefined(fields.groupId) && this.#pendingGroupUpdates[taskBefore.id] > 0;
+		if (!this.hasChanges(taskBefore, fields) && !hasPendingGroup)
 		{
 			return {};
 		}
@@ -1243,30 +1155,54 @@ export const taskService = new class
 		return this.requestUpdate(meta.endpoint, fields, taskBefore);
 	}
 
+	#updateFieldVersions: { [taskId: number]: { [field: string]: number } } = {};
+	#pendingGroupUpdates: { [taskId: number]: number } = {};
+	#groupUpdateVersions: { [taskId: number]: number } = {};
+	#groupUpdateTails: { [taskId: number]: Promise<void> } = {};
+	#confirmedGroupFields: { [taskId: number]: TaskModel } = {};
+
+	#getGroupFields(task: TaskModel): TaskModel
+	{
+		return {
+			groupId: task.groupId,
+			stageId: task.stageId,
+			epicId: task.epicId,
+			storyPoints: task.storyPoints,
+			canCreateEpic: task.canCreateEpic,
+			canUpdateScrumFields: task.canUpdateScrumFields,
+			placement: task.placement,
+			hasActiveSprint: task.hasActiveSprint,
+		};
+	}
+
 	async requestUpdate(endpoint: string, fields: TaskModel, taskBefore: TaskModel): Promise<UpdateResult>
 	{
 		const id = taskBefore.id;
-		const task = mapModelToDto({ id, ...fields });
+		const task = mapModelToDto({
+			id,
+			...fields,
+		});
 		if (JSON.stringify(task) === JSON.stringify({ id }))
 		{
 			return {};
 		}
 
-		let stageSnapshot: ?StageReadSnapshot = null;
+		if (endpoint === Endpoint.TaskUpdate && !Type.isUndefined(fields.groupId) && this.#pendingGroupUpdates[id] > 0)
+		{
+			return this.#requestGroupUpdate(task, fields, taskBefore);
+		}
+
 		try
 		{
-			return await this.withStageSnapshot(async (snapshot: StageReadSnapshot): Promise<UpdateResult> => {
-				stageSnapshot = snapshot;
-				const data = await apiClient.post(endpoint, { task });
+			const data = await apiClient.post(endpoint, { task });
 
-				this.extractTask(data, true, snapshot);
+			this.extractTask(data);
 
-				return {};
-			});
+			return {};
 		}
 		catch (error)
 		{
-			this.#rollbackStoreTask(id, taskBefore, fields, stageSnapshot);
+			this.updateStoreTask(id, taskBefore);
 
 			if (!this.#silentErrorMode)
 			{
@@ -1276,6 +1212,85 @@ export const taskService = new class
 			return {
 				[endpoint]: error.errors,
 			};
+		}
+	}
+
+	async #requestGroupUpdate(task: TaskDto, fields: TaskModel, taskBefore: TaskModel): Promise<UpdateResult>
+	{
+		const id = task.id;
+		const fieldVersions = { ...this.#updateFieldVersions[id] };
+		const version = this.#groupUpdateVersions[id];
+		const previous = this.#groupUpdateTails[id];
+		const completed = new Resolvable();
+		this.#groupUpdateTails[id] = completed;
+
+		try
+		{
+			if (previous)
+			{
+				await previous;
+			}
+
+
+			const data = await apiClient.post(Endpoint.TaskUpdate, { task });
+
+
+			if (data === null)
+			{
+				return {};
+			}
+
+			this.#confirmedGroupFields[id] = {
+				groupId: fields.groupId,
+				stageId: data?.stage?.id ?? fields.stageId ?? 0,
+				epicId: 0,
+				storyPoints: '',
+				canCreateEpic: false,
+				canUpdateScrumFields: false,
+				placement: 'none',
+				hasActiveSprint: false,
+			};
+
+			if (version === this.#groupUpdateVersions[id])
+			{
+				const hasDeadlineLimit = 'maxDeadlineChanges' in fields || 'maxDeadlineChangeDate' in fields;
+				this.extractTask(data, true, null, hasDeadlineLimit);
+			}
+
+			return {};
+		}
+		catch (error)
+		{
+
+			const currentTask = this.getStoreTask(id);
+			const groupFields = this.#confirmedGroupFields[id];
+			const rollback = Object.fromEntries(Object.keys(fields)
+				.filter((field) => !(field in groupFields)
+					&& fieldVersions[field] === this.#updateFieldVersions[id]?.[field]
+					&& JSON.stringify(currentTask?.[field]) === JSON.stringify(fields[field]))
+				.map((field) => [field, taskBefore[field]]));
+			if (version === this.#groupUpdateVersions[id])
+			{
+				Object.assign(rollback, groupFields);
+			}
+			this.updateStoreTask(id, rollback);
+
+			if (!this.#silentErrorMode)
+			{
+				console.error(Endpoint.TaskUpdate, error);
+			}
+
+			return {
+				[Endpoint.TaskUpdate]: error.errors,
+			};
+		}
+		finally
+		{
+			completed.resolve();
+			if (this.#groupUpdateTails[id] === completed)
+			{
+				delete this.#groupUpdateTails[id];
+			}
 		}
 	}
 
@@ -1289,6 +1304,20 @@ export const taskService = new class
 	#getFilteredFields(fields: TaskModel, filterSet: Set): TaskModel
 	{
 		return Object.fromEntries(Object.entries(fields).filter(([field]) => filterSet.has(field)));
+	}
+
+	/**
+	 * A template update is rerouted to Template.update, so the task endpoints are absent from its
+	 * result and reading them there would count a rejected save as a completed action.
+	 */
+	isUpdateConfirmed(id: TaskId, result: ?UpdateResult, endpoints: string | string[]): boolean
+	{
+		const keys = idUtils.isTemplate(id)
+			? [Endpoint.TemplateUpdate]
+			: (Type.isArray(endpoints) ? endpoints : [endpoints])
+		;
+
+		return keys.every((endpoint: string) => !result?.[endpoint]?.length);
 	}
 
 	hasChanges(task: TaskModel, fields: TaskModel): boolean
@@ -1313,26 +1342,13 @@ export const taskService = new class
 		await this.$store.dispatch(`${Model.Tasks}/insert`, task);
 	}
 
-	updateStoreTask(id: number, fields: TaskModel, source: 'local' | 'server' = 'local'): void
+	updateStoreTask(id: number, fields: TaskModel): void
 	{
 		if (this.hasStoreTask(id))
 		{
-			const barrier = stageReadBarriers.get(id);
-			if (source === 'server' && barrier && !Type.isUndefined(fields.stageId))
-			{
-				const { stageId, ...otherFields } = fields;
-				this.#observeServerStage(id, stageId, barrier);
-				if (Object.keys(otherFields).length > 0)
-				{
-					void this.$store.dispatch(`${Model.Tasks}/update`, { id, fields: otherFields });
-				}
-
-				return;
-			}
-
 			if (!Type.isUndefined(fields.stageId))
 			{
-				this.#noteStageChange(id);
+				this.#markTaskReadStagesChanged(id);
 			}
 
 			void this.$store.dispatch(`${Model.Tasks}/update`, { id, fields });

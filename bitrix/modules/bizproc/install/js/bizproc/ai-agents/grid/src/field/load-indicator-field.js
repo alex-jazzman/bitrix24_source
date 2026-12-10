@@ -1,8 +1,8 @@
 import { Tag, Dom } from 'main.core';
 import { Text as TypographyText } from 'ui.system.typography';
 
-import GridIcons from '../grid-icons';
-import type { LoadIndicatorFieldType } from '../types';
+import { GridIcons } from '../grid-icons';
+import { type LoadIndicatorFieldType } from '../types';
 import { BaseField } from './base-field';
 
 export class LoadIndicatorField extends BaseField

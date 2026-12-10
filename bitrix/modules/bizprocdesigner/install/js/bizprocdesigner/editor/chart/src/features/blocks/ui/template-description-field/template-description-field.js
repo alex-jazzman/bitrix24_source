@@ -60,6 +60,10 @@ export const TemplateDescriptionField = {
 			type: String,
 			default: '',
 		},
+		readonly: {
+			type: Boolean,
+			default: false,
+		},
 		copilotOptions: {
 			/** @type DescriptionCopilotOptions | null */
 			type: Object,
@@ -86,6 +90,10 @@ export const TemplateDescriptionField = {
 		},
 	},
 	watch: {
+		readonly(value: boolean): void
+		{
+			this.editor?.setEditable(!value);
+		},
 		// A controlled field follows the value it is given. The comparison keeps the editor from
 		// re-reading the value it has just emitted itself: setText() re-imports the whole text and
 		// drops the caret. lastSyncedText holds the value both sides last agreed on, so it is written
@@ -114,6 +122,7 @@ export const TemplateDescriptionField = {
 		// neither of which survives a reactive proxy
 		this.editor = markRaw(new TextEditor({
 			content: this.text,
+			editable: !this.readonly,
 			placeholder: this.placeholder,
 			minHeight: EDITOR_MIN_HEIGHT,
 			maxHeight: EDITOR_MAX_HEIGHT,
@@ -138,7 +147,7 @@ export const TemplateDescriptionField = {
 		{
 			// The editor reports its own rendering of the initial value as a change. Emitting it
 			// would push a normalised copy of the prop back into the parent before the user typed.
-			if (event.getData()?.isInitialChange === true)
+			if (this.readonly || event.getData()?.isInitialChange === true)
 			{
 				return;
 			}
@@ -166,7 +175,9 @@ export const TemplateDescriptionField = {
 			Dom.attr(this.getEditableContainer(), {
 				role: 'textbox',
 				'aria-multiline': 'true',
+				'aria-readonly': this.readonly ? 'true' : null,
 				'aria-label': this.placeholder === '' ? null : this.placeholder,
+				tabindex: this.readonly ? '0' : null,
 			});
 		},
 		focus(): void

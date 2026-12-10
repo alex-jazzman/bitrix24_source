@@ -21,6 +21,11 @@
 	cursor: pointer;
 }
 
+/* the waiting icon answers nothing, so it must not read as clickable */
+.bx-im-message-ai-assistant-v2-answer__action-icon.--waiting:hover {
+	cursor: default;
+}
+
 .bx-im-message-ai-assistant-v2-answer__action-icon.--active {
 	--ui-icon-set__icon-color: var(--ui-color-design-plain-a-content-icon);
 }

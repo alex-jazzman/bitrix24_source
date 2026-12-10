@@ -6,6 +6,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 
 use Bitrix\Landing\Hook\Page\Settings;
 use Bitrix\Landing\Node\Component\Store\AddToBasketActionTrait;
+use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\ModuleManager;
 use Bitrix\Main\Loader;
 use Bitrix\Landing;
@@ -164,6 +165,7 @@ class StoreCatalogCompilation extends \Bitrix\Landing\LandingBlock
 		// actions for edit mode
 		$editMode = Landing\Landing::getEditMode();
 		$this->params['EDIT_MODE'] = $editMode;
+		$this->params['LOAD_ON_SCROLL'] = $editMode ? 'N' : 'Y';
 		$setStatus404 = $editMode ? 'N' : 'Y';
 		$setTitle = $editMode || ($sectionId == $this->params['SECTION_ID']) ? 'N' : 'Y';
 		$siteId = null;
@@ -238,6 +240,23 @@ class StoreCatalogCompilation extends \Bitrix\Landing\LandingBlock
 		$this->params['SET_404'] = $setStatus404;
 		$this->params['SET_TITLE'] = $setTitle;
 		$this->params['SITE_ID'] = $siteId;
+	}
+
+	/**
+	 * Returns the markup printed instead of the component in edit mode: the compilation is built for
+	 * the published page only.
+	 * @return string
+	 */
+	public function getEditStub(): string
+	{
+		Loc::loadMessages(__DIR__ . '/block.php');
+
+		return '<div class="g-min-height-200 g-flex-centered g-height-100">'
+			. '<div class="g-landing-alert">'
+			. Loc::getMessage('LANDING_BLCK_NOT_IN_PREVIEW_MODE')
+			. '</div>'
+			. '</div>'
+		;
 	}
 
 	/**

@@ -37,9 +37,24 @@ export const FloatButton = {
 				return Object.values(FloatButtonIcon).includes(value);
 			},
 		},
+		// Only a name makes the button native: a Tab stop a screen reader cannot name is worse than none.
+		ariaLabel: {
+			type: String,
+			default: null,
+		},
 	},
 	computed:
 	{
+		isNativeButton(): boolean
+		{
+			return Boolean(this.ariaLabel);
+		},
+		// The glyph and the counter are decoration beside the name: left in the tree of a named button,
+		// they would only be read out after it as a bare number.
+		decorationHidden(): ?boolean
+		{
+			return this.isNativeButton ? true : null;
+		},
 		buttonClassname(): string[]
 		{
 			return [
@@ -58,12 +73,19 @@ export const FloatButton = {
 			return CounterManager.formatCounter(this.counter);
 		},
 	},
+	// Explicit tabindex: without full keyboard access in the OS, WebKit skips a bare button on Tab.
 	template: `
-		<div :class="buttonClassname">
-			<div class="bx-im-dialog-chat__float-button_icon"></div>
-			<div v-if="counter" class="bx-im-dialog-chat__float-button_counter">
+		<component
+			:is="isNativeButton ? 'button' : 'div'"
+			:class="buttonClassname"
+			:type="isNativeButton ? 'button' : null"
+			:tabindex="isNativeButton ? 0 : null"
+			:aria-label="ariaLabel"
+		>
+			<span class="bx-im-dialog-chat__float-button_icon" :aria-hidden="decorationHidden"></span>
+			<span v-if="counter" class="bx-im-dialog-chat__float-button_counter" :aria-hidden="decorationHidden">
 				{{ formattedCounter }}
-			</div>
-		</div>
+			</span>
+		</component>
 	`,
 };

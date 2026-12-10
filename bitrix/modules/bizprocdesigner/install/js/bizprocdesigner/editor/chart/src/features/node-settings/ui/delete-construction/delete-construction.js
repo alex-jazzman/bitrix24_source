@@ -1,7 +1,8 @@
 import { BIcon } from 'ui.icon-set.api.vue';
-import { mapActions } from 'ui.vue3.pinia';
+import { mapActions, mapState } from 'ui.vue3.pinia';
 
 import { CONSTRUCTION_LABELS, useNodeSettingsStore } from '../../../../entities/node-settings';
+import { diagramStore } from '../../../../entities/blocks/stores/diagram';
 import { useLoc, type GetMessage } from '../../../../shared/composables';
 
 import './style.css';
@@ -43,6 +44,7 @@ export const DeleteConstruction = {
 	},
 	computed:
 	{
+		...mapState(diagramStore, ['isViewMode']),
 		/** Names the block being deleted so the buttons do not share one accessible name. */
 		ariaLabel(): string
 		{
@@ -63,6 +65,7 @@ export const DeleteConstruction = {
 	},
 	template: `
 		<button
+			v-if="!isViewMode"
 			type="button"
 			class="editor-chart-node-settings-delete-construction"
 			:data-test-id="$testId('complexNodeRuleSettingsDeleteConstruction', construction.id)"

@@ -22,8 +22,11 @@ export type CheckListModel = {
 	actions: {
 		modify: boolean,
 		remove: boolean,
-		toggle: boolean
+		toggle: boolean,
+		createTask: boolean,
+		unlink: boolean
 	},
+	link: ?CheckListItemLink,
 	panelIsShown: boolean,
 	myFilterActive: boolean,
 	collapsed: boolean,
@@ -36,6 +39,14 @@ export type CheckListModel = {
 		active: boolean,
 		selected: boolean,
 	},
+};
+
+// A live link to a derived task. Every field is null when the reader has no right to read that task.
+export type CheckListItemLink = {
+	taskId: ?number,
+	status: ?string,
+	// Seconds, as it comes from the server.
+	deadlineTs: ?number,
 };
 
 export type Attachment = {

@@ -82,10 +82,22 @@ export default class SimpleAction
 		}
 		else
 		{
-			this.#sendAnalyticsData(Dictionary.STATUS_SUCCESS);
+			this.#sendAnalyticsData(this.#isRejectedByEveryId(data) ? Dictionary.STATUS_ERROR : Dictionary.STATUS_SUCCESS);
 			this.#handleSuccessOnSimpleAction(data, resolve);
 		}
 		this.#analyticsData = null;
+	}
+
+	/**
+	 * The response has no error of its own, but the per-id result says that the server took none of
+	 * the entities: for the analytics such an action is an error, not a success.
+	 */
+	#isRejectedByEveryId(data: Object): boolean
+	{
+		return (
+			Type.isArrayFilled(data.statusResults)
+			&& data.statusResults.every(({ success }) => !success)
+		);
 	}
 
 	#handleErrorOnSimpleAction(data, callback): void
@@ -145,7 +157,9 @@ export default class SimpleAction
 		}
 		grid.stopActionPanel();
 
-		if (this.#isShowNotify)
+		// on a partial rejection the user already got the list of the rejected cards from the
+		// transport, and "the stage is changed" on top of it would contradict it
+		if (this.#isShowNotify && !grid.hasRejectedStatusResults(data))
 		{
 			let code = grid.getData().entityType;
 			if (code.startsWith('DYNAMIC'))

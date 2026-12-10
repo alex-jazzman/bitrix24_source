@@ -1,12 +1,12 @@
-import { RichLoc } from 'ui.vue3.components.rich-loc';
+import { Dom } from 'main.core';
 import { TextMd } from 'ui.system.typography.vue';
-import { Button as UiButton, AirButtonStyle, ButtonSize } from 'ui.vue3.components.button';
+import { BIcon, Outline } from 'ui.icon-set.api.vue';
+import 'ui.icon-set.outline';
+import { BInput, InputDesign, InputSize } from 'ui.system.input.vue';
 
-import { HoverPill } from 'tasks.v2.component.elements.hover-pill';
-import { calendar } from 'tasks.v2.lib.calendar';
+import { calendar, DateStringConverter } from 'tasks.v2.lib.calendar';
 import { timezone } from 'tasks.v2.lib.timezone';
 
-import { DateStringConverter } from '../../../lib/date-string-converter';
 import { ReplicationDatepicker } from '../replication-datepicker/replication-datepicker';
 import './replication-start.css';
 
@@ -14,21 +14,21 @@ import './replication-start.css';
 export const ReplicationStart = {
 	name: 'ReplicationStart',
 	components: {
-		RichLoc,
 		TextMd,
-		HoverPill,
+		BIcon,
+		BInput,
 		ReplicationDatepicker,
-		UiButton,
 	},
 	inject: {
 		replicateParams: {},
 	},
 	emits: ['update'],
-	setup(): { AirButtonStyle: typeof AirButtonStyle, ButtonSize: typeof ButtonSize }
+	setup(): { Outline: typeof Outline, InputDesign: typeof InputDesign, InputSize: typeof InputSize }
 	{
 		return {
-			AirButtonStyle,
-			ButtonSize,
+			Outline,
+			InputDesign,
+			InputSize,
 		};
 	},
 	data(): { isDatepickerOpened: false }
@@ -53,6 +53,12 @@ export const ReplicationStart = {
 			return DateStringConverter.format(this.startTs);
 		},
 	},
+	watch: {
+		isDatepickerOpened(): void
+		{
+			void this.$nextTick(this.syncAria);
+		},
+	},
 	beforeMount(): void
 	{
 		if (!this.replicateParams.startTs)
@@ -63,36 +69,75 @@ export const ReplicationStart = {
 			this.startTs = serverTs - timezone.getOffset(serverTs);
 		}
 	},
+	mounted(): void
+	{
+		this.syncAria();
+	},
+	methods: {
+		syncAria(): void
+		{
+			const trigger = this.$refs.startOpener?.$el;
+			const input = trigger?.querySelector('input');
+			if (!trigger || !input)
+			{
+				return;
+			}
+
+			Dom.attr(trigger, 'role', 'button');
+			Dom.attr(trigger, 'aria-label', this.loc('TASKS_V2_REPLICATION_ROW_START'));
+			Dom.attr(trigger, 'aria-haspopup', 'dialog');
+			Dom.attr(trigger, 'aria-expanded', String(this.isDatepickerOpened));
+			Dom.attr(trigger, 'tabindex', '0');
+			Dom.attr(input, 'tabindex', '-1');
+		},
+		handleKeydown(event: KeyboardEvent): void
+		{
+			if (!['Enter', ' '].includes(event.key))
+			{
+				return;
+			}
+
+			event.preventDefault();
+			this.isDatepickerOpened = true;
+		},
+	},
 	template: `
-		<div class="tasks-field-replication-settings">
-			<TextMd tag="div" className="tasks-field-replication-section">
-				<RichLoc
-					class="tasks-field-replication-row tasks-field-replication-secondary"
-					:text="loc('TASKS_V2_REPLICATION_START_MSGVER_1')"
-					placeholder="[date/]"
-				>
-					<template #date>
-						<HoverPill
-							textOnly
-							noOffset
-							:ariaLabel="loc('TASKS_V2_REPLICATION_START_DATE_ARIA_LABEL')"
-							:ariaHaspopup="'dialog'"
-							:ariaExpanded="isDatepickerOpened"
-							data-testid="tasks-replication-start-date-btn"
-							ref="datepickerStartOpener"
-							@click="isDatepickerOpened = true"
-						>
-							<span class="tasks-field-replication-link">{{ startLabel }}</span>
-						</HoverPill>
-						<ReplicationDatepicker
-							v-if="isDatepickerOpened"
-							v-model:dateTs="startTs"
-							:bindElement="$refs.datepickerStartOpener.$el"
-							@close="isDatepickerOpened = false"
-						/>
-					</template>
-				</RichLoc>
-			</TextMd>
+		<div class="tasks-field-replication-setting-row">
+			<div class="tasks-field-replication-setting-row-label">
+				<BIcon
+					class="tasks-field-replication-setting-row-icon"
+					:name="Outline.CALENDAR"
+					:size="20"
+					aria-hidden="true"
+				/>
+				<TextMd tag="span" className="tasks-field-replication-setting-row-label-text">
+					{{ loc('TASKS_V2_REPLICATION_ROW_START') }}
+				</TextMd>
+			</div>
+			<div class="tasks-field-replication-setting-row-value">
+				<BInput
+					ref="startOpener"
+					class="tasks-field-replication-value-select"
+					:modelValue="startLabel"
+					:design="InputDesign.Naked"
+					:size="InputSize.Md"
+					readonly
+					clickable
+					dropdown
+					:active="isDatepickerOpened"
+					:ariaLabel="loc('TASKS_V2_REPLICATION_ROW_START')"
+					data-testid="tasks-replication-start-date-btn"
+					@click="isDatepickerOpened = true"
+					@keydown="handleKeydown"
+				/>
+				<ReplicationDatepicker
+					v-if="isDatepickerOpened"
+					class="tasks-field-replication-value-picker"
+					v-model:dateTs="startTs"
+					:bindElement="$refs.startOpener.$el"
+					@close="isDatepickerOpened = false"
+				/>
+			</div>
 		</div>
 	`,
 };

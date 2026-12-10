@@ -3,6 +3,8 @@ import { Alert, AlertColor, AlertSize } from 'ui.alerts';
 import { BaseSettingsPage, SettingsSection, SettingsRow, SettingsField } from 'ui.form-elements.field';
 import { Section, Row } from 'ui.section';
 import { Selector } from 'ui.form-elements.view';
+import { helperLink } from '../fields/helper-link';
+import { lockSelectorKeepingValue } from '../fields/locked-select';
 
 export default class CostPriceCalculation
 {
@@ -33,9 +35,7 @@ export default class CostPriceCalculation
 				content: (new Alert({
 					text: `
 							${Loc.getMessage('CAT_CONFIG_SETTINGS_COST_PRICE_CALCULATION_SECTION_HINT')}
-							<a class="ui-section__link" onclick="top.BX.Helper.show('redirect=detail&code=17858278')">
-								${Loc.getMessage('INTRANET_SETTINGS_CANCEL_MORE')}
-							</a>
+							${helperLink('redirect=detail&code=17858278', Loc.getMessage('INTRANET_SETTINGS_CANCEL_MORE'))}
 						`,
 					inline: true,
 					size: AlertSize.SMALL,
@@ -52,14 +52,14 @@ export default class CostPriceCalculation
 			isFieldDisabled: true,
 		});
 
+		selector.getInputNode().id = selector.getName();
 		selector.getInputNode().setAttribute('required', 'required');
+		lockSelectorKeepingValue(selector);
 		Event.bind(selector.getInputNode(), 'change', () => {
 			const alert = (new Alert({
 				text: `
 					${Loc.getMessage('CAT_CONFIG_SETTINGS_COST_PRICE_CALCULATION_SECTION_WARNING')}
-					<a class="ui-section__link" onclick="top.BX.Helper.show('redirect=detail&code=17858278')">
-						${Loc.getMessage('INTRANET_SETTINGS_CANCEL_MORE')}
-					</a>
+					${helperLink('redirect=detail&code=17858278', Loc.getMessage('INTRANET_SETTINGS_CANCEL_MORE'))}
 				`,
 				inline: true,
 				size: AlertSize.SMALL,

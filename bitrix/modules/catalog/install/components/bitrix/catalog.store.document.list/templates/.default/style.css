@@ -119,6 +119,37 @@
 	text-transform: none;
 }
 
+/* A filter label is a button that looks like the label of the grid. The ring comes from the rule
+   of main.ui.grid for controls in cells; its variables are pointed at those of catalog.store-a11y. */
+.catalog-store-document-list-filter-label {
+	--ui-focus-outline-width: var(--catalog-store-a11y-focus-ring-width, 2px);
+	--ui-focus-outline-offset-inset: var(--catalog-store-a11y-focus-ring-offset-inset, -2px);
+	--ui-color-focus-outline: var(--catalog-store-a11y-focus-ring-color, #2066b0);
+	margin: 0 10px 0 0;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	appearance: none;
+	transition-property: background-color, border-color;
+}
+
+.documents-grid-username:focus-visible {
+	outline: var(--catalog-store-a11y-focus-ring-width, 2px) solid var(--catalog-store-a11y-focus-ring-color, #2066b0);
+	outline-offset: var(--catalog-store-a11y-focus-ring-offset-inset, -2px);
+}
+
+@media (max-width: 640px) {
+	.catalog-store-document-stub-transfer-content {
+		margin: 16px 0;
+		padding: 12px 16px;
+	}
+
+	.catalog-store-document-stub-transfer-info {
+		padding: 12px 0;
+		line-height: 24px;
+	}
+}
+
 @media (min-width: 1500px) {
 	.ui-alert.catalog-store-document-list--alert {
 		margin: 0 auto;

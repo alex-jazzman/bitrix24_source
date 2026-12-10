@@ -6,7 +6,7 @@ import Util from './util';
 import { RoomType } from './engine/types';
 import { Hardware } from './call_hardware';
 import { MediaServer } from './media-server';
-import { CallStreamManager, STREAM_MANAGER_SUPERSEDED } from './media-stream-manager';
+import { CallStreamManager, STREAM_MANAGER_SUPERSEDED, STREAM_MANAGER_WITHHELD } from './media-stream-manager';
 import { processCallStats } from './call-stats-processor';
 
 import { type LayersAvailability, type SubscribedQuality } from 'call.const';
@@ -33,19 +33,182 @@ import {
 } from './sdk/const';
 import { createMessage } from './sdk/mappers';
 import { JoinResponseError } from './sdk/errors';
-import { Track } from './sdk/models';
+import { attachRemoteMedia, releaseRemoteMedia, Track } from './sdk/models';
 import { calcBitrateSumFromArray, fillDefaultValueMonitoringMetrics, sendMonitoringData } from './sdk/helpers/monitoring';
 import { buildMediaConstraints, isNoiseSuppressionInputTrackOff, getStreamQualityFromHeight } from './sdk/helpers/media';
 import { selectAudioQueueOperation, isCurrentPublication, selectDisableAudioReconciliation, isOwnInflightPublication, addBoundedInflightCid } from './sdk/helpers/audio-queue';
 import { deviceMismatch } from './sdk/helpers/device';
+import { isQoSEnabled } from './qos/qos-config';
+import { QoSCollector, CONTRACT_REPORT_STATS_SIGNAL_KEY, CONTRACT_QOS_STATE_KEY, CONTRACT_QOS_STATE_FIELD_PARTICIPANT_ID, CONTRACT_QOS_STATE_FIELD_STATE, CONTRACT_QOS_STATE_FIELD_REASON, CONTRACT_QOS_STATE_FIELD_NOTIFY } from './qos/qos-collector';
+import { QoSLocalDiagnostic } from './qos/qos-local-diagnostic';
+import { QoSResolver, DEFAULT_RESOLVER_CONFIG } from './qos/qos-resolver';
+import * as qosLogger from './qos/qos-logger';
 import { isRepublishAllowed } from './utils/is-republish-allowed';
+import { resolveRoomSender } from './utils/resolve-room-sender';
+import {
+	FORCED_REPUBLICATION_LIMIT,
+	resolveSubscriptionFailedAction,
+	SubscriptionFailedAction,
+} from './utils/subscription-failed-policy';
+import { backgroundBlurService } from 'call.lib.background-blur';
+import {
+	MediaLog,
+	MediaLogEvent,
+	MediaLogLevel,
+	MediaKind,
+	MediaSource,
+	MediaReason,
+	BUFFER_LIMIT,
+	isSystemDeniedCaptureError,
+} from 'call.lib.media-log';
 
 // Distinct result from getLocalAudio when the microphone capture was superseded by a newer request.
 // Returned per-call so each caller reads the status of its own capture, never a shared instance field.
 const GET_LOCAL_AUDIO_SUPERSEDED = Symbol('GetLocalAudioSuperseded');
 
+// When a local track was muted by the OS, to report how long the mute lasted.
+const trackMutedAt = new WeakMap();
+
 // How long an audio device switch may hold its lock before later switches are allowed to run again.
 const SWITCH_AUDIO_DEVICE_LOCK_TIMEOUT = 15000;
+
+// How a switch of the video device ended for a published camera: production logs are searched by these lines.
+const VIDEO_SWITCH_OUTCOME = Object.freeze({
+	switched: 'switched',
+	released: 'released',
+	withheld: 'withheld',
+});
+const VIDEO_SWITCH_RESULT_LOG = Object.freeze({
+	[VIDEO_SWITCH_OUTCOME.switched]: 'Switching a video device succeeded',
+	[VIDEO_SWITCH_OUTCOME.released]: 'Switching a video device ended with the camera released: it is switched off',
+	[VIDEO_SWITCH_OUTCOME.withheld]: 'Switching a video device ended without a camera: the effect could not start',
+});
+// The result the media log records for each outcome.
+const VIDEO_SWITCH_RESULT = Object.freeze({
+	[VIDEO_SWITCH_OUTCOME.switched]: 'succeeded',
+	[VIDEO_SWITCH_OUTCOME.released]: 'released',
+	[VIDEO_SWITCH_OUTCOME.withheld]: 'withheld',
+});
+
+// Why a track is being republished: production logs are read by this value to tell a recovery from a loop.
+const REPUBLISH_REASON = Object.freeze({
+	subscriptionFailed: 'subscriptionFailed',
+	streamQuality: 'streamQuality',
+	mediaServerSwitch: 'mediaServerSwitch',
+	unknown: 'unknown',
+});
+
+// Track kinds accepted from outside: a SubscriptionFailed message carries the kind, and an unknown
+// one must never reach the republication state - `__proto__` there would resolve to Object.prototype.
+const KNOWN_MEDIA_STREAM_KINDS = Object.freeze(Object.values(MediaStreamsKinds));
+
+function isKnownMediaStreamKind(mediaStreamKind): boolean
+{
+	return KNOWN_MEDIA_STREAM_KINDS.includes(mediaStreamKind);
+}
+
+// Kinds a republication can hand a track back for: exactly the ones getTrack has a branch of its own
+// for. ScreenAudio has none - the sound of a shared screen comes with the capture of the screen - so a
+// republication of it unpublishes the sound, gets no track and ends in #releaseStream, which releases
+// the screen capture both kinds share and stops the video of the share with it. Keep this list and the
+// branches of getTrack in step.
+const REPUBLISHABLE_MEDIA_STREAM_KINDS = new Set([
+	MediaStreamsKinds.Camera,
+	MediaStreamsKinds.Microphone,
+	MediaStreamsKinds.Screen,
+]);
+
+function isRepublishableMediaStreamKind(mediaStreamKind): boolean
+{
+	return REPUBLISHABLE_MEDIA_STREAM_KINDS.has(mediaStreamKind);
+}
+
+// Where the capture of a kind is kept. The sound of a shared screen belongs to the capture of the
+// screen itself, so both screen kinds read the same slot.
+const STREAM_SLOT_BY_KIND = Object.freeze({
+	[MediaStreamsKinds.Camera]: 'cameraStream',
+	[MediaStreamsKinds.Microphone]: 'microphoneStream',
+	[MediaStreamsKinds.Screen]: 'screenStream',
+	[MediaStreamsKinds.ScreenAudio]: 'screenStream',
+});
+
+// Why a source goes back on the wire after a republication window ended. Only the journal line depends on
+// the reason: whether to publish at all is decided by the state of the source at that moment.
+const RESTORE_REASON = Object.freeze({
+	suppressedEnable: 'suppressedEnable',
+	windowEnded: 'windowEnded',
+	captureLeftUnpublished: 'captureLeftUnpublished',
+});
+
+const RESTORE_REASON_LOG = Object.freeze({
+	[RESTORE_REASON.suppressedEnable]: Object.freeze({
+		[MediaStreamsKinds.Microphone]: 'Applying the microphone enable a republication window suppressed',
+		[MediaStreamsKinds.Camera]: 'Applying the camera enable a republication window suppressed',
+	}),
+	[RESTORE_REASON.windowEnded]: Object.freeze({
+		[MediaStreamsKinds.Microphone]: 'Restoring the microphone publication a republication window left behind',
+		[MediaStreamsKinds.Camera]: 'Restoring the camera publication a republication window left behind',
+	}),
+	[RESTORE_REASON.captureLeftUnpublished]: Object.freeze({
+		[MediaStreamsKinds.Microphone]: 'Publishing the microphone capture a republication left unpublished in its slot',
+		[MediaStreamsKinds.Camera]: 'Publishing the camera capture a republication left unpublished in its slot',
+	}),
+});
+
+function createRepublicationState()
+{
+	const state = Object.create(null);
+
+	KNOWN_MEDIA_STREAM_KINDS.forEach((mediaStreamKind) => {
+		state[mediaStreamKind] = {
+			tries: 0,
+			isActive: false,
+			// Deadline of the window: both awaits inside it can hang for good.
+			deadline: null,
+			// An enable the window suppressed and nobody repeats.
+			enableSuppressed: false,
+			// Tells one window of this kind from the next: a republication whose window was closed under
+			// it must not publish on top of the republication that replaced it.
+			generation: 0,
+		};
+	});
+
+	return state;
+}
+
+// Republications the room has forced on us with SubscriptionFailed, counted per kind for the whole
+// media session: unlike the attempt budget above, regular actions never refund this one. The media
+// session, and not the call, is the real boundary - the counter lives with this api instance, and a
+// fresh attachToConference builds a new one, so a re-entry into the conference starts from zero.
+function createForcedRepublicationState()
+{
+	const state = Object.create(null);
+
+	KNOWN_MEDIA_STREAM_KINDS.forEach((mediaStreamKind) => {
+		state[mediaStreamKind] = 0;
+	});
+
+	return state;
+}
+
+// The state a participant is kept in for every kind of media that has a state of its own. It is read
+// by the connection quality report and by the choice of quality, so a freed kind has to leave it
+// wherever a record of that kind is released.
+const PARTICIPANT_MEDIA_STATE_FIELD = {
+	[MediaStreamsKinds.Camera]: 'videoEnabled',
+	[MediaStreamsKinds.Microphone]: 'audioEnabled',
+	[MediaStreamsKinds.Screen]: 'screenSharingEnabled',
+};
+
+function setParticipantMediaState(participant, source, enabled)
+{
+	const field = PARTICIPANT_MEDIA_STATE_FIELD[source];
+	if (participant && field)
+	{
+		// eslint-disable-next-line no-param-reassign -- the state belongs to the participant itself
+		participant[field] = enabled;
+	}
+}
 
 export {
 	ClientPlatform,
@@ -60,18 +223,32 @@ export {
 	LOG_LEVEL,
 	MONITORING_EVENTS_NAME_LIST,
 	JoinResponseError,
+	REPUBLISH_REASON,
 };
 
+/**
+ * @deprecated Only instantiated for large rooms (see Util.canUseNewCallApi), and the large calls project was cancelled.
+ * Regular calls run on CallLegacy from call-api-legacy.js: make runtime changes there, this class is frozen.
+ */
 export class Call
 {
+	// the journal tells a cancelled screen picker from a failed publication by it
+	#screenCaptureCancelled = false;
+	#screenCaptureDeniedBySystem = false;
+
 	#privateProperties = {
 		canReconnect: true,
 		logs: {},
 		isloggingEnable: true,
+		isLogRouteKnown: false,
+		detachLogSink: null,
+		isDeliveringMediaLogRecord: false,
 		loggerCallback: null,
 		abortController: new AbortController(),
 		mediaServers: new Map(),
 		previousMediaServers: null,
+		duringMediaSwitch: false,
+		expectedMediaSwitchSources: [],
 		prevParticipantsWithLargeDataLoss: new Set(),
 		tracksDataFromSocket: {},
 		realTracksIds: {}, // todo: check why track ids are different in a stream and in the track itself
@@ -98,24 +275,9 @@ export class Call
 		pendingSubscriptions: {},
 		publicationTimeout: 10000,
 		republicationTries: 3,
-		republication: {
-			[MediaStreamsKinds.Camera]: {
-				tries: 0,
-				isActive: false,
-			},
-			[MediaStreamsKinds.Microphone]: {
-				tries: 0,
-				isActive: false,
-			},
-			[MediaStreamsKinds.Screen]: {
-				tries: 0,
-				isActive: false,
-			},
-			[MediaStreamsKinds.ScreenAudio]: {
-				tries: 0,
-				isActive: false,
-			},
-		},
+		republication: createRepublicationState(),
+		forcedRepublications: createForcedRepublicationState(),
+		forcedRepublicationLimit: FORCED_REPUBLICATION_LIMIT,
 		subscriptionTimeout: 1500,
 		subscriptionTries: 5,
 		cameraStream: null,
@@ -188,8 +350,34 @@ export class Call
 		videoQueue: VIDEO_QUEUE.INITIAL,
 		audioQueue: AUDIO_QUEUE.INITIAL,
 		videoStreamSetupErrorList: {},
+		// QoS state for local participant (populated from server QoSState events).
+		localQosState: 'neutral',
+		localQosReason: 'none',
 		mediaServersCurrentQuality: new Map(),
 	};
+
+	// QoS collector instance; null when feature flag is off.
+	#qosCollector: ?QoSCollector = null;
+
+	// P3: Local diagnostic and composite resolver instances; null when flag is off.
+	#qosLocalDiagnostic: ?QoSLocalDiagnostic = null;
+	#qosResolver: ?QoSResolver = null;
+
+	// P3.T2: Timestamp (ms) of the last received server QoSState for the local participant.
+	// Used to determine downlink staleness.
+	#qosLastServerStateTs: number = 0;
+
+	// Last self QoS state emitted via QoSStateChanged. Used to skip redundant emits
+	// on every stats tick when the resolved state/reason/source has not changed.
+	#lastEmittedSelfQos: ?{ state: string, reason: string, source: string } = null;
+
+	// P3.T2: Whether a reconnect / ping-timeout is currently in progress.
+	// Tracked via Reconnecting / Reconnected events to raise uplink staleness.
+	#qosUplinkStale: boolean = false;
+
+	// P3.T2: Counter of consecutive stats ticks on which #sendSignal failed.
+	// Uplink is treated as degraded only after reaching uplinkSendFailThreshold.
+	#qosUplinkSendFailCount: number = 0;
 
 	constructor()
 	{
@@ -207,6 +395,7 @@ export class Call
 		this.onPeerConnectionIssueBound = this.#onPeerConnectionIssue.bind(this);
 		this.onMediaServerDownBound = this.#onMediaServerDown.bind(this);
 		this.onMediaServerUpBound = this.#onMediaServerUp.bind(this);
+		this.onMediaServerSwitchWindowClosedBound = this.#onMediaServerSwitchWindowClosed.bind(this);
 
 		this.monitoringEvents = [];
 		this.monitoringDelayTime = 30000;
@@ -233,14 +422,29 @@ export class Call
 			framesReceived: 0,
 		};
 
-		this.globalLogHandler = (event) => {
-			this.setLog(event.data);
-		};
-		Event.EventEmitter.subscribe('BX.Call.Logger:sendLog', this.globalLogHandler);
+		MediaLog.setConsoleMirror(Util.isConsoleLogsEnabled);
+		this.#privateProperties.detachLogSink = MediaLog.attachSink({
+			deliver: (record) => this.#deliverMediaLogRecord(record),
+		});
 
 		this.initConnectionEvent();
 
 		Hardware.maxLocalStreamQualityHeight = LOCAL_STREAM_QUALITY_HEIGHT.HIGH;
+
+		if (qosLogger.isQoSDebugEnabled())
+		{
+			// eslint-disable-next-line no-console
+			console.info('[QoS] init: enabled=' + isQoSEnabled());
+		}
+
+		// Initialise QoS collector — no-op when feature flag is off.
+		if (isQoSEnabled())
+		{
+			this.#qosCollector = new QoSCollector();
+			// P3: local diagnostic and composite resolver.
+			this.#qosLocalDiagnostic = new QoSLocalDiagnostic();
+			this.#qosResolver = new QoSResolver();
+		}
 	}
 
 	get iceServers(): Array<RTCIceServer> | null
@@ -248,7 +452,8 @@ export class Call
 		const mediaServer = this.#getPublishingMediaServer();
 		const iceServers = mediaServer?.iceServers ?? null;
 
-		return Type.isArray(iceServers) ? iceServers : null;
+		// an empty list would leave a P2P connection without STUN and TURN, so the caller falls back to its own
+		return Type.isArrayFilled(iceServers) ? iceServers : null;
 	}
 
 	get remoteParticipantsCount()
@@ -259,6 +464,14 @@ export class Call
 	get isMediaMutedBySystem()
 	{
 		return this.#privateProperties.mediaMutedBySystem;
+	}
+
+	// Audio-loss resilience (Opus FEC + capped audio params) targets group rooms only.
+	// Group SFU rooms are Small (ROOM_TYPE_SMALL) and Large (ROOM_TYPE_BIG); only Personal
+	// (ROOM_TYPE_1TO1) is a 1-on-1 call and is excluded from the feature.
+	#isGroupRoom()
+	{
+		return this.#privateProperties.roomType !== RoomType.Personal;
 	}
 
 	set needToStopStreams(needToStopStreams)
@@ -305,11 +518,7 @@ export class Call
 	// living and reporting as long as the page.
 	releaseGlobalSubscriptions()
 	{
-		if (this.globalLogHandler)
-		{
-			Event.EventEmitter.unsubscribe('BX.Call.Logger:sendLog', this.globalLogHandler);
-			this.globalLogHandler = null;
-		}
+		MediaLog.requeue(this.takeUnsentLogRecords());
 
 		if (this.observedConnection && this.connectionChangeHandler)
 		{
@@ -563,9 +772,20 @@ export class Call
 		}
 	}
 
-	onPublishFailed(kind)
+	onPublishFailed(kind, { finalCaptureFailure = true } = {})
 	{
+		// Read before the state is reset. This is the ending of a republication window that brings no
+		// confirmation with it, so an enable suppressed inside the window has nothing else left to apply it.
+		const suppressedIntent = this.#takeSuppressedPublicationIntent(kind);
 		this.#updateRepublicationState(kind);
+		// A source whose capture/track is genuinely gone will not come up for this switch, so it must stop
+		// blocking the media-path readiness check. A mere signaling timeout (trackCreated ack lost) is NOT
+		// final: the track was sent and may still arrive, and this is exactly the lost-answer hang the watchdog
+		// recovers — dropping it there would emit a false MediaConnected and cancel the protection.
+		if (finalCaptureFailure)
+		{
+			this.#dropExpectedMediaSwitchSource(kind);
+		}
 		this.#triggerEvents('PublishFailed', [kind]);
 		let eventName;
 		if (kind === MediaStreamsKinds.Camera)
@@ -587,10 +807,18 @@ export class Call
 				withCounter: true,
 			});
 		}
+
+		if (suppressedIntent)
+		{
+			// Only what the window suppressed: repeating an enable on every refused publication would be a
+			// cycle of its own, enable -> publication refused -> enable.
+			this.#restorePublicationByCurrentIntent(kind, RESTORE_REASON.suppressedEnable);
+		}
 	}
 
 	async connect(options)
 	{
+		MediaLog.resumeCollecting();
 		this.setLog(`Connecting to the call (desktop: ${Util.isDesktop()})`, LOG_LEVEL.INFO);
 		this.#privateProperties.callState = CALL_STATE.PROGRESSING;
 
@@ -632,6 +860,9 @@ export class Call
 				this.#privateProperties.monitoringJwtToken = mediaServerInfo.monitoringJwtToken;
 				this.#privateProperties.monitoringEnvironment = mediaServerInfo.monitoringEnvironment;
 				this.#privateProperties.monitoringRegion = mediaServerInfo.monitoringRegion;
+				MediaLog.setRouteAvailable(
+					Boolean(this.#privateProperties.monitoringLogsServerUrl) || Boolean(Util.isKibanaLogsEnabled()),
+				);
 
 				const roomTypes = Object.values(RoomType);
 
@@ -665,6 +896,7 @@ export class Call
 
 		if (this.#privateProperties.abortController.signal.aborted)
 		{
+			this.#applyLogRoute();
 			this.#beforeDisconnect({ destroySocket: true });
 
 			return;
@@ -674,6 +906,9 @@ export class Call
 		{
 			this.startAggregateMonitoringEvents();
 		}
+
+		// after the aggregation reset, otherwise records moved to the OTLP batch are wiped
+		this.#applyLogRoute();
 
 		this.#privateProperties.abortController.signal.addEventListener('abort', this.beforeDisconnectBound);
 		this.#privateProperties.socketConnection?.close(CloseCode.Reconnect);
@@ -710,6 +945,13 @@ export class Call
 		this.#privateProperties.latestPublicationCidBySource = {};
 		this.#privateProperties.needToDisableAudioAfterPublish = false;
 
+		// P3.T2: Transport is broken — mark uplink as stale so the resolver
+		// raises own antenna to a network-degraded state immediately.
+		if (isQoSEnabled())
+		{
+			this.#qosUplinkStale = true;
+		}
+
 		const reasonText = reason ? `, reason: ${reason}` : '';
 		const detailsText = data.reconnectionReasonInfo ? `, details: ${data.reconnectionReasonInfo}` : '';
 		const reconnectLog = `Starting reconnection attempt #${++this.#privateProperties.reconnectionAttempt}${reasonText}${detailsText}`;
@@ -742,6 +984,15 @@ export class Call
 		const disconnectOptions = Type.isObject(options) ? options : {};
 		window.removeEventListener('unload', this.sendLeaveBound);
 		this.#clearPingInterval();
+
+		// Reset QoS delta snapshots so next session starts fresh.
+		this.#qosCollector?.reset();
+		// P3: reset resolver smoothing state and staleness flags.
+		this.#qosResolver?.reset();
+		this.#qosLastServerStateTs = 0;
+		this.#lastEmittedSelfQos = null;
+		this.#qosUplinkStale = false;
+		this.#qosUplinkSendFailCount = 0;
 		this.#clearPingTimeout();
 		clearInterval(this.#privateProperties.callStatsInterval);
 
@@ -776,6 +1027,152 @@ export class Call
 	{
 		this.#beforeDisconnect({ initiatedByUser: true });
 		this.#reconnect({ reconnectionReason: 'TEST_RECONNECTION' });
+	}
+
+	setMediaSwitchInProgress(inProgress: boolean, expectedSources: Array = []): void
+	{
+		this.#privateProperties.duringMediaSwitch = inProgress;
+		const sources = Array.isArray(expectedSources) ? expectedSources : [];
+
+		for (const mediaServer of this.#privateProperties.mediaServers.values())
+		{
+			mediaServer.duringMediaSwitch = inProgress;
+			mediaServer.expectedMediaSwitchSources = inProgress ? sources : [];
+			if (!inProgress)
+			{
+				// The switch window closed; drop any answer-latch timer still pending so a later
+				// post-switch renegotiation is not caught by it.
+				mediaServer.clearPendingAnswerTimer();
+			}
+		}
+
+		if (inProgress)
+		{
+			this.#privateProperties.expectedMediaSwitchSources = sources;
+			// The SFU transport may already be connected when the switch opens (no fresh 'up' event will
+			// fire), so confirm the current state now instead of waiting out the deadline, and close the
+			// window right away for a subscribe-only path so a later ordinary publication is not caught by
+			// the switch timeout.
+			this.#checkMediaSwitchConnected();
+			this.#getPublishingMediaServer()?.closeMediaSwitchWindowIfConnected?.();
+		}
+	}
+
+	isMediaSwitchInProgress(): boolean
+	{
+		return this.#privateProperties.duringMediaSwitch === true;
+	}
+
+	#dropExpectedMediaSwitchSource(source)
+	{
+		if (!this.#privateProperties.duringMediaSwitch)
+		{
+			return;
+		}
+
+		const expected = this.#privateProperties.expectedMediaSwitchSources;
+		if (!expected || !expected.includes(source))
+		{
+			return;
+		}
+
+		// The source will not publish for this switch (capture failed or the user turned it off), so it no
+		// longer blocks readiness. Update both the aggregate set and the publishing media server's copy so
+		// the deadline is not held waiting for a sender that will never appear.
+		const next = expected.filter((entry) => entry !== source);
+		this.#privateProperties.expectedMediaSwitchSources = next;
+		const mediaServer = this.#getPublishingMediaServer();
+		if (mediaServer)
+		{
+			mediaServer.expectedMediaSwitchSources = next;
+		}
+		this.#checkMediaSwitchConnected();
+		mediaServer?.closeMediaSwitchWindowIfConnected?.();
+	}
+
+	#onMediaServerSwitchWindowClosed(mediaServerId)
+	{
+		// Only the publishing media server's window governs the aggregate switch: in RoomType.Large a
+		// secondary (subscribe-only) server can connect its subscriber first and close its own window, and
+		// clearing the shared duringMediaSwitch on that event would drop the switch before the publishing
+		// server confirms — no MediaConnected would follow and the deadline would fire a false reconnect.
+		if (Number(mediaServerId) !== Number(this.#privateProperties.publishingMediaServerId))
+		{
+			return;
+		}
+
+		// The window closes only on a connected media path, and that readiness can be reached only at close
+		// time (the last expected source published after both peers were already 'connected', with no fresh
+		// 'up' event). The engine deadline is released solely on MediaConnected, which #onMediaServerUp emits
+		// on connection events but not in this close-time case, so re-check here before clearing the switch,
+		// otherwise the switch completes yet the deadline fires a false reconnect.
+		this.#checkMediaSwitchConnected();
+
+		// The publishing media server closed its own switch window once every expected source published;
+		// mirror that on the aggregate Call state, otherwise isMediaSwitchInProgress() keeps reporting a switch
+		// in progress and a later ordinary reconnect would falsely re-arm the watchdog or put a freshly created
+		// media server into switch mode.
+		this.#privateProperties.duringMediaSwitch = false;
+		this.#privateProperties.expectedMediaSwitchSources = [];
+	}
+
+	#checkMediaSwitchConnected()
+	{
+		if (!this.#privateProperties.duringMediaSwitch)
+		{
+			return;
+		}
+
+		const mediaServer = this.#getPublishingMediaServer();
+		if (mediaServer && this.#isMediaPathConnected(mediaServer))
+		{
+			this.#triggerEvents('MediaConnected', []);
+		}
+	}
+
+	#isMediaPathConnected(mediaServer)
+	{
+		// Complete only when the subscriber path is up AND every source the engine said would publish is
+		// actually published with its publisher path up. Gating on the full expected set keeps the deadline
+		// and the window in place while a slower source (camera/screen still capturing) has not published
+		// yet. With no expected sources the path is subscribe-only: the subscriber being up is enough.
+		const subscriberIsUp = mediaServer.subscriberPeerConnection?.connectionState === 'connected';
+		if (!subscriberIsUp)
+		{
+			return false;
+		}
+
+		const expectedSources = this.#privateProperties.expectedMediaSwitchSources;
+		if (!expectedSources || expectedSources.length === 0)
+		{
+			return true;
+		}
+
+		const publisherIsUp = mediaServer.publisherPeerConnection?.connectionState === 'connected';
+		if (!publisherIsUp)
+		{
+			return false;
+		}
+
+		const publishedSources = new Set(
+			(mediaServer.publisherPeerConnection?.getSenders?.() || [])
+				.map((sender) => sender.track?.source)
+				.filter((source) => source !== undefined && source !== null),
+		);
+
+		return expectedSources.every((source) => publishedSources.has(source));
+	}
+
+	reconnectAfterMediaSwitchTimeout()
+	{
+		if (this.#privateProperties.isReconnecting)
+		{
+			return;
+		}
+
+		this.setLog('Media switch deadline exceeded, reconnecting', LOG_LEVEL.WARNING);
+		this.#beforeDisconnect();
+		this.#reconnect({ reconnectionReason: 'MEDIA_SWITCH_DEADLINE' });
 	}
 
 	#processMediaServers(mediaServersToProcess: Array<[number, any]>): void
@@ -926,6 +1323,7 @@ export class Call
 		}
 		else
 		{
+			this.#logPublishFailed(MediaStreamsKinds.Camera, 'no_track');
 			this.#releaseStream(MediaStreamsKinds.Camera);
 			this.onPublishFailed(MediaStreamsKinds.Camera);
 		}
@@ -938,6 +1336,14 @@ export class Call
 			// The same contract enableAudio follows: a device chosen while nothing was published only
 			// updated audioDeviceId, the live stream still runs on the old one. Release it, or getLocalAudio
 			// keeps the existing stream and the selected device is lost.
+			MediaLog.write({
+				event: MediaLogEvent.MicRepublish,
+				kind: MediaKind.Microphone,
+				source: MediaSource.System,
+				level: MediaLogLevel.Info,
+				trigger: 'device_mismatch',
+				calledFrom: 'startStream',
+			});
 			this.#releaseStream(MediaStreamsKinds.Microphone);
 		}
 
@@ -952,6 +1358,7 @@ export class Call
 		}
 		else
 		{
+			this.#logPublishFailed(MediaStreamsKinds.Microphone, 'no_track');
 			this.#releaseStream(MediaStreamsKinds.Microphone);
 			this.onPublishFailed(MediaStreamsKinds.Microphone);
 		}
@@ -1041,6 +1448,12 @@ export class Call
 			// would hand the join delay to the next reconnection of a lost transport, which asks for the fast one.
 			this.#privateProperties.lastReconnectionReason = null;
 
+			// P3.T2: Transport restored — clear uplink staleness flag.
+			if (isQoSEnabled())
+			{
+				this.#qosUplinkStale = false;
+			}
+
 			if (data.joinResponse.oneToOneType)
 			{
 				this.#triggerEvents('ConnectionTypeChanged', [{
@@ -1082,6 +1495,25 @@ export class Call
 
 			this.#privateProperties.pingIntervalDuration = data.joinResponse.pingInterval * 1000;
 			this.#privateProperties.pingTimeoutDuration = this.#privateProperties.pingIntervalDuration * 2.5;
+
+			// Logged on join, not when the timeout is armed: the log leaves through a channel of
+			// its own and dies together with the connection the watchdog exists for, while the
+			// join happens while the link is known to be alive. It also keeps the log readable -
+			// the timeout is re-armed on every pong. One line per joinResponse, not per media
+			// server: the configuration comes once for the room and the deadline is shared.
+			if (this.#privateProperties.pingIntervalDuration)
+			{
+				this.setLog(
+					`Ping watchdog armed: interval ${this.#privateProperties.pingIntervalDuration}ms, `
+					+ `deadline ${this.#privateProperties.pingTimeoutDuration}ms`,
+					LOG_LEVEL.INFO,
+				);
+			}
+			else
+			{
+				this.setLog('Ping watchdog is not armed: the server sent no ping interval', LOG_LEVEL.WARNING);
+			}
+
 			for (let id of this.#privateProperties.mediaServers.keys())
 			{
 				this.#startPingInterval(id);
@@ -1125,7 +1557,7 @@ export class Call
 
 			if (participant)
 			{
-				this.setLog(`Participant with id ${participantId} (sid: ${data.participantReconnecting.sid}) is reconnecting`, LOG_LEVEL.INFO);
+				this.setLog(`Participant with id ${participantId} is reconnecting`, LOG_LEVEL.INFO);
 				Object.values(participant.tracks).forEach((track) => {
 					delete this.#privateProperties.tracksDataFromSocket[track.id];
 				});
@@ -1133,7 +1565,7 @@ export class Call
 			}
 			else
 			{
-				this.setLog(`Got participantReconnecting signal for a non-existent participant with id ${participantId} (sid: ${data.participantReconnecting.sid})`, LOG_LEVEL.WARNING);
+				this.setLog(`Got participantReconnecting signal for a non-existent participant with id ${participantId}`, LOG_LEVEL.WARNING);
 			}
 		}
 		else if (data?.participantReconnected)
@@ -1144,12 +1576,14 @@ export class Call
 
 			if (participant)
 			{
-				this.setLog(`Participant with id ${participantId} (sid: ${data.participantReconnected.sid}) is reconnected`, LOG_LEVEL.INFO);
+				// Neither signal of a reconnection carries a sid: once the composition has arrived,
+				// sidChanged is the only thing that writes the sid of a participant.
+				this.setLog(`Participant with id ${participantId} is reconnected`, LOG_LEVEL.INFO);
 				this.#triggerEvents('ParticipantReconnected', [participant]);
 			}
 			else
 			{
-				this.setLog(`Got participantReconnected signal for a non-existent participant with id ${participantId} (sid: ${data.participantReconnected.sid})`, LOG_LEVEL.WARNING);
+				this.setLog(`Got participantReconnected signal for a non-existent participant with id ${participantId}`, LOG_LEVEL.WARNING);
 			}
 		}
 		else if (data?.trackCreated)
@@ -1169,6 +1603,17 @@ export class Call
 					this.#privateProperties.pendingPublications,
 					this.#privateProperties.ownInflightPublicationCids,
 				);
+				// Read before the deadline is disarmed. The kind comes from the media server, and everything
+				// below is keyed by it, so a confirmation of our own publication carrying an unknown one has
+				// to leave - and leaves without closing the republication window. The deadline is the only
+				// ending left able to close it, and it carries the known kind we published ourselves.
+				if (isOwnPublication && !isKnownMediaStreamKind(source))
+				{
+					this.setLog(`Ignoring a trackCreated with an unknown track kind ${source} (sid: ${trackId})`, LOG_LEVEL.WARNING);
+
+					return;
+				}
+
 				clearTimeout(this.#privateProperties.pendingPublications[cid]);
 				delete this.#privateProperties.pendingPublications[cid];
 
@@ -1198,13 +1643,26 @@ export class Call
 					return;
 				}
 
-				this.setLog(`Publishing a local track with kind ${source} (sid: ${trackId}) succeeded`, LOG_LEVEL.INFO);
+				if (source === MediaStreamsKinds.Screen || source === MediaStreamsKinds.ScreenAudio)
+				{
+					MediaLog.write({
+						event: MediaLogEvent.ScreensharePublishSucceeded,
+						kind: this.#mediaKindName(source),
+						source: MediaSource.System,
+						level: MediaLogLevel.Info,
+						trackSid: trackId,
+					});
+				}
+				else
+				{
+					this.setLog(`Publishing a local track with kind ${this.#mediaKindName(source)} (sid: ${trackId}) succeeded`, LOG_LEVEL.INFO);
+				}
 				this.#privateProperties.localTracks[source] = track;
 				this.#triggerEvents('PublishSucceed', [source]);
-				// Re-arm the watchdog on confirmed success by clearing only isActive (so a later
+				// Re-arm the watchdog on confirmed success by closing only the window (so a later
 				// SubscriptionFailed can republish again). Keep the attempt budget (tries) so a persistent
 				// SubscriptionFailed->republish loop stays capped by republicationTries.
-				this.#privateProperties.republication[source].isActive = false;
+				this.#closeRepublicationWindow(source);
 				this.#onTrackPublishResult(trackId, source, 'trackCreated');
 
 				if (source === MediaStreamsKinds.Microphone)
@@ -1285,19 +1743,8 @@ export class Call
 
 				if (track)
 				{
-					if (track.source === MediaStreamsKinds.Microphone)
-					{
-						participant.audioEnabled = false;
-					}
-					else if (track.source === MediaStreamsKinds.Camera)
-					{
-						participant.videoEnabled = false;
-					}
-					else if (track.source === MediaStreamsKinds.Screen)
-					{
-						participant.screenSharingEnabled = false;
-					}
-					participant.removeTrack(track.source);
+					setParticipantMediaState(participant, track.source, false);
+					releaseRemoteMedia({ tracks: participant.tracks, source: track.source });
 					this.setLog(`Deleting a track with id ${trackId} from a participant with id ${participantId} (sid: ${participant.sid}) succeeded`, LOG_LEVEL.INFO);
 					this.#triggerEvents('RemoteMediaRemoved', [participant, track]);
 				}
@@ -1380,7 +1827,8 @@ export class Call
 					if (
 						participant.participantSid === remoteParticipant.sid
 						&& (
-							!remoteParticipant.isMutedVideo
+							isQoSEnabled()
+							|| !remoteParticipant.isMutedVideo
 							|| !remoteParticipant.connectionQuality
 						)
 						&& !remoteParticipant.screenSharingEnabled
@@ -1406,6 +1854,83 @@ export class Call
 					}
 				});
 			});
+		}
+		// QoSState: server-evaluated quality state per participant (QoS feature, DTO-01 NORMATIVE).
+		// state: 'neutral'|'medium'|'bad'; reason: 'none'|'network'|'loss'|'cpu'|'bandwidth'.
+		// participantId is the sessionID and used directly as userId for tile addressing.
+		else if (isQoSEnabled() && data?.[CONTRACT_QOS_STATE_KEY])
+		{
+			const qosStateData  = data[CONTRACT_QOS_STATE_KEY];
+			// participantId from the server is the sessionID; used as-is for participant lookup.
+			const participantId = qosStateData[CONTRACT_QOS_STATE_FIELD_PARTICIPANT_ID];
+			const remoteParticipant = this.#privateProperties.remoteParticipants[participantId];
+
+			if (remoteParticipant)
+			{
+				// Store QoS state on the participant — same pattern as connectionQuality.
+				remoteParticipant.qosState  = qosStateData[CONTRACT_QOS_STATE_FIELD_STATE]  || 'neutral';
+				remoteParticipant.qosReason = qosStateData[CONTRACT_QOS_STATE_FIELD_REASON] || 'none';
+
+				// Log received server state for remote participant.
+				qosLogger.logServerState(qosStateData, false);
+
+				// Emit QoSStateChanged for the remote participant directly from server data.
+				// QoS must be visible even when the viewer has no active camera subscription
+				// to this participant (camera off / audio-only) — the antenna is independent
+				// of the video subscription (matches the legacy branch).
+				this.#triggerEvents('QoSStateChanged', [{
+					participantId,
+					qosState:  remoteParticipant.qosState,
+					qosReason: remoteParticipant.qosReason,
+				}]);
+			}
+			else if (String(participantId) === String(this.#privateProperties.userId))
+			{
+				// Local participant: parse state/reason/notify per DTO-01.
+				const serverState  = qosStateData[CONTRACT_QOS_STATE_FIELD_STATE]  || 'neutral';
+				const serverReason = qosStateData[CONTRACT_QOS_STATE_FIELD_REASON] || 'none';
+				const serverNotify = Boolean(qosStateData[CONTRACT_QOS_STATE_FIELD_NOTIFY]);
+
+				this.#privateProperties.localQosState  = serverState;
+				this.#privateProperties.localQosReason = serverReason;
+
+				// Log received server state for self.
+				qosLogger.logServerState(qosStateData, true);
+
+				// P3.T2: record timestamp so downlink-staleness detector can check freshness.
+				this.#qosLastServerStateTs = Date.now();
+
+				// server notify=true: show red notification immediately (server-throttled path).
+				// No local anti-spam applied — trust the server's throttling decision.
+				if (serverNotify)
+				{
+					this.#triggerEvents('QoSNotifyRequested', [{ participantId }]);
+				}
+
+				// P3.T3: the resolver will emit QoSStateChanged on the next stats tick.
+				// Do NOT emit here — the resolver is the single source of truth for own antenna.
+				// (The resolver runs in #processStats and emits the resolved composite state.)
+
+				// Fallback: if no media server is connected the stats event loop is not
+				// running, so #processStats will never fire and the UI would miss this update.
+				// In that case run the resolver once directly so the state is not lost.
+				if (this.#qosResolver && this.#privateProperties.mediaServers.size === 0)
+				{
+					const resolved = this.#qosResolver.resolveSelfQos(
+						serverState,
+						serverReason,
+						true, // freshly received — server state is definitely fresh
+						'neutral',
+						'none',
+					);
+					this.#triggerEvents('QoSStateChanged', [{
+						participantId,
+						qosState:  resolved.state,
+						qosReason: resolved.reason,
+						source:    resolved.source,
+					}]);
+				}
+			}
 		}
 		else if (data.pongResp)
 		{
@@ -1596,6 +2121,15 @@ export class Call
 		const mediaServer: MediaServer = new MediaServer({
 			...config,
 			...Util.getNqeParams(),
+			audioLossResilienceEnabled: Util.isAudioLossResilienceEnabled() && this.#isGroupRoom(),
+			...Util.getMediaSwitchParams(),
+			duringMediaSwitch: this.#privateProperties.duringMediaSwitch,
+			// A media server created while a switch is active must inherit the already computed expected set,
+			// not start empty: an empty set makes a connected subscriber look like a ready subscribe-only path
+			// and closes the window before the real sources publish, leaving the later offers unprotected.
+			expectedMediaSwitchSources: this.#privateProperties.duringMediaSwitch
+				? this.#privateProperties.expectedMediaSwitchSources
+				: [],
 		});
 		this.#privateProperties.mediaServers.set(mediaServer.id, mediaServer);
 
@@ -1607,6 +2141,7 @@ export class Call
 		mediaServer.on('peerConnectionIssue', this.onPeerConnectionIssueBound);
 		mediaServer.on('down', this.onMediaServerDownBound);
 		mediaServer.on('up', this.onMediaServerUpBound);
+		mediaServer.on('mediaSwitchWindowClosed', this.onMediaServerSwitchWindowClosedBound);
 
 		return mediaServer;
 	}
@@ -1620,6 +2155,7 @@ export class Call
 		mediaServer.off('peerConnectionIssue', this.onPeerConnectionIssueBound);
 		mediaServer.off('down', this.onMediaServerDownBound);
 		mediaServer.off('up', this.onMediaServerUpBound);
+		mediaServer.off('mediaSwitchWindowClosed', this.onMediaServerSwitchWindowClosedBound);
 	};
 
 	#onPeerConnectionIssue(mediaServerId, issue)
@@ -1673,6 +2209,11 @@ export class Call
 				this.#privateProperties.tracksToProcess = [];
 			}
 		}
+
+		// A peer connection reached 'connected'. During a media switch, re-evaluate real ICE readiness
+		// (from the peer-connection states, not the always-true legacy flags) and release the watchdog
+		// once the media path is up.
+		this.#checkMediaSwitchConnected();
 	}
 
 	#onAutoQuality(currentQuality, previousQuality, mediaServerId)
@@ -1682,9 +2223,6 @@ export class Call
 		{
 			return;
 		}
-
-		// NQE logging.
-		this.setLog(`NQE: auto-quality changed from ${previousQuality} to ${currentQuality}`, LOG_LEVEL.INFO);
 
 		// Save current quality for this media server
 		this.#privateProperties.mediaServersCurrentQuality.set(mediaServerId, currentQuality);
@@ -1698,6 +2236,18 @@ export class Call
 		{
 			return;
 		}
+
+		MediaLog.write({
+			event: MediaLogEvent.CameraQualityChanged,
+			kind: MediaKind.Camera,
+			source: MediaSource.Quality,
+			level: MediaLogLevel.Info,
+			reason: this.#autoQualityReason(currentQuality, previousQuality),
+			previous: this.#qualityName(previousQuality),
+			current: this.#qualityName(currentQuality),
+			maxHeight: this.#qualityHeight(currentQuality),
+			applied: true,
+		});
 
 		// Monitoring events
 		if (previousQuality !== null && currentQuality < previousQuality)
@@ -1763,6 +2313,127 @@ export class Call
 			},
 			onStatsReceived: (processedStats) => {
 				this.#triggerEvents('CallStatsReceived', [processedStats]);
+
+				// Send QoS report to server on every stats tick (fire-and-forget).
+				// Collector now returns { payload, diagnostics }:
+				//   payload     — wire-ready ReportStats (API-01); sent to server.
+				//   diagnostics — client-only fields consumed by QoSLocalDiagnostic.
+				if (this.#qosCollector)
+				{
+					const { payload, diagnostics } = this.#qosCollector.collectStats(processedStats);
+
+					// P3.T2 uplink-staleness: #sendSignal returns false when socket is closed.
+					// The uplink-stale flag is also set by #reconnect when transport breaks.
+					// A single transient send failure is not escalated immediately — only after
+					// uplinkSendFailThreshold consecutive failed ticks (see DEFAULT_RESOLVER_CONFIG).
+					if (payload)
+					{
+						// Log the wire payload before sending.
+						qosLogger.logStats(payload);
+
+						const sent = this.#sendSignal({ [CONTRACT_REPORT_STATS_SIGNAL_KEY]: payload }, mediaServerId);
+						if (sent === false)
+						{
+							this.#qosUplinkSendFailCount += 1;
+						}
+						else
+						{
+							// Successful send — reset the consecutive-fail counter.
+							this.#qosUplinkSendFailCount = 0;
+						}
+
+						// Log send outcome.
+						qosLogger.logSendStats(payload, sent !== false);
+					}
+
+					// P3: Run local diagnostic and composite resolver for own antenna.
+					// Self QoS reflects the user's UPLINK, which lives only on the publishing media
+					// server. In Large rooms the client holds several media servers (one publishing +
+					// subscriber-only servers for remote streams) and #processStats fires once per
+					// server per tick. The resolver is a single shared instance with a stateful,
+					// tick-counted smoothing window (#recoveryTicks / #smoothedState): running it for
+					// every server let each server feed a different local state into the same window,
+					// so the calibrated recovery window collapsed to ~1/N of its intended duration and
+					// latched onto the worst server. Gate the self resolver to the publishing server so
+					// it runs exactly once per stats interval. Small/1-1 rooms have a single server that
+					// is also the publishing one, so their behaviour is unchanged.
+					const publishingMediaServerId = this.#privateProperties.publishingMediaServerId;
+					const isPublishingServer = publishingMediaServerId !== null
+						&& Number(mediaServerId) === Number(publishingMediaServerId);
+
+					if (this.#qosLocalDiagnostic && this.#qosResolver && isPublishingServer)
+					{
+						// P3.T1: Diagnose own streams from this tick's diagnostics.
+						// diagnose() receives the client-only diagnostics object (not the wire payload).
+						const { state: localState, reason: localReason } = this.#qosLocalDiagnostic.diagnose(diagnostics);
+
+						qosLogger.logLocalDiagnostic({ state: localState, reason: localReason }, diagnostics);
+
+						// P3.T2: Determine downlink staleness.
+						// Downlink window = downlinkStaleTicks × statsTimeout (from DEFAULT_RESOLVER_CONFIG).
+						const downlinkWindowMs = this.#privateProperties.statsTimeout * DEFAULT_RESOLVER_CONFIG.downlinkStaleTicks;
+						const serverFresh = this.#qosLastServerStateTs > 0
+							&& (Date.now() - this.#qosLastServerStateTs) <= downlinkWindowMs;
+
+						// P3.T2: Uplink staleness — reconnect in progress (#qosUplinkStale, set by #reconnect,
+						// remains an immediate signal). Send-fail path uses a consecutive-fail threshold so
+						// a single transient failure does not escalate the antenna.
+						const sendFailDegraded = this.#qosUplinkSendFailCount >= DEFAULT_RESOLVER_CONFIG.uplinkSendFailThreshold;
+						const uplinkStale = sendFailDegraded || this.#qosUplinkStale;
+
+						// When uplink or downlink is stale, override local state to at least 'medium'
+						// with network cause (smoothing in resolver will handle rapid fluctuations).
+						let effectiveLocalState  = localState;
+						let effectiveLocalReason = localReason;
+						if (uplinkStale || (!serverFresh && this.#qosLastServerStateTs > 0))
+						{
+							// Only escalate if current local assessment is not already worse.
+							if (localState === 'neutral')
+							{
+								effectiveLocalState  = 'medium';
+								effectiveLocalReason = 'network';
+							}
+						}
+
+						// P3.T3: Composite resolver — worst-of server + local, with smoothing.
+						const serverState  = this.#privateProperties.localQosState  || 'neutral';
+						const serverReason = this.#privateProperties.localQosReason || 'none';
+						const resolved = this.#qosResolver.resolveSelfQos(
+							serverState,
+							serverReason,
+							serverFresh,
+							effectiveLocalState,
+							effectiveLocalReason,
+						);
+
+						// Log resolver decision.
+						qosLogger.logResolved(resolved);
+
+						// Emit resolved state via the same pipeline as Phase 2, but only when it
+						// actually changed — the resolver runs every stats tick and re-emitting an
+						// unchanged state would trigger redundant view/store/DOM updates.
+						const last = this.#lastEmittedSelfQos;
+						if (!last
+							|| last.state !== resolved.state
+							|| last.reason !== resolved.reason
+							|| last.source !== resolved.source)
+						{
+							this.#lastEmittedSelfQos = {
+								state:  resolved.state,
+								reason: resolved.reason,
+								source: resolved.source,
+							};
+
+							const participantId = this.#privateProperties.userId;
+							this.#triggerEvents('QoSStateChanged', [{
+								participantId,
+								qosState:  resolved.state,
+								qosReason: resolved.reason,
+								source:    resolved.source,
+							}]);
+						}
+					}
+				}
 			},
 		});
 	};
@@ -2233,14 +2904,30 @@ export class Call
 		{
 			prevScore = this.#privateProperties.localConnectionQuality;
 			this.#privateProperties.localConnectionQuality = score;
-			needToSetScore = (!this.#privateProperties.localTracks[MediaStreamsKinds.Camera]?.muted || !prevScore)
-				&& !this.#privateProperties.localTracks[MediaStreamsKinds.Screen];
+			if (isQoSEnabled())
+			{
+				// QoS: show quality regardless of camera mute state.
+				needToSetScore = !this.#privateProperties.localTracks[MediaStreamsKinds.Screen];
+			}
+			else
+			{
+				needToSetScore = (!this.#privateProperties.localTracks[MediaStreamsKinds.Camera]?.muted || !prevScore)
+					&& !this.#privateProperties.localTracks[MediaStreamsKinds.Screen];
+			}
 		}
 		else if (remoteParticipant)
 		{
 			prevScore = remoteParticipant.connectionQuality;
 			remoteParticipant.connectionQuality = score;
-			needToSetScore = (!remoteParticipant.isMutedVideo || !prevScore) && !remoteParticipant.screenSharingEnabled;
+			if (isQoSEnabled())
+			{
+				// QoS: show quality regardless of remote camera mute state.
+				needToSetScore = !remoteParticipant.screenSharingEnabled;
+			}
+			else
+			{
+				needToSetScore = (!remoteParticipant.isMutedVideo || !prevScore) && !remoteParticipant.screenSharingEnabled;
+			}
 		}
 
 		if (needToSetScore)
@@ -2430,6 +3117,8 @@ export class Call
 		}
 
 		const audioTrack = this.#privateProperties.microphoneStream?.getAudioTracks()[0];
+		// The intent an open window suppressed is what the sync below applies, so it is answered here.
+		this.#takeSuppressedPublicationIntent(MediaStreamsKinds.Microphone);
 
 		// Honour system mute too, not only user mute. Under system mute disableAudio() runs before
 		// mediaMutedBySystem is set and the publication may still lack a sid, so a late trackCreated would
@@ -2443,6 +3132,7 @@ export class Call
 			localTrack.muted = true;
 			if (!this.#privateProperties.microphonePausedOnServer)
 			{
+				this.#logMuteIntentEnforced('publish_result', true);
 				this.pauseTrack(MediaStreamsKinds.Microphone, true);
 			}
 		}
@@ -2455,9 +3145,25 @@ export class Call
 			localTrack.muted = false;
 			if (this.#privateProperties.microphonePausedOnServer)
 			{
+				this.#logMuteIntentEnforced('publish_result', false);
 				this.unpauseTrack(MediaStreamsKinds.Microphone);
 			}
 		}
+	}
+
+	#logMuteIntentEnforced(trigger, muted, details = {})
+	{
+		MediaLog.write({
+			...details,
+			event: MediaLogEvent.MicMuteIntentEnforced,
+			kind: MediaKind.Microphone,
+			source: MediaSource.System,
+			level: MediaLogLevel.Warning,
+			trigger,
+			muted,
+			mutedByUser: Hardware.isMicrophoneMuted,
+			mutedBySystem: this.#privateProperties.mediaMutedBySystem,
+		});
 	}
 
 	// Mirror of #reconcilePublishedMicrophoneState for the camera. Whatever raced while the publication
@@ -2477,6 +3183,12 @@ export class Call
 		// Honour a system mute too: under it the capture stays alive for onunmute, but it must not
 		// transmit, and a late publication result would otherwise re-enable it.
 		const shouldTransmit = Hardware.isCameraOn && !this.#privateProperties.mediaMutedBySystem;
+		// Answering the marker and applying it are two statements, and a confirmed publication answers it
+		// whatever the outcome: with a live capture the enable is already satisfied, and a camera the user
+		// switched off or a system mute has made it stale. Taking it inside the condition below would leave
+		// it set in exactly those cases, and the next onPublishFailed reads a leftover marker as a fresh
+		// press - one publication attempt nobody asked for, and a new camera request when the capture is gone.
+		const suppressedIntent = this.#takeSuppressedPublicationIntent(MediaStreamsKinds.Camera);
 
 		if (hasLiveCapture)
 		{
@@ -2486,6 +3198,15 @@ export class Call
 		// isVideoPublished() reads this flag: claiming otherwise would tell callers that a track is going
 		// out when there is nothing left to send, and a re-capture never gets started.
 		localTrack.muted = !(shouldTransmit && hasLiveCapture);
+
+		if (suppressedIntent && shouldTransmit && !hasLiveCapture)
+		{
+			// An enable arrived while the window was open and was suppressed; the capture it would have
+			// taken is gone by now, so there is nothing here to bring to the intent. Left alone this is a
+			// dark camera under a camera button that is on.
+			this.setLog('Applying the camera enable a republication window suppressed', LOG_LEVEL.INFO);
+			void this.enableVideo({ calledFrom: 'reconcilePublishedCameraState' });
+		}
 
 		if (!shouldTransmit && !this.#privateProperties.cameraPausedOnServer)
 		{
@@ -2564,6 +3285,17 @@ export class Call
 				return;
 			}
 
+			MediaLog.write({
+				event: source === MediaStreamsKinds.Camera
+					? MediaLogEvent.CameraPublishTimeout
+					: this.#publishFailedEvent(source),
+				kind: this.#mediaKindName(source),
+				source: MediaSource.System,
+				level: MediaLogLevel.Warning,
+				phase: 'timeout',
+				timeoutMs: this.#privateProperties.publicationTimeout,
+			});
+
 			if (source === MediaStreamsKinds.Camera && this.#privateProperties.videoQueue)
 			{
 				this.#onTrackPublishResult(trackId, source, '#addPendingPublication');
@@ -2577,7 +3309,9 @@ export class Call
 				this.#privateProperties.needToDisableAudioAfterPublish = false;
 			}
 
-			this.onPublishFailed(source);
+			// Signaling timeout (no trackCreated), not a final capture failure: keep the source expected so the
+			// switch watchdog recovers instead of falsely completing on a publication that was never confirmed.
+			this.onPublishFailed(source, { finalCaptureFailure: false });
 		}, this.#privateProperties.publicationTimeout);
 	}
 
@@ -2671,7 +3405,7 @@ export class Call
 					}
 				})
 				.catch((error) => {
-					this.setLog(`Publishing a track with kind ${mediaStreamKind} failed: ${error}`, LOG_LEVEL.ERROR);
+					this.#logPublishFailed(mediaStreamKind, 'addTrack', error);
 					clearTimeout(this.#privateProperties.pendingPublications[mediaStreamTrack.id]);
 					delete this.#privateProperties.pendingPublications[mediaStreamTrack.id];
 					if (mediaStreamKind === MediaStreamsKinds.Microphone)
@@ -2683,18 +3417,37 @@ export class Call
 						this.#privateProperties.needToDisableAudioAfterPublish = false;
 					}
 					this.#releaseStream(mediaStreamKind);
-					this.#triggerEvents('PublishFailed', [mediaStreamKind]);
+					// A definitive publish failure, reported the way the rest of the class reports one: the
+					// bare event drops the expected media-switch source and nothing else, while a republication
+					// waits for onPublishFailed to close its window and every later enable* of this kind reads
+					// that window.
+					this.onPublishFailed(mediaStreamKind);
 				});
 		}
 		else
 		{
-			this.setLog(`Media server for publishing not found`, LOG_LEVEL.ERROR);
+			// the camera capture is kept and published on connecting, so for it this is no failure
+			this.#logPublishFailed(mediaStreamKind, 'no_server', null, mediaStreamKind === MediaStreamsKinds.Camera);
 			if (mediaStreamKind === MediaStreamsKinds.Microphone)
 			{
 				// No media server: nothing will ever drain the audio queue for this publish, free it.
 				this.#privateProperties.audioQueue = AUDIO_QUEUE.INITIAL;
 				this.#privateProperties.needToDisableAudioAfterPublish = false;
 			}
+			else if (mediaStreamKind === MediaStreamsKinds.Camera)
+			{
+				// Same for the camera queue; the capture is kept, the engine publishes it on connecting.
+				this.setLog(
+					'Publishing the camera deferred until the session is established: releasing the video queue',
+					LOG_LEVEL.INFO,
+				);
+				this.#privateProperties.videoQueue = VIDEO_QUEUE.INITIAL;
+			}
+			// Same reason as the queues above: no publication started, so neither a confirmation nor a
+			// deadline will ever report a result - a republication that ends here would leave its window
+			// open and every enable* of this kind suppressed until the call ends. Only the window is
+			// closed: the attempt it spent is not bought back by an ending that published nothing.
+			this.#closeRepublicationWindow(mediaStreamKind);
 		}
 	}
 
@@ -2726,7 +3479,7 @@ export class Call
 					if (mediaServer && trackPublished)
 					{
 						this.setLog('Add sender transceiver - direction: sendonly', LOG_LEVEL.INFO);
-						await this.republishTrack(kind);
+						await this.republishTrack(kind, REPUBLISH_REASON.streamQuality);
 					}
 				}
 				else if ( ['videoBitrate', 'audioBitrate', 'screenBitrate'].includes(key))
@@ -2746,8 +3499,15 @@ export class Call
 		}
 	}
 
-	async republishTrack(mediaStreamKind)
+	async republishTrack(mediaStreamKind, reason = REPUBLISH_REASON.unknown)
 	{
+		if (!isKnownMediaStreamKind(mediaStreamKind))
+		{
+			this.setLog(`Skip republishing a track with an unknown kind ${mediaStreamKind}`, LOG_LEVEL.WARNING);
+
+			return;
+		}
+
 		const { tries, isActive } = this.#privateProperties.republication[mediaStreamKind];
 		if (tries >= this.#privateProperties.republicationTries || isActive)
 		{
@@ -2756,33 +3516,232 @@ export class Call
 
 		if (!isRepublishAllowed(mediaStreamKind, Hardware.isCameraOn))
 		{
-			this.setLog(`Skip republishing a track with kind ${mediaStreamKind}: camera is turned off by user`, LOG_LEVEL.INFO);
+			this.setLog(`Skip republishing a track with kind ${this.#mediaKindName(mediaStreamKind)}: camera is turned off by user`, LOG_LEVEL.INFO);
 
 			return;
 		}
 
 		this.#updateRepublicationState(mediaStreamKind, true);
-		this.setLog(`Start republishing a track with kind ${mediaStreamKind}`, LOG_LEVEL.INFO);
-		await this.unpublishTrack(mediaStreamKind);
-		const track = await this.getTrack(mediaStreamKind);
-		if (track === GET_LOCAL_AUDIO_SUPERSEDED)
+		this.#chargeForcedRepublication(mediaStreamKind, reason);
+		const generation = this.#privateProperties.republication[mediaStreamKind].generation;
+		if (mediaStreamKind === MediaStreamsKinds.Microphone)
 		{
-			// A newer microphone capture superseded this republish; it owns the device now. Cancel
-			// neutrally - no release, no onPublishFailed - and free the republication slot.
-			this.setLog(`Republishing a track with kind ${mediaStreamKind} cancelled: capture superseded`, LOG_LEVEL.INFO);
-			this.#updateRepublicationState(mediaStreamKind);
-		}
-		else if (track)
-		{
-			await this.publishTrack(mediaStreamKind, track, this.#getStreamQualityOptions(mediaStreamKind));
+			MediaLog.write({
+				event: MediaLogEvent.MicRepublish,
+				kind: MediaKind.Microphone,
+				source: MediaSource.System,
+				level: MediaLogLevel.Warning,
+				trigger: 'publish_retry',
+				tries: tries + 1,
+				reason,
+			});
 		}
 		else
 		{
-			this.setLog(`Republishing a track with kind ${mediaStreamKind} failed: track not found`, LOG_LEVEL.ERROR);
-			this.#updateRepublicationState(mediaStreamKind);
-			this.#releaseStream(mediaStreamKind);
-			this.onPublishFailed(mediaStreamKind);
+			this.setLog(`Start republishing a track with kind ${this.#mediaKindName(mediaStreamKind)} (reason: ${reason})`, LOG_LEVEL.INFO);
 		}
+
+		// Kept outside the try so every ending that lost the window can hand back what this attempt took.
+		let capturedTrack = null;
+		try
+		{
+			await this.unpublishTrack(mediaStreamKind);
+
+			if (!this.#ownsRepublicationWindow(mediaStreamKind, generation))
+			{
+				return;
+			}
+
+			if (this.#abortRepublishing(mediaStreamKind))
+			{
+				return;
+			}
+
+			const track = await this.getTrack(mediaStreamKind);
+			capturedTrack = track === GET_LOCAL_AUDIO_SUPERSEDED ? null : track;
+			if (!this.#ownsRepublicationWindow(mediaStreamKind, generation))
+			{
+				this.#settleLostWindowCapture(mediaStreamKind, capturedTrack);
+
+				return;
+			}
+
+			if (track === GET_LOCAL_AUDIO_SUPERSEDED)
+			{
+				// A newer microphone capture superseded this republish; it owns the device now. Cancel
+				// neutrally - no release, no onPublishFailed - and free the republication slot.
+				this.setLog(`Republishing a track with kind ${this.#mediaKindName(mediaStreamKind)} cancelled: capture superseded`, LOG_LEVEL.INFO);
+				this.#updateRepublicationState(mediaStreamKind);
+
+				return;
+			}
+
+			if (track)
+			{
+				if (this.#abortRepublishing(mediaStreamKind))
+				{
+					return;
+				}
+
+				// From here the publication has a deadline of its own: publishTrack arms one and reports
+				// through onPublishFailed, which ends the window and applies what it suppressed. Two deadlines
+				// over one window would both report the same ending.
+				this.#disarmRepublicationDeadline(mediaStreamKind);
+				await this.publishTrack(mediaStreamKind, track, this.#getStreamQualityOptions(mediaStreamKind));
+
+				return;
+			}
+
+			this.#logPublishFailed(mediaStreamKind, 'republish_no_track');
+			this.setLog(`Republishing a track with kind ${this.#mediaKindName(mediaStreamKind)} failed: track not found`, LOG_LEVEL.ERROR);
+		}
+		catch (error)
+		{
+			// Both awaits above can reject, and no caller waits for this promise: a rejection leaving here
+			// is an unhandled one on top of a republication window that nobody else would ever close.
+			this.#logPublishFailed(mediaStreamKind, 'republish_error', error);
+			this.setLog(`Republishing a track with kind ${this.#mediaKindName(mediaStreamKind)} failed: ${error}`, LOG_LEVEL.ERROR);
+		}
+
+		if (!this.#ownsRepublicationWindow(mediaStreamKind, generation))
+		{
+			this.#settleLostWindowCapture(mediaStreamKind, capturedTrack);
+
+			return;
+		}
+
+		this.#updateRepublicationState(mediaStreamKind);
+		this.#releaseStream(mediaStreamKind);
+		this.onPublishFailed(mediaStreamKind);
+	}
+
+	// A republication that lost its window publishes nothing itself, so what becomes of the capture it came
+	// back with depends on where that capture ended up. The two places another owner can reach a track
+	// through are the capture slot of the kind and the sender transmitting it, and the three answers they
+	// give are different: transmitted - somebody published it and owns it; in the slot and transmitted by
+	// nobody - the kind has a capture and no publication, which is a lit device indicator with nothing on
+	// the wire; in neither - nothing points at the track any more and it is this attempt's alone.
+	#settleLostWindowCapture(mediaStreamKind, track): void
+	{
+		if (typeof track?.stop !== 'function')
+		{
+			return;
+		}
+
+		if (this.#isTransmittedTrack(track))
+		{
+			return;
+		}
+
+		const capture = this.#privateProperties[STREAM_SLOT_BY_KIND[mediaStreamKind]];
+		if (!capture?.getTracks?.()?.includes(track))
+		{
+			// #releaseStream is not the way to let this one go: it works on the capture slot of the kind, and
+			// by now that slot holds the capture of somebody who is still using it.
+			this.setLog(
+				`Releasing the capture a republication with kind ${this.#mediaKindName(mediaStreamKind)} took before it lost its window`,
+				LOG_LEVEL.INFO,
+			);
+			track.onended = null;
+			track.stop();
+
+			return;
+		}
+
+		if (this.#privateProperties.localTracks[mediaStreamKind] || this.#isSourceFlowInProgress(mediaStreamKind))
+		{
+			// The source is on the wire with another capture, or an enable, a mute or a device switch of this
+			// kind is still running - and such a flow ends by either publishing what is in the slot or
+			// releasing it. Either way the slot has an owner who will settle it.
+			return;
+		}
+
+		// Nobody else is coming for this one: the deadline of the window has already made its restore, and
+		// that restore may well have found no track exactly because this capture had not returned yet. So the
+		// source is brought to the state the user holds it in - published if it is on, let go if it is not.
+		if (!this.#isSourceOnByUser(mediaStreamKind))
+		{
+			this.setLog(
+				`Releasing the capture with kind ${this.#mediaKindName(mediaStreamKind)} a republication left unpublished: the source is off`,
+				LOG_LEVEL.INFO,
+			);
+			this.#releaseStream(mediaStreamKind);
+
+			return;
+		}
+
+		this.#restorePublicationByCurrentIntent(mediaStreamKind, RESTORE_REASON.captureLeftUnpublished);
+	}
+
+	// A flow of this kind that is still running holds the capture slot for as long as it runs, so a
+	// republication that lost its window has nothing to decide about what is in the slot.
+	#isSourceFlowInProgress(mediaStreamKind): boolean
+	{
+		if (mediaStreamKind === MediaStreamsKinds.Microphone)
+		{
+			return this.#privateProperties.audioQueue !== AUDIO_QUEUE.INITIAL
+				|| Boolean(this.#privateProperties.switchActiveAudioDeviceInProgress);
+		}
+
+		if (mediaStreamKind === MediaStreamsKinds.Camera)
+		{
+			return this.#privateProperties.videoQueue !== VIDEO_QUEUE.INITIAL
+				|| Boolean(this.#privateProperties.switchActiveVideoDeviceInProgress);
+		}
+
+		return false;
+	}
+
+	#isTransmittedTrack(track): boolean
+	{
+		const senders = this.#getPublishingMediaServer()?.publisherPeerConnection?.getSenders?.() ?? [];
+
+		return senders.some((sender) => sender.track === track);
+	}
+
+	#abortRepublishing(mediaStreamKind): boolean
+	{
+		if (isRepublishAllowed(mediaStreamKind, Hardware.isCameraOn))
+		{
+			return false;
+		}
+
+		this.setLog(`Abort republishing a track with kind ${this.#mediaKindName(mediaStreamKind)}: camera is turned off by user`, LOG_LEVEL.INFO);
+		// The camera is off, so an enable this window suppressed is no longer what the user wants: the marker
+		// ends with the window it was made in, or the next onPublishFailed would take it for a fresh press.
+		this.#takeSuppressedPublicationIntent(mediaStreamKind);
+		this.#updateRepublicationState(mediaStreamKind);
+		this.#releaseStream(mediaStreamKind);
+
+		return true;
+	}
+
+	// unpublishTrack takes the track out of localTracks before the replacement is confirmed, so every
+	// is*Published() reads false in that window. Callers that publish on that answer would race the
+	// republication over the same source.
+	#isRepublishing(mediaStreamKind): boolean
+	{
+		return this.#privateProperties.republication[mediaStreamKind]?.isActive === true;
+	}
+
+	// The window a republication opened can be closed under it - by the deadline, by a reconnect, by an
+	// abort - and by then another republication of the same kind may already own the source. Publishing
+	// after that puts a second capture on the wire next to the one that replaced it, so a republication
+	// that lost its window stops where it stands and leaves the state to whoever owns it now.
+	#ownsRepublicationWindow(mediaStreamKind, generation): boolean
+	{
+		const entry = this.#privateProperties.republication[mediaStreamKind];
+		if (entry?.isActive === true && entry.generation === generation)
+		{
+			return true;
+		}
+
+		this.setLog(
+			`Republishing a track with kind ${mediaStreamKind} lost its window and stops without publishing`,
+			LOG_LEVEL.WARNING,
+		);
+
+		return false;
 	}
 
 	#updateRepublicationState(mediaStreamKind, addTry): void
@@ -2791,22 +3750,157 @@ export class Call
 		{
 			this.#privateProperties.republication[mediaStreamKind].tries++
 			this.#privateProperties.republication[mediaStreamKind].isActive = true;
+			this.#privateProperties.republication[mediaStreamKind].generation++;
+			this.#armRepublicationDeadline(mediaStreamKind);
 
 			return;
 		}
 
 		this.#privateProperties.republication[mediaStreamKind].tries = 0;
+		this.#closeRepublicationWindow(mediaStreamKind);
+	}
+
+	// The budget of forced republications pays for windows that opened, not for messages that asked for
+	// one: republishTrack returns without opening a window while a republication of the kind is in
+	// flight, while its attempt budget is spent and while the camera is off. Charged on the verdict
+	// instead, a burst arriving in any of those states would spend the whole budget on nothing and
+	// leave the source without recovery for the rest of the media session.
+	#chargeForcedRepublication(mediaStreamKind, reason): void
+	{
+		if (reason !== REPUBLISH_REASON.subscriptionFailed)
+		{
+			return;
+		}
+
+		this.#privateProperties.forcedRepublications[mediaStreamKind]++;
+	}
+
+	// The third statement of the three: this one says only that no republication of this kind is in
+	// flight any more, leaving the attempt budget where it is. Taken by the endings that report no
+	// result of their own - a confirmed publication and a publication that never reached the transport.
+	#closeRepublicationWindow(mediaStreamKind): void
+	{
 		this.#privateProperties.republication[mediaStreamKind].isActive = false;
+		this.#disarmRepublicationDeadline(mediaStreamKind);
+	}
+
+	// Inside the window republishTrack awaits a renegotiation and a capture, and either can hang for
+	// good. Nothing else would close the window then: every enable* of this kind reads isActive, so a
+	// window left open costs a dead source until the call ends. The attempt stays spent - an expired
+	// window is not a reason to buy another one.
+	#armRepublicationDeadline(mediaStreamKind): void
+	{
+		this.#disarmRepublicationDeadline(mediaStreamKind);
+		this.#privateProperties.republication[mediaStreamKind].deadline = setTimeout(() => {
+			this.#privateProperties.republication[mediaStreamKind].deadline = null;
+			if (!this.#isRepublishing(mediaStreamKind))
+			{
+				return;
+			}
+
+			this.setLog(
+				`Republishing a track with kind ${mediaStreamKind} reported no result in time, closing its window`,
+				LOG_LEVEL.WARNING,
+			);
+			// The ending of a window that brings no confirmation with it, and the only one that has to
+			// restore the publication without being asked: the republication took the track off the wire
+			// before it hung, and nothing else is coming - neither its own confirmation nor an
+			// onPublishFailed, and an enable the user pressed meanwhile is not repeated by the engine. So
+			// the restore goes by the state of this moment, which is what a suppressed enable was applied
+			// against anyway; whether one was suppressed only tells the journal why it happened.
+			const suppressedIntent = this.#takeSuppressedPublicationIntent(mediaStreamKind);
+			this.#closeRepublicationWindow(mediaStreamKind);
+			this.#restorePublicationByCurrentIntent(
+				mediaStreamKind,
+				suppressedIntent ? RESTORE_REASON.suppressedEnable : RESTORE_REASON.windowEnded,
+			);
+		}, this.#privateProperties.publicationTimeout);
+	}
+
+	#disarmRepublicationDeadline(mediaStreamKind): void
+	{
+		clearTimeout(this.#privateProperties.republication[mediaStreamKind].deadline);
+		this.#privateProperties.republication[mediaStreamKind].deadline = null;
+	}
+
+	// An enable that met the guard changed nothing, and nobody repeats it: the engine drops a second
+	// press of the same button as an unchanged state. Remembered here so the ending of the window can
+	// bring the source to it.
+	#markSuppressedPublicationIntent(mediaStreamKind): void
+	{
+		this.#privateProperties.republication[mediaStreamKind].enableSuppressed = true;
+	}
+
+	#takeSuppressedPublicationIntent(mediaStreamKind): boolean
+	{
+		const entry = this.#privateProperties.republication[mediaStreamKind];
+		const suppressed = entry?.enableSuppressed === true;
+		if (entry)
+		{
+			entry.enableSuppressed = false;
+		}
+
+		return suppressed;
+	}
+
+	// Goes by the intent of this moment, not by the one that was suppressed: the user may have reversed it
+	// while the window was open, and a source they switched off is not brought back here. A source that is
+	// still published is not published twice either - publishTrack replaces the track of an existing
+	// sender.
+	#restorePublicationByCurrentIntent(mediaStreamKind, reason): void
+	{
+		if (!this.#isSourceOnByUser(mediaStreamKind))
+		{
+			return;
+		}
+
+		this.setLog(RESTORE_REASON_LOG[reason][mediaStreamKind], LOG_LEVEL.INFO);
+		if (mediaStreamKind === MediaStreamsKinds.Microphone)
+		{
+			void this.enableAudio({ calledFrom: 'republicationWindowClosed' });
+		}
+		else
+		{
+			void this.enableVideo({ calledFrom: 'republicationWindowClosed' });
+		}
+	}
+
+	// Screen sharing is deliberately absent: it is never brought back on its own, because a repeat would
+	// reopen the system picker.
+	#isSourceOnByUser(mediaStreamKind): boolean
+	{
+		if (this.#privateProperties.mediaMutedBySystem)
+		{
+			return false;
+		}
+
+		if (mediaStreamKind === MediaStreamsKinds.Microphone)
+		{
+			return !Hardware.isMicrophoneMuted;
+		}
+
+		return mediaStreamKind === MediaStreamsKinds.Camera && Hardware.isCameraOn;
+	}
+
+	// Giving the attempt budget back and declaring the republication over are two different statements,
+	// and making both by one operation is the mistake this whole branch is about. A device change makes
+	// only the first: the republication it overlaps publishes this very source and keeps its window
+	// until it reports a result of its own.
+	#restoreRepublicationBudget(mediaStreamKind): void
+	{
+		this.#privateProperties.republication[mediaStreamKind].tries = 0;
 	}
 
 	async unpublishTrack(mediaStreamKind)
 	{
+		this.removeTrack(mediaStreamKind);
 		this.setLog(`Start unpublishing a track with kind ${mediaStreamKind}`, LOG_LEVEL.INFO);
 
 		const mediaServer = this.#getPublishingMediaServer();
 		if (mediaServer)
 		{
-			mediaServer.removeTrack(mediaStreamKind);
+			// Wait for the unpublish renegotiation so republishTrack does not race publish against it.
+			await mediaServer.removeTrack(mediaStreamKind);
 		}
 		else
 		{
@@ -3233,6 +4327,19 @@ export class Call
 
 	setVideoQualityForStreams(params)
 	{
+		if (!params.auto)
+		{
+			MediaLog.write({
+				event: MediaLogEvent.CameraQualityChanged,
+				kind: MediaKind.Camera,
+				source: MediaSource.Button,
+				level: MediaLogLevel.Info,
+				reason: MediaReason.Manual,
+				current: this.#qualityName(params.videoQuality),
+				maxHeight: this.#qualityHeight(params.videoQuality),
+			});
+		}
+
 		switch (params.videoQuality)
 		{
 			case STREAM_QUALITY.HIGH:
@@ -3269,7 +4376,6 @@ export class Call
 				if (mediaServer.nqe)
 				{
 					mediaServer.nqe.setManualTarget(params.videoQuality);
-					this.setLog(`NQE: manual target set to ${params.videoQuality}`, LOG_LEVEL.INFO);
 				}
 			}
 		}
@@ -3362,14 +4468,22 @@ export class Call
 		const calledFrom = options?.calledFrom || '';
 		const hasQueue = this.#privateProperties.audioQueue !== AUDIO_QUEUE.INITIAL;
 
-		this.#updateRepublicationState(MediaStreamsKinds.Microphone);
-
 		if (this.#privateProperties.mediaMutedBySystem)
 		{
 			return;
 		}
 
-		this.setLog(`Start disabling audio - calledFrom: ${calledFrom}, isReconnecting: ${this.#privateProperties.isReconnecting}, bySystem: ${bySystem}, hasQueue: ${hasQueue}, audioQueue: ${this.#privateProperties.audioQueue}`);
+		MediaLog.write({
+			event: bySystem ? MediaLogEvent.MicSystemMute : MediaLogEvent.MicApiCommand,
+			kind: MediaKind.Microphone,
+			level: MediaLogLevel.Info,
+			requested: false,
+			calledFrom,
+			isReconnecting: this.#privateProperties.isReconnecting,
+			bySystem,
+			hasQueue,
+			audioQueue: this.#privateProperties.audioQueue,
+		});
 
 		if (bySystem && this.#privateProperties.audioQueue === AUDIO_QUEUE.ENABLE)
 		{
@@ -3456,11 +4570,44 @@ export class Call
 
 		if (!Util.havePermissionToBroadcast('mic'))
 		{
+			MediaLog.write({
+				event: MediaLogEvent.MicCommandDropped,
+				kind: MediaKind.Microphone,
+				source: MediaSource.System,
+				level: MediaLogLevel.Warning,
+				reason: MediaReason.NoPermission,
+				calledFrom,
+			});
+
+			return;
+		}
+
+		if (this.#isRepublishing(MediaStreamsKinds.Microphone))
+		{
+			// The republication publishes this very source; the mute intent is applied to its result when
+			// the track is confirmed (needToDisableAudioAfterPublish and the reconciliation after it).
+			// Nothing repeats this call, so a window that ends without a confirmation has to apply it.
+			this.#markSuppressedPublicationIntent(MediaStreamsKinds.Microphone);
+			this.setLog(
+				`Enabling audio skipped: the microphone is being republished - calledFrom: ${calledFrom}`,
+				LOG_LEVEL.INFO,
+			);
+
 			return;
 		}
 
 		const hasQueue = this.#privateProperties.audioQueue !== AUDIO_QUEUE.INITIAL;
-		this.setLog(`Start enabling audio - calledFrom: ${calledFrom}, isReconnecting: ${this.#privateProperties.isReconnecting}, disabled: ${disabled}, hasQueue: ${hasQueue}, audioQueue: ${this.#privateProperties.audioQueue}`);
+		MediaLog.write({
+			event: MediaLogEvent.MicApiCommand,
+			kind: MediaKind.Microphone,
+			level: MediaLogLevel.Info,
+			requested: true,
+			calledFrom,
+			isReconnecting: this.#privateProperties.isReconnecting,
+			disabled,
+			hasQueue,
+			audioQueue: this.#privateProperties.audioQueue,
+		});
 
 		this.#privateProperties.needToEnableAudioAfterSystemMuted = false;
 		this.#privateProperties.audioQueue = disabled ? AUDIO_QUEUE.DISABLE : AUDIO_QUEUE.ENABLE;
@@ -3518,7 +4665,7 @@ export class Call
 
 		if (!track)
 		{
-			this.setLog('Enabling audio failed: has no track', LOG_LEVEL.ERROR);
+			this.#logPublishFailed(MediaStreamsKinds.Microphone, 'no_track');
 			this.#privateProperties.needToDisableAudioAfterPublish = false;
 			this.#privateProperties.audioQueue = AUDIO_QUEUE.INITIAL;
 			this.#releaseStream(MediaStreamsKinds.Microphone);
@@ -3604,9 +4751,18 @@ export class Call
 		const calledFrom = options?.calledFrom || '';
 		const hasQueue = this.#privateProperties.videoQueue !== VIDEO_QUEUE.INITIAL;
 
-		this.#updateRepublicationState(MediaStreamsKinds.Camera);
-
-		this.setLog(`Start disabling video - calledFrom: ${calledFrom}, isReconnecting: ${this.#privateProperties.isReconnecting}, bySystem: ${bySystem}, mediaMutedBySystem: ${this.#privateProperties.mediaMutedBySystem}, hasQueue: ${hasQueue}, videoQueue: ${this.#privateProperties.videoQueue} `, LOG_LEVEL.INFO);
+		MediaLog.write({
+			event: MediaLogEvent.CameraApiCommand,
+			kind: MediaKind.Camera,
+			level: MediaLogLevel.Info,
+			requested: false,
+			calledFrom,
+			isReconnecting: this.#privateProperties.isReconnecting,
+			bySystem,
+			mediaMutedBySystem: this.#privateProperties.mediaMutedBySystem,
+			hasQueue,
+			videoQueue: this.#privateProperties.videoQueue,
+		});
 		if (this.#privateProperties.isReconnecting)
 		{
 			// No session to signal on - a pause would target a sid of the session being torn down - but the
@@ -3668,7 +4824,6 @@ export class Call
 			const stopTrack = () => {
 				this.#privateProperties.videoQueue = VIDEO_QUEUE.INITIAL;
 
-				this.setLog(`Video disabling stops track - bySystem: ${bySystem}, mediaMutedBySystem: ${this.#privateProperties.mediaMutedBySystem}`);
 				track?.stop();
 				if (this.#privateProperties.needToStopStreams)
 				{
@@ -3690,11 +4845,11 @@ export class Call
 				this.#privateProperties.mediaMutedBySystem = false;
 				stopTrack();
 				this.#triggerEvents('MediaMutedBySystem', [false]);
+				this.#restoreAudioAfterSystemMute();
 
 				return;
 			}
 
-			this.setLog(`Video disabling pauses track - bySystem: ${bySystem}, mediaMutedBySystem: ${this.#privateProperties.mediaMutedBySystem}`);
 			if (trackInfo)
 			{
 				trackInfo.muted = true;
@@ -3711,6 +4866,32 @@ export class Call
 		{
 			this.setLog(`Disabling video failed - track: ${Boolean(track)}, localTracks: ${Boolean(trackInfo)}`, LOG_LEVEL.ERROR);
 			this.#privateProperties.videoQueue = VIDEO_QUEUE.INITIAL;
+		}
+	}
+
+	// The camera track's onunmute is what brings back a microphone silenced by a system mute. Once that
+	// capture is stopped the event never comes, so the restore has to happen here - for a microphone the
+	// user left on only.
+	#restoreAudioAfterSystemMute()
+	{
+		if (!this.#privateProperties.needToEnableAudioAfterSystemMuted)
+		{
+			return;
+		}
+
+		this.#privateProperties.needToEnableAudioAfterSystemMuted = false;
+		MediaLog.write({
+			event: MediaLogEvent.MicSystemMute,
+			kind: MediaKind.Microphone,
+			source: MediaSource.System,
+			level: MediaLogLevel.Info,
+			restored: !Hardware.isMicrophoneMuted,
+			...(Hardware.isMicrophoneMuted ? { skipped: true, skipReason: 'microphone_muted' } : {}),
+			calledFrom: 'disableVideo.systemMuteReleased',
+		});
+		if (!Hardware.isMicrophoneMuted)
+		{
+			this.enableAudio({ calledFrom: 'disableVideo.systemMuteReleased' });
 		}
 	}
 
@@ -3747,7 +4928,18 @@ export class Call
 		const calledFrom = options?.calledFrom || '';
 		const hasQueue = this.#privateProperties.videoQueue !== VIDEO_QUEUE.INITIAL;
 
-		this.setLog(`Start enabling video - calledFrom: ${calledFrom}, isReconnecting: ${this.#privateProperties.isReconnecting}, skipUnpause: ${skipUnpause}, mediaMutedBySystem: ${this.#privateProperties.mediaMutedBySystem}, hasQueue: ${hasQueue}, videoQueue: ${this.#privateProperties.videoQueue} `, LOG_LEVEL.INFO);
+		MediaLog.write({
+			event: MediaLogEvent.CameraApiCommand,
+			kind: MediaKind.Camera,
+			level: MediaLogLevel.Info,
+			requested: true,
+			calledFrom,
+			isReconnecting: this.#privateProperties.isReconnecting,
+			skipUnpause,
+			mediaMutedBySystem: this.#privateProperties.mediaMutedBySystem,
+			hasQueue,
+			videoQueue: this.#privateProperties.videoQueue,
+		});
 		//console.warn(`Start enabling video - calledFrom: ${calledFrom}, isReconnecting: ${this.#privateProperties.isReconnecting}, skipUnpause: ${skipUnpause}, mediaMutedBySystem: ${this.#privateProperties.mediaMutedBySystem}, hasQueue: ${hasQueue}, videoQueue: ${this.#privateProperties.videoQueue} `, LOG_LEVEL.INFO);
 
 		if (this.#privateProperties.isReconnecting)
@@ -3757,6 +4949,54 @@ export class Call
 
 		if (!Util.havePermissionToBroadcast('cam'))
 		{
+			MediaLog.write({
+				event: MediaLogEvent.CameraToggleRejected,
+				kind: MediaKind.Camera,
+				source: MediaSource.System,
+				level: MediaLogLevel.Warning,
+				reason: MediaReason.NoPermission,
+				calledFrom,
+			});
+
+			return;
+		}
+
+		// Reached with the button off from onunmute or the queue: writing ENABLE would overwrite the pending
+		// camera-off, and the capture would outlive it.
+		if (!Hardware.isCameraOn)
+		{
+			this.setLog('Enabling video skipped: the camera is switched off', LOG_LEVEL.INFO);
+			const releasesCapture = !hasQueue
+				&& this.#privateProperties.cameraStream?.getVideoTracks()[0]?.readyState === 'live';
+			MediaLog.write({
+				event: MediaLogEvent.CameraToggleRejected,
+				kind: MediaKind.Camera,
+				source: MediaSource.System,
+				level: MediaLogLevel.Info,
+				requested: true,
+				skipped: true,
+				skipReason: 'camera_switched_off',
+				releasesCapture,
+				calledFrom,
+			});
+			if (releasesCapture)
+			{
+				this.disableVideo({ calledFrom: 'enableVideo.cameraSwitchedOff' });
+			}
+
+			return;
+		}
+
+		if (this.#isRepublishing(MediaStreamsKinds.Camera))
+		{
+			// The republication publishes this very source; the camera intent is applied to its result when
+			// the track is confirmed. Nothing repeats this call, so the ending of the window has to apply it.
+			this.#markSuppressedPublicationIntent(MediaStreamsKinds.Camera);
+			this.setLog(
+				`Enabling video skipped: the camera is being republished - calledFrom: ${calledFrom}`,
+				LOG_LEVEL.INFO,
+			);
+
 			return;
 		}
 
@@ -3826,9 +5066,11 @@ export class Call
 		}
 		else
 		{
-			this.setLog('Enabling video failed: has no track', LOG_LEVEL.ERROR);
+			this.#logPublishFailed(MediaStreamsKinds.Camera, 'no_track');
 			this.#privateProperties.videoQueue = VIDEO_QUEUE.INITIAL;
 			this.#releaseStream(MediaStreamsKinds.Camera);
+			// A definitive publish failure: the camera will not come up for an in-flight switch.
+			this.#dropExpectedMediaSwitchSource(MediaStreamsKinds.Camera);
 			this.#triggerEvents('PublishFailed', [MediaStreamsKinds.Camera]);
 		}
 	}
@@ -3841,7 +5083,12 @@ export class Call
 		{
 			this.enableVideo({calledFrom: 'processVideoQueue'});
 		}
-		else if (videoQueue === VIDEO_QUEUE.DISABLE && this.#privateProperties.cameraStream?.getVideoTracks()[0]?.readyState === 'live' && !this.#privateProperties.mediaMutedBySystem)
+		else if (
+			videoQueue === VIDEO_QUEUE.DISABLE
+			&& this.#privateProperties.cameraStream?.getVideoTracks()[0]?.readyState === 'live'
+			// a system mute keeps the capture for onunmute, but only while the user still wants the camera
+			&& !(this.#privateProperties.mediaMutedBySystem && Hardware.isCameraOn)
+		)
 		{
 			this.disableVideo({calledFrom: 'processVideoQueue'});
 		}
@@ -3874,6 +5121,23 @@ export class Call
 	{
 		if (!Util.havePermissionToBroadcast('screenshare'))
 		{
+			MediaLog.write({
+				event: MediaLogEvent.ScreenshareStartBlocked,
+				kind: MediaKind.Screen,
+				source: MediaSource.System,
+				level: MediaLogLevel.Warning,
+				reason: MediaReason.NoPermission,
+			});
+
+			return;
+		}
+
+		if (this.#isRepublishing(MediaStreamsKinds.Screen))
+		{
+			// A second getDisplayMedia would both race the republication and ask the user to pick a screen
+			// again; the republication brings the shared screen back on its own.
+			this.setLog('Enabling screen sharing skipped: the screen is being republished', LOG_LEVEL.INFO);
+
 			return;
 		}
 
@@ -3889,7 +5153,22 @@ export class Call
 			return;
 		}
 
+		if (this.#isRepublishing(MediaStreamsKinds.Screen))
+		{
+			// The stream is already captured here, so there is no second picker - but the publication
+			// this leads to would still race the republication over the same source.
+			this.setLog(
+				'Enabling screen sharing with an existing stream skipped: the screen is being republished',
+				LOG_LEVEL.INFO,
+			);
+
+			return;
+		}
+
 		this.setLog('Start enabling screen sharing with existing stream', LOG_LEVEL.INFO);
+		this.#screenCaptureCancelled = false;
+		this.#screenCaptureDeniedBySystem = false;
+		this.#watchScreenStream(stream);
 		this.#privateProperties.screenStream = stream;
 
 		const videoTrack = stream.getVideoTracks()[0];
@@ -3916,7 +5195,11 @@ export class Call
 	{
 		if (!videoTrack || videoTrack.readyState !== 'live')
 		{
-			this.setLog(`Enabling screen sharing failed: ${failReason}`, LOG_LEVEL.ERROR);
+			// a capture without a track has already been logged by the capture itself
+			if (videoTrack || failReason !== 'has no track')
+			{
+				this.#logPublishFailed(MediaStreamsKinds.Screen, videoTrack ? 'track_not_live' : 'no_track');
+			}
 			this.#releaseStream(MediaStreamsKinds.Screen);
 			this.onPublishFailed(MediaStreamsKinds.Screen);
 			this.onPublishFailed(MediaStreamsKinds.ScreenAudio);
@@ -3943,13 +5226,10 @@ export class Call
 
 	async stopScreenShare()
 	{
-		this.setLog('Start disabling screen sharing', LOG_LEVEL.INFO);
 		this.#updateRepublicationState(MediaStreamsKinds.Screen);
 		this.#updateRepublicationState(MediaStreamsKinds.ScreenAudio);
 		this.#releaseStream(MediaStreamsKinds.Screen);
 		this.#releaseStream(MediaStreamsKinds.ScreenAudio);
-		this.removeTrack(MediaStreamsKinds.Screen);
-		this.removeTrack(MediaStreamsKinds.ScreenAudio);
 		await this.unpublishTrack(MediaStreamsKinds.Screen);
 		await this.unpublishTrack(MediaStreamsKinds.ScreenAudio);
 	}
@@ -3963,7 +5243,13 @@ export class Call
 	{
 		// Returns whether the switch was actually delivered to the server, so callers can avoid
 		// a one-sided local switch when the signaling socket has already gone down.
-		return this.#sendSignal({ switchConnectionType: { type } });
+		const delivered = this.#sendSignal({ switchConnectionType: { type } });
+		this.setLog(
+			`Switching connection type to ${type}: signal ${delivered ? 'sent' : 'not delivered (signaling socket is down)'}`,
+			delivered ? LOG_LEVEL.INFO : LOG_LEVEL.WARNING,
+		);
+
+		return delivered;
 	}
 
 	raiseHand(raised) {
@@ -3993,6 +5279,7 @@ export class Call
 				settingsObj =  { 'videoMutedEvent': { 'muted': !options.settingEnabled } };
 				break;
 			case 'screenshare':
+				this.#logScreenshareAdminAction('change_settings', !options.settingEnabled);
 				settingsObj =  { 'screenShareMutedEvent': { 'muted': !options.settingEnabled } };
 				break;
 		}
@@ -4054,6 +5341,7 @@ export class Call
 					break;
 
 					case 'screenshare':
+						this.#logScreenshareAdminAction('mute_all', true);
 						this.#sendSignal(
 						{	sendAction:
 							{
@@ -4119,6 +5407,7 @@ export class Call
 
 				break;
 			case 'screenshare':
+				this.#logScreenshareAdminAction('mute_participant', true, options.userId);
 				this.#sendSignal({
 					sendAction:
 					{
@@ -4134,9 +5423,31 @@ export class Call
 		}
 	}
 
+	#logScreenshareAdminAction(action, muted, toUserId = null)
+	{
+		MediaLog.write({
+			event: MediaLogEvent.ScreenshareAdminActionSent,
+			kind: MediaKind.Screen,
+			level: MediaLogLevel.Info,
+			action,
+			muted,
+			toUserId,
+		});
+	}
+
 	allowSpeakPermission(options)
 	{
-		if (Util.canControlGiveSpeakPermission())
+		const canGivePermission = Util.canControlGiveSpeakPermission();
+		MediaLog.write({
+			event: MediaLogEvent.MicPermissionChanged,
+			kind: MediaKind.Microphone,
+			source: MediaSource.Permission,
+			level: MediaLogLevel.Info,
+			forUserId: options?.userId,
+			allowed: options?.allow,
+			skipped: !canGivePermission,
+		});
+		if (canGivePermission)
 		{
 			this.#sendSignal( { sendAction: {
 				'act': 'give_permissions',
@@ -4224,8 +5535,15 @@ export class Call
 
 		try
 		{
+			const captureStartedAt = performance.now();
+			const micCaptureSeqBefore = Hardware.lastMicCaptureTimings.seq;
 			const mediaStream = await CallStreamManager.getUserMedia(constraints);
+			const captureMs = Math.round(performance.now() - captureStartedAt);
 			const stream = mediaStream.clone();
+			// clone() answers with track objects of its own, and the size of the capture behind the
+			// effect is reachable only from the track the pipeline knows: hand the copy over, or the
+			// publication ends up sizing a composed track by a generator that reports no size at all
+			backgroundBlurService.adoptTrackClone(mediaStream.getVideoTracks()[0], stream.getVideoTracks()[0]);
 
 			if (options.video && stream.getVideoTracks()[0])
 			{
@@ -4235,16 +5553,38 @@ export class Call
 
 			if (options.audio && stream.getAudioTracks()[0])
 			{
+				this.#watchTrackMute(stream.getAudioTracks()[0], MediaKind.Microphone);
 				this.#triggerEvents('GetUserMediaSuccess', [{ audio: true }]);
 			}
 			const trackMuteHandlersAreAddedInfo = options.video ? ' - trackMuteHandlersAreAdded: true' : '';
-			this.setLog(`Getting user media with constraints: ${JSON.stringify(constraints)} succeeded${trackMuteHandlersAreAddedInfo}`);
-			this.#triggerEvents('GetUserMediaEnded', [options]);
+			this.setLog(`Getting user media with constraints: ${MediaLog.describeConstraints(constraints)} succeeded${trackMuteHandlersAreAddedInfo}`);
+			const micCaptureTimings = Hardware.lastMicCaptureTimings;
+			this.#triggerEvents('GetUserMediaEnded', [{
+				...options,
+				captureMs,
+				// Only the microphone chain is measured by stage, see Hardware.lastMicCaptureTimings. A live
+				// microphone the stream manager serves from its cache never reaches that layer, and the stages
+				// still standing there belong to the capture that created the track - not to this request.
+				stages: options.audio && micCaptureTimings.seq !== micCaptureSeqBefore ? micCaptureTimings : null,
+			}]);
 
 			return stream;
 		}
 		catch (error)
 		{
+			if (error?.name === STREAM_MANAGER_WITHHELD)
+			{
+				// The capture layer had the device and did not hand it over: the background effect that
+				// could not start leaves the camera off rather than publishing the room untouched. There
+				// is nothing to fall back to and nothing to retry - the next attempt opens the camera for
+				// an effect that fails the same way - and no media failure to report either: the device
+				// answered, the effect did not, and the person has already been told so.
+				this.setLog('Getting user media ended: the capture layer withheld the media', LOG_LEVEL.INFO);
+				this.#triggerEvents('GetUserMediaEnded', [options]);
+
+				return null;
+			}
+
 			if (error?.name === STREAM_MANAGER_SUPERSEDED)
 			{
 				// The request was superseded by a newer device selection - not a media failure. Don't fall
@@ -4257,7 +5597,15 @@ export class Call
 				return options.audio ? GET_LOCAL_AUDIO_SUPERSEDED : null;
 			}
 
-			this.setLog(`Getting user media with constraints: ${JSON.stringify(constraints)} failed (fallbackMode: ${fallbackMode}): ${error}`, LOG_LEVEL.ERROR);
+			MediaLog.write({
+				event: options.video ? MediaLogEvent.CameraGumFailed : MediaLogEvent.MicGumFailed,
+				kind: options.video ? MediaKind.Camera : MediaKind.Microphone,
+				source: MediaSource.System,
+				level: fallbackMode ? MediaLogLevel.Error : MediaLogLevel.Warning,
+				fallbackMode,
+				constraints: MediaLog.describeConstraints(constraints),
+				error: MediaLog.describeError(error),
+			});
 
 			if (!fallbackMode)
 			{
@@ -4293,7 +5641,6 @@ export class Call
 				return stream;
 			}
 
-			this.setLog(`Getting user media with constraints: ${JSON.stringify(constraints)} failed: ${error}`, LOG_LEVEL.ERROR);
 			this.#triggerEvents('GetUserMediaFailed', [{error, options, fallbackMode}]);
 			this.#triggerEvents('GetUserMediaEnded', [options]);
 
@@ -4304,18 +5651,35 @@ export class Call
 	async #getDisplayMedia(): Promise<?MediaStream>
 	{
 		this.setLog('Start getting display media');
+		const startedAt = Date.now();
+		this.#screenCaptureCancelled = false;
+		this.#screenCaptureDeniedBySystem = false;
 
 		try
 		{
 			const mediaStream = await CallStreamManager.getUserScreen();
 			const stream = mediaStream.clone();
-			this.setLog('Getting display media succeeded');
+			this.#logScreenCaptured(stream, startedAt);
+			this.#watchScreenStream(stream);
 
 			return stream;
 		}
 		catch (error)
 		{
-			this.setLog(`Getting display media failed: ${error}`, LOG_LEVEL.ERROR);
+			const isDeniedBySystem = isSystemDeniedCaptureError(error);
+			const isCancelled = !isDeniedBySystem && (error?.name === 'NotAllowedError' || error?.name === 'AbortError');
+			this.#screenCaptureCancelled = isCancelled;
+			this.#screenCaptureDeniedBySystem = isDeniedBySystem;
+			MediaLog.write({
+				event: isCancelled ? MediaLogEvent.ScreenshareCaptureCancelled : MediaLogEvent.ScreenshareCaptureFailed,
+				kind: MediaKind.Screen,
+				source: MediaSource.System,
+				...(isDeniedBySystem ? { reason: MediaReason.SystemDenied } : {}),
+				level: this.#screenCaptureFailureLevel(isCancelled, isDeniedBySystem),
+				captureApi: this.#screenCaptureApi(),
+				durationMs: Date.now() - startedAt,
+				error: MediaLog.describeError(error),
+			});
 
 			if (this.#privateProperties.monitoringServerUrl)
 			{
@@ -4329,6 +5693,75 @@ export class Call
 		}
 	}
 
+	#screenCaptureApi()
+	{
+		try
+		{
+			return window?.BXDesktopSystem?.GetProperty('versionParts')?.[3] < 78
+				? 'chromeMediaSource'
+				: 'getDisplayMedia';
+		}
+		catch
+		{
+			return null;
+		}
+	}
+
+	#logScreenCaptured(stream, startedAt)
+	{
+		const videoTrack = stream.getVideoTracks()[0];
+		let settings = {};
+		try
+		{
+			settings = videoTrack?.getSettings?.() ?? {};
+		}
+		catch
+		{
+			// the description goes without the settings
+		}
+
+		MediaLog.write({
+			event: MediaLogEvent.ScreenshareCaptureSucceeded,
+			kind: MediaKind.Screen,
+			source: MediaSource.System,
+			level: MediaLogLevel.Info,
+			displaySurface: settings.displaySurface ?? null,
+			label: MediaLog.describeDeviceId(videoTrack?.label),
+			width: settings.width ?? null,
+			height: settings.height ?? null,
+			frameRate: settings.frameRate ?? null,
+			withAudio: stream.getAudioTracks().length > 0,
+			captureApi: this.#screenCaptureApi(),
+			durationMs: Date.now() - startedAt,
+		});
+	}
+
+	#watchScreenStream(stream)
+	{
+		const videoTrack = stream.getVideoTracks()[0];
+		if (videoTrack)
+		{
+			this.#watchTrackMute(videoTrack, MediaKind.Screen);
+		}
+
+		const audioTrack = stream.getAudioTracks()[0];
+		if (audioTrack)
+		{
+			Event.bind(audioTrack, 'ended', () => {
+				MediaLog.write({
+					event: MediaLogEvent.ScreenshareTrackEnded,
+					kind: MediaKind.ScreenAudio,
+					source: MediaSource.System,
+					level: MediaLogLevel.Info,
+					label: MediaLog.describeDeviceId(audioTrack.label),
+					readyState: audioTrack.readyState,
+				});
+			});
+		}
+	}
+
+	// The kinds this method has a branch of its own for are the ones REPUBLISHABLE_MEDIA_STREAM_KINDS
+	// names: a kind it answers nothing for must never be asked for a republication.
 	async getTrack(MediaStreamKind)
 	{
 		if (MediaStreamKind === MediaStreamsKinds.Camera)
@@ -4361,7 +5794,24 @@ export class Call
 
 		if (this.#privateProperties.abortController.signal.aborted)
 		{
+			if (MediaStreamKind === MediaStreamsKinds.Screen)
+			{
+				MediaLog.write({
+					event: MediaLogEvent.ScreenshareCaptureAbandoned,
+					kind: MediaKind.Screen,
+					source: MediaSource.System,
+					level: MediaLogLevel.Info,
+					reason: 'call_ended',
+					captured: Boolean(this.#privateProperties.screenStream),
+				});
+			}
 			this.#releaseStream(MediaStreamKind);
+			if (MediaStreamKind === MediaStreamsKinds.Screen)
+			{
+				// the sound of a shared tab belongs to the same capture and keeps it running on its own
+				this.#releaseStream(MediaStreamsKinds.ScreenAudio);
+			}
+
 			return;
 		}
 
@@ -4419,6 +5869,7 @@ export class Call
 		{
 			track.onended = () => {
 				let interrupted = false;
+				let permissionState = null;
 				let permissionDescriptor = null;
 
 				if (mediaStreamKind === MediaStreamsKinds.Microphone)
@@ -4433,12 +5884,9 @@ export class Call
 				if (this.#privateProperties.localTracks[mediaStreamKind])
 				{
 					this.#privateProperties.localTracks[mediaStreamKind].muted = true;
-
-					if (mediaStreamKind === MediaStreamsKinds.Camera)
-					{
-						this.setLog('Video track is ended - muted: true', LOG_LEVEL.INFO);
-					}
 				}
+
+				const hadPublication = Boolean(this.#privateProperties.localTracks[mediaStreamKind]);
 
 				const permissionPromise = navigator?.permissions?.query
 					? navigator.permissions.query({ name: permissionDescriptor })
@@ -4447,15 +5895,41 @@ export class Call
 				permissionPromise
 					.then((result) => {
 						interrupted = result?.state === 'granted';
+						permissionState = result?.state ?? null;
 					})
 					.catch(() => {
 						// no need to do anything
 					})
 					.finally(() => {
+						this.#logTrackEnded(track, mediaStreamKind, {
+							interrupted,
+							permissionState,
+							hadPublication,
+						});
 						this.#triggerEvents('PublishEnded', [mediaStreamKind, interrupted]);
 					});
 			};
 		}
+	}
+
+	#logTrackEnded(track, mediaStreamKind, details)
+	{
+		const events = {
+			[MediaStreamsKinds.Microphone]: MediaLogEvent.MicTrackEnded,
+			[MediaStreamsKinds.Camera]: MediaLogEvent.CameraTrackEnded,
+		};
+
+		const kind = this.#mediaKindName(mediaStreamKind);
+
+		MediaLog.write({
+			...details,
+			event: events[mediaStreamKind] ?? MediaLogEvent.ScreenshareTrackEnded,
+			kind,
+			source: MediaSource.System,
+			level: events[mediaStreamKind] ? MediaLogLevel.Warning : MediaLogLevel.Info,
+			label: this.#trackLabel(track, kind),
+			readyState: track.readyState,
+		});
 	}
 
 	// Is the microphone published at all - the question a switch asks before deciding whether a re-capture
@@ -4532,6 +6006,11 @@ export class Call
 		}
 
 		const publishedTrack = this.#privateProperties.localTracks[MediaStreamsKinds.Microphone];
+		this.#logMuteIntentEnforced('device_switch', true, {
+			hasLocalTrack: Boolean(localTrack),
+			hasPublication: Boolean(publishedTrack?.sid),
+			alreadyPaused: this.#privateProperties.microphonePausedOnServer,
+		});
 		if (publishedTrack?.sid && !this.#privateProperties.microphonePausedOnServer)
 		{
 			publishedTrack.muted = true;
@@ -4583,7 +6062,7 @@ export class Call
 	{
 		const watchdog = setTimeout(() => {
 			this.#privateProperties.switchActiveAudioDeviceTimeout = null;
-			const message = `Switching an audio device to ${deviceId} did not finish in time, releasing the lock`;
+			const message = `Switching an audio device to ${MediaLog.describeDeviceId(deviceId)} did not finish in time, releasing the lock`;
 			this.setLog(message, LOG_LEVEL.WARNING);
 
 			this.#privateProperties.switchActiveAudioDeviceInProgress = null;
@@ -4662,15 +6141,27 @@ export class Call
 	{
 		if (this.#privateProperties.switchActiveAudioDeviceInProgress && !force)
 		{
-			this.setLog(`Got another request to switch an audio device to ${deviceId}, saving it`, LOG_LEVEL.INFO);
+			this.setLog(`Got another request to switch an audio device to ${MediaLog.describeDeviceId(deviceId)}, saving it`, LOG_LEVEL.INFO);
 			this.#privateProperties.switchActiveAudioDevicePending = deviceId;
 			return;
+		}
+
+		// A device change is the only thing that gives the republication budget back: it is rare, it is
+		// always the user, and the new device is a reason for automatic recovery to try again. The budget
+		// is all it gives back - a republication in flight keeps its window.
+		// "Rare" holds only for a device that really changes, and the check belongs here rather than in the
+		// callers: every engine has one before setMicrophoneId/setCameraId, but not every caller is an
+		// engine - applying a background effect calls the video switch with the very same deviceId, at the
+		// tempo of the interface.
+		if (deviceId !== this.#privateProperties.audioDeviceId)
+		{
+			this.#restoreRepublicationBudget(MediaStreamsKinds.Microphone);
 		}
 
 		let error = null;
 		let fulfilled = false;
 		const switchId = ++this.#privateProperties.switchActiveAudioDeviceGeneration;
-		this.setLog(`Start switching an audio device to ${deviceId}`, LOG_LEVEL.INFO);
+		this.setLog(`Start switching an audio device to ${MediaLog.describeDeviceId(deviceId)}`, LOG_LEVEL.INFO);
 
 		const promise = new Promise(async (resolve, reject) => {
 			this.#privateProperties.audioDeviceId = deviceId;
@@ -4834,42 +6325,85 @@ export class Call
 		return promise;
 	}
 
+	/**
+	 * Clears what a capture that came back without a camera would otherwise leave publishing.
+	 *
+	 * The capture layer switches the camera off on its way out, and the camera-off that follows
+	 * from it pauses this publication - through the hardware state and the engine, several steps
+	 * away from here. What that leaves behind when it does not run is a publication whose track
+	 * is the one the switch stopped just above: the far side then keeps the last frame it got
+	 * instead of seeing the video go off. The check is already false once the ordinary path has
+	 * done its work, so this only ever fires when nothing else did.
+	 */
+	async #dropWithheldVideoPublication()
+	{
+		if (!this.isVideoPublished())
+		{
+			return;
+		}
+
+		this.setLog('Switching a video device ended without a camera while the publication was still live: disabling video', LOG_LEVEL.WARNING);
+		await this.disableVideo({ calledFrom: 'switchActiveVideoDevice.cameraWithheld' });
+	}
+
 	async switchActiveVideoDevice(deviceId, force)
 	{
 		if (this.#privateProperties.switchActiveVideoDeviceInProgress && !force)
 		{
-			this.setLog(`Got another request to switch a video device to ${deviceId}, saving it`, LOG_LEVEL.INFO);
+			this.setLog(`Got another request to switch a video device to ${MediaLog.describeDeviceId(deviceId)}, saving it`, LOG_LEVEL.INFO);
 			this.#privateProperties.switchActiveVideoDevicePending = deviceId;
-			return;
+
+			// The switch running now takes this one on when it settles, so what is handed back is that
+			// whole chain - not an empty promise that resolves at once. A caller that goes on to take
+			// the camera itself, as the background republish does, would otherwise start a second
+			// capture next to a switch still in flight: two of them over one device, and whichever
+			// lands last is what the call publishes.
+			return this.#privateProperties.switchActiveVideoDeviceInProgress;
+		}
+
+		// Same as for the microphone: only a camera that really changes restores the republication budget.
+		if (deviceId !== this.#privateProperties.videoDeviceId)
+		{
+			this.#restoreRepublicationBudget(MediaStreamsKinds.Camera);
 		}
 
 		let error = null;
 		let fulfilled = false;
-		this.setLog(`Start switching a video device to ${deviceId}`, LOG_LEVEL.INFO);
 
 		const promise = new Promise(async (resolve, reject) => {
 			this.#privateProperties.videoDeviceId = deviceId;
 			const prevStream = this.#privateProperties.cameraStream;
+			const switchedFrom = this.#describeTrack(prevStream?.getVideoTracks()[0]);
+			let outcome = VIDEO_SWITCH_OUTCOME.switched;
 
 			try
 			{
-				if (this.isVideoPublished())
+				const videoPublished = this.isVideoPublished();
+				// A camera switched off before the server confirmed its unpause still reads as published: there is
+				// nothing to capture for it, and whatever it still holds has to go.
+				if (videoPublished && !Hardware.isCameraOn)
 				{
-					this.#privateProperties.cameraStream?.getVideoTracks()[0].stop();
-					this.#privateProperties.cameraStream = null;
-
-					const videoTrack = await this.getLocalVideo();
-					videoTrack.source = MediaStreamsKinds.Camera;
-					const mediaServer = this.#getPublishingMediaServer();
-					await mediaServer?.replaceTrack(MediaStreamsKinds.Camera, videoTrack);
+					this.setLog(
+						'Switching a video device: the camera is switched off, releasing it without a new capture',
+						LOG_LEVEL.INFO,
+					);
+					this.#releaseStream(MediaStreamsKinds.Camera);
+					outcome = VIDEO_SWITCH_OUTCOME.released;
 				}
-				this.setLog('Switching a video device succeeded', LOG_LEVEL.INFO);
+				else if (videoPublished)
+				{
+					outcome = await this.#recapturePublishedCamera();
+				}
+				this.setLog(VIDEO_SWITCH_RESULT_LOG[outcome], LOG_LEVEL.INFO);
+				this.#logVideoDeviceSwitch(switchedFrom, deviceId, VIDEO_SWITCH_RESULT[outcome]);
 			}
 			catch (e)
 			{
 				error = e;
-				this.setLog(`Switching a video device failed: ${e}`, LOG_LEVEL.ERROR);
-				if (!this.#privateProperties.cameraStream)
+				this.#logVideoDeviceSwitch(switchedFrom, deviceId, 'failed', e);
+				// and only if there is still something to go back to: the previous track was stopped
+				// before the new capture, so a stream kept for it would point at a track that is over
+				if (!this.#privateProperties.cameraStream && prevStream?.getVideoTracks()[0]?.readyState === 'live')
 				{
 					this.#privateProperties.cameraStream = prevStream;
 				}
@@ -4897,6 +6431,83 @@ export class Call
 		}
 
 		return promise;
+	}
+
+	#logVideoDeviceSwitch(switchedFrom, deviceId, result, error = null)
+	{
+		const levels = {
+			succeeded: MediaLogLevel.Info,
+			released: MediaLogLevel.Info,
+			withheld: MediaLogLevel.Warning,
+			failed: MediaLogLevel.Error,
+		};
+
+		MediaLog.write({
+			event: MediaLogEvent.CameraDeviceSwitchResult,
+			kind: MediaKind.Camera,
+			level: levels[result],
+			from: switchedFrom,
+			to: MediaLog.describeDevice({ deviceId }),
+			result,
+			error: error ? MediaLog.describeError(error) : null,
+		});
+	}
+
+	isScreenCaptureCancelled(): boolean
+	{
+		return this.#screenCaptureCancelled;
+	}
+
+	isScreenCaptureDeniedBySystem(): boolean
+	{
+		return this.#screenCaptureDeniedBySystem;
+	}
+
+	#screenCaptureFailureLevel(isCancelled: boolean, isDeniedBySystem: boolean): string
+	{
+		if (isCancelled)
+		{
+			return MediaLogLevel.Info;
+		}
+
+		return isDeniedBySystem ? MediaLogLevel.Warning : MediaLogLevel.Error;
+	}
+
+	async #recapturePublishedCamera(): Promise<string>
+	{
+		this.#privateProperties.cameraStream?.getVideoTracks()[0]?.stop();
+		this.#privateProperties.cameraStream = null;
+
+		const videoTrack = await this.getLocalVideo();
+		// The capture can come back without a camera: an effect that could not start releases it,
+		// and the layer hands the stream back without a video track - the camera state already says
+		// off and the user has already been told why. There is nothing to give the sender, and
+		// nothing to put back either: the track this switch stopped above is over.
+		if (videoTrack && !Hardware.isCameraOn)
+		{
+			// A camera-off during the capture found nothing to release, so this capture is the only
+			// place left to honour it. The call holds a clone: the capture layer has to let go too.
+			this.setLog(
+				'Switching a video device: the camera was switched off during the capture, releasing it',
+				LOG_LEVEL.INFO,
+			);
+			this.#releaseStream(MediaStreamsKinds.Camera);
+
+			return VIDEO_SWITCH_OUTCOME.released;
+		}
+
+		if (videoTrack)
+		{
+			videoTrack.source = MediaStreamsKinds.Camera;
+			const mediaServer = this.#getPublishingMediaServer();
+			await mediaServer?.replaceTrack(MediaStreamsKinds.Camera, videoTrack);
+
+			return VIDEO_SWITCH_OUTCOME.switched;
+		}
+
+		await this.#dropWithheldVideoPublication();
+
+		return VIDEO_SWITCH_OUTCOME.withheld;
 	}
 
 	isAudioPublished(): boolean
@@ -4927,11 +6538,46 @@ export class Call
 		return Boolean(this.#privateProperties.localTracks[kind]);
 	}
 
+	#watchTrackMute(track, mediaKind)
+	{
+		const events = {
+			[MediaKind.Microphone]: [MediaLogEvent.MicTrackMutedByOs, MediaLogEvent.MicTrackUnmutedByOs],
+			[MediaKind.Screen]: [MediaLogEvent.ScreenshareTrackMuted, MediaLogEvent.ScreenshareTrackUnmuted],
+		}[mediaKind];
+
+		Event.bind(track, 'mute', () => this.#logTrackMute(track, mediaKind, events[0], true));
+		Event.bind(track, 'unmute', () => this.#logTrackMute(track, mediaKind, events[1], false));
+	}
+
+	#logTrackMute(track, mediaKind, event, muted)
+	{
+		const mutedAt = trackMutedAt.get(track);
+		if (muted)
+		{
+			trackMutedAt.set(track, Date.now());
+		}
+		else
+		{
+			trackMutedAt.delete(track);
+		}
+
+		MediaLog.write({
+			event,
+			kind: mediaKind,
+			source: MediaSource.System,
+			level: MediaLogLevel.Warning,
+			label: this.#trackLabel(track, mediaKind),
+			readyState: track.readyState,
+			visibilityState: document.visibilityState,
+			durationMs: !muted && mutedAt ? Date.now() - mutedAt : null,
+		});
+	}
+
 	#addTrackMuteHandlers(track)
 	{
 		track.onmute = (event) =>
 		{
-			this.setLog('Video track event "mute" was triggered', LOG_LEVEL.INFO);
+			this.#logTrackMute(track, MediaKind.Camera, MediaLogEvent.CameraTrackMuted, true);
 			this.#privateProperties.mediaMutedBySystem = false;
 			this.disableVideo({ calledFrom: 'track.onmute', bySystem: true });
 			this.disableAudio({ calledFrom: 'track.onmute', bySystem: true });
@@ -4941,7 +6587,7 @@ export class Call
 
 		track.onunmute = (event) =>
 		{
-			this.setLog('Video track event "unmute" was triggered', LOG_LEVEL.INFO);
+			this.#logTrackMute(track, MediaKind.Camera, MediaLogEvent.CameraTrackUnmuted, false);
 			if (this.#privateProperties.mediaMutedBySystem)
 			{
 				this.#privateProperties.mediaMutedBySystem = false;
@@ -4950,6 +6596,14 @@ export class Call
 			this.enableVideo({calledFrom: 'track.onunmute'});
 			if (this.#privateProperties.needToEnableAudioAfterSystemMuted)
 			{
+				MediaLog.write({
+					event: MediaLogEvent.MicSystemMute,
+					kind: MediaKind.Microphone,
+					source: MediaSource.System,
+					level: MediaLogLevel.Info,
+					restored: true,
+					calledFrom: 'track.onunmute',
+				});
 				this.enableAudio();
 			}
 		};
@@ -5012,20 +6666,20 @@ export class Call
 	setLog(log, level)
 	{
 		level = LOG_LEVEL[level] || LOG_LEVEL.INFO;
-		log = Util.logToString(log);
 
 		const desktopVersion = window['BXDesktopSystem']?.ApiVersion?.();
 		const version = ClientVersion + (desktopVersion ? ` (desktopApi: ${desktopVersion})` : '');
-		const currentTime = Date.now();
+		const currentTime = Type.isPlainObject(log) && Type.isNumber(log.ts) ? log.ts : Date.now();
 		const data = {
 			timestamp: Math.floor(currentTime / 1000),
 			timestampMS: currentTime,
-			event: log,
+			event: this.#getLogEvent(log),
 			client: ClientPlatform,
 			appVersion: version,
 		};
 
-		if (Util.isConsoleLogsEnabled() && console)
+		// the media log has already mirrored its own records to the console
+		if (Util.isConsoleLogsEnabled() && console && !this.#privateProperties.isDeliveringMediaLogRecord)
 		{
 			let a = ['Call API log [' + Util.getTimeForLog() + ']: '];
 			console.warn.apply(this, a.concat(Array.prototype.slice.call(arguments)));
@@ -5038,32 +6692,180 @@ export class Call
 
 		if (this.#privateProperties.isloggingEnable)
 		{
-			const logLength = Object.values(this.#privateProperties.logs).length;
-			this.#privateProperties.logs[logLength] = {
+			const queue = Object.values(this.#privateProperties.logs);
+			queue.push({
 				level,
 				data,
-			};
-			let lastSentLog = 0;
-
-			for (let index in this.#privateProperties.logs)
-			{
-				if (!this.#sendLog(this.#privateProperties.logs[index].data, this.#privateProperties.logs[index].level))
-				{
-					break;
-				}
-				lastSentLog = index;
-			}
-
-			if (lastSentLog)
-			{
-				this.#privateProperties.logs = Object.values(this.#privateProperties.logs).slice(lastSentLog + 1);
-			}
+				record: this.#toLogRecord(log, level, currentTime),
+			});
+			this.#privateProperties.logs = queue.slice(-BUFFER_LIMIT);
+			this.#flushLogQueue();
 
 			if (this.#privateProperties.loggerCallback)
 			{
 				this.#privateProperties.loggerCallback();
 			}
 		}
+	}
+
+	#deliverMediaLogRecord(record)
+	{
+		this.#privateProperties.isDeliveringMediaLogRecord = true;
+		try
+		{
+			this.setLog(record, record.level);
+		}
+		finally
+		{
+			this.#privateProperties.isDeliveringMediaLogRecord = false;
+		}
+	}
+
+	#mediaKindName(mediaStreamKind)
+	{
+		switch (mediaStreamKind)
+		{
+			case MediaStreamsKinds.Camera:
+				return MediaKind.Camera;
+			case MediaStreamsKinds.Microphone:
+				return MediaKind.Microphone;
+			case MediaStreamsKinds.Screen:
+				return MediaKind.Screen;
+			case MediaStreamsKinds.ScreenAudio:
+				return MediaKind.ScreenAudio;
+			default:
+				return String(mediaStreamKind);
+		}
+	}
+
+	#publishFailedEvent(mediaStreamKind)
+	{
+		switch (mediaStreamKind)
+		{
+			case MediaStreamsKinds.Camera:
+				return MediaLogEvent.CameraPublishFailed;
+			case MediaStreamsKinds.Microphone:
+				return MediaLogEvent.MicPublishFailed;
+			default:
+				return MediaLogEvent.ScreensharePublishFailed;
+		}
+	}
+
+	#logPublishFailed(mediaStreamKind, phase, error = null, deferred = false)
+	{
+		MediaLog.write({
+			event: this.#publishFailedEvent(mediaStreamKind),
+			kind: this.#mediaKindName(mediaStreamKind),
+			source: MediaSource.System,
+			level: deferred ? MediaLogLevel.Info : MediaLogLevel.Error,
+			phase,
+			...(deferred ? { deferred: true } : {}),
+			error: error ? MediaLog.describeError(error) : null,
+		});
+	}
+
+	#autoQualityReason(currentQuality, previousQuality)
+	{
+		if (previousQuality === null || previousQuality === undefined || currentQuality === previousQuality)
+		{
+			return 'unchanged';
+		}
+
+		return currentQuality < previousQuality ? 'degraded' : 'improved';
+	}
+
+	#qualityName(quality)
+	{
+		const entry = Object.entries(STREAM_QUALITY).find(([, value]) => value === quality);
+
+		return entry ? entry[0] : null;
+	}
+
+	#qualityHeight(quality)
+	{
+		const name = this.#qualityName(quality);
+
+		return name ? LOCAL_STREAM_QUALITY_HEIGHT[name] ?? null : null;
+	}
+
+	#describeTrack(track)
+	{
+		return track ? MediaLog.describeDevice(track) : null;
+	}
+
+	// the label of a captured screen is a tab, window or document title: only its hash goes to the log
+	#trackLabel(track, mediaKind)
+	{
+		const isScreen = mediaKind === MediaKind.Screen || mediaKind === MediaKind.ScreenAudio;
+
+		return isScreen ? MediaLog.describeDeviceId(track.label) : track.label;
+	}
+
+	// Kibana indexes the fields of a record object, a text record stays a string
+	#getLogEvent(log)
+	{
+		if (!Type.isPlainObject(log))
+		{
+			return Util.logToString(log);
+		}
+
+		if (log.event === MediaLogEvent.LegacyText && !Type.isUndefined(log.message))
+		{
+			return Util.logToString(log.message);
+		}
+
+		return log;
+	}
+
+	#toLogRecord(log, level, ts)
+	{
+		if (Type.isPlainObject(log))
+		{
+			return { ...log, level: log.level ?? level, ts: Type.isNumber(log.ts) ? log.ts : ts };
+		}
+
+		return { event: MediaLogEvent.LegacyText, message: Util.logToString(log), level, ts };
+	}
+
+	#flushLogQueue()
+	{
+		const queue = Object.values(this.#privateProperties.logs);
+		let sentCount = 0;
+		while (sentCount < queue.length && this.#sendLog(queue[sentCount].data, queue[sentCount].level))
+		{
+			sentCount++;
+		}
+
+		if (sentCount > 0)
+		{
+			this.#privateProperties.logs = queue.slice(sentCount);
+		}
+	}
+
+	#applyLogRoute()
+	{
+		this.#privateProperties.isLogRouteKnown = true;
+
+		if (!this.#privateProperties.monitoringLogsServerUrl)
+		{
+			this.#flushLogQueue();
+
+			return;
+		}
+
+		Object.values(this.#privateProperties.logs).forEach(({ data, level }) => this.#sendLog(data, level));
+		this.#privateProperties.logs = [];
+	}
+
+	takeUnsentLogRecords()
+	{
+		const records = Object.values(this.#privateProperties.logs).map(({ record }) => record);
+		this.#privateProperties.logs = [];
+		this.#privateProperties.isloggingEnable = false;
+		this.#privateProperties.detachLogSink?.();
+		this.#privateProperties.detachLogSink = null;
+
+		return records;
 	}
 
 	prepareMetricsLogs({logData, level})
@@ -5097,17 +6899,20 @@ export class Call
 	{
 		if (this.#privateProperties.monitoringLogsServerUrl)
 		{
-			return this.prepareMetricsLogs({logData, level});
+			return this.prepareMetricsLogs({
+				logData: { ...logData, event: Util.logToString(logData.event) },
+				level,
+			});
 		}
 		if (!Util.isKibanaLogsEnabled())
 		{
-			return true;
+			return this.#privateProperties.isLogRouteKnown;
 		}
 
 		const signal = {
 			sendLog: {
 				userName: `${this.#privateProperties.userId}`,
-				data: JSON.stringify(logData),
+				data: Util.logToString(logData),
 				msgLevel: level,
 			}
 		};
@@ -5168,27 +6973,84 @@ export class Call
 
 		if (message.content?.eventName === 'SubscriptionFailed')
 		{
-			const { userId, trackSource, trackId } = message.content;
-
-			if (userId == this.#privateProperties.userId)
-			{
-				this.republishTrack(trackSource);
-			}
-			else
-			{
-				const participant = this.#privateProperties.remoteParticipants[userId];
-				const pendingSubscription = this.#privateProperties.pendingSubscriptions[userId]?.[trackId];
-
-				if (pendingSubscription || !participant?.getTrack(trackSource))
-				{
-					participant.addFailedSubscription(trackSource);
-				}
-			}
+			this.#processSubscriptionFailed(message);
 
 			return;
 		}
 
 		this.#triggerEvents('MessageReceived', [message]);
+	}
+
+	// A SubscriptionFailed acts by the right of its sender: the server confirms who sent the message,
+	// and the policy decides what that sender may ask for.
+	#processSubscriptionFailed(message): void
+	{
+		const { userId, trackSource, trackId } = message.content;
+
+		if (!isKnownMediaStreamKind(trackSource))
+		{
+			this.setLog(`Ignoring a SubscriptionFailed with an unknown track kind ${trackSource}`, LOG_LEVEL.WARNING);
+
+			return;
+		}
+
+		const {
+			userId: ownUserId,
+			remoteParticipants,
+			pendingSubscriptions,
+			forcedRepublications,
+			forcedRepublicationLimit,
+		} = this.#privateProperties;
+		const targetParticipant = Object.hasOwn(remoteParticipants, userId) ? remoteParticipants[userId] : null;
+		const sender = resolveRoomSender(message.senderUserId, { ownUserId, participants: remoteParticipants });
+
+		const { action, reason } = resolveSubscriptionFailedAction({
+			sender,
+			content: message.content,
+			ownUserId,
+			targetParticipant,
+			hasPendingSubscription: Boolean(pendingSubscriptions[userId]?.[trackId]),
+			isSourceRepublishable: isRepublishableMediaStreamKind(trackSource),
+			isSourcePublished: this.#isSourcePublished(trackSource),
+			forcedRepublications: forcedRepublications[trackSource],
+			forcedRepublicationLimit,
+		});
+
+		if (action === SubscriptionFailedAction.Republish)
+		{
+			this.republishTrack(trackSource, REPUBLISH_REASON.subscriptionFailed);
+
+			return;
+		}
+
+		if (action === SubscriptionFailedAction.MarkFailed)
+		{
+			targetParticipant.addFailedSubscription(trackSource);
+
+			return;
+		}
+
+		this.setLog(
+			`Ignoring a SubscriptionFailed about a track with kind ${trackSource} of a participant with id ${userId} (sender: ${message.senderUserId}, reason: ${reason})`,
+			LOG_LEVEL.WARNING,
+		);
+	}
+
+	// Do we publish this source at all - the question every caller of republishTrack has to answer
+	// before asking for one, because a republication of a source we are silent on starts with a
+	// capture of it. Two independent answers, because neither alone is enough: the publication record
+	// survives the window where republishTrack has emptied the sender, and the sender is there from
+	// the moment the track is handed to the peer connection, before the server confirms it.
+	#isSourcePublished(mediaStreamKind): boolean
+	{
+		if (this.#hasTrackPublication(mediaStreamKind))
+		{
+			return true;
+		}
+
+		const senders = this.#getPublishingMediaServer()?.publisherPeerConnection?.getSenders?.() ?? [];
+
+		return senders.some((sender) => sender.track?.source === mediaStreamKind);
 	}
 
 	#setUserPermissions(_permissionsJSON)
@@ -5307,18 +7169,7 @@ export class Call
 		track.userId = participantId;
 
 		this.setLog(`Got a track info with kind ${track.source} (sid: ${trackId}) for a participant with id ${participantId} (sid: ${participant.sid}), waiting for it`, LOG_LEVEL.INFO);
-		switch (track.source)
-		{
-			case MediaStreamsKinds.Camera:
-				participant.videoEnabled = true;
-				break;
-			case MediaStreamsKinds.Microphone:
-				participant.audioEnabled = true;
-				break;
-			case MediaStreamsKinds.Screen:
-				participant.screenSharingEnabled = true;
-				break;
-		}
+		setParticipantMediaState(participant, track.source, true);
 		participant.mediaServerId = data.mediaServerId;
 
 		const ontrackData = this.#privateProperties.ontrackData[trackId];
@@ -5353,15 +7204,30 @@ export class Call
 		track.source = trackData.source;
 		track.layers = trackData.layers || null;
 
-		let remoteTrack = Object.values(participant.tracks)?.find(track => track?.id === trackId);
-		if (remoteTrack)
-		{
-			remoteTrack.setTrack(track);
-		}
-		else
-		{
-			remoteTrack = new Track(trackId, track.source, track);
-		}
+		// The kind of the arrived media comes from the signaling only: the Track that carries it lives
+		// on while its media object is replaced, so its own source may already be stale.
+		const { track: remoteTrack, detached } = attachRemoteMedia({
+			tracks: participant.tracks,
+			sid: trackId,
+			source: trackData.source,
+			mediaTrack: track,
+		});
+
+		detached.forEach(({ source: detachedSource, track: detachedTrack, reason }) => {
+			// The stream of the detached media keeps its onremovetrack: without dropping the removing id
+			// of the freed kind, a later removal of that stream would free the kind a second time.
+			delete participant.streamRemovingId[detachedSource];
+			setParticipantMediaState(participant, detachedSource, false);
+			this.#logRemoteMediaCrossing({
+				userId,
+				sid: trackId,
+				source: trackData.source,
+				detachedSource,
+				mediaTrackId: track.id,
+				reason,
+			});
+			this.#triggerEvents('RemoteMediaRemoved', [participant, detachedTrack]);
+		});
 
 		if (remoteTrack.source === MediaStreamsKinds.Camera)
 		{
@@ -5383,7 +7249,21 @@ export class Call
 			delete this.#privateProperties.pendingSubscriptions[userId][trackId];
 		}
 
-		this.setLog(`Got an expected track with kind ${remoteTrack.source} (sid: ${trackId}) for a participant with id ${participant.userId} (sid: ${participant.sid})`, LOG_LEVEL.INFO);
+		if (remoteTrack.source === MediaStreamsKinds.Screen || remoteTrack.source === MediaStreamsKinds.ScreenAudio)
+		{
+			MediaLog.write({
+				event: MediaLogEvent.ScreenshareRemoteTrack,
+				kind: this.#mediaKindName(remoteTrack.source),
+				level: MediaLogLevel.Info,
+				participantUserId: participant.userId,
+				trackSid: trackId,
+				muted: trackMuted,
+			});
+		}
+		else
+		{
+			this.setLog(`Got an expected track with kind ${this.#mediaKindName(remoteTrack.source)} (sid: ${trackId}) for a participant with id ${participant.userId} (sid: ${participant.sid})`, LOG_LEVEL.INFO);
+		}
 		participant.addTrack(remoteTrack.source, remoteTrack);
 		participant.deleteFailedSubscription(remoteTrack.source);
 		if (remoteTrack.source !== MediaStreamsKinds.Camera || !participant.isMutedVideo)
@@ -5409,7 +7289,8 @@ export class Call
 				if (participant.streamRemovingId[remoteTrack.source] === streamRemovingId)
 				{
 					this.setLog(`Track with kind ${track.source} (sid: ${track.id}) for a participant with id ${userId} (sid: ${participant.sid || 'unknown'}) was removed from peer connection`, LOG_LEVEL.WARNING);
-					participant.removeTrack(remoteTrack.source);
+					delete participant.streamRemovingId[remoteTrack.source];
+					releaseRemoteMedia({ tracks: participant.tracks, source: remoteTrack.source });
 					this.#triggerEvents('RemoteMediaRemoved', [participant, remoteTrack]);
 				}
 			}
@@ -5420,16 +7301,27 @@ export class Call
 		};
 	}
 
+	// mediaTrackId joins this record with the renderer roles of the participant card, so a crossing
+	// can be followed from the signaling down to what the card was given.
+	#logRemoteMediaCrossing({ userId, sid, source, detachedSource, mediaTrackId, reason })
+	{
+		// One channel: Util.sendLog hands the record to the media log, which delivers it to the
+		// CallApi sink; the level is taken from the payload.
+		Util.sendLog({
+			description: 'remote media source crossed',
+			level: LOG_LEVEL.WARNING,
+			userId,
+			sid,
+			source,
+			detachedSource,
+			mediaTrackId,
+			reason,
+		});
+	}
+
 	#releaseStream(mediaStreamKind): void
 	{
-		const streamTypes = {
-			[MediaStreamsKinds.Camera]: 'cameraStream',
-			[MediaStreamsKinds.Microphone]: 'microphoneStream',
-			[MediaStreamsKinds.Screen]: 'screenStream',
-			[MediaStreamsKinds.ScreenAudio]: 'screenStream',
-		};
-
-		const streamType = streamTypes[mediaStreamKind];
+		const streamType = STREAM_SLOT_BY_KIND[mediaStreamKind];
 
 		if (streamType)
 		{
@@ -5500,7 +7392,7 @@ export class Call
 			}
 			else
 			{
-				this.setLog(`Mute self signal (${isMuted}) getting failed - trackId: ${trackId}`, LOG_LEVEL.INFO);
+				this.setLog(`Mute self signal (${isMuted}) getting failed - trackId: ${trackId}`, LOG_LEVEL.WARNING);
 			}
 
 			return;
@@ -5665,8 +7557,35 @@ export class Call
 				}
 			}
 		}
+		else
+		{
+			this.#logRemoteMediaCommand(data, MediaSource.RemoteAdmin, MediaReason.AdminPersonal);
+		}
 
 		this.#triggerEvents('ParticipantMuted', [data]);
+	}
+
+	#logRemoteMediaCommand(data, source, reason)
+	{
+		const events = [
+			[MediaLogEvent.MicRemoteMuteReceived, MediaKind.Microphone],
+			[MediaLogEvent.CameraRemoteCommand, MediaKind.Camera],
+			[MediaLogEvent.ScreenshareRemoteMutedByAdmin, MediaKind.Screen],
+		][data?.track?.type];
+		if (!events)
+		{
+			return;
+		}
+
+		MediaLog.write({
+			event: events[0],
+			kind: events[1],
+			source,
+			level: MediaLogLevel.Info,
+			reason,
+			fromUserId: data.fromUserId,
+			muted: data.track.muted,
+		});
 	}
 
 	#allParticipantsMutedHandler(data)
@@ -5684,13 +7603,19 @@ export class Call
 		}
 		else
 		{
+			const isRoomSettings = data.reason === 'settings';
+			this.#logRemoteMediaCommand(
+				data,
+				isRoomSettings ? MediaSource.RoomSettings : MediaSource.RemoteAll,
+				isRoomSettings ? MediaReason.RoomSettings : MediaReason.AdminAll,
+			);
+
 			if (data?.track.type === 0)
 			{
 				this.#triggerEvents('AllParticipantsAudioMuted', [data]);
 			}
 			else if (data.track.type === 1)
 			{
-				this.setLog(`Try to mute all participant videos - from: ${data?.fromUserId}`, LOG_LEVEL.INFO);
 				this.#triggerEvents('AllParticipantsVideoMuted', [data]);
 			}
 			else if (data.track.type === 2)
@@ -5812,6 +7737,15 @@ export class Call
 			&& Util.getCurrentUserRole() != data.role.toUpperCase()
 		)
 		{
+			MediaLog.write({
+				event: MediaLogEvent.MicPermissionChanged,
+				kind: MediaKind.Microphone,
+				source: MediaSource.Permission,
+				level: MediaLogLevel.Info,
+				role: data.role,
+				fromUserId: data.fromUserId,
+				allowed: data.permissions?.audio ?? null,
+			});
 			Util.setCurrentUserRole(data.role);
 			this.#setUserPermissions(data.permissions);
 			this.#triggerEvents('UserRoleChanged', [data]);
@@ -5824,6 +7758,15 @@ export class Call
 		{
 			return;
 		}
+		MediaLog.write({
+			event: MediaLogEvent.MicPermissionChanged,
+			kind: MediaKind.Microphone,
+			source: MediaSource.Permission,
+			level: MediaLogLevel.Info,
+			allowed: data.allow,
+			fromUserId: data.fromUserId,
+			toUserId: data.toUserId,
+		});
 		if (data.allow === true && Util.isRegularUser(Util.getCurrentUserRole()))
 		{
 			let permissions = Util.getUserPermissions();
@@ -6031,8 +7974,14 @@ class Participant
 		}
 	}
 
+	// A signal that carries no sid says nothing about the participant, so it leaves the known one alone.
 	updateSid(sid)
 	{
+		if (!sid)
+		{
+			return;
+		}
+
 		this.sid = sid;
 	}
 }

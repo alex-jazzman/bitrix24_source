@@ -41,19 +41,23 @@ export const templateService = new class
 
 			if (!data)
 			{
+				taskService.deleteStore(id);
+
 				return null;
 			}
 
 			data.id = id;
 
 			taskService.extractTask({ ...data, rights: mapRights(data.rights) }, false);
+
+			return taskService.getStoreTask(id);
 		}
 		catch (error)
 		{
-			console.error(Endpoint.TemplateGet, error);
-		}
+			taskService.deleteStore(id);
 
-		return taskService.getStoreTask(id);
+			throw error;
+		}
 	}
 
 	async getCopy(id: number, tmpId: string): Promise<void>
@@ -68,7 +72,7 @@ export const templateService = new class
 		const fields = {
 			title: template.title,
 			description: template.description,
-			creatorId: template.creatorId,
+			creator: template.creator,
 			responsibleIds: template.isForNewUser ? [0] : template.responsibleIds,
 			deadlineAfter: template.deadlineAfter,
 			needsControl: template.needsControl,
@@ -193,6 +197,12 @@ export const templateService = new class
 		try
 		{
 			const data: TaskDto = await apiClient.post(Endpoint.TaskFromTemplateGet, { templateId });
+			if (!data)
+			{
+				this.#resetDraftTemplate(taskId);
+
+				return;
+			}
 
 			data.id = taskId;
 			data.templateId = templateId;
@@ -270,9 +280,14 @@ export const templateService = new class
 
 			if (error?.errors?.[0]?.code === 'access_denied')
 			{
-				taskService.updateStoreTask(taskId, { templateId: 0 });
+				this.#resetDraftTemplate(taskId);
 			}
 		}
+	}
+
+	#resetDraftTemplate(taskId: TaskId): void
+	{
+		taskService.updateStoreTask(taskId, { templateId: 0 });
 	}
 
 	async addTask(templateId: number, task: TaskModel, withSubTasks: boolean, view: boolean): Promise<[number, ?Error]>
@@ -447,7 +462,11 @@ export const templateService = new class
 		delete this.#updatePromises[id];
 
 		const templateId = idUtils.unbox(id);
-		const fieldsToSend = this.#dropUnchangedMemberFields(fields, templateBefore);
+		const fieldsToSend = { ...this.#dropUnchangedMemberFields(fields, templateBefore) };
+		if (Type.isNull(fieldsToSend.deadlineAfter))
+		{
+			fieldsToSend.deadlineAfter = 0;
+		}
 
 		try
 		{

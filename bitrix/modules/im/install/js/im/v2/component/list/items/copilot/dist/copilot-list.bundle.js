@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
-(function (exports, ui_vue3, im_v2_component_list_items_base, im_v2_component_list_items_elements_activeCallList, im_v2_const, im_v2_lib_draft, im_v2_provider_service_copilot, main_core, im_v2_lib_analytics, im_v2_lib_feature, im_v2_lib_menu, im_v2_component_list_items_elements_emptyState, im_v2_lib_copilot) {
+(function (exports, ui_vue3, im_v2_component_list_items_base, im_v2_component_list_items_elements_activeCallList, im_v2_const, im_v2_lib_draft, im_v2_lib_recent, im_v2_provider_service_recent, main_core, im_v2_lib_analytics, im_v2_lib_feature, im_v2_lib_menu, im_v2_provider_service_copilot, im_v2_component_list_items_elements_emptyState, im_v2_lib_copilot) {
 	'use strict';
 
 	class CopilotRecentMenu extends im_v2_lib_menu.RecentMenu {
@@ -31,6 +31,23 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				this.service = new im_v2_provider_service_copilot.CopilotRecentService();
 			}
 			return this.service;
+		}
+	}
+
+	// Tail loader of the Copilot tab, used only where the folder of the tab has been resolved: pins are
+	// kept per folder, and the folder set arrives with the folder tail. The shared CopilotRecentV2Service
+	// is left alone on purpose - the nested copilot section of a collab has no folder, and a folder
+	// request with an empty folder is exactly what it must not make.
+	class CopilotFolderRecentService extends im_v2_provider_service_recent.CopilotRecentV2Service {
+		getRestMethodName(firstPage) {
+			return im_v2_const.RestMethod.imV2FolderRecentTail;
+		}
+		getQueryParams(firstPage = false) {
+			return {
+				folderId: this.getFolderId(),
+				limit: this.getItemsPerPage(),
+				filter: this.getRequestFilter(firstPage)
+			};
 		}
 	}
 
@@ -70,6 +87,15 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			BaseRecentList: im_v2_component_list_items_base.BaseRecentList,
 			EmptyState
 		},
+		props: {
+			// The folder of the tab, resolved by the container. Optional here, unlike in the lists that
+			// serve a folder and nothing else: the container renders this tab with no folder as well, and
+			// then the list keeps the behaviour it had before folders - the plain tail and the row flags.
+			folderId: {
+				type: Number,
+				default: null
+			}
+		},
 		emits: ['selectChat'],
 		data() {
 			return {
@@ -84,6 +110,9 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				return this.$store.getters['recent/getSortedCollection']({
 					type: im_v2_const.RecentType.copilot
 				});
+			},
+			pinnedIds() {
+				return im_v2_lib_recent.RecentManager.getPinnedIds(this.collection, this.folderId);
 			}
 		},
 		async created() {
@@ -128,7 +157,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				event.preventDefault();
 				const context = {
 					dialogId: item.dialogId,
-					recentItem: item
+					recentItem: item,
+					folderId: this.folderId
 				};
 				this.contextMenuManager.openMenu(context, {
 					left: event.pageX,
@@ -145,7 +175,9 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			},
 			getRecentService() {
 				if (!this.service) {
-					this.service = new im_v2_provider_service_copilot.CopilotRecentService();
+					this.service = this.folderId === null ? new im_v2_provider_service_recent.CopilotRecentV2Service() : new CopilotFolderRecentService({
+						folderId: this.folderId
+					});
 				}
 				return this.service;
 			},
@@ -156,6 +188,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		template: `
 		<BaseRecentList
 			:collection="collection"
+			:pinnedIds="pinnedIds"
+			:folderId="folderId"
 			:showMainLoader="isLoading && !firstPageLoaded"
 			:showBottomLoader="isLoadingNextPage"
 			:contextMenuManager="contextMenuManager"
@@ -177,5 +211,5 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 
 	exports.CopilotList = CopilotList;
 
-})(this.BX.Messenger.v2.Component.List = this.BX.Messenger.v2.Component.List || {}, BX.Vue3, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.List, BX.Messenger.v2.Lib);
+})(this.BX.Messenger.v2.Component.List = this.BX.Messenger.v2.Component.List || {}, BX.Vue3, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Component.List, BX.Messenger.v2.Lib);
 //# sourceMappingURL=copilot-list.bundle.js.map

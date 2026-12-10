@@ -4,7 +4,7 @@
 jn.define('tasks/layout/checklist/preview', (require, exports, module) => {
 	const { Icon } = require('assets/icons');
 	const { Loc } = require('loc');
-	const { Indent } = require('tokens');
+	const { Color, Indent } = require('tokens');
 	const { isOnline } = require('device/connection');
 	const { PropTypes } = require('utils/validation');
 	const { showOfflineToast } = require('toast');
@@ -16,6 +16,7 @@ jn.define('tasks/layout/checklist/preview', (require, exports, module) => {
 	const { Item, ItemStub } = require('tasks/layout/checklist/preview/src/item');
 
 	const MAX_ELEMENTS = 3;
+	const HIGHLIGHT_DURATION_MS = 600;
 	const ClickStrategy = {
 		CREATE: 'CREATE',
 		OPEN: 'OPEN',
@@ -31,13 +32,63 @@ jn.define('tasks/layout/checklist/preview', (require, exports, module) => {
 			this.bindContainerRef = this.bindContainerRef.bind(this);
 			this.handleContentClick = this.handleContentClick.bind(this);
 			this.createChecklist = this.createChecklist.bind(this);
+			this.highlightTimeout = null;
+			this.highlightRequestId = 0;
 
 			const { initialState = [] } = this.getConfig();
 
 			this.state = {
 				value: props.value,
 				collapsed: initialState.length > MAX_ELEMENTS,
+				highlighted: false,
 			};
+		}
+
+		componentWillUnmount()
+		{
+			this.highlightRequestId += 1;
+			clearTimeout(this.highlightTimeout);
+			this.highlightTimeout = null;
+		}
+
+		highlight()
+		{
+			const requestId = ++this.highlightRequestId;
+			clearTimeout(this.highlightTimeout);
+			this.highlightTimeout = null;
+
+			const startHighlight = () => {
+				if (requestId !== this.highlightRequestId)
+				{
+					return;
+				}
+
+				this.setState({ highlighted: true }, () => {
+					if (requestId !== this.highlightRequestId)
+					{
+						return;
+					}
+
+					this.highlightTimeout = setTimeout(() => {
+						if (requestId !== this.highlightRequestId)
+						{
+							return;
+						}
+
+						this.highlightTimeout = null;
+						this.setState({ highlighted: false });
+					}, HIGHLIGHT_DURATION_MS);
+				});
+			};
+
+			if (this.state.highlighted)
+			{
+				this.setState({ highlighted: false }, startHighlight);
+
+				return;
+			}
+
+			startHighlight();
 		}
 
 		/** @return {ChecklistPreviewConfig | {}} */
@@ -344,10 +395,20 @@ jn.define('tasks/layout/checklist/preview', (require, exports, module) => {
 		render()
 		{
 			const { ThemeComponent } = this.props;
+			const backgroundColor = this.state.highlighted
+				? Color.accentSoftBlue2.toHex()
+				: Color.bgContentPrimary.toHex(0)
+			;
 
 			if (ThemeComponent)
 			{
-				return this.props.ThemeComponent({ field: this });
+				return View(
+					{
+						testId: `${this.testId}_HIGHLIGHT`,
+						style: { backgroundColor },
+					},
+					this.props.ThemeComponent({ field: this }),
+				);
 			}
 
 			const checklists = this.getChecklists();
@@ -364,6 +425,7 @@ jn.define('tasks/layout/checklist/preview', (require, exports, module) => {
 					style: {
 						paddingTop: Indent.XL.toNumber(),
 						paddingBottom: collapsed ? 32 : Indent.XL.toNumber(),
+						backgroundColor,
 					},
 					onLayout: () => {
 						const { onLayout } = this.props;

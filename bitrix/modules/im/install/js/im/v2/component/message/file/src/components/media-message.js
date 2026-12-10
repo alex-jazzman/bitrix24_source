@@ -7,6 +7,7 @@ import {
 	MessageHeader,
 	MessageFooter,
 	Reply,
+	shouldShowCommentsPanel,
 } from 'im.v2.component.message.elements';
 import { BaseMessage } from 'im.v2.component.message.base';
 import { ChatType } from 'im.v2.const';
@@ -102,12 +103,36 @@ export const MediaMessage = {
 		{
 			return Type.isStringFilled(this.message.forward.id);
 		},
+		// The after-message block is the outside home of the reaction list: with a caption the reactions
+		// move into the bubble instead, and with no reactions at all the list draws nothing. An empty
+		// block still counted as after-content for BaseMessage, which is what takes the angle off the
+		// bubble - so the slot is declared only where it really carries the list, the way a text message
+		// declares it only for a keyboard.
+		hasExternalReactions(): boolean
+		{
+			if (this.showBottomContainer)
+			{
+				return false;
+			}
+
+			const reactions = this.$store.getters['messages/reactions/getByMessageId'](this.message.id);
+
+			return Object.keys(reactions?.reactionCounters ?? {}).length > 0;
+		},
+		// The plate of the thread is drawn inside the bubble and takes its rounding from it, so a media
+		// message carrying one needs the bubble - without it the plate hangs under the picture as a bare
+		// green strip. The question is asked of the plate that is actually drawn, not of the type of the
+		// chat: an empty thread keeps its entry in the time row over the media and needs no bubble.
+		hasCommentsPanel(): boolean
+		{
+			return shouldShowCommentsPanel(this.dialogId, this.message);
+		},
 		needBackground(): boolean
 		{
 			// A reply with media (image/gallery) renders without the common bubble — like a sticker reply:
 			// the quote is a self-contained chip above the media, the media sits below with no background.
 			// The bubble is still needed for a caption/attach (showBottomContainer), a channel post or a forward.
-			return this.showBottomContainer || this.isChannelPost || this.isForward;
+			return this.showBottomContainer || this.isChannelPost || this.isForward || this.hasCommentsPanel;
 		},
 		isChannelPost(): boolean
 		{
@@ -158,6 +183,7 @@ export const MediaMessage = {
 				<Reply v-if="hasReply && isForward" :dialogId="dialogId" :replyId="message.replyId" :isForward="isForward" />
 				<MediaContent
 					:item="message"
+					:dialogId="dialogId"
 					:containerHeight="containerHeight"
 					@cancelClick="onCancel"
 				/>
@@ -173,8 +199,8 @@ export const MediaMessage = {
 				</div>
 				<MessageFooter :item="item" :dialogId="dialogId" />
 			</div>
-			<template #after-message>
-				<div v-if="!showBottomContainer" class="bx-im-message-image__reaction-list-container">
+			<template #after-message v-if="hasExternalReactions">
+				<div class="bx-im-message-image__reaction-list-container">
 					<ReactionList :messageId="message.id" />
 				</div>
 			</template>

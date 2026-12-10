@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, landing_ui_a11y, main_core) {
+(function (exports, main_core) {
 	'use strict';
 
 	class Logger {
@@ -16,6 +16,7 @@ this.BX = this.BX || {};
 	}
 
 	const DATA_ANNOUNCE_QUIET_PERIOD = 10000;
+	const A11Y_CLASS = 'BX.Landing.UI.A11y';
 	class WidgetVue {
 		static runningAppNodes = new Set();
 		#rootNode = null;
@@ -244,8 +245,20 @@ this.BX = this.BX || {};
 				'#WIDGET#': this.#frameTitle,
 				'#TEXT#': text
 			}) : null;
-			landing_ui_a11y.A11y.announce(main_core.Type.isStringFilled(named) ? named : text, politeness);
+			WidgetVue.#speak(main_core.Type.isStringFilled(named) ? named : text, politeness);
 			return true;
+		}
+
+		/**
+		 * Resolve at the call to keep widget data available if the preloaded extension is missing.
+		 */
+		static #speak(message, politeness) {
+			const a11y = main_core.Reflection.getClass(A11Y_CLASS);
+			if (a11y) {
+				a11y.announce(message, politeness);
+				return;
+			}
+			main_core.Runtime.loadExtension('landing.ui.a11y').then(exports => exports?.A11y?.announce(message, politeness)).catch(() => {});
 		}
 
 		/**
@@ -348,5 +361,5 @@ this.BX = this.BX || {};
 
 	exports.WidgetVue = WidgetVue;
 
-})(this.BX.Landing = this.BX.Landing || {}, BX.Landing.UI, BX);
+})(this.BX.Landing = this.BX.Landing || {}, BX);
 //# sourceMappingURL=widgetvue.bundle.js.map

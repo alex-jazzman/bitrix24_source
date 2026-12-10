@@ -3,6 +3,8 @@
  */
 jn.define('more-menu/block/company/whats-new/src/carousel-model', (require, exports, module) => {
 	const MAX_ARTICLES = 3;
+	// the record holds the projection of the carousel as it is, so a changed projection needs a key of its own
+	const SNAPSHOT_CACHE_KEY = 'more-menu/whats-new-carousel/v1';
 
 	const getCategoryName = (article, categories) => {
 		const category = categories.find((item) => item.code === article.categoryCode);
@@ -45,6 +47,80 @@ jn.define('more-menu/block/company/whats-new/src/carousel-model', (require, expo
 				imageUri: getImageUri(article),
 			}));
 	};
+
+	const isIdentifier = (value) => typeof value === 'string' || typeof value === 'number';
+
+	const isCachedArticle = (article) => (
+		isIdentifier(article?.id)
+		&& typeof article.title === 'string'
+		&& article.title.trim() !== ''
+	);
+
+	const stringOr = (value, fallback) => (typeof value === 'string' ? value : fallback);
+
+	// the record outlives the answer it was made of, so whatever it holds is brought back to the projection
+	const normalizeCachedArticle = (article) => ({
+		id: article.id,
+		title: article.title,
+		isNew: article.isNew === true,
+		isRead: article.isRead === true,
+		actionType: stringOr(article.actionType, ''),
+		actionArticleId: isIdentifier(article.actionArticleId) ? article.actionArticleId : '',
+		category: stringOr(article.category, null),
+		imageUri: stringOr(article.imageUri, null),
+	});
+
+	/**
+	 * The carousel as it was last shown, kept on the device: the slice of the news lives in memory only, so
+	 * without the record every launch of the app would open the card with a skeleton.
+	 */
+	const createSnapshotCache = ({ storage, userId }) => {
+		const key = `${SNAPSHOT_CACHE_KEY}/${userId}`;
+
+		return {
+			read: () => {
+				const snapshot = storage.getObject(key, null);
+
+				if (!Array.isArray(snapshot))
+				{
+					return [];
+				}
+
+				return snapshot
+					.filter((article) => isCachedArticle(article))
+					.slice(0, MAX_ARTICLES)
+					.map((article) => normalizeCachedArticle(article))
+				;
+			},
+			// compared with the record itself rather than a copy in memory: the storage is shared by the contexts
+			write: (snapshot) => {
+				if (JSON.stringify(storage.getObject(key, null)) === JSON.stringify(snapshot))
+				{
+					return;
+				}
+
+				storage.setObject(key, snapshot);
+			},
+		};
+	};
+
+	/**
+	 * A slice that has already succeeded is the answer of the server even when it holds no articles, so the
+	 * record is read only while the slice has nothing to say.
+	 */
+	const getInitialSnapshot = (articles = [], categories = [], snapshotCache = null, isSucceeded = false) => {
+		const projected = project(articles, categories);
+
+		if (projected.length > 0 || !snapshotCache || isSucceeded)
+		{
+			return projected;
+		}
+
+		return snapshotCache.read();
+	};
+
+	// a card read back from the record is shown before the slice holds its article, and the read mark looks it up there
+	const isArticleLoaded = (article, articles = []) => articles.some((item) => String(item.id) === String(article.id));
 
 	const isSuccessfulEmptyInitialResult = (initialResult) => {
 		const initialArticles = initialResult?.data?.articles ?? initialResult?.articles;
@@ -150,6 +226,9 @@ jn.define('more-menu/block/company/whats-new/src/carousel-model', (require, expo
 
 	module.exports = {
 		createCardActionController,
+		createSnapshotCache,
+		getInitialSnapshot,
+		isArticleLoaded,
 		isReadConfirmed,
 		project,
 		reduceSnapshot,

@@ -85,31 +85,6 @@ export const PopupState = Object.freeze({
 
 export type PopupState = typeof PopupState[keyof typeof PopupState];
 
-export type AgentOperationImpact = 'read' | 'modify' | 'destructive';
-
-export type AgentOperation = {
-	toolSetCode: string,
-	toolName: string,
-	impact: AgentOperationImpact,
-	title: string,
-	warning: string | null,
-};
-
-export type AgentOperationCatalog = {
-	[toolSetCode: string]: AgentOperation[],
-};
-
-// Names of the sets of the catalogue as the popup says them. The provider hands the records over grouped by
-// the code of the set and carries no name a person could read, so the wording is the popup's own. A code
-// missing from this table leaves its group without a caption and its records in place: the server may
-// declare a fifth set before the popup learns of it.
-export const TOOL_SET_TITLE_KEY: Readonly<Record<string, string>> = Object.freeze({
-	bi_dashboards: 'BICONNECTOR_AGENT_CONNECTION_TOOL_SET_BI_DASHBOARDS',
-	bi_charts: 'BICONNECTOR_AGENT_CONNECTION_TOOL_SET_BI_CHARTS',
-	bi_datasets: 'BICONNECTOR_AGENT_CONNECTION_TOOL_SET_BI_DATASETS',
-	bi_tables: 'BICONNECTOR_AGENT_CONNECTION_TOOL_SET_BI_TABLES',
-});
-
 // Where the text of a refusal came from. The ready server text is encoded by the common contract of the
 // module already and reaches the DOM as prepared markup, a phrase of the popup itself is written as text:
 // the view needs that difference and never puts the two into one insertion.
@@ -134,11 +109,9 @@ export type RefusalDisplay = {
 
 // The data of the last successful answer the view is allowed to draw. The secret lives here too: the
 // scenarios hand this snapshot out, the view only reads it, and the node it was drawn into dies with the
-// closing of the popup. Both dates come as ATOM strings with the offset of the server.
+// closing of the popup. The date of the end comes as an ATOM string with the offset of the server.
 export type ConnectionSnapshot = {
 	command: string | null,
-	scopeNames: string[],
-	issuedAt: string | null,
 	expiresAt: string | null,
 };
 

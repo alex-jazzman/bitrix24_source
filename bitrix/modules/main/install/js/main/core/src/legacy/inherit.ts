@@ -1,3 +1,4 @@
+import isMergeableKey from '../internal/is-mergeable-key';
 import { BX } from './internal/global';
 
 /**
@@ -25,10 +26,10 @@ export function ext(this: any, ob: any): void
 /* OO emulation utility */
 export function extend(child: any, parent: any): void
 {
-	const f = function() {};
-	f.prototype = parent.prototype;
+	const Surrogate = function() {};
+	Surrogate.prototype = parent.prototype;
 
-	child.prototype = new (f as any)();
+	child.prototype = new (Surrogate as any)();
 	child.prototype.constructor = child;
 
 	child.superclass = parent.prototype;
@@ -77,7 +78,7 @@ export function merge(...arg: any[]): any
 				continue;
 			}
 
-			if (Object.prototype.hasOwnProperty.call(element, k))
+			if (Object.prototype.hasOwnProperty.call(element, k) && isMergeableKey(k))
 			{
 				if (typeof element[k] === 'undefined' || element[k] == null)
 				{
@@ -129,7 +130,12 @@ export function mergeEx(...arg: any[]): any
 	{
 		for (const k in element)
 		{
-			if (typeof element === 'undefined' || element == null || !Object.prototype.hasOwnProperty.call(element, k))
+			if (
+				typeof element === 'undefined'
+				|| element == null
+				|| !Object.prototype.hasOwnProperty.call(element, k)
+				|| !isMergeableKey(k)
+			)
 			{
 				continue;
 			}

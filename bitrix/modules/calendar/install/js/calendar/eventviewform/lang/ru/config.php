@@ -37,4 +37,8 @@ $MESS["EC_ACCESSIBILITY_A"] = "Отсутствую";
 $MESS["EC_EDDIV_SPECIAL_NOTES"] = "Особые отметки";
 $MESS["EC_PRIVATE_EVENT"] = "Частное событие";
 $MESS["EC_T_REPEAT"] = "Повтор";
-?>
+$MESS["EC_GUEST_LINK_TITLE"] = "Ссылка для гостя";
+$MESS["EC_GUEST_LINK_COPY"] = "Скопировать";
+$MESS["EC_GUEST_LINK_GET"] = "Получить ссылку";
+$MESS["EC_GUEST_LINK_COPIED"] = "Ссылка скопирована";
+$MESS["EC_GUEST_LINK_ERROR_UNKNOWN"] = "Не удалось получить ссылку";

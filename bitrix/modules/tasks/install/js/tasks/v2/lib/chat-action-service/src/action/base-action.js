@@ -63,6 +63,11 @@ export class BaseAction
 		return true;
 	}
 
+	releaseTransientData(payload: ActionPayload): void
+	{
+		// Most actions keep no transient data.
+	}
+
 	requiresCard(payload: ActionPayload): boolean
 	{
 		return true;

@@ -1,5 +1,6 @@
 import { Reflection } from 'main.core';
 import { BatchAssignmentManager } from './managers/batch-assignment-manager';
+import { BatchClientUnbindManager } from './managers/batch-client-unbind-manager';
 import { BatchConversionManager } from './managers/batch-conversion-manager';
 import { BatchDeletionManager } from './managers/batch-deletion-manager';
 import { BatchExclusionManager } from './managers/batch-exclusion-manager';
@@ -51,4 +52,5 @@ export {
 	BatchRefreshAccountingDataManager,
 	BatchRestartAutomationManager,
 	BatchObserversManager,
+	BatchClientUnbindManager,
 };

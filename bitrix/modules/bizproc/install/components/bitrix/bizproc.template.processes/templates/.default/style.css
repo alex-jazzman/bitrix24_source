@@ -141,3 +141,327 @@
 .bizproc-template-processes-grid-edit-link span {
 	pointer-events: none;
 }
+/* Activity column */
+.bizproc-template-processes-activity {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+}
+
+/* a line holds the height of its text while the skeleton stands in for it, so the values replacing the
+   skeletons move neither the row nor the catalogue */
+.bizproc-template-processes-activity__line {
+	display: flex;
+	align-items: center;
+	min-height: calc(var(--ui-font-size-sm) * var(--ui-font-line-height-md));
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-md);
+	color: var(--ui-color-base-1);
+	white-space: nowrap;
+}
+
+.bizproc-template-processes-activity__line[data-role="started"] {
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-template-processes-activity__skeleton,
+.bizproc-template-processes-state__skeleton,
+.bizproc-template-processes-forgotten__skeleton {
+	position: relative;
+	overflow: hidden;
+	display: block;
+	width: 7em;
+	height: 0.75em;
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-base-6);
+}
+
+.bizproc-template-processes-activity__skeleton::after,
+.bizproc-template-processes-state__skeleton::after,
+.bizproc-template-processes-forgotten__skeleton::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(90deg, transparent, var(--ui-color-base-7) 50%, transparent);
+	animation: bizproc-template-processes-activity-skeleton 1.5s infinite;
+}
+
+/* the request of the values has no time limit of its own, so a shimmer nobody can stop would otherwise
+   outlive any budget a person set for moving things */
+@media (prefers-reduced-motion: reduce) {
+	.bizproc-template-processes-activity__skeleton::after,
+	.bizproc-template-processes-state__skeleton::after,
+	.bizproc-template-processes-forgotten__skeleton::after,
+	.bizproc-template-processes-forgotten-list__row--openable {
+		animation: none;
+		transition: none;
+	}
+}
+
+@keyframes bizproc-template-processes-activity-skeleton {
+	0% {
+		transform: translateX(-100%);
+	}
+
+	to {
+		transform: translateX(100%);
+	}
+}
+
+/* State and forgotten columns */
+
+/* the slot is as high as the tallest value it takes - the button of the count - so neither the skeleton nor
+   the label nor the text standing in for it moves the row when the values come */
+.bizproc-template-processes-state__value,
+.bizproc-template-processes-forgotten__value {
+	display: flex;
+	align-items: center;
+	min-height: var(--ui-btn-size-xs, 24px);
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-md);
+	color: var(--ui-color-base-1);
+	white-space: nowrap;
+}
+
+.bizproc-template-processes-state__skeleton {
+	width: 7em;
+}
+
+.bizproc-template-processes-forgotten__skeleton {
+	width: 2.5em;
+}
+
+/* List of the forgotten processes */
+.bizproc-template-processes-forgotten-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+}
+
+.bizproc-template-processes-forgotten-list__title {
+	font-size: var(--ui-font-size-lg);
+	font-weight: var(--ui-font-weight-semi-bold);
+	line-height: var(--ui-font-line-height-md);
+	color: var(--ui-color-base-1);
+	outline: none;
+}
+
+.bizproc-template-processes-forgotten-list__rows {
+	display: flex;
+	flex-direction: column;
+}
+
+.bizproc-template-processes-forgotten-list__item + .bizproc-template-processes-forgotten-list__item {
+	border-top: 1px solid var(--ui-color-divider-default);
+}
+
+.bizproc-template-processes-forgotten-list__row {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	padding: var(--ui-space-inset-xs);
+	border-radius: var(--ui-border-radius-sm);
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-md);
+	color: var(--ui-color-base-1);
+	overflow-wrap: anywhere;
+}
+
+.bizproc-template-processes-forgotten-list__row--openable {
+	cursor: pointer;
+	transition: background-color 150ms linear;
+}
+
+.bizproc-template-processes-forgotten-list__row--openable:hover {
+	background-color: var(--ui-color-bg-state-hover-default);
+}
+
+.bizproc-template-processes-forgotten-list__row--openable:focus-visible {
+	outline: 2px solid var(--ui-color-focus-outline);
+	outline-offset: -2px;
+}
+
+.bizproc-template-processes-forgotten-list__waiting {
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-template-processes-forgotten-list__status:empty,
+.bizproc-template-processes-forgotten-list__footer:empty {
+	display: none;
+}
+
+.bizproc-template-processes-forgotten-list__skeleton {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+}
+
+.bizproc-template-processes-forgotten-list__error {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--ui-space-stack-xs);
+}
+
+.bizproc-template-processes-forgotten-list__footer {
+	display: flex;
+	justify-content: center;
+}
+
+/* Bulk actions of the list: the panel over the rows and a check beside every row */
+.bizproc-template-processes-forgotten-list__panel {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-stack-xs) var(--ui-space-inline-sm);
+	padding-bottom: var(--ui-space-stack-xs);
+	border-bottom: 1px solid var(--ui-color-divider-default);
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-md);
+	color: var(--ui-color-base-1);
+}
+
+.bizproc-template-processes-forgotten-list__select-all {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+/* the visible text is not a label element of the box, it toggles the box by its own click */
+.bizproc-template-processes-forgotten-list__select-all-label {
+	cursor: pointer;
+	-webkit-user-select: none;
+	        user-select: none;
+}
+
+.bizproc-template-processes-forgotten-list__selected {
+	color: var(--ui-color-base-3);
+}
+
+/* the buttons take their own line under the box and keep to its start */
+.bizproc-template-processes-forgotten-list__actions {
+	display: flex;
+	flex: 1 0 100%;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bizproc-template-processes-forgotten-list__bulk-status {
+	flex: 1 0 100%;
+	overflow-wrap: anywhere;
+}
+
+.bizproc-template-processes-forgotten-list__bulk-status:empty {
+	display: none;
+}
+
+/* the check stands beside the row and never wraps under it; the row keeps the rest of the width */
+.bizproc-template-processes-forgotten-list__item--selectable {
+	display: flex;
+	flex-wrap: nowrap;
+	align-items: flex-start;
+}
+
+.bizproc-template-processes-forgotten-list__item--selectable .bizproc-template-processes-forgotten-list__row {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+/* the padding of the row is repeated, so the check stands level with the first line of the row */
+.bizproc-template-processes-forgotten-list__select {
+	display: flex;
+	flex: 0 0 auto;
+	padding: var(--ui-space-inset-xs) 0 var(--ui-space-inset-xs) var(--ui-space-inset-xs);
+}
+
+/*
+ * The masked check icon of a checked box makes its own stacking layer above the transparent input,
+ * so the drawn box lets the pointer through to the input it stands for.
+ */
+.bizproc-template-processes-forgotten-list .ui-checkbox__box {
+	pointer-events: none;
+}
+
+/* Start points column: the server draws every point, the points beyond its limit carry [hidden], so no
+   rule here sets the display of an item; the link shows copies of the hidden points in a popup */
+.bizproc-template-processes-start-points {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--ui-space-stack-3xs);
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-md);
+	color: var(--ui-color-base-1);
+}
+
+.bizproc-template-processes-start-points__list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.bizproc-template-processes-start-points__item {
+	margin: 0;
+	padding: 0;
+	overflow-wrap: anywhere;
+}
+
+.bizproc-template-processes-start-points__empty {
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-template-processes-start-points__more {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--ui-border-radius-sm);
+	background: none;
+	font: inherit;
+	color: var(--ui-color-accent-main-link);
+	text-align: start;
+	cursor: pointer;
+}
+
+.bizproc-template-processes-start-points__more:hover {
+	text-decoration: underline;
+	text-decoration-color: var(--ui-color-accent-main-link-underline);
+}
+
+.bizproc-template-processes-start-points__more:focus-visible {
+	outline: 2px solid var(--ui-color-focus-outline, var(--ui-color-link-primary-base, #2066b0));
+	outline-offset: 2px;
+}
+
+/* The list of the popup scrolls itself, so the keys move the rest of the points while the list holds the focus */
+.bizproc-template-processes-start-points__popup-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	box-sizing: border-box;
+	max-width: 360px;
+	max-height: 320px;
+	margin: 0;
+	padding: var(--ui-space-inset-xs) var(--ui-space-inset-sm);
+	overflow-y: auto;
+	list-style: none;
+	overflow-wrap: anywhere;
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-md);
+	color: var(--ui-color-base-1);
+}
+
+.bizproc-template-processes-start-points__popup-list:focus-visible {
+	outline: 2px solid var(--ui-color-focus-outline, var(--ui-color-link-primary-base, #2066b0));
+	outline-offset: 2px;
+}
+
+/* The link and the list focused after a click of the mouse keep no ring until the first key. The rules of
+   main.ui.grid for the controls in the cells are built of classes and grow with every excluded control, so
+   the mark of the link takes the weight of an id through :not(#\#), which every element passes, to outweigh
+   any of them without !important. */
+.bizproc-template-processes-start-points__popup-list.--pointer-focus:focus,
+.bizproc-template-processes-start-points__more.--pointer-focus:not(#\#):focus {
+	outline: none;
+}

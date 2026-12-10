@@ -379,7 +379,8 @@ if ($arResult["FatalErrorMessage"] == '')
 					"ACTIVE" => 'Y',
 					"MODIFIER_USER" => new CBPWorkflowTemplateUser(CBPWorkflowTemplateUser::CurrentUser),
 				);
-				CBPWorkflowTemplateLoader::Add($arFieldsT);
+				// the wizard publishes a process of its own user, not a transfer of someone else's
+				CBPWorkflowTemplateLoader::Add($arFieldsT, markFirstPublication: true);
 
 				if (method_exists($bpTemplateObject, "GetDocumentFields"))
 				{

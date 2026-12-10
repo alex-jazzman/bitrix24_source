@@ -34,6 +34,7 @@ $arActivityDescription = [
 		],
 		[
 			'ID' => 'dynamicCrm',
+			'TYPE' => ActivityType::NODE_ACTION->value,
 			'PROPERTIES' => [
 				'OnlyDynamicEntities' => 'Y',
 				'DynamicTypeScope' => 'crm',
@@ -41,6 +42,7 @@ $arActivityDescription = [
 		],
 		[
 			'ID' => 'dynamicAutomatedSolution',
+			'TYPE' => ActivityType::NODE_ACTION->value,
 			'PROPERTIES' => [
 				'OnlyDynamicEntities' => 'Y',
 				'DynamicTypeScope' => 'automatedSolution',
@@ -83,4 +85,10 @@ $arActivityDescription = [
 	'NODE_ACTION_SETTINGS' => [
 		'CREATES_DOCUMENT' => true,
 	],
+];
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
 ];

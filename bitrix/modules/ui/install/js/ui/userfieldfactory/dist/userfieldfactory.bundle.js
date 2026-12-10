@@ -10,9 +10,6 @@ this.BX.UI = this.BX.UI || {};
 	 * @memberof BX.UI.UserFieldFactory
 	 */
 	class FieldTypes {
-		static isRichTextEnabled() {
-			return main_core.Extension.getSettings('ui.userfieldfactory').get('richTextEnabled', false) === true;
-		}
 		static getTypes() {
 			const types = {
 				string: 'string',
@@ -27,15 +24,13 @@ this.BX.UI = this.BX.UI || {};
 				double: 'double',
 				employee: 'employee',
 				crm: 'crm',
-				crmStatus: 'crm_status'
+				crmStatus: 'crm_status',
+				richText: 'rich_text'
 			};
-			if (FieldTypes.isRichTextEnabled()) {
-				types.richText = 'rich_text';
-			}
 			return Object.freeze(types);
 		}
 		static getDescriptions() {
-			const descriptions = {
+			return Object.freeze({
 				string: {
 					title: main_core.Loc.getMessage("UI_USERFIELD_FACTORY_UF_STRING_TITLE"),
 					description: main_core.Loc.getMessage("UI_USERFIELD_FACTORY_UF_STRING_LEGEND"),
@@ -86,16 +81,13 @@ this.BX.UI = this.BX.UI || {};
 				employee: {
 					title: main_core.Loc.getMessage("UI_USERFIELD_FACTORY_UF_EMPLOYEE_TITLE"),
 					description: main_core.Loc.getMessage("UI_USERFIELD_FACTORY_UF_EMPLOYEE_LEGEND")
-				}
-			};
-			if (FieldTypes.isRichTextEnabled()) {
-				descriptions[FieldTypes.getTypes().richText] = {
+				},
+				[FieldTypes.getTypes().richText]: {
 					title: main_core.Loc.getMessage("UI_USERFIELD_FACTORY_UF_RICH_TEXT_TITLE"),
 					description: main_core.Loc.getMessage("UI_USERFIELD_FACTORY_UF_RICH_TEXT_LEGEND"),
 					defaultTitle: main_core.Loc.getMessage('UI_USERFIELD_FACTORY_UF_RICH_TEXT_LABEL')
-				};
-			}
-			return Object.freeze(descriptions);
+				}
+			});
 		}
 		static getCustomTypeDescription() {
 			return Object.freeze({

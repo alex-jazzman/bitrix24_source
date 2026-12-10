@@ -1,7 +1,7 @@
 import { Loc } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 
-import { SidePanel } from '../../service/side.panel';
+import type { SidePanel } from '../../service/side.panel';
 import { Button, ButtonIcon, ButtonColor, ButtonSize } from 'ui.buttons';
 
 type Params = {
@@ -31,7 +31,14 @@ export class RobotButton extends EventEmitter
 
 	render(): HTMLElement
 	{
-		const robotBtn = new Button({
+		this.node = this.createButton().render();
+
+		return this.node;
+	}
+
+	createButton(): Button
+	{
+		const button = new Button({
 			text: Loc.getMessage('TASKS_SCRUM_ROBOTS_BUTTON'),
 			color: ButtonColor.LIGHT_BORDER,
 			size: ButtonSize.EXTRA_SMALL,
@@ -45,14 +52,14 @@ export class RobotButton extends EventEmitter
 
 		if (this.isShowLimitSidePanel())
 		{
-			robotBtn.setIcon(ButtonIcon.LOCK);
+			button.setIcon(ButtonIcon.LOCK);
 		}
 		else
 		{
-			robotBtn.setIcon(ButtonIcon.ROBOTS);
+			button.setIcon(ButtonIcon.ROBOTS);
 		}
 
-		return robotBtn.render();
+		return button;
 	}
 
 	onClick()

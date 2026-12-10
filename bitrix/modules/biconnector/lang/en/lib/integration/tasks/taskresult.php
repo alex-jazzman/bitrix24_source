@@ -1,0 +1,23 @@
+<?php
+$MESS["TASK_RESULT_FIELD_CHANGED_DATE"] = "Status summary modification date";
+$MESS["TASK_RESULT_FIELD_CHANGED_DATE_FULL"] = "The date and time the task status summary was last modified.";
+$MESS["TASK_RESULT_FIELD_CREATED_BY"] = "Status summary created by user ID and name";
+$MESS["TASK_RESULT_FIELD_CREATED_BY_FULL"] = "The ID, first and last name of the user who created the status summary.";
+$MESS["TASK_RESULT_FIELD_CREATED_BY_ID"] = "Status summary created by user ID";
+$MESS["TASK_RESULT_FIELD_CREATED_BY_ID_FULL"] = "The ID of the user who created the status summary.";
+$MESS["TASK_RESULT_FIELD_CREATED_BY_NAME"] = "Status summary created by user name";
+$MESS["TASK_RESULT_FIELD_CREATED_BY_NAME_FULL"] = "The first and last name of the user who created the status summary.";
+$MESS["TASK_RESULT_FIELD_CREATED_DATE"] = "Status summary creation date";
+$MESS["TASK_RESULT_FIELD_CREATED_DATE_FULL"] = "The date and time the task status summary was created.";
+$MESS["TASK_RESULT_FIELD_ID"] = "Status summary ID";
+$MESS["TASK_RESULT_FIELD_ID_FULL"] = "Task status summary ID.";
+$MESS["TASK_RESULT_FIELD_STATUS"] = "Summary status";
+$MESS["TASK_RESULT_FIELD_STATUS_FULL"] = "Status of the task status summary: open or closed.";
+$MESS["TASK_RESULT_FIELD_STATUS_VALUE_CLOSED"] = "Closed";
+$MESS["TASK_RESULT_FIELD_STATUS_VALUE_OPENED"] = "Open";
+$MESS["TASK_RESULT_FIELD_TASK_ID"] = "Task ID";
+$MESS["TASK_RESULT_FIELD_TASK_ID_FULL"] = "The ID of the task the status summary belongs to.";
+$MESS["TASK_RESULT_FIELD_TEXT"] = "Status summary text";
+$MESS["TASK_RESULT_FIELD_TEXT_FULL"] = "Full text of the task status summary.";
+$MESS["TASK_RESULT_TABLE"] = "Task status summaries";
+$MESS["TASK_RESULT_TABLE_DESCRIPTION_FULL"] = "Task status summary data: summary texts, their creators, statuses, and dates.";

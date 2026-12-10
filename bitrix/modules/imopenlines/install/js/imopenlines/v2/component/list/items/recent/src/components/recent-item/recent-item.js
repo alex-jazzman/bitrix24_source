@@ -69,7 +69,11 @@ export const RecentItem = {
 		},
 	},
 	template: `
-		<div class="bx-imol-list-recent__item" :class="wrapClasses" >
+		<div
+			class="bx-imol-list-recent__item"
+			:class="wrapClasses"
+			:data-testid="'imol-recent-item-' + recentItem.dialogId"
+		>
 			<div class="bx-imol-list-recent-item__main_content">
 				<div class="bx-imol-list-recent-item__avatar_container">
 					<div class="bx-imol-list-recent-item__avatar_content">

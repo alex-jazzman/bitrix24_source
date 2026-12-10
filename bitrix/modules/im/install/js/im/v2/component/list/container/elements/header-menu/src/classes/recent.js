@@ -1,4 +1,3 @@
-import { UnreadModeManager } from 'im.v2.lib.unread-mode';
 import { ChatService } from 'im.v2.provider.service.chat';
 import { Core } from 'im.v2.application.core';
 import { Analytics } from 'im.v2.lib.analytics';
@@ -17,8 +16,6 @@ export class RecentHeaderMenu extends BaseRecentHeaderMenu
 	onReadAllClick()
 	{
 		Analytics.getInstance().recentHeaderMenu.onReadAllChats();
-
-		UnreadModeManager.removeAllClosedChats();
 
 		(new ChatService()).readAll();
 	}

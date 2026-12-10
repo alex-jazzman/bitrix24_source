@@ -12,3 +12,5 @@ $MESS["SALESCENTER_CASHBOX_ZONE_CONFLICT"] = "Внимание! Некоторы
 ";
 $MESS["SALESCENTER_CASHBOX_ZONE_CONFLICT_RU_LIST"] = "Кассы для России: <strong>#CASHBOXES#</strong><br>";
 $MESS["SALESCENTER_CASHBOX_ZONE_CONFLICT_UA_LIST"] = "Кассы для Украины: <strong>#CASHBOXES#</strong><br>";
+$MESS["SCP_SALESCENTER_TILE_CONNECTED_ARIA"] = "#NAME#, подключено";
+$MESS["SCP_SALESCENTER_TILE_NOT_CONNECTED_ARIA"] = "#NAME#, не подключено";

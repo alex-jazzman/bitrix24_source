@@ -10,10 +10,12 @@ import {
 	CreateChatHeading,
 	SettingsSection,
 	RightsSection,
+	ThreadsSection,
 	checkParentAccess,
 } from 'im.v2.component.content.chat-forms.elements';
 import { PopupType, EventType, Layout, type UserRole, type OnLayoutChangeEvent, ChatType, type SelectorEntityItem } from 'im.v2.const';
 import { CreateChatManager, CreatableChatType } from 'im.v2.lib.create-chat';
+import { Feature, FeatureManager } from 'im.v2.lib.feature';
 import { PermissionManager } from 'im.v2.lib.permission';
 import { ChatService } from 'im.v2.provider.service.chat';
 
@@ -30,6 +32,7 @@ export const CollabChatCreation = {
 		ChatMembersSelector,
 		SettingsSection,
 		RightsSection,
+		ThreadsSection,
 		ButtonPanel,
 		CreateChatHeading,
 		DescriptionBanner,
@@ -54,10 +57,28 @@ export const CollabChatCreation = {
 				manageUi: '',
 				manageMessages: '',
 			},
+			// the keys repeat the keys of the transport, so the block travels to it as it is
+			threadSettings: {
+				threadsEnabled: true,
+				manageThreadCreate: '',
+				manageThreadPost: '',
+			},
 		};
 	},
 	computed: {
 		ChatType: () => ChatType,
+		// There is no chat to ask yet, so the thread capability of its payload is unavailable here and
+		// only the feature flag is left: a chat nested in a project is a plain group chat, and the
+		// relation registry of the tree admits threads under it.
+		hasThreadSettings(): boolean
+		{
+			return FeatureManager.isFeatureAvailable(Feature.isChatThreadsAvailable);
+		},
+		// A chat that shows no section sends none of its fields, so the server keeps its own defaults.
+		threadFieldsToSend(): JsonObject
+		{
+			return this.hasThreadSettings ? { ...this.threadSettings } : {};
+		},
 	},
 	watch: {
 		chatTitle(newValue)
@@ -70,6 +91,7 @@ export const CollabChatCreation = {
 		EventEmitter.subscribe(EventType.layout.onLayoutChange, this.onLayoutChange);
 
 		this.initDefaultRolesForRights();
+		this.initDefaultThreadRules();
 
 		this.undeselectedItems = CreateChatManager.getInstance().getUndeselectedItems();
 		this.rights.ownerId = CreateChatManager.getInstance().getOwnerId();
@@ -85,6 +107,8 @@ export const CollabChatCreation = {
 	beforeUnmount()
 	{
 		CreateChatManager.getInstance().clearPresetFields();
+		EventEmitter.unsubscribe(EventType.layout.onLayoutChange, this.onLayoutChange);
+
 		if (this.exitByCancel || this.exitByChatTypeSwitch || this.exitByCreation)
 		{
 			return;
@@ -115,6 +139,14 @@ export const CollabChatCreation = {
 		onRightChange({ name, value }: { name: string, value: UserRoleItem })
 		{
 			this.rights[name] = value;
+		},
+		onThreadsEnabledChange(threadsEnabled: boolean)
+		{
+			this.threadSettings.threadsEnabled = threadsEnabled;
+		},
+		onThreadRuleChange({ name, value }: { name: string, value: UserRoleItem })
+		{
+			this.threadSettings[name] = value;
 		},
 		async onCreateClick()
 		{
@@ -147,6 +179,7 @@ export const CollabChatCreation = {
 				manageUi: this.rights.manageUi,
 				manageMessages: this.rights.manageMessages,
 				messagesAutoDeleteDelay: this.settings.autoDeleteDelay,
+				...this.threadFieldsToSend,
 			}).catch(() => {
 				this.isCreating = false;
 			});
@@ -171,6 +204,8 @@ export const CollabChatCreation = {
 			MenuManager.getMenuById(PopupType.createChatManageUsersDeleteMenu)?.close();
 			MenuManager.getMenuById(PopupType.createChatManageUiMenu)?.close();
 			MenuManager.getMenuById(PopupType.createChatManageMessagesMenu)?.close();
+			MenuManager.getMenuById(PopupType.createChatManageThreadCreateMenu)?.close();
+			MenuManager.getMenuById(PopupType.createChatManageThreadPostMenu)?.close();
 		},
 		onLayoutChange(event: BaseEvent<OnLayoutChangeEvent>)
 		{
@@ -188,6 +223,7 @@ export const CollabChatCreation = {
 				chatMembers: this.chatMembers,
 				settings: this.settings,
 				rights: this.rights,
+				threadSettings: this.threadSettings,
 				parentChatId: this.parentChatId,
 			});
 		},
@@ -199,13 +235,33 @@ export const CollabChatCreation = {
 				return;
 			}
 
-			const { chatTitle, avatarFile, chatMembers, settings, rights, parentChatId } = savedFields;
+			const {
+				chatTitle,
+				avatarFile,
+				chatMembers,
+				settings,
+				rights,
+				threadSettings,
+				parentChatId,
+			} = savedFields;
 			this.chatTitle = chatTitle;
 			this.avatarFile = avatarFile;
 			this.chatMembers = chatMembers;
 			this.settings = settings;
 			this.rights = rights;
+			// every creation form shares one draft slot, and only some of them save thread settings
+			this.threadSettings = { ...this.threadSettings, ...threadSettings };
 			this.parentChatId = parentChatId;
+		},
+		initDefaultThreadRules()
+		{
+			const {
+				manageThreadCreate,
+				manageThreadPost,
+			} = PermissionManager.getInstance().getDefaultRolesForActionGroups();
+
+			this.threadSettings.manageThreadCreate = manageThreadCreate;
+			this.threadSettings.manageThreadPost = manageThreadPost;
 		},
 		initDefaultRolesForRights()
 		{
@@ -274,6 +330,14 @@ export const CollabChatCreation = {
 				@ownerChange="onOwnerChange"
 				@managersChange="onManagersChange"
 				@rightChange="onRightChange"
+			/>
+			<ThreadsSection
+				v-if="hasThreadSettings"
+				:threadsEnabled="threadSettings.threadsEnabled"
+				:manageThreadCreate="threadSettings.manageThreadCreate"
+				:manageThreadPost="threadSettings.manageThreadPost"
+				@threadsEnabledChange="onThreadsEnabledChange"
+				@ruleChange="onThreadRuleChange"
 			/>
 		</div>
 		<ButtonPanel

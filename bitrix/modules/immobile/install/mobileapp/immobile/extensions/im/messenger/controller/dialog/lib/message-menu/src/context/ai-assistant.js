@@ -38,7 +38,13 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/src/context/ai-assist
 				return baseActions.filter((action) => aiAssistantActions.has(action));
 			}
 
-			return baseActions.filter((action) => ![MessageMenuActionType.edit].includes(action));
+			// The personal pin stays out of the assistant chat: the action tree of this context
+			// carries no such items, and the flat menu must not disagree with it.
+			return baseActions.filter((action) => ![
+				MessageMenuActionType.edit,
+				MessageMenuActionType.personalPin,
+				MessageMenuActionType.personalUnpin,
+			].includes(action));
 		}
 
 		/**

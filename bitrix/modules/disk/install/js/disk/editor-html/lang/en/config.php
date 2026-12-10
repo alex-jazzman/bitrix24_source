@@ -1,0 +1,26 @@
+<?php
+$MESS['DISK_HTML_EDITOR_ACTION_CLOSE'] = 'Close';
+$MESS['DISK_HTML_EDITOR_ACTION_OPENFRESH'] = 'Open again';
+$MESS['DISK_HTML_EDITOR_ACTION_RELOADVIEWER'] = 'Return to view';
+$MESS['DISK_HTML_EDITOR_ACTION_RETRY'] = 'Try again';
+$MESS['DISK_HTML_EDITOR_AI_LOCK_ERROR'] = 'AI is editing the HTML file. Manual editing will be available when AI has finished.';
+$MESS['DISK_HTML_EDITOR_AI_SAVE_ERROR'] = 'The message may not have been sent. Check if it appeared in the chat before sending it again.';
+$MESS['DISK_HTML_EDITOR_AI_UNAVAILABLE'] = 'Could not check the AI status. Manual editing of the HTML file is currently unavailable.';
+$MESS['DISK_HTML_EDITOR_CHAT_OPEN_ERROR'] = 'Could not open chat. Try again.';
+$MESS['DISK_HTML_EDITOR_CHAT_TRANSITION_ERROR'] = 'Could not open editor. Try again.';
+$MESS['DISK_HTML_EDITOR_ERROR_ACCESS_DENIED'] = 'Insufficient permission to edit this file.';
+$MESS['DISK_HTML_EDITOR_ERROR_CONTENT_TOO_LARGE'] = 'The file is too large. Reduce its size and try again.';
+$MESS['DISK_HTML_EDITOR_ERROR_CONTENT_VERSION_CONFLICT'] = 'The file has changed. Open it again to see the latest changes.';
+$MESS['DISK_HTML_EDITOR_ERROR_DIALOG_TITLE'] = 'Editing error';
+$MESS['DISK_HTML_EDITOR_ERROR_DOCUMENT_RECOVERY'] = 'Editing is paused. Click "Try again" to continue editing the file.';
+$MESS['DISK_HTML_EDITOR_ERROR_FILE_LOCKED'] = 'The file is locked for editing. Try again later.';
+$MESS['DISK_HTML_EDITOR_ERROR_FORMAT_RESTRICTED'] = 'Editing files in this format is not allowed.';
+$MESS['DISK_HTML_EDITOR_ERROR_HISTORICAL_VERSION_NOT_EDITABLE'] = 'Previous file versions cannot be edited.';
+$MESS['DISK_HTML_EDITOR_ERROR_INLINE_IMAGE_TOO_LARGE'] = 'The image is too large. Reduce its size and try saving the file again.';
+$MESS['DISK_HTML_EDITOR_ERROR_PERSONAL_QUOTA_EXCEEDED'] = 'Insufficient storage space to save the file.';
+$MESS['DISK_HTML_EDITOR_ERROR_SDK_FAILURE'] = 'The editor could not start. Try again.';
+$MESS['DISK_HTML_EDITOR_ERROR_SESSION_BUSY'] = 'Another employee is editing this file right now. Try again later.';
+$MESS['DISK_HTML_EDITOR_ERROR_SESSION_EXPIRED'] = 'The editing session has ended. Open the file again.';
+$MESS['DISK_HTML_EDITOR_ERROR_UNEXPECTED'] = 'Editing could not continue.';
+$MESS['DISK_HTML_EDITOR_ERROR_UNSUPPORTED_FORMAT'] = 'Files in this format cannot be edited.';
+$MESS['DISK_HTML_EDITOR_PRESENTATION_EXIT_ARIA'] = 'Exit full screen';

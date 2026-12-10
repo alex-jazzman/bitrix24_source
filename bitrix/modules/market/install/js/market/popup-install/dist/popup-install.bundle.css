@@ -218,10 +218,30 @@
 	cursor: default;
 }
 
+.market-popup__system-user-toggle {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs, 8px);
+	margin-top: var(--ui-space-stack-md, 16px);
+}
+
+.market-popup__system-user-toggle .ui-checkbox__icon {
+	pointer-events: none;
+}
+
+.market-popup__system-user-toggle-label {
+	color: var(--ui-color-base-1);
+	cursor: pointer;
+}
+
 .market-popup__actions {
 	display: flex;
 	gap: var(--ui-space-inline-xs, 8px);
 	padding: var(--ui-space-inset-xl, 24px) var(--ui-space-inset-xl, 24px) 0;
+}
+
+.market-popup__actions:last-child {
+	padding-bottom: var(--ui-space-inset-xl, 24px);
 }
 
 .market-popup__action-button {
@@ -247,6 +267,8 @@
 	padding: 0;
 	border: none;
 	color: inherit;
+	font: inherit;
+	letter-spacing: inherit;
 	background: transparent;
 	cursor: pointer;
 	vertical-align: middle;
@@ -273,6 +295,19 @@
 }
 
 .market-popup__system-user-popover-text {
+	color: var(--ui-color-base-white-fixed);
+}
+
+.market-popup__system-user-popover-link {
+	display: block;
+	width: fit-content;
+	margin: var(--ui-space-stack-xs, 8px) 0 0 auto;
+	border-bottom: var(--ui-border-width-thin, 1px) solid currentColor;
+	color: var(--ui-color-base-white-fixed);
+}
+
+.market-popup__system-user-popover-link:hover {
+	border-bottom-color: transparent;
 	color: var(--ui-color-base-white-fixed);
 }
 

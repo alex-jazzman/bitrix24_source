@@ -1,0 +1,93 @@
+/* The placeholder of the feed of a thread. Every size is taken off the feed itself: a 42px avatar
+   (size L of the avatar component), 18 to it from the edge and 12 more to the bubble - the 72 a message
+   starts at. The avatar and that sum are numbers and not tokens on purpose: they repeat the layout of
+   someone else and have to change with it, not with the scale of the mockup. */
+.bx-im-sidebar-thread-skeleton__container {
+	--im-sidebar-thread-skeleton__fill: rgb(255 255 255 / 30%);
+	--im-sidebar-thread-skeleton__avatar-size: 42px;
+	--im-sidebar-thread-skeleton__bubble-offset: 72px;
+
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+	gap: var(--ui-space-stack-xs);
+	flex-grow: 1;
+	min-height: 0;
+	padding: var(--ui-space-inset-md) 0;
+	overflow: hidden;
+}
+
+.bx-im-sidebar-thread-skeleton__row {
+	display: flex;
+	align-items: flex-end;
+	gap: var(--ui-space-inline-sm);
+	padding-left: var(--ui-space-inset-md2);
+}
+
+.bx-im-sidebar-thread-skeleton__avatar {
+	position: relative;
+	flex-shrink: 0;
+	width: var(--im-sidebar-thread-skeleton__avatar-size);
+	height: var(--im-sidebar-thread-skeleton__avatar-size);
+	border-radius: 50%;
+	overflow: hidden;
+	background-color: var(--im-sidebar-thread-skeleton__fill);
+}
+
+/* Inside a group of one author the avatar is not repeated, but its place is kept, or the rows of the
+   group would not line up with the first one. */
+.bx-im-sidebar-thread-skeleton__avatar.--hidden {
+	visibility: hidden;
+}
+
+.bx-im-sidebar-thread-skeleton__bubble {
+	position: relative;
+	flex-shrink: 0;
+	/* a share of what is left after the avatar, so the bubble fits a column of any width */
+	width: calc(
+		(100% - var(--im-sidebar-thread-skeleton__bubble-offset))
+		* var(--im-sidebar-thread-skeleton__width)
+	);
+	border-radius: var(--ui-border-radius-xl);
+	overflow: hidden;
+	background-color: var(--im-sidebar-thread-skeleton__fill);
+}
+
+/* The main movement: the placeholders breathe, brightening and fading in a wave from top to bottom. */
+.bx-im-sidebar-thread-skeleton__avatar,
+.bx-im-sidebar-thread-skeleton__bubble {
+	animation: bx-im-sidebar-thread-skeleton-breath 2.4s ease-in-out infinite;
+	animation-delay: calc(var(--im-sidebar-thread-skeleton__index) * 0.14s);
+}
+
+@keyframes bx-im-sidebar-thread-skeleton-breath {
+	0%, 100% { opacity: 0.55; }
+	50% { opacity: 1; }
+}
+
+/* One ray crossing the column on top of the breathing - one element and one composited layer, not a
+   gleam drawn inside each of the twelve placeholders. The container clips it. */
+.bx-im-sidebar-thread-skeleton__gleam {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 0;
+	width: 100%;
+	background-image: linear-gradient(100deg, transparent 40%, rgb(255 255 255 / 26%) 50%, transparent 60%);
+	pointer-events: none;
+	animation: bx-im-sidebar-thread-skeleton-gleam 3.6s linear infinite;
+}
+
+@keyframes bx-im-sidebar-thread-skeleton-gleam {
+	from { transform: translateX(100%); }
+	to { transform: translateX(-100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-sidebar-thread-skeleton__avatar,
+	.bx-im-sidebar-thread-skeleton__bubble,
+	.bx-im-sidebar-thread-skeleton__gleam {
+		animation: none;
+	}
+}

@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, bp_field_type, main_popup, main_date, ui_buttons, ui_forms, ui_iconSet_actions, ui_hint, main_core_events) {
+(function (exports, main_core, bp_field_type, main_popup, main_date, ui_buttons, ui_forms, ui_iconSet_actions, ui_hint, main_core_events, bizproc_a11y) {
 	'use strict';
 
 	class Operator {
@@ -726,6 +726,9 @@ this.BX = this.BX || {};
 		}
 	}
 
+	// The text fields a form counts to decide whether Enter in one of them submits it.
+	const IMPLICIT_SUBMISSION_FIELD_TYPES = new Set(['text', 'search', 'url', 'tel', 'email', 'password', 'date', 'month', 'week', 'time', 'datetime-local', 'number']);
+
 	/**
 	 * Standalone time picker used by `DelayIntervalSelector` to edit the "exact time"
 	 * (HH:MM) row. It intentionally does not extend the robot inline-selector: the
@@ -740,6 +743,8 @@ this.BX = this.BX || {};
 		#selector;
 		#chevron;
 		#onchange = null;
+		#opener = null;
+		#isOpenedByKeyboard = false;
 		targetInput = null;
 		constructor(options) {
 			if (main_core.Type.isPlainObject(options) && main_core.Type.isFunction(options.onchange)) {
@@ -801,18 +806,75 @@ this.BX = this.BX || {};
 					ref="chevron"
 					class="ui-icon-set --chevron-down bizproc-automation-inline-time-selector-chevron"
 					data-testid="bp-condition-time-chevron"
+					role="button"
+					tabindex="0"
+					aria-haspopup="true"
+					aria-expanded="false"
+					aria-label="${main_core.Text.encode(main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_TIME_VALUES_ARIA_LABEL') ?? '')}"
+					onkeydown="${this.#onChevronKeyDown.bind(this)}"
 				></span>
 			</span>
 		`;
 			this.#labelNode = root;
 			this.#inputNode = this.targetInput;
 			this.#chevron = chevron;
+			main_core.Event.bind(this.#inputNode, 'keydown', this.#onInputKeyDown.bind(this));
 		}
 		#onLabelClick(event) {
-			this.#showTimeSelector();
+			// The mouse leaves the focus where it is; the list gives it back to the control clicked.
+			this.#showTimeSelector(event.target === this.#chevron ? this.#chevron : this.#inputNode, false);
 			event.preventDefault();
 		}
-		#showTimeSelector() {
+
+		/**
+		 * The field opens its list by the keys of a combobox: Down and Alt+Down, and Enter as long as it does not
+		 * submit the form of the field.
+		 */
+		#onInputKeyDown(event) {
+			if (event.isComposing || event.ctrlKey || event.metaKey || event.shiftKey) {
+				return;
+			}
+			const isArrowDown = event.key === 'ArrowDown';
+			const isEnter = event.key === 'Enter' && !event.altKey && !this.#doesEnterSubmitForm();
+			if (!isArrowDown && !isEnter) {
+				return;
+			}
+			event.preventDefault();
+			this.#showTimeSelector(this.#inputNode, true);
+		}
+
+		// Enter in a text field submits its form when the form has a submit button or no other text field.
+		#doesEnterSubmitForm() {
+			const form = this.#inputNode.form;
+			if (!form) {
+				return false;
+			}
+			const elements = [...form.elements];
+			const hasSubmitButton = elements.some(element => (element instanceof HTMLButtonElement || element instanceof HTMLInputElement) && (element.type === 'submit' || element.type === 'image'));
+			if (hasSubmitButton) {
+				return true;
+			}
+			const textFields = elements.filter(element => element instanceof HTMLInputElement && IMPLICIT_SUBMISSION_FIELD_TYPES.has(element.type));
+			return textFields.length === 1;
+		}
+		#onChevronKeyDown(event) {
+			if (event.key !== 'Enter' && event.key !== ' ') {
+				return;
+			}
+
+			// The handle is a span with role="button": Space still scrolls the page unless stopped here.
+			event.preventDefault();
+			this.#showTimeSelector(this.#chevron, true);
+		}
+
+		/**
+		 * The list opened from the keyboard takes the focus onto its first item, and the focus left in the closing
+		 * list, or dropped to the page with it, goes back to the control the list was opened from - the field or
+		 * the chevron. A focus trap puts the focus into the list by itself.
+		 */
+		#showTimeSelector(opener, isKeyboard) {
+			this.#opener = opener;
+			this.#isOpenedByKeyboard = isKeyboard;
 			if (main_core.Type.isNil(this.#selector)) {
 				this.#selector = new main_popup.Menu({
 					autoHide: true,
@@ -821,22 +883,68 @@ this.BX = this.BX || {};
 					maxHeight: 230,
 					width: this.#labelNode.offsetWidth || this.#labelNode.clientWidth || 100,
 					events: {
+						// The navigation skips the items while the list fades in, so the focus waits for the end.
+						onAfterPopupShow: () => {
+							if (this.#isOpenedByKeyboard) {
+								this.#focusFirstTimeItem();
+							}
+						},
 						onPopupClose: () => {
+							const shouldReturnFocus = this.#isFocusLeftInTimeList();
 							if (main_core.Dom.hasClass(this.#chevron, '--chevron-up')) {
 								main_core.Dom.toggleClass(this.#chevron, ['--chevron-down', '--chevron-up']);
+							}
+							main_core.Dom.attr(this.#chevron, 'aria-expanded', 'false');
+							if (shouldReturnFocus) {
+								this.#opener?.focus();
 							}
 						}
 					}
 				});
+				this.#keepFocusOnFocusedItem();
 			}
+			const isShown = this.#selector.getPopupWindow().isShown();
 			this.#selector.show();
+			main_core.Dom.attr(this.#chevron, 'aria-expanded', 'true');
 			if (main_core.Dom.hasClass(this.#chevron, '--chevron-down')) {
 				main_core.Dom.toggleClass(this.#chevron, ['--chevron-down', '--chevron-up']);
 			}
+
+			// A shown list is not shown again, so the focus goes into it at once.
+			if (isShown && isKeyboard) {
+				this.#focusFirstTimeItem();
+			}
+		}
+
+		// Without a focus trap the list marks its first item but leaves the focus on the opener.
+		#focusFirstTimeItem() {
+			const container = this.#selector.getPopupWindow().getPopupContainer();
+			if (container.contains(document.activeElement)) {
+				return;
+			}
+			this.#selector.getNavigation().focusFirst()?.getContainer().focus();
+		}
+
+		// Without a focus trap the arrows move only the mark of the focused item; the focus follows it while
+		// it is inside the list, so a screen reader announces the item the arrows reach.
+		#keepFocusOnFocusedItem() {
+			this.#selector.subscribe('Item:onFocus', event => {
+				const container = this.#selector.getPopupWindow().getPopupContainer();
+				if (this.#selector.getFocusTrap() === null && container.contains(document.activeElement)) {
+					event.getData().item.getContainer().focus();
+				}
+			});
+		}
+		#isFocusLeftInTimeList() {
+			const activeElement = document.activeElement;
+			return !activeElement || activeElement === document.body || this.#selector.getPopupWindow().getPopupContainer().contains(activeElement);
 		}
 	}
 
+	const DELAY_TYPE_OPTION_SELECTOR = '.bizproc-automation-delay-interval-types input[type="radio"]';
 	class DelayIntervalSelector {
+		#labelHandle = null;
+		#isMenuOpenedByKeyboard = false;
 		constructor(options) {
 			this.basisFields = [];
 			this.onchange = null;
@@ -860,39 +968,125 @@ this.BX = this.BX || {};
 		setLabelText() {
 			if (this.delay && this.labelNode) {
 				this.labelNode.textContent = this.delay.format(main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_AT_ONCE_2'), this.basisFields);
+				this.#updateLabelName();
 			}
 		}
 		bindLabelNode() {
 			if (this.labelNode) {
 				main_core.Event.bind(this.labelNode, 'click', this.onLabelClick.bind(this));
+				this.#makeLabelKeyboardAccessible();
 			}
 		}
+
+		/**
+		 * The label is a node of its own only where the delay has its own handle. On a generic date field
+		 * the selector is mounted on the value input, which already is a control and keeps its semantics.
+		 */
+		#makeLabelKeyboardAccessible() {
+			if (this.labelNode.matches('input, textarea, select, button, a[href]')) {
+				return;
+			}
+			this.#labelHandle = this.labelNode;
+			main_core.Dom.attr(this.#labelHandle, {
+				role: 'button',
+				tabindex: '0',
+				'aria-haspopup': 'dialog',
+				'data-testid': 'bp-condition-delay-handle'
+			});
+			main_core.Event.bind(this.#labelHandle, 'keydown', event => {
+				if (event.key !== 'Enter' && event.key !== ' ') {
+					return;
+				}
+
+				// The handle is a span with role="button": Space still scrolls the page unless stopped here.
+				event.preventDefault();
+				this.showDelayIntervalPopup({
+					takeFocus: true
+				});
+			});
+			this.#updateLabelName();
+		}
+		#updateLabelName() {
+			if (!this.#labelHandle) {
+				return;
+			}
+
+			// A missing phrase leaves the handle named by the delay it shows.
+			main_core.Dom.attr(this.#labelHandle, 'aria-label', main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_DELAY_INTERVAL_LABEL_ARIA_LABEL', {
+				'#DELAY#': this.#labelHandle.textContent.trim()
+			}));
+		}
+
+		/**
+		 * The dialog is named by the handle it was opened from, so the editor needs no phrase of its
+		 * own. Where the selector is mounted on a value input there is no handle, and the dialog stays
+		 * unnamed rather than named by the value it happens to hold.
+		 */
+		#getDialogNameOptions() {
+			if (!this.#labelHandle) {
+				return {};
+			}
+			if (this.#labelHandle.id === '') {
+				this.#labelHandle.id = `bp-delay-interval-handle-${main_core.Text.getRandom()}`;
+			}
+			return {
+				ariaLabelledBy: this.#labelHandle.id
+			};
+		}
 		onLabelClick(event) {
-			this.showDelayIntervalPopup();
+			// A click with no mouse clicks counted comes from the keyboard or a screen reader.
+			this.showDelayIntervalPopup({
+				takeFocus: event.detail === 0
+			});
 			event.preventDefault();
 		}
-		showDelayIntervalPopup() {
+
+		/**
+		 * Opened from the keyboard, the popup takes the focus onto the chosen option; opened by the mouse,
+		 * it leaves the focus on its opener. Closed with the focus inside it, the focus goes back to the opener.
+		 */
+		showDelayIntervalPopup(options = {}) {
 			const uid = main_core.Text.getRandom();
-			const form = main_core.Tag.render`
-			 <form class="bizproc-automation-popup-select-block">
-				${this.#createNowControlNode(uid)}
-				${this.createAfterControlNode()}
-				${this.basisFields.length > 0 ? this.createBeforeControlNode() : ''}
-				${this.basisFields.length > 0 ? this.createInControlNode() : ''}
+			const takeFocus = options?.takeFocus === true;
+			const {
+				root: form,
+				typeGroup
+			} = main_core.Tag.render`
+			 <form class="bizproc-automation-popup-select-block bizproc-automation-delay-interval-form">
+				<input type="hidden" name="type" data-role="delay-type">
+				<div ref="typeGroup" class="bizproc-automation-delay-interval-types" role="radiogroup">
+					${this.#createNowControlNode(uid)}
+					${this.createAfterControlNode()}
+					${this.basisFields.length > 0 ? this.createBeforeControlNode() : ''}
+					${this.basisFields.length > 0 ? this.createInControlNode() : ''}
+				</div>
 				${this.renderAdditionalSettings(uid)}
 			</form>
 		`;
+			main_core.Dom.attr(typeGroup, 'aria-label', main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_DELAY_INTERVAL_TYPE_GROUP_ARIA_LABEL'));
+			this.#bindDelayTypeOptions(form);
+			const initialFormValues = JSON.stringify([...this.#readFormData(form)]);
+			let delayTypeSelectedExplicitly = false;
+			main_core.Event.bind(form, 'click', event => {
+				if (event.target.matches(DELAY_TYPE_OPTION_SELECTOR)) {
+					delayTypeSelectedExplicitly = true;
+				}
+			});
 			BX.UI.Hint.init(form);
 			const popup = new main_popup.Popup({
 				id: main_core.Text.getRandom(),
 				bindElement: this.labelNode,
 				content: form,
 				closeByEsc: true,
+				...this.#getDialogNameOptions(),
 				buttons: [new ui_buttons.Button({
 					color: ui_buttons.Button.Color.PRIMARY,
 					text: main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_CHOOSE_BUTTON_CAPS'),
 					onclick: () => {
-						this.saveFormData(new FormData(form));
+						const formData = this.#readFormData(form);
+						if (!this.delay.hasSourceExpression || JSON.stringify([...formData]) !== initialFormValues || delayTypeSelectedExplicitly) {
+							this.saveFormData(formData);
+						}
 						popup.close();
 					}
 				}), new ui_buttons.Button({
@@ -907,7 +1101,14 @@ this.BX = this.BX || {};
 				closeIcon: false,
 				autoHide: true,
 				events: {
+					onAfterPopupShow: () => {
+						if (takeFocus) {
+							this.#focusChosenOption(popup, form);
+						}
+					},
 					onPopupClose: () => {
+						// Read before the menus close: each of them hands the focus back to its own button.
+						const shouldReturnFocus = this.#isFocusLeftInDelayPopup(popup);
 						if (this.fieldsMenu) {
 							this.fieldsMenu.popupWindow.close();
 						}
@@ -915,6 +1116,9 @@ this.BX = this.BX || {};
 							this.valueTypeMenu.popupWindow.close();
 						}
 						popup.destroy();
+						if (shouldReturnFocus) {
+							this.labelNode.focus();
+						}
 					}
 				},
 				titleBar: false,
@@ -926,6 +1130,64 @@ this.BX = this.BX || {};
 				}
 			});
 			popup.show();
+		}
+
+		/**
+		 * Every option is a radio group of its own, so that each of them is a stop of Tab and Space checks it:
+		 * the options exclude each other here, and the hidden field carries the chosen type under its former name.
+		 */
+		#bindDelayTypeOptions(form) {
+			const typeInput = form.querySelector('input[data-role="delay-type"]');
+			const options = [...form.querySelectorAll(DELAY_TYPE_OPTION_SELECTOR)];
+			const syncTypeInput = () => {
+				const chosenOption = options.find(option => option.checked);
+				typeInput.value = chosenOption?.value ?? '';
+				// with no option chosen the form sends no type, as the group of radios did
+				typeInput.disabled = !chosenOption;
+			};
+			options.forEach(option => {
+				main_core.Event.bind(option, 'change', () => {
+					if (!option.checked) {
+						return;
+					}
+					for (const otherOption of options) {
+						if (otherOption !== option) {
+							otherOption.checked = false;
+						}
+					}
+					syncTypeInput();
+				});
+			});
+			syncTypeInput();
+		}
+
+		// The names of the options only set them apart and stay out of the data of the form.
+		#readFormData(form) {
+			const formData = new FormData(form);
+			form.querySelectorAll(DELAY_TYPE_OPTION_SELECTOR).forEach(option => {
+				formData.delete(option.name);
+			});
+			return formData;
+		}
+
+		// A focus trap puts the focus into the popup by itself and keeps the one found inside.
+		#focusChosenOption(popup, form) {
+			const container = popup.getPopupContainer();
+			const activeElement = document.activeElement;
+			if (container.contains(activeElement) && activeElement !== container) {
+				return;
+			}
+			const option = form.querySelector(`${DELAY_TYPE_OPTION_SELECTOR}:checked`) ?? form.querySelector(DELAY_TYPE_OPTION_SELECTOR);
+			option?.focus();
+		}
+
+		/**
+		 * The focus left in the popup, in a menu of its basis or unit, or dropped to the page with them would
+		 * be lost together with the popup. The focus a user has moved elsewhere stays where it is.
+		 */
+		#isFocusLeftInDelayPopup(popup) {
+			const menuContainers = [this.fieldsMenu, this.valueTypeMenu].map(menu => menu?.getPopupWindow()).filter(menuPopup => menuPopup && !menuPopup.isDestroyed() && menuPopup.isShown()).map(menuPopup => menuPopup.getPopupContainer());
+			return [popup.getPopupContainer(), ...menuContainers].some(container => this.#isFocusLeftIn(container));
 		}
 		#createNowControlNode(uid) {
 			const labelText = main_core.Loc.getMessage(this.useAfterBasis ? 'BIZPROC_AUTOMATION_CMP_BASIS_NOW' : 'BIZPROC_AUTOMATION_CMP_AT_ONCE_2');
@@ -948,7 +1210,7 @@ this.BX = this.BX || {};
 						id="${uid}now"
 						type="radio"
 						value="now"
-						name="type"
+						name="delay_type_now"
 					/>
 					<span class="bizproc-automation-popup-settings__text --first">${labelText}</span>
 					<span
@@ -1037,6 +1299,9 @@ this.BX = this.BX || {};
 		createAfterControlNode() {
 			const delay = this.delay;
 			const uid = main_core.Text.getRandom();
+
+			// The outer label names only the radio button, so the number field is named by the option caption.
+			const captionId = `bp-delay-interval-value-caption-${main_core.Text.getRandom()}`;
 			const valueAfter = delay.type === DelayInterval.DELAY_TYPE.After && delay.value ? delay.value : this.minLimitM || 5;
 			const hiddenRow = this.#createHiddenRow(DelayInterval.DELAY_TYPE.After, 'value_type_after');
 			const chevron = this.#createShowHiddenRowChevron(hiddenRow, delay.valueType !== 'd', 'value_type_after');
@@ -1059,9 +1324,9 @@ this.BX = this.BX || {};
 							id="${uid}"
 							class="bizproc-automation-popup-select__input ui-ctl-element"
 							value="${DelayInterval.DELAY_TYPE.After}"
-							name="type"
+							name="delay_type_${DelayInterval.DELAY_TYPE.After}"
 						/>
-						<span class="bizproc-automation-popup-settings__text --first">
+						<span id="${captionId}" class="bizproc-automation-popup-settings__text --first">
 							${main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_THROUGH_3')}
 						</span>
 						<input
@@ -1069,6 +1334,7 @@ this.BX = this.BX || {};
 							name="value_after"
 							class="bizproc-automation-popup-settings__input"
 							value="${main_core.Text.encode(valueAfter)}"
+							aria-labelledby="${captionId}"
 						/>
 						${this.createValueTypeSelector('value_type_after')}
 						${this.#createAfterBasis()}
@@ -1083,47 +1349,77 @@ this.BX = this.BX || {};
 				radioAfter.setAttribute('checked', 'checked');
 				main_core.Dom.addClass(labelAfter, '--active');
 				if (delay.valueType === 'd' && this.delay.inTime) {
-					main_core.Dom.addClass(hiddenRow, '--visible');
-					main_core.Dom.addClass(chevron, '--active');
+					this.#setTimeRowExpanded(chevron, hiddenRow, true);
 				}
 			}
 			return root;
 		}
 		#createHiddenRow(delayIntervalType, role) {
 			return main_core.Tag.render`
-			<div class="bizproc-automation-popup-select__hidden-row" data-role="hidden_row_${role}">
+			<div
+				class="bizproc-automation-popup-select__hidden-row"
+				id="bp-delay-interval-time-row-${main_core.Text.getRandom()}"
+				data-role="hidden_row_${role}"
+			>
 				${this.#createTimeSelector(delayIntervalType)}
 			</div>
 		`;
 		}
+
+		/**
+		 * A native button inside the label of its option: the label does not activate on interactive content,
+		 * so the button selects its option itself, as a click on the former icon did through the label.
+		 */
 		#createShowHiddenRowChevron(hiddenRow, disabled, type) {
+			const label = main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_DELAY_INTERVAL_SET_TIME_LABEL') ?? '';
 			const chevron = main_core.Tag.render`
-			<div
-				class="ui-icon-set --chevron-down bizproc-automation-popup-select__chevron"
+			<button
+				type="button"
+				class="bizproc-automation-popup-select__chevron"
 				data-role="chevron_${type}"
-			></div>
+				aria-controls="${hiddenRow.id}"
+				aria-label="${main_core.Text.encode(label)}"
+			><span class="ui-icon-set --chevron-down" aria-hidden="true"></span></button>
 		`;
 			if (disabled) {
 				this.#disableSetTimeRow(chevron, hiddenRow);
+			} else {
+				this.#setTimeRowExpanded(chevron, hiddenRow, main_core.Dom.hasClass(hiddenRow, '--visible'));
 			}
 			main_core.Event.bind(chevron, 'click', () => {
 				if (main_core.Dom.hasClass(chevron, '--disabled')) {
 					return;
 				}
-				main_core.Dom.toggleClass(chevron, '--active');
-				main_core.Dom.toggleClass(hiddenRow, '--visible');
+				this.#setTimeRowExpanded(chevron, hiddenRow, !main_core.Dom.hasClass(hiddenRow, '--visible'));
+				chevron.closest('label')?.control?.click();
 			});
 			return chevron;
 		}
+
+		/**
+		 * The collapsed row keeps its height animation, so it is taken out of the keyboard order and
+		 * of the accessibility tree by inert rather than hidden.
+		 */
+		#setTimeRowExpanded(chevron, hiddenRow, isExpanded) {
+			if (isExpanded) {
+				main_core.Dom.addClass(hiddenRow, '--visible');
+				main_core.Dom.addClass(chevron, '--active');
+			} else {
+				main_core.Dom.removeClass(hiddenRow, '--visible');
+				main_core.Dom.removeClass(chevron, '--active');
+			}
+			main_core.Dom.attr(chevron, 'aria-expanded', isExpanded ? 'true' : 'false');
+			main_core.Dom.attr(hiddenRow, 'inert', isExpanded ? null : '');
+		}
 		#disableSetTimeRow(chevron, hiddenRow) {
-			main_core.Dom.removeClass(chevron, '--active');
+			this.#setTimeRowExpanded(chevron, hiddenRow, false);
 			main_core.Dom.addClass(chevron, '--disabled');
 			main_core.Dom.attr(chevron, {
+				disabled: '',
 				'data-hint-html': 'Y',
-				'data-hint-no-icon': 'Y'
+				'data-hint-no-icon': 'Y',
+				'data-hint': main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_DELAY_INTERVAL_CHEVRON_DISABLED')
 			});
-			chevron.dataset.hint = main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_DELAY_INTERVAL_CHEVRON_DISABLED');
-			main_core.Dom.removeClass(hiddenRow, '--visible');
 			BX.UI.Hint.initNode(chevron);
 		}
 		#enableSetTimeRow(chevron, hiddenRow) {
@@ -1141,33 +1437,45 @@ this.BX = this.BX || {};
 				basisValue = basisField.SystemExpression;
 			}
 			const beforeBasisNodeText = basisField ? main_core.Text.encode(basisField.Name) : main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_CHOOSE_DATE_FIELD');
+			const captionId = `bp-delay-interval-basis-caption-${main_core.Text.getRandom()}`;
+			const valueId = `bp-delay-interval-basis-value-${main_core.Text.getRandom()}`;
 			const {
 				root,
 				beforeBasisValueNode,
+				beforeBasisButton,
 				beforeBasisNode
 			} = main_core.Tag.render`
-			<span class="bizproc-automation-popup-settings-title bizproc-automation-popup-settings-title-auto-width">
+			<span
+				id="${captionId}"
+				class="bizproc-automation-popup-settings-title bizproc-automation-popup-settings-title-auto-width"
+			>
 				${main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_AFTER')}
 			</span>
 			<input ref="beforeBasisValueNode" type="hidden" name="basis_after" value="${main_core.Text.encode(basisValue)}">
-			<span class="bizproc-automation-popup-settings-link bizproc-automation-delay-interval-basis">
-				<span ref="beforeBasisNode">
+			<button
+				ref="beforeBasisButton"
+				type="button"
+				class="bizproc-automation-popup-settings-link bizproc-automation-delay-interval-basis"
+				aria-haspopup="menu"
+				aria-expanded="false"
+				aria-labelledby="${captionId} ${valueId}"
+			>
+				<span ref="beforeBasisNode" id="${valueId}">
 					${main_core.Text.encode(beforeBasisNodeText)}
 				</span>
-			</span>
+			</button>
 		`;
-			main_core.Event.bind(beforeBasisNode, 'click', event => {
-				const callback = field => {
-					beforeBasisNode.textContent = main_core.Text.encode(field.Name);
-					beforeBasisValueNode.value = field.SystemExpression;
-				};
-				this.onBasisClick(event, beforeBasisNode, callback, DelayInterval.DELAY_TYPE.After);
-			});
+			const callback = field => {
+				beforeBasisNode.textContent = main_core.Text.encode(field.Name);
+				beforeBasisValueNode.value = field.SystemExpression;
+			};
+			this.#bindBasisButton(beforeBasisButton, callback, DelayInterval.DELAY_TYPE.After);
 			return root;
 		}
 		createBeforeControlNode() {
 			const delay = this.delay;
 			const uid = main_core.Text.getRandom();
+			const captionId = `bp-delay-interval-value-caption-${main_core.Text.getRandom()}`;
 			const valueBefore = delay.type === DelayInterval.DELAY_TYPE.Before && delay.value ? delay.value : this.minLimitM || 5;
 			const hiddenRow = this.#createHiddenRow(DelayInterval.DELAY_TYPE.Before, 'value_type_before');
 			const chevron = this.#createShowHiddenRowChevron(hiddenRow, delay.valueType !== 'd', 'value_type_before');
@@ -1190,9 +1498,9 @@ this.BX = this.BX || {};
 							id="${uid}"
 							class="bizproc-automation-popup-select__input ui-ctl-element"
 							value="${DelayInterval.DELAY_TYPE.Before}"
-							name="type"
+							name="delay_type_${DelayInterval.DELAY_TYPE.Before}"
 						/>
-						<span class="bizproc-automation-popup-settings__text --first">
+						<span id="${captionId}" class="bizproc-automation-popup-settings__text --first">
 							${main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_FOR_TIME_3')}
 						</span>
 						<input
@@ -1200,6 +1508,7 @@ this.BX = this.BX || {};
 							name="value_before"
 							class="bizproc-automation-popup-settings__input"
 							value="${main_core.Text.encode(valueBefore)}"
+							aria-labelledby="${captionId}"
 						/>
 						${this.createValueTypeSelector('value_type_before')}
 						${this.#createBeforeBasis()}
@@ -1214,8 +1523,7 @@ this.BX = this.BX || {};
 				radioBefore.setAttribute('checked', 'checked');
 				main_core.Dom.addClass(labelBefore, '--active');
 				if (delay.valueType === 'd' && this.delay.inTime) {
-					main_core.Dom.addClass(hiddenRow, '--visible');
-					main_core.Dom.addClass(chevron, '--active');
+					this.#setTimeRowExpanded(chevron, hiddenRow, true);
 				}
 			}
 			return root;
@@ -1228,28 +1536,39 @@ this.BX = this.BX || {};
 				basisField = this.basisFields[0];
 				basisValue = basisField.SystemExpression;
 			}
+			const captionId = `bp-delay-interval-basis-caption-${main_core.Text.getRandom()}`;
+			const valueId = `bp-delay-interval-basis-value-${main_core.Text.getRandom()}`;
 			const {
 				root,
 				beforeBasisValueNode,
+				beforeBasisButton,
 				beforeBasisNode
 			} = main_core.Tag.render`
-			<span class="bizproc-automation-popup-settings-title bizproc-automation-popup-settings-title-auto-width">
+			<span
+				id="${captionId}"
+				class="bizproc-automation-popup-settings-title bizproc-automation-popup-settings-title-auto-width"
+			>
 				${main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_BEFORE_1')}
 			</span>
 			<input ref="beforeBasisValueNode" type="hidden" name="basis_before" value="${main_core.Text.encode(basisValue)}">
-			<span class="bizproc-automation-popup-settings-link bizproc-automation-delay-interval-basis">
-				<span ref="beforeBasisNode">
+			<button
+				ref="beforeBasisButton"
+				type="button"
+				class="bizproc-automation-popup-settings-link bizproc-automation-delay-interval-basis"
+				aria-haspopup="menu"
+				aria-expanded="false"
+				aria-labelledby="${captionId} ${valueId}"
+			>
+				<span ref="beforeBasisNode" id="${valueId}">
 					${basisField ? main_core.Text.encode(basisField.Name) : main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_CHOOSE_DATE_FIELD')}
 				</span>
-			</span>
+			</button>
 		`;
-			main_core.Event.bind(beforeBasisNode, 'click', event => {
-				const callback = field => {
-					beforeBasisNode.textContent = main_core.Text.encode(field.Name);
-					beforeBasisValueNode.value = main_core.Text.encode(field.SystemExpression);
-				};
-				this.onBasisClick(event, beforeBasisNode, callback, DelayInterval.DELAY_TYPE.Before);
-			});
+			const callback = field => {
+				beforeBasisNode.textContent = main_core.Text.encode(field.Name);
+				beforeBasisValueNode.value = main_core.Text.encode(field.SystemExpression);
+			};
+			this.#bindBasisButton(beforeBasisButton, callback, DelayInterval.DELAY_TYPE.Before);
 			return root;
 		}
 		createInControlNode() {
@@ -1276,7 +1595,7 @@ this.BX = this.BX || {};
 							id="${uid}"
 							type="radio"
 							value="${DelayInterval.DELAY_TYPE.In}"
-							name="type"
+							name="delay_type_${DelayInterval.DELAY_TYPE.In}"
 						>
 						${this.#createInBasis()}
 						${chevron}
@@ -1290,8 +1609,7 @@ this.BX = this.BX || {};
 				radioIn.setAttribute('checked', 'checked');
 				main_core.Dom.addClass(labelIn, '--active');
 				if (this.delay.inTime) {
-					main_core.Dom.addClass(hiddenRow, '--visible');
-					main_core.Dom.addClass(chevron, '--active');
+					this.#setTimeRowExpanded(chevron, hiddenRow, true);
 				}
 			}
 			return root;
@@ -1304,29 +1622,48 @@ this.BX = this.BX || {};
 				basisField = this.basisFields[0];
 				basisValue = basisField.SystemExpression;
 			}
+			const captionId = `bp-delay-interval-basis-caption-${main_core.Text.getRandom()}`;
+			const valueId = `bp-delay-interval-basis-value-${main_core.Text.getRandom()}`;
 			const {
 				root,
 				inBasisValueNode,
+				inBasisButton,
 				inBasisNode
 			} = main_core.Tag.render`
-			<span class="bizproc-automation-popup-settings__text --first">
+			<span id="${captionId}" class="bizproc-automation-popup-settings__text --first">
 				${main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_IN_TIME_2')}
 			</span>
 			<input ref="inBasisValueNode" type="hidden" name="basis_in" value="${main_core.Text.encode(basisValue)}"/>
-			<span class="bizproc-automation-popup-settings-link bizproc-automation-delay-interval-basis">
-				<span ref="inBasisNode">
+			<button
+				ref="inBasisButton"
+				type="button"
+				class="bizproc-automation-popup-settings-link bizproc-automation-delay-interval-basis"
+				aria-haspopup="menu"
+				aria-expanded="false"
+				aria-labelledby="${captionId} ${valueId}"
+			>
+				<span ref="inBasisNode" id="${valueId}">
 					${basisField ? main_core.Text.encode(basisField.Name) : main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_CHOOSE_DATE_FIELD')}
 				</span>
-			</span>
+			</button>
 		`;
-			main_core.Event.bind(inBasisNode, 'click', event => {
-				const callback = field => {
-					inBasisNode.textContent = main_core.Text.encode(field.Name);
-					inBasisValueNode.value = main_core.Text.encode(field.SystemExpression);
-				};
-				this.onBasisClick(event, inBasisNode, callback, DelayInterval.DELAY_TYPE.In);
-			});
+			const callback = field => {
+				inBasisNode.textContent = main_core.Text.encode(field.Name);
+				inBasisValueNode.value = main_core.Text.encode(field.SystemExpression);
+			};
+			this.#bindBasisButton(inBasisButton, callback, DelayInterval.DELAY_TYPE.In);
 			return root;
+		}
+
+		/**
+		 * The basis is a button inside the label of its option: the label does not activate on interactive
+		 * content, so the button selects its option itself, as a click on the former link did through the label.
+		 */
+		#bindBasisButton(button, callback, delayType) {
+			main_core.Event.bind(button, 'click', event => {
+				button.closest('label')?.control?.click();
+				this.onBasisClick(event, button, callback, delayType);
+			});
 		}
 		#createTimeSelector(delayType) {
 			const value = delayType === this.delay.type ? this.delay.inTime : [];
@@ -1346,6 +1683,7 @@ this.BX = this.BX || {};
 					class="bizproc-automation-delay-interval-set-time bizproc-automation-popup-settings__input"
 					autocomplete="off"
 					value="${main_core.Text.encode(formattedValue)}"
+					aria-label="${main_core.Text.encode(main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_DELAY_INTERVAL_SET_TIME_LABEL') ?? '')}"
 				/>
 			</div>
 		`;
@@ -1366,24 +1704,30 @@ this.BX = this.BX || {};
 				h: main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_INTERVAL_H'),
 				d: main_core.Loc.getMessage('BIZPROC_AUTOMATION_CMP_INTERVAL_D')
 			};
+
+			// Named by its visible unit. Unlike the basis, it leaves the option as is, as the former nested label did.
 			const {
 				root,
-				label,
+				button,
 				input
 			} = main_core.Tag.render`
 			<span>
-				<label ref="label" class="bizproc-automation-popup-settings-link">
-					${main_core.Text.encode(labelTexts[delay.valueType])}
-				</label>
+				<button
+					ref="button"
+					type="button"
+					class="bizproc-automation-popup-settings-link"
+					aria-haspopup="menu"
+					aria-expanded="false"
+				>${main_core.Text.encode(labelTexts[delay.valueType])}</button>
 				<input ref="input" type="hidden" name="${main_core.Text.encode(name)}" value="${main_core.Text.encode(delay.valueType)}"/>
 			</span>
 		`;
-			main_core.Event.bind(label, 'click', this.onValueTypeSelectorClick.bind(this, label, input));
+			main_core.Event.bind(button, 'click', this.onValueTypeSelectorClick.bind(this, button, input));
 			return root;
 		}
-		onValueTypeSelectorClick(label, input) {
+		onValueTypeSelectorClick(label, input, event) {
 			const uid = main_core.Text.getRandom();
-			const handler = (event, item) => {
+			const handler = (itemEvent, item) => {
 				item.getMenuWindow().close();
 				// eslint-disable-next-line no-param-reassign
 				input.value = item.valueId;
@@ -1408,20 +1752,18 @@ this.BX = this.BX || {};
 				valueId: 'd',
 				onclick: handler
 			}];
-			main_popup.MenuManager.show(uid, label, menuItems, {
+			this.#showButtonMenu(uid, label, menuItems, {
 				autoHide: true,
 				offsetLeft: 25,
 				angle: {
 					position: 'top'
 				},
-				events: {
-					onPopupClose() {
-						this.destroy();
-					}
-				},
 				overlay: {
 					backgroundColor: 'transparent'
 				}
+			}, {
+				isKeyboard: event?.detail === 0,
+				destroyOnClose: true
 			});
 			this.valueTypeMenu = main_popup.MenuManager.currentItem;
 		}
@@ -1467,7 +1809,7 @@ this.BX = this.BX || {};
 				menuId = main_core.Text.getRandom();
 				labelNode.setAttribute('data-menu-id', menuId);
 			}
-			main_popup.MenuManager.show(menuId, labelNode, menuItems, {
+			this.#showButtonMenu(menuId, labelNode, menuItems, {
 				autoHide: true,
 				offsetLeft: main_core.Dom.getPosition(labelNode).width / 2,
 				angle: {
@@ -1477,8 +1819,74 @@ this.BX = this.BX || {};
 				overlay: {
 					backgroundColor: 'transparent'
 				}
+			}, {
+				isKeyboard: event?.detail === 0,
+				destroyOnClose: false
 			});
 			this.fieldsMenu = main_popup.MenuManager.currentItem;
+		}
+
+		/**
+		 * The menu of a basis or a unit: its button tells whether it is open, a menu opened from the keyboard
+		 * takes the focus, and the focus left in the closing menu, or dropped to the page with it, goes back
+		 * to the button. The menu of a basis is cached by its button, so the handlers of its first showing
+		 * stay bound to the same button.
+		 */
+		#showButtonMenu(menuId, button, menuItems, params, options) {
+			const isNew = main_popup.MenuManager.getMenuById(menuId) === null;
+			this.#isMenuOpenedByKeyboard = options.isKeyboard;
+			main_popup.MenuManager.show(menuId, button, menuItems, {
+				...params,
+				events: {
+					onPopupShow: () => {
+						main_core.Dom.attr(button, 'aria-expanded', 'true');
+					},
+					// The navigation skips the items while the menu fades in, so the focus waits for the end.
+					onAfterPopupShow: () => {
+						if (this.#isMenuOpenedByKeyboard) {
+							this.#focusFirstMenuItem(main_popup.MenuManager.getMenuById(menuId));
+						}
+					},
+					onPopupClose: () => {
+						const menu = main_popup.MenuManager.getMenuById(menuId);
+						const shouldReturnFocus = this.#isFocusLeftIn(menu?.getPopupWindow().getPopupContainer());
+						main_core.Dom.attr(button, 'aria-expanded', 'false');
+						if (options.destroyOnClose) {
+							menu?.destroy();
+						}
+						if (shouldReturnFocus) {
+							button.focus();
+						}
+					}
+				}
+			});
+			if (isNew) {
+				this.#keepFocusOnFocusedItem(main_popup.MenuManager.getMenuById(menuId));
+			}
+		}
+
+		// Without a focus trap the menu marks its first item but leaves the focus on the button.
+		#focusFirstMenuItem(menu) {
+			const container = menu?.getPopupWindow().getPopupContainer();
+			if (!container || container.contains(document.activeElement)) {
+				return;
+			}
+			menu.getNavigation().focusFirst()?.getContainer().focus();
+		}
+
+		// Without a focus trap the arrows move only the mark of the focused item; the focus follows it while
+		// it is inside the menu, so a screen reader announces the item the arrows reach.
+		#keepFocusOnFocusedItem(menu) {
+			menu?.subscribe('Item:onFocus', event => {
+				const container = menu.getPopupWindow().getPopupContainer();
+				if (menu.getFocusTrap() === null && container.contains(document.activeElement)) {
+					event.getData().item.getContainer().focus();
+				}
+			});
+		}
+		#isFocusLeftIn(container) {
+			const activeElement = document.activeElement;
+			return !activeElement || activeElement === document.body || Boolean(container?.contains(activeElement));
 		}
 		getBasisField(basis, system) {
 			if (system && (basis === DelayInterval.BASIS_TYPE.CurrentDateTime || basis === DelayInterval.BASIS_TYPE.CurrentDateTimeLocal)) {
@@ -1627,8 +2035,24 @@ this.BX = this.BX || {};
 						main_core.Dom.remove(calendarIcon);
 					}
 					const dotted = main_core.Tag.render`<span class="bizproc-automation-popup-select-dotted" data-testid="bp-condition-value-dotted"></span>`;
+					// Without a custom selector the handle does nothing, so it stays out of the keyboard
+					// order instead of becoming a focusable no-op.
 					if (main_core.Type.isFunction(customSelectorFn)) {
-						main_core.Event.bind(dotted, 'click', () => customSelectorFn(target.id));
+						const openSelector = () => customSelectorFn(target.id);
+						dotted.setAttribute('role', 'button');
+						dotted.setAttribute('tabindex', '0');
+						dotted.setAttribute('aria-label', main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_CONDITION_INSERT_VALUE_ARIA_LABEL') ?? '');
+						main_core.Event.bind(dotted, 'click', openSelector);
+						main_core.Event.bind(dotted, 'keydown', event => {
+							if (event.key !== 'Enter' && event.key !== ' ') {
+								return;
+							}
+
+							// The handle is a span with role="button": Space still scrolls the page unless
+							// stopped here.
+							event.preventDefault();
+							openSelector();
+						});
 					}
 					const wrapper = main_core.Tag.render`<div class="bizproc-automation-popup-select"></div>`;
 					target.parentNode.replaceChild(wrapper, target);
@@ -1865,6 +2289,10 @@ this.BX = this.BX || {};
 	}
 
 	const OPERATOR_MENU_MAX_HEIGHT = 320;
+	// The field-type registry draws a value it has no client renderer for on the server and reports it here.
+	const VALUE_RENDER_FINISHED_EVENT = 'BX.Bizproc.FieldType.onCustomRenderControlFinished';
+	const VALUE_CONTROL_SELECTOR = 'input:not([type="hidden"], [type="button"], [type="submit"], [type="reset"], [type="image"]), select, textarea';
+	const VALUE_GROUP_SELECTOR = '[data-role="user-selector"], [data-role="file-selector"], [data-role="bp-entity-selector"]';
 	class ConditionSelector extends main_core_events.EventEmitter {
 		#condition;
 		#fields;
@@ -1881,6 +2309,8 @@ this.BX = this.BX || {};
 		#viewMode = ConditionViewMode.Legacy;
 		#fieldSelector = null;
 		#operatorMenu = null;
+		#printableLabelRequestId = 0;
+		#onValueRendered = null;
 		constructor(condition, options) {
 			super();
 			this.setEventNamespace('BX.Bizproc.Condition');
@@ -1912,7 +2342,8 @@ this.BX = this.BX || {};
 			}
 			if (!(this.#context instanceof ConditionContext)) {
 				this.#context = new SimpleConditionContext({
-					fields: this.#fields
+					fields: this.#fields,
+					documentType: options?.documentType
 				});
 			}
 		}
@@ -1945,6 +2376,11 @@ this.BX = this.BX || {};
 		#createLegacyNode() {
 			const conditionValueNode = this.#createValueNode(serializeConditionValue(this.#condition.operator, this.#condition.value));
 			const conditionValueNode2 = this.#createSecondValueNode();
+			// `setLabelText()` cleans the label on every repaint, so the prefix of its name lives beside it.
+			const uid = main_core.Text.getRandom();
+			const labelId = `bp-condition-label-${uid}`;
+			const labelPrefixId = `bp-condition-label-prefix-${uid}`;
+			const labelPrefix = main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_CONDITION_TITLE');
 			const {
 				root,
 				conditionObjectNode,
@@ -1974,15 +2410,24 @@ this.BX = this.BX || {};
 					/>
 					${conditionValueNode}
 					${conditionValueNode2}
-					<div class="bizproc-automation-popup-settings__condition-item_draggable" data-testid="bp-condition-drag">
+					<div
+						class="bizproc-automation-popup-settings__condition-item_draggable"
+						data-testid="bp-condition-drag"
+						aria-hidden="true"
+					>
 						<div class="ui-icon-set --more-points"></div>
 					</div>
-					<div
+					<span id="${labelPrefixId}" hidden>${main_core.Text.encode(labelPrefix)}</span>
+					<button
 						ref="labelNode"
+						type="button"
+						id="${labelId}"
 						class="bizproc-automation-popup-settings__condition-item_content"
 						data-testid="bp-condition-row-label"
-					></div>
-					${this.#createRemoveButton()}
+						aria-haspopup="dialog"
+						aria-labelledby="${labelPrefixId} ${labelId}"
+					></button>
+					${this.#createRemoveButton(labelId)}
 				</div>
 				${this.#createJoinerSwitcher()}
 			</div>
@@ -2158,41 +2603,59 @@ this.BX = this.BX || {};
 			const name = `${this.#fieldPrefix}value`;
 			return [...valueWrapper.querySelectorAll(`[name="${name}"], [name="${name}[]"]`)];
 		}
-		#createRemoveButton() {
-			const {
-				root,
-				removeButtonNode
-			} = main_core.Tag.render`
-			<div class="bizproc-automation-popup-settings__condition-item_close">
-				<div ref="removeButtonNode" class="ui-icon-set --cross-20" data-testid="bp-condition-remove"></div>
-			</div>
+
+		// The cross is named after the condition it removes: the prefix and the text of the row label.
+		#createRemoveButton(labelId) {
+			const prefixId = `bp-condition-remove-prefix-${main_core.Text.getRandom()}`;
+			const prefix = main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_CONDITION_REMOVE_ARIA_LABEL');
+			const button = main_core.Tag.render`
+			<button
+				type="button"
+				class="bizproc-automation-popup-settings__condition-item_close"
+				data-testid="bp-condition-remove"
+				aria-labelledby="${prefixId} ${labelId}"
+			>
+				<span id="${prefixId}" hidden>${main_core.Text.encode(prefix)}</span>
+				<span class="ui-icon-set --cross-20" aria-hidden="true"></span>
+			</button>
 		`;
-			main_core.Event.bind(removeButtonNode, 'click', this.removeCondition.bind(this));
-			return root;
+			main_core.Event.bind(button, 'click', this.removeCondition.bind(this));
+			return button;
 		}
 		#createJoinerSwitcher() {
+			const isAnd = this.#joiner === ConditionGroup.JOINER.And;
+			const groupLabel = main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_CONDITION_JOINER_GROUP_ARIA_LABEL');
 			const {
 				root,
 				switcherBtnAnd,
 				switcherBtnOr,
 				inputNode
 			} = main_core.Tag.render`
-			<div class="bizproc-automation-popup-settings__condition-switcher" data-testid="bp-condition-logic-toggle">
+			<div
+				class="bizproc-automation-popup-settings__condition-switcher"
+				data-testid="bp-condition-logic-toggle"
+				role="group"
+				aria-label="${main_core.Text.encode(groupLabel)}"
+			>
 				<div class="bizproc-automation-popup-settings__condition-switcher_wrapper">
-					<span
+					<button
 						ref="switcherBtnAnd"
+						type="button"
 						class="bizproc-automation-popup-settings__condition-switcher_btn ${this.#joiner === 'AND' ? '--active' : ''}"
 						data-testid="bp-condition-logic-and"
+						aria-pressed="${isAnd ? 'true' : 'false'}"
 					>
 						${main_core.Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_CONDITION_AND')}
-					</span>
-					<span
+					</button>
+					<button
 						ref="switcherBtnOr"
+						type="button"
 						class="bizproc-automation-popup-settings__condition-switcher_btn ${this.#joiner === 'OR' ? '--active' : ''}"
 						data-testid="bp-condition-logic-or"
+						aria-pressed="${isAnd ? 'false' : 'true'}"
 					>
 						${main_core.Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_CONDITION_OR')}
-					</span>
+					</button>
 				</div>
 				<input
 					ref="inputNode"
@@ -2210,6 +2673,9 @@ this.BX = this.BX || {};
 				}
 				main_core.Dom.toggleClass(switcherBtnOr, '--active');
 				main_core.Dom.toggleClass(switcherBtnAnd, '--active');
+				[switcherBtnAnd, switcherBtnOr].forEach(button => {
+					main_core.Dom.attr(button, 'aria-pressed', String(main_core.Dom.hasClass(button, '--active')));
+				});
 			});
 			return root;
 		}
@@ -2217,6 +2683,9 @@ this.BX = this.BX || {};
 			this.#condition = condition;
 			this.setLabelText();
 			this.bindLabelNode();
+		}
+		getEditButton() {
+			return this.labelNode ?? null;
 		}
 		setLabelText() {
 			if (!this.labelNode || !this.#condition) {
@@ -2262,14 +2731,27 @@ this.BX = this.BX || {};
 		#getValueLabel(field, labelNode) {
 			const operator = this.#condition.operator;
 			const value = this.#condition.value;
+			const requestId = ++this.#printableLabelRequestId;
+			const onLabelLoaded = label => {
+				if (this.#condition && requestId === this.#printableLabelRequestId && labelNode === this.labelNode) {
+					const valueLabel = labelNode.querySelector('[data-role="value-label"]');
+					if (valueLabel) {
+						valueLabel.textContent = label;
+					}
+				}
+			};
+			const options = {
+				documentType: this.#context.getDocumentType(),
+				onLabelLoaded
+			};
 			if (operator === 'between') {
 				return main_core.Loc.getMessage('BIZPROC_AUTOMATION_ROBOT_CONDITION_BETWEEN_VALUE_1', {
-					'#VALUE_1#': BX.Bizproc.FieldType.formatValuePrintable(field, main_core.Type.isArrayFilled(value) ? value[0] : value),
-					'#VALUE_2#': BX.Bizproc.FieldType.formatValuePrintable(field, main_core.Type.isArrayFilled(value) ? value[1] : '')
+					'#VALUE_1#': BX.Bizproc.FieldType.formatValuePrintable(field, main_core.Type.isArrayFilled(value) ? value[0] : value, null, options),
+					'#VALUE_2#': BX.Bizproc.FieldType.formatValuePrintable(field, main_core.Type.isArrayFilled(value) ? value[1] : '', null, options)
 				});
 			}
 			if (!operator.includes('empty')) {
-				return BX.Bizproc.FieldType.formatValuePrintable(field, value, labelNode);
+				return BX.Bizproc.FieldType.formatValuePrintable(field, value, labelNode, options);
 			}
 			return null;
 		}
@@ -2410,13 +2892,10 @@ this.BX = this.BX || {};
 			const fields = this.filterFields();
 			const objectSelect = main_core.Tag.render`<input type="hidden" class="bizproc-automation-popup-settings-dropdown"/>`;
 			const {
-				root: fieldSelectLabel,
+				root: fieldTriggerWrapper,
+				fieldSelectLabel,
 				fieldSelect
-			} = main_core.Tag.render`
-			<div class="bizproc-automation-popup-settings-dropdown" readonly="readonly" data-testid="bp-condition-field-trigger">
-				<input ref="fieldSelect" type="hidden" class="bizproc-automation-popup-settings-dropdown"/>
-			</div>
-		`;
+			} = this.#createFieldTrigger();
 			main_core.Event.bind(fieldSelectLabel, 'click', this.onFieldSelectorClick.bind(this, fieldSelectLabel, fieldSelect, fields, objectSelect));
 			let selectedField = this.getField(this.#condition.object, this.#condition.field);
 			if (!this.#condition.field) {
@@ -2428,6 +2907,7 @@ this.BX = this.BX || {};
 			fieldSelectLabel.textContent = selectedField.Name;
 			const valueInput = this.#getValueNode(selectedField, this.#condition.value, this.#condition.operator);
 			const valueWrapper = main_core.Tag.render`<div class="bizproc-automation-popup-settings" data-testid="bp-condition-value">${valueInput}</div>`;
+			this.#nameValueControls(valueWrapper);
 			const operatorSelect = this.createOperatorNode(selectedField, valueWrapper);
 			if (this.#condition.field !== '') {
 				operatorSelect.value = this.#condition.operator;
@@ -2436,8 +2916,11 @@ this.BX = this.BX || {};
 				root: form,
 				operatorWrapper
 			} = main_core.Tag.render`
-			<form class="bizproc-automation-popup-select-block" data-testid="bp-condition-form">
-				<div class="bizproc-automation-popup-settings">${fieldSelectLabel}</div>
+			<form
+				class="bizproc-automation-popup-select-block bizproc-automation-condition-form"
+				data-testid="bp-condition-form"
+			>
+				${fieldTriggerWrapper}
 				<div ref="operatorWrapper" class="bizproc-automation-popup-settings">${operatorSelect}</div>
 				${valueWrapper}
 			</form>
@@ -2448,6 +2931,7 @@ this.BX = this.BX || {};
 				bindElement: this.labelNode,
 				content: form,
 				closeByEsc: true,
+				ariaLabel: main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_CONDITION_TITLE'),
 				buttons: [new ui_buttons.Button({
 					color: ui_buttons.Button.Color.PRIMARY,
 					text: main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_CHOOSE_BUTTON_CAPS'),
@@ -2455,34 +2939,7 @@ this.BX = this.BX || {};
 						testid: 'bp-condition-choose'
 					},
 					onclick: () => {
-						this.#condition.setObject(objectSelect.value);
-						this.#condition.setField(fieldSelect.value);
-						this.#condition.setOperator(operatorWrapper.firstChild.value);
-						const valueInputs = this.#getPopupValueInputs(valueWrapper);
-						if (valueInputs.length > 0) {
-							const lastInput = valueInputs[valueInputs.length - 1];
-							let value = lastInput.value;
-							if (this.#condition.operator === Operator.BETWEEN && valueInputs.length > 1) {
-								value = [valueInputs[0].value, valueInputs[1].value];
-							} else if (isMultiValueOperator(this.#condition.operator) && lastInput.multiple) {
-								value = [...lastInput.selectedOptions].map(option => option.value);
-							}
-							this.#condition.setValue(value);
-						} else {
-							this.#condition.setValue('');
-						}
-						this.setLabelText();
-						const field = this.getField(this.#condition.object, this.#condition.field);
-						if (field && field.Type === 'UF:address') {
-							const input = valueWrapper.querySelector(`[name="${this.#fieldPrefix}value"]`);
-							this.#condition.setValue(input ? input.value : '');
-						}
-						this.updateValueNode();
-						this.emit('onChange', new main_core_events.BaseEvent({
-							data: {
-								conditionSelector: this
-							}
-						}));
+						this.#applyPopupChoice(objectSelect, fieldSelect, operatorWrapper, valueWrapper);
 						this.popup.close();
 					}
 				}), new ui_buttons.CancelButton({
@@ -2497,16 +2954,7 @@ this.BX = this.BX || {};
 				className: 'bizproc-automation-popup-set',
 				closeIcon: false,
 				autoHide: false,
-				events: {
-					onClose: () => {
-						this.popup.destroy();
-						if (this.fieldDialog) {
-							this.fieldDialog.destroy();
-							delete this.fieldDialog;
-						}
-						delete this.popup;
-					}
-				},
+				events: this.#createPopupEvents(fieldSelectLabel),
 				titleBar: false,
 				angle: true,
 				overlay: {
@@ -2514,7 +2962,141 @@ this.BX = this.BX || {};
 				},
 				offsetLeft: 45
 			});
+			this.#subscribeValueRender(valueWrapper);
 			this.popup.show();
+		}
+		#createPopupEvents(firstControl) {
+			return {
+				// Runs before a focus trap activates, and the trap keeps a focus it finds on a control inside.
+				onAfterShow: () => {
+					if (this.#shouldTakeFocus(this.popup.getPopupContainer())) {
+						firstControl.focus();
+					}
+				},
+				onClose: () => {
+					const shouldReturnFocus = this.#shouldReturnFocus(this.popup.getPopupContainer());
+					this.#unsubscribeValueRender();
+					this.popup.destroy();
+					if (this.fieldDialog) {
+						this.fieldDialog.destroy();
+						delete this.fieldDialog;
+					}
+					delete this.popup;
+					if (shouldReturnFocus) {
+						this.labelNode?.focus();
+					}
+				}
+			};
+		}
+
+		// The window opened from the row takes the focus onto its first control, unless one inside has it.
+		#shouldTakeFocus(popupContainer) {
+			if (this.#viewMode !== ConditionViewMode.Legacy) {
+				return false;
+			}
+			const activeElement = document.activeElement;
+			return !activeElement || activeElement === popupContainer || !popupContainer.contains(activeElement);
+		}
+
+		// The caption of the trigger is overwritten with the name of the picked field, so the prefix
+		// of its accessible name is a node of its own beside it.
+		#createFieldTrigger() {
+			const uid = main_core.Text.getRandom();
+			const triggerId = `bp-condition-field-trigger-${uid}`;
+			const prefixId = `bp-condition-field-prefix-${uid}`;
+			const prefix = main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_CONDITION_FIELD');
+			return main_core.Tag.render`
+			<div class="bizproc-automation-popup-settings">
+				<span id="${prefixId}" hidden>${main_core.Text.encode(prefix)}</span>
+				<button
+					ref="fieldSelectLabel"
+					type="button"
+					id="${triggerId}"
+					class="bizproc-automation-popup-settings-dropdown"
+					data-testid="bp-condition-field-trigger"
+					aria-haspopup="dialog"
+					aria-labelledby="${prefixId} ${triggerId}"
+				>
+					<input ref="fieldSelect" type="hidden" class="bizproc-automation-popup-settings-dropdown"/>
+				</button>
+			</div>
+		`;
+		}
+		#applyPopupChoice(objectSelect, fieldSelect, operatorWrapper, valueWrapper) {
+			this.#condition.setObject(objectSelect.value);
+			this.#condition.setField(fieldSelect.value);
+			const selectedOperator = operatorWrapper.firstChild.value;
+			this.#condition.setOperator(selectedOperator);
+			const valueInputs = this.#getPopupValueInputs(valueWrapper);
+			let value = '';
+			if (valueInputs.length > 0) {
+				const lastInput = valueInputs[valueInputs.length - 1];
+				value = lastInput.value;
+				if (this.#condition.operator === Operator.BETWEEN && valueInputs.length > 1) {
+					value = [valueInputs[0].value, valueInputs[1].value];
+				} else if (isMultiValueOperator(this.#condition.operator) && lastInput.multiple) {
+					value = [...lastInput.selectedOptions].map(option => option.value);
+				}
+				this.#condition.setValue(value);
+			} else {
+				this.#condition.setValue('');
+			}
+			if (this.#shouldRestoreOperatorAfterValueSet(selectedOperator, value)) {
+				this.#condition.setOperator(selectedOperator);
+			}
+			this.setLabelText();
+			const field = this.getField(this.#condition.object, this.#condition.field);
+			if (field && field.Type === 'UF:address') {
+				const input = valueWrapper.querySelector(`[name="${this.#fieldPrefix}value"]`);
+				this.#condition.setValue(input ? input.value : '');
+				this.#condition.setOperator(selectedOperator);
+			}
+			this.updateValueNode();
+			this.emit('onChange', new main_core_events.BaseEvent({
+				data: {
+					conditionSelector: this
+				}
+			}));
+		}
+
+		// The focus left inside the closing window, or dropped to the page with it, goes back to the row.
+		// A focus already moved elsewhere - by the user or by a focus trap - stays where it is.
+		#shouldReturnFocus(popupContainer) {
+			if (this.#viewMode !== ConditionViewMode.Legacy) {
+				return false;
+			}
+			const activeElement = document.activeElement;
+			return !activeElement || activeElement === document.body || popupContainer.contains(activeElement);
+		}
+
+		// The value is drawn by the field-type registry, whose controls carry no name of their own.
+		#nameValueControls(valueWrapper) {
+			bizproc_a11y.labelControls(valueWrapper, main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_CONDITION_VALUE'), {
+				controlSelector: VALUE_CONTROL_SELECTOR,
+				groupSelector: VALUE_GROUP_SELECTOR
+			});
+		}
+
+		// A control drawn on the server replaces its placeholder after the window has named the value,
+		// so the value is named again each time one arrives while the window is open.
+		#subscribeValueRender(valueWrapper) {
+			this.#unsubscribeValueRender();
+			if (this.#viewMode !== ConditionViewMode.Legacy) {
+				return;
+			}
+			const fieldName = `${this.#fieldPrefix}value`;
+			this.#onValueRendered = event => {
+				if (event.getData()?.fieldName === fieldName) {
+					this.#nameValueControls(valueWrapper);
+				}
+			};
+			main_core_events.EventEmitter.subscribe(VALUE_RENDER_FINISHED_EVENT, this.#onValueRendered);
+		}
+		#unsubscribeValueRender() {
+			if (this.#onValueRendered) {
+				main_core_events.EventEmitter.unsubscribe(VALUE_RENDER_FINISHED_EVENT, this.#onValueRendered);
+				this.#onValueRendered = null;
+			}
 		}
 		onFieldSelectorClick(fieldSelectLabel, fieldSelect, fields, objectSelect, event) {
 			if (!this.fieldDialog) {
@@ -2566,11 +3148,7 @@ this.BX = this.BX || {};
 		onFieldChange(selectNode, conditionWrapper, valueWrapper, objectSelect) {
 			const field = this.getField(objectSelect.value, selectNode.value);
 			const operatorNode = this.createOperatorNode(field, valueWrapper);
-
-			// clean value if field types are different
-			if (field.Type !== this.#selectedField?.Type) {
-				main_core.Dom.clean(valueWrapper);
-			}
+			const value = this.#shouldResetValueAfterFieldChange(this.#selectedField, field) ? '' : this.#getCurrentPopupValue(valueWrapper, this.#condition.value);
 			this.#selectedField = field;
 
 			// keep selected operator if possible
@@ -2578,16 +3156,34 @@ this.BX = this.BX || {};
 				operatorNode.value = conditionWrapper.firstChild.value;
 			}
 			conditionWrapper.replaceChild(operatorNode, conditionWrapper.firstChild);
-			this.onOperatorChange(operatorNode, field, valueWrapper);
+			this.onOperatorChange(operatorNode, field, valueWrapper, value);
 		}
-		onOperatorChange(selectNode, field, valueWrapper) {
-			const valueInput = valueWrapper.querySelector(`[name^="${this.#fieldPrefix}value"]`);
-			let value = valueInput?.value || this.#condition.value;
-			if (valueInput?.multiple) {
-				value = [...valueInput.selectedOptions].map(option => option.value);
+		#shouldRestoreOperatorAfterValueSet(operator, value) {
+			return !((operator === Operator.IN || operator === Operator.NOT_IN) && main_core.Type.isArray(value) && value.every(item => item === ''));
+		}
+		#shouldResetValueAfterFieldChange(previousField, field) {
+			return Boolean(previousField && (field.Type !== previousField.Type || Boolean(field.Multiple) !== Boolean(previousField.Multiple)));
+		}
+		#getCurrentPopupValue(valueWrapper, fallback) {
+			const valueInputs = this.#getPopupValueInputs(valueWrapper);
+			if (valueInputs.length === 0) {
+				return fallback;
 			}
+			const lastInput = valueInputs[valueInputs.length - 1];
+			if (valueInputs.length > 1) {
+				return [valueInputs[0].value, valueInputs[1].value];
+			}
+			if (lastInput.multiple) {
+				return [...lastInput.selectedOptions].map(option => option.value);
+			}
+			return lastInput.value;
+		}
+		onOperatorChange(selectNode, field, valueWrapper, value) {
+			const isDomEvent = main_core.Type.isObjectLike(value) && value.target === selectNode;
+			const currentValue = arguments.length > 3 && !isDomEvent ? value : this.#getCurrentPopupValue(valueWrapper, this.#condition.value);
 			main_core.Dom.clean(valueWrapper);
-			main_core.Dom.append(this.#getValueNode(field, value, selectNode.value), valueWrapper);
+			main_core.Dom.append(this.#getValueNode(field, adaptValueToOperator(selectNode.value, currentValue), selectNode.value), valueWrapper);
+			this.#nameValueControls(valueWrapper);
 		}
 		#getValueNode(field, value, operator) {
 			if (operator === Operator.BETWEEN) {
@@ -2672,7 +3268,7 @@ this.BX = this.BX || {};
 			const filtered = [];
 			for (let i = 0; i < this.#fields.length; ++i) {
 				const type = this.#fields[i].Type;
-				if (type === 'bool' || type === 'date' || type === 'datetime' || type === 'double' || type === 'file' || type === 'int' || type === 'select' || type === 'string' || type === 'text' || type === 'user' || type === 'UF:money' || type === 'UF:crm' || type === 'UF:resourcebooking' || type === 'UF:url') {
+				if (type === 'bool' || type === 'date' || type === 'datetime' || type === 'double' || type === 'file' || type === 'int' || type === 'select' || type === 'string' || type === 'text' || type === 'user' || type === 'UF:money' || type === 'UF:crm' || type === 'UF:resourcebooking' || type === 'UF:url' || type === 'UF:iblock_element' || type === 'E:EList') {
 					filtered.push(this.#fields[i]);
 				}
 			}
@@ -2698,6 +3294,9 @@ this.BX = this.BX || {};
 						if (main_core.Type.isFunction(this.#onOpenMenu)) {
 							selector.subscribe('onOpenMenu', this.#onOpenMenu);
 						}
+						if (['date', 'datetime'].includes(node.getAttribute('data-selector-type')) && node.nextElementSibling?.classList.contains('calendar-icon')) {
+							main_core.Dom.remove(node.nextElementSibling);
+						}
 						selector.renderTo(node);
 					} else {
 						selector.targetInput = node;
@@ -2716,6 +3315,7 @@ this.BX = this.BX || {};
 					testid: 'bp-condition-operator'
 				}
 			});
+			main_core.Dom.attr(select, 'aria-label', main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_CONDITION_OPERATOR'));
 			const operatorList = this.getOperators(field.Type, field.Multiple);
 			for (const operatorId in operatorList) {
 				if (!operatorList.hasOwnProperty(operatorId)) {
@@ -2774,7 +3374,10 @@ this.BX = this.BX || {};
 		#rootGroupTitle;
 		#context;
 		#options = {};
-		#toggleButtonNode;
+		#toggleButtonNode = null;
+		#bodyWrapperNode = null;
+		#helpWrapperNode = null;
+		#addButtonNode = null;
 		#draggableNode;
 		#draggable = null;
 		#conditionContentNode = null;
@@ -2857,12 +3460,13 @@ this.BX = this.BX || {};
 			}
 			const hasConditions = this.#conditionGroup.items.length > 0;
 			const isCollapsed = this.#options.isExpanded !== true && hasConditions;
-			const collapseButtonTitle = isCollapsed ? main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_EXPAND_CONDITION') : main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_COLLAPSE_CONDITION');
+			const bodyId = `bp-condition-group-body-${main_core.Text.getRandom()}`;
+			const btnToggleList = this.#createToggleButton(isCollapsed, bodyId);
 			const {
 				root,
 				conditionContent,
-				btnToggleList,
-				btnTextNode,
+				bodyWrapper,
+				helpWrapper,
 				addButton,
 				draggableNode
 			} = main_core.Tag.render`
@@ -2875,33 +3479,32 @@ this.BX = this.BX || {};
 						<span class="bizproc-automation-popup-settings-title">
 							${main_core.Text.encode(this.#options.caption?.head)}
 						</span>
-						<div
-							ref="btnToggleList"
-							class="bizproc-automation-popup-settings__btn-toggle ${hasConditions ? '' : '--disabled'}"
-							data-role="condition-toggle"
-							data-testid="bp-condition-group-toggle"
-						>
-							<span ref="btnTextNode" class="bizproc-automation-popup-settings-title">
-								${collapseButtonTitle}
-							</span>
-							<div class="ui-icon-set --chevron-down" style="--ui-icon-set__icon-size: 16px;"></div>
-						</div>
+						${btnToggleList}
 					</div>
-					<div class="bizproc-automation-popup-settings__transition-height-wrapper">
+					<div
+						ref="bodyWrapper"
+						id="${bodyId}"
+						class="bizproc-automation-popup-settings__transition-height-wrapper"
+					>
 						<div class="bizproc-automation-popup-settings__transition-height-content">
 							<div class="bizproc-automation-popup-settings__condition-body">
 								<div ref="draggableNode" class="bizproc-automation-popup-settings__condition">
 									${this.#itemSelectors.map(selector => selector.createNode())}
 								</div>
 								<span class="bizproc-automation-popup-settings-link-wrapper">
-									<a ref="addButton" class="bizproc-automation-popup-settings-link" data-testid="bp-condition-group-add">
+									<button
+										ref="addButton"
+										type="button"
+										class="bizproc-automation-popup-settings-link"
+										data-testid="bp-condition-group-add"
+									>
 										${main_core.Text.encode(this.#options.caption?.add || main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_ADD_CONDITION'))}
-									</a>
+									</button>
 								</span>
 							</div>
 						</div>
 					</div>
-					<div class="bizproc-automation-popup-settings__transition-height-wrapper --revert">
+					<div ref="helpWrapper" class="bizproc-automation-popup-settings__transition-height-wrapper --revert">
 						<div class="bizproc-automation-popup-settings__transition-height-content">
 							<div class="bizproc-automation-popup-settings__condition-help">
 								${main_core.Text.encode(this.#options.caption?.collapsed || main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_CONDITION_COLLAPSED_TITLE_1'))}
@@ -2914,7 +3517,11 @@ this.BX = this.BX || {};
 			this.#toggleButtonNode = btnToggleList;
 			this.#draggableNode = draggableNode;
 			this.#conditionContentNode = conditionContent;
-			this.#toggleTextNode = btnTextNode;
+			this.#bodyWrapperNode = bodyWrapper;
+			this.#helpWrapperNode = helpWrapper;
+			this.#addButtonNode = addButton;
+			this.#paintExpandedState(!isCollapsed);
+			this.#setToggleDisabled(!hasConditions);
 			main_core.Event.bind(btnToggleList, 'click', this.#onToggleGroupViewClick.bind(this));
 			main_core.Event.bind(addButton, 'click', this.addItem.bind(this));
 			this.#initDragNDrop();
@@ -2926,6 +3533,32 @@ this.BX = this.BX || {};
 			`;
 				main_core.Dom.prepend(this.#expandedInputNode, root);
 			}
+			return root;
+		}
+		#createToggleButton(isCollapsed, bodyId) {
+			const collapseButtonTitle = isCollapsed ? main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_EXPAND_CONDITION') : main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_COLLAPSE_CONDITION');
+			const {
+				root,
+				btnTextNode
+			} = main_core.Tag.render`
+			<button
+				type="button"
+				class="bizproc-automation-popup-settings__btn-toggle"
+				data-role="condition-toggle"
+				data-testid="bp-condition-group-toggle"
+				aria-controls="${bodyId}"
+			>
+				<span ref="btnTextNode" class="bizproc-automation-popup-settings-title">
+					${collapseButtonTitle}
+				</span>
+				<span
+					class="ui-icon-set --chevron-down"
+					style="--ui-icon-set__icon-size: 16px;"
+					aria-hidden="true"
+				></span>
+			</button>
+		`;
+			this.#toggleTextNode = btnTextNode;
 			return root;
 		}
 		#createConditionNode(selector, index, renderer = null) {
@@ -3044,11 +3677,36 @@ this.BX = this.BX || {};
 			if (this.#expandedInputNode) {
 				this.#expandedInputNode.value = isExpanded ? 'Y' : 'N';
 			}
+			this.#paintExpandedState(isExpanded);
 			if (main_core.Type.isDomNode(this.#toggleTextNode)) {
 				main_core.Dom.adjust(this.#toggleTextNode, {
 					text: isExpanded ? main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_COLLAPSE_CONDITION') : main_core.Loc.getMessage('BIZPROC_JS_AUTOMATION_EXPAND_CONDITION')
 				});
 			}
+		}
+
+		// The part of the group that is folded away is visually gone, so it leaves the tab order and the
+		// accessibility tree as well: the conditions while collapsed, the hint about them while expanded.
+		#paintExpandedState(isExpanded) {
+			if (main_core.Type.isDomNode(this.#toggleButtonNode)) {
+				main_core.Dom.attr(this.#toggleButtonNode, 'aria-expanded', isExpanded ? 'true' : 'false');
+			}
+			if (main_core.Type.isDomNode(this.#bodyWrapperNode)) {
+				this.#bodyWrapperNode.inert = !isExpanded;
+			}
+			if (main_core.Type.isDomNode(this.#helpWrapperNode)) {
+				this.#helpWrapperNode.inert = isExpanded;
+			}
+		}
+
+		// The class is what the theme paints the empty group with, the attribute is what takes the button
+		// out of the tab order and tells a screen reader there is nothing to fold - so both go together.
+		#setToggleDisabled(isDisabled) {
+			if (!main_core.Type.isDomNode(this.#toggleButtonNode)) {
+				return;
+			}
+			main_core.Dom.toggleClass(this.#toggleButtonNode, '--disabled', isDisabled);
+			this.#toggleButtonNode.disabled = isDisabled;
 		}
 		#initDragNDrop() {
 			// `Draggable` is read from the runtime global (not a static import) so the
@@ -3097,11 +3755,17 @@ this.BX = this.BX || {};
 			this.#emitChange();
 		}
 		addItem() {
+			// Only the user who pressed "add" is taken to the new row; a host adding rows from code keeps
+			// the focus where it was.
+			const shouldFocusNewRow = this.#viewMode === ConditionViewMode.Legacy && main_core.Type.isDomNode(this.#addButtonNode) && document.activeElement === this.#addButtonNode;
 			const conditionSelector = this.#buildConditionSelector(new Condition({}, this.#conditionGroup));
 			this.#itemSelectors.push(conditionSelector);
 			main_core.Dom.append(this.#createConditionNode(conditionSelector, this.#itemSelectors.length - 1), this.#draggableNode);
-			if (this.#viewMode === ConditionViewMode.Legacy && main_core.Dom.hasClass(this.#toggleButtonNode, '--disabled')) {
-				main_core.Dom.removeClass(this.#toggleButtonNode, '--disabled');
+			if (this.#viewMode === ConditionViewMode.Legacy) {
+				this.#setToggleDisabled(false);
+			}
+			if (shouldFocusNewRow) {
+				conditionSelector.getEditButton()?.focus();
 			}
 			this.#emitChange();
 		}
@@ -3151,9 +3815,7 @@ this.BX = this.BX || {};
 			if (!main_core.Dom.hasClass(this.#conditionContentNode, '--active')) {
 				this.#setExpanded(true);
 			}
-			if (main_core.Type.isDomNode(this.#toggleButtonNode) && !main_core.Dom.hasClass(this.#toggleButtonNode, '--disabled')) {
-				main_core.Dom.addClass(this.#toggleButtonNode, '--disabled');
-			}
+			this.#setToggleDisabled(true);
 		}
 		#refreshItems() {
 			if (!main_core.Type.isDomNode(this.#draggableNode)) {
@@ -3179,6 +3841,9 @@ this.BX = this.BX || {};
 		}
 		#onRemoveConditionClick(event) {
 			const conditionSelector = event.getData().conditionSelector;
+			// The row is still in the document here: it drops its node once the event is handled.
+			const hadFocus = this.#viewMode === ConditionViewMode.Legacy && main_core.Type.isDomNode(conditionSelector?.node) && conditionSelector.node.contains(document.activeElement);
+			let removedIndex = -1;
 			// Only the new view wraps a row into a card of its own; in the legacy view the class belongs
 			// to whatever the host painted around the group, and that must not be searched for.
 			if (this.#viewMode === ConditionViewMode.New) {
@@ -3188,17 +3853,28 @@ this.BX = this.BX || {};
 				}
 			}
 			if (conditionSelector) {
-				const index = this.#itemSelectors.indexOf(conditionSelector);
-				if (index > -1) {
-					this.#itemSelectors.splice(index, 1);
+				removedIndex = this.#itemSelectors.indexOf(conditionSelector);
+				if (removedIndex > -1) {
+					this.#itemSelectors.splice(removedIndex, 1);
 				}
 			}
 			this.#seedFirstRow();
 			this.#rerenderItems();
-			if (this.#viewMode === ConditionViewMode.Legacy && this.#itemSelectors.length <= 0 && !main_core.Dom.hasClass(this.#toggleButtonNode, '--disabled')) {
-				main_core.Dom.addClass(this.#toggleButtonNode, '--disabled');
+			if (this.#viewMode === ConditionViewMode.Legacy && this.#itemSelectors.length <= 0) {
+				this.#setToggleDisabled(true);
+			}
+			if (hadFocus) {
+				this.#focusAfterRemoval(removedIndex);
 			}
 			this.#emitChange();
+		}
+
+		// The focus of a removed row would fall to the page, so it goes to the row that took its place,
+		// to the one above when the last row went, and to "add" when no row is left.
+		#focusAfterRemoval(removedIndex) {
+			const neighbour = removedIndex > -1 ? this.#itemSelectors[removedIndex] ?? this.#itemSelectors[removedIndex - 1] : null;
+			const target = neighbour ? neighbour.getEditButton() : this.#addButtonNode;
+			target?.focus();
 		}
 		getValue() {
 			const initialValue = this.#conditionGroup.serialize();
@@ -3308,5 +3984,5 @@ this.BX = this.BX || {};
 	exports.decorateConditionGroupField = decorateConditionGroupField;
 	exports.getMountedConditionGroupField = getMountedConditionGroupField;
 
-})(this.BX.Bizproc = this.BX.Bizproc || {}, BX, BX, BX.Main, BX.Main, BX.UI, BX, window, BX.UI, BX.Event);
+})(this.BX.Bizproc = this.BX.Bizproc || {}, BX, BX, BX.Main, BX.Main, BX.UI, BX, window, BX.UI, BX.Event, BX.Bizproc.A11y);
 //# sourceMappingURL=condition.bundle.js.map

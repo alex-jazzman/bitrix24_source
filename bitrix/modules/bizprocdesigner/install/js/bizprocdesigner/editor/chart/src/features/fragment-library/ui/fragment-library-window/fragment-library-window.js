@@ -15,6 +15,7 @@ import { editorAPI } from '../../../../shared/api';
 import { useLoc } from '../../../../shared/composables';
 import { makeDialogDraggable } from '../../../../shared/utils';
 import { FragmentLibraryItem } from '../fragment-library-item/fragment-library-item';
+import { StockFragmentLibraryItem } from '../stock-fragment-library-item/stock-fragment-library-item';
 import './style.css';
 
 // ui.system.dialog fixes the width (it passes width as both minWidth and maxWidth) and the popup only
@@ -35,6 +36,8 @@ const MESSAGE_IDS = Object.freeze({
 	columnAuthor: 'BIZPROCDESIGNER_EDITOR_FRAGMENT_LIBRARY_WINDOW_COLUMN_AUTHOR',
 	columnNodes: 'BIZPROCDESIGNER_EDITOR_FRAGMENT_LIBRARY_WINDOW_COLUMN_NODES',
 	columnActions: 'BIZPROCDESIGNER_EDITOR_FRAGMENT_LIBRARY_WINDOW_COLUMN_ACTIONS',
+	groupStock: 'BIZPROCDESIGNER_EDITOR_FRAGMENT_LIBRARY_WINDOW_GROUP_STOCK',
+	groupUser: 'BIZPROCDESIGNER_EDITOR_FRAGMENT_LIBRARY_WINDOW_GROUP_USER',
 	loadMore: 'BIZPROCDESIGNER_EDITOR_FRAGMENT_LIBRARY_WINDOW_ACTION_LOAD_MORE',
 	pageLoadedAnnounce: 'BIZPROCDESIGNER_EDITOR_FRAGMENT_LIBRARY_WINDOW_PAGE_LOADED_ANNOUNCE',
 	emptyTitle: 'BIZPROCDESIGNER_EDITOR_FRAGMENT_LIBRARY_WINDOW_EMPTY_TITLE',
@@ -49,6 +52,9 @@ const MESSAGE_IDS = Object.freeze({
  * scheme is not a way out of it, and the fragment is added while it stays open. The list is read anew on
  * every opening - the library is changed by other people, and what was read the last time is shown to
  * nobody.
+ *
+ * The stock fragments of the module (API-11) come first, as a group of their own; they are never paged,
+ * so "Show more" belongs to the fragments of the employees alone.
  */
 // @vue/component
 export const FragmentLibraryWindow = {
@@ -58,6 +64,7 @@ export const FragmentLibraryWindow = {
 		BLine,
 		FragmentLibraryItem,
 		HeadlineMd,
+		StockFragmentLibraryItem,
 		TextMd,
 		TextSm,
 		TextXs,
@@ -91,13 +98,34 @@ export const FragmentLibraryWindow = {
 			'hasMore',
 			'isLoading',
 			'errorCode',
+			'stockItems',
+			'isStockLoading',
+			'stockErrorCode',
 			'isEmpty',
 			'isSurfaceUnavailable',
 		]),
 		...mapState(diagramStore, ['insertingFragmentId', 'isWriteLocked']),
+		isBusy(): boolean
+		{
+			return this.isLoading || this.isStockLoading;
+		},
+		hasRows(): boolean
+		{
+			return this.stockItems.length > 0 || this.items.length > 0;
+		},
+		/**
+		 * The stock group comes first, so the rows of the employees wait for it under the skeleton: shown
+		 * before it, they would be pushed down under the cursor as it arrives. A page asked for with
+		 * "Show more" keeps the rows already read.
+		 */
 		isFirstPageLoading(): boolean
 		{
-			return this.isLoading && this.items.length === 0;
+			return this.isStockLoading || (this.isLoading && !this.hasRows);
+		},
+		// A single group needs no name of its own: the heading of the employees only parts them from the stock.
+		hasUserGroupHeader(): boolean
+		{
+			return this.stockItems.length > 0 && this.items.length > 0;
 		},
 		/**
 		 * The canvas refuses an insertion in every state the write lock covers, the overlay of a busy
@@ -109,7 +137,7 @@ export const FragmentLibraryWindow = {
 		},
 		errorMessage(): string
 		{
-			if (this.errorCode === null)
+			if (this.errorCode === null && this.stockErrorCode === null)
 			{
 				return '';
 			}
@@ -132,6 +160,7 @@ export const FragmentLibraryWindow = {
 		this.getDialog().setContent(this.$refs.content);
 		this.getDialog().show();
 		makeDialogDraggable(this.$refs.content);
+		void this.loadStock();
 		void this.loadFirstPage();
 	},
 	unmounted(): void
@@ -139,7 +168,7 @@ export const FragmentLibraryWindow = {
 		this.instance?.hide();
 	},
 	methods: {
-		...mapActions(useFragmentLibraryStore, ['loadFirstPage', 'loadMore']),
+		...mapActions(useFragmentLibraryStore, ['loadFirstPage', 'loadMore', 'loadStock']),
 		getDialog(): Dialog
 		{
 			if (!this.instance)
@@ -225,7 +254,7 @@ export const FragmentLibraryWindow = {
 			ref="content"
 			tabindex="-1"
 			class="bizprocdesigner-fragment-library"
-			:aria-busy="isLoading"
+			:aria-busy="isBusy"
 			data-testid="bizprocdesigner-fragment-library"
 		>
 			<div v-if="errorMessage" class="bizprocdesigner-fragment-library__error">
@@ -270,7 +299,7 @@ export const FragmentLibraryWindow = {
 				<TextMd align="center">{{ getMessage(MESSAGE_IDS.emptyText) }}</TextMd>
 			</div>
 			<table
-				v-else-if="items.length > 0"
+				v-else-if="hasRows"
 				class="bizprocdesigner-fragment-library__table"
 				data-testid="bizprocdesigner-fragment-library-table"
 			>
@@ -284,7 +313,35 @@ export const FragmentLibraryWindow = {
 						</th>
 					</tr>
 				</thead>
-				<tbody>
+				<tbody
+					v-if="stockItems.length > 0"
+					class="bizprocdesigner-fragment-library__group"
+					data-testid="bizprocdesigner-fragment-library-group-stock"
+				>
+					<tr class="bizprocdesigner-fragment-library__group-header">
+						<th scope="rowgroup" colspan="4">
+							<TextXs>{{ getMessage(MESSAGE_IDS.groupStock) }}</TextXs>
+						</th>
+					</tr>
+					<StockFragmentLibraryItem
+						v-for="item in stockItems"
+						:key="item.id"
+						:item="item"
+						:isInserting="insertingFragmentId === item.id"
+						:isInsertDisabled="isInsertDisabled"
+						@insert="$emit('insert', $event)"
+					/>
+				</tbody>
+				<tbody
+					v-if="items.length > 0"
+					class="bizprocdesigner-fragment-library__group"
+					data-testid="bizprocdesigner-fragment-library-group-user"
+				>
+					<tr v-if="hasUserGroupHeader" class="bizprocdesigner-fragment-library__group-header">
+						<th scope="rowgroup" colspan="4">
+							<TextXs>{{ getMessage(MESSAGE_IDS.groupUser) }}</TextXs>
+						</th>
+					</tr>
 					<FragmentLibraryItem
 						v-for="item in items"
 						:key="item.id"

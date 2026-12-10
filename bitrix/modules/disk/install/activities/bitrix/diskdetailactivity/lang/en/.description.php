@@ -8,3 +8,4 @@ $MESS["BPDD_DESCR_NAME2"] = "Get Drive file or folder details";
 $MESS["BPDD_DESCR_SIZE_BYTES"] = "Size, bytes";
 $MESS["BPDD_DESCR_SIZE_FORMATTED"] = "Size (formatted)";
 $MESS["BPDD_DESCR_TYPE"] = "Object type";
+$MESS['BPDD_NODE_DESCRIPTION'] = 'Retrieves file or folder information.';

@@ -1,7 +1,8 @@
-import { Tag } from 'main.core';
+import { Dom, Event, Loc, Tag } from 'main.core';
 import { EventEmitter } from 'main.core.events';
-import { Popup } from 'main.popup';
+import { Popup, PopupManager } from 'main.popup';
 import { BitrixVue } from 'ui.vue3';
+import { FocusNavigator } from 'ui.a11y';
 import {
 	TABLE_GROUP_POPUP_ID,
 	type Table,
@@ -40,6 +41,10 @@ export class TableGroupPopup
 		const store = Store.buildStore(buildState(appParams));
 		const app = BitrixVue.createApp(App);
 		app.use(store);
+		app.provide('escapeLock', {
+			lock: (): void => TableGroupPopup.lockEscape(),
+			unlock: (options: { byEscape?: boolean } = {}): void => TableGroupPopup.unlockEscape(options),
+		});
 
 		const container: HTMLElement = Tag.render`
 			<div class="biconnector-table-group --ui-context-content-light"></div>
@@ -50,6 +55,11 @@ export class TableGroupPopup
 			// The class reaches the content container of the popup: the application fills its height
 			// instead of the popup growing with the list.
 			className: POPUP_CLASS,
+			ariaLabel: Loc.getMessage('BI_TABLE_GROUP_POPUP_ARIA') ?? undefined,
+			focusTrap: {
+				initialFocus: (): HTMLElement | null => TableGroupPopup.focusOnOpen(container),
+			},
+			closeByEsc: true,
 			width: 800,
 			height: 560,
 			overlay: true,
@@ -71,7 +81,64 @@ export class TableGroupPopup
 			},
 		});
 
-		popup.show();
+		// Mounted first: the focus trap of a popup with no animation looks for the first control within show().
 		app.mount(container);
+		popup.show();
+	}
+
+	/**
+	 * The window opened by the pointer still shows where the focus has landed: the browser draws no
+	 * :focus-visible after a click, so the first control carries a mark of its own until it loses the focus.
+	 */
+	static focusOnOpen(container: HTMLElement): HTMLElement | null
+	{
+		const target: HTMLElement | null = FocusNavigator.getFirst(container);
+		if (!target)
+		{
+			return null;
+		}
+
+		Dom.attr(target, 'data-bic-initial-focus', 'true');
+		Event.bind(target, 'blur', () => Dom.attr(target, 'data-bic-initial-focus', null), { once: true });
+		target.focus({ preventScroll: true });
+
+		return target;
+	}
+
+	/**
+	 * Keeps the window open on Esc while a nested state of it, such as the editing of the name, owns the key.
+	 */
+	static lockEscape(): void
+	{
+		PopupManager.getPopupById(TABLE_GROUP_POPUP_ID)?.setClosingByEsc(false);
+	}
+
+	/**
+	 * The window closes on the keyup of Esc, so a nested state left by the keydown of Esc gives the key back
+	 * to the window only once that Esc is released.
+	 */
+	static unlockEscape({ byEscape = false }: { byEscape?: boolean } = {}): void
+	{
+		const unlock = (): void => {
+			PopupManager.getPopupById(TABLE_GROUP_POPUP_ID)?.setClosingByEsc(true);
+		};
+
+		if (!byEscape)
+		{
+			unlock();
+
+			return;
+		}
+
+		const onKeyUp = (event: KeyboardEvent): void => {
+			if (event.key !== 'Escape')
+			{
+				return;
+			}
+
+			Event.unbind(document, 'keyup', onKeyUp, true);
+			unlock();
+		};
+		Event.bind(document, 'keyup', onKeyUp, true);
 	}
 }

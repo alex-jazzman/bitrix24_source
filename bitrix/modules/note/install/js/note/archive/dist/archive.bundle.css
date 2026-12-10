@@ -4,15 +4,21 @@
 	min-height: 100%;
 }
 
+/* Full-width content column with shrinking gutters — one formula for the whole section,
+   see workspace.css. */
 .note-archive-page__body {
-	width: min(100%, 1000px);
-	margin: 0 auto;
-	padding: 24px 24px 48px;
+	padding: 24px clamp(16px, 6.25vw, 80px) 48px;
 	display: flex;
 	flex-direction: column;
 	gap: 24px;
 	flex: 1 1 auto;
 	min-width: 0;
+}
+
+/* Mobile keeps the gutter it had: the new formula is a desktop-layout change only. */
+html.note-mobile .note-archive-page__body {
+	padding-left: 24px;
+	padding-right: 24px;
 }
 
 
@@ -32,11 +38,32 @@
 	letter-spacing: -0.3px;
 }
 
-.note-archive-page-subtitle {
-	margin: 0;
-	font-size: 14px;
-	line-height: 1.45;
-	color: var(--ui-color-base-3);
+.note-archive-page-title-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.note-archive-page-title-icon {
+	display: inline-flex;
+	flex: 0 0 auto;
+}
+
+/* Explanation of the section moved from a subtitle into a tooltip on the "?", the same way as in
+   the recycle bin: it is a rule of the section, not a heading.
+
+   The "?" itself is the one of the design system — ui.hint draws it — and it stands in the line of
+   the heading, where `vertical-align: middle` aligns it by the x-height of the font: that is the
+   middle the eye reads in a word. Beside the heading, as an item of the row, it would be centred
+   by the box of the line instead — and would stand above the word. The selector carries the
+   heading to outrun `.ui-hint`, which lays the element out as a block. */
+.note-archive-page-title .note-archive-page-title-hint {
+	display: inline-flex;
+	align-items: center;
+	vertical-align: middle;
+	margin-left: 8px;
+	cursor: default;
 }
 
 .note-archive-page-empty-hint {
@@ -114,4 +141,10 @@
 	color: var(--ui-color-accent-soft-red-01, #f5535b);
 	font-size: 14px;
 	line-height: 1.5;
+}
+
+/* While cards are picked the bulk actions panel stands in the place of the heading (art director review of
+   task 722907). The heading keeps its room so the list does not move, and leaves the reading order. */
+.note-archive-page-heading--covered {
+	visibility: hidden;
 }

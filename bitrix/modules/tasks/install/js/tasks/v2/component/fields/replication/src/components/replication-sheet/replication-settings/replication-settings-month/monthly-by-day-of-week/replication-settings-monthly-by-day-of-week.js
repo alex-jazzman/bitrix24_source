@@ -65,12 +65,14 @@ export const ReplicationSettingsMonthlyByDayOfWeek = {
 				:modelValue="weekDayNumber"
 				:weekDay
 				:disabled
+				:ariaLabel="loc('TASKS_V2_REPLICATION_WEEK_NUMBER_ARIA')"
 				data-testid="tasks-replication-monthly-week-day-number-select"
 				@update:modelValue="$emit('update:weekDayNumber', $event)"
 			/>
 			<WeekDaySelect
 				:modelValue="weekDay"
 				:disabled
+				:ariaLabel="loc('TASKS_V2_REPLICATION_WEEK_DAY_ARIA')"
 				data-testid="tasks-replication-monthly-week-day-select"
 				@update:modelValue="$emit('update:weekDay', $event)"
 			/>

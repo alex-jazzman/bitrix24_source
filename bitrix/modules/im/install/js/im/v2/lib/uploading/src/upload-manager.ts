@@ -21,7 +21,12 @@ import {
 } from './validator/file-validator';
 
 import { FileStatus, type UploaderFile } from 'ui.uploader.core';
-import { type MultiUploadingResult, type ValueOf } from './types/uploading';
+import {
+	type MultiUploadingResult,
+	type SendBatchDiskEntry,
+	type SendBatchRegistration,
+	type ValueOf,
+} from './types/uploading';
 
 const MAX_PARALLEL_UPLOADS = 3;
 const BYTES_IN_MB = 1024 * 1024;
@@ -172,6 +177,7 @@ export class UploadManager
 	{
 		const { files, dialogId, messageId = null } = params;
 		const policy = resolveFileUploadPolicy(dialogId);
+		const uploadingId = Utils.text.getUuidV4();
 
 		const diskFiles: DiskFileRaw[] = Object.values(files ?? {});
 
@@ -194,7 +200,7 @@ export class UploadManager
 		if (sessionId === null)
 		{
 			return {
-				uploadingId: Utils.text.getUuidV4(),
+				uploadingId,
 				uploaderIds: [],
 				sourceFilesCount: diskFiles.length,
 				overLimitCount: 0,
@@ -208,9 +214,31 @@ export class UploadManager
 		this.#annotateDiskLoadErrors(uploaderFiles);
 
 		const setLevelErrors = errors.filter((error: ValidationError) => SET_LEVEL_ERROR_CODES.has(error.code));
+		if (messageId === null && Type.isArrayFilled(uploaderFiles))
+		{
+			// the holder skips files it ignores by name, so the accepted list and this one can differ
+			// in length: the disk id has to come from the file itself, never from a shared position
+			const diskEntries: SendBatchDiskEntry[] = uploaderFiles.map((file: UploaderFile) => {
+				const diskFileId: string = file.getCustomData('diskFileId');
+
+				return {
+					temporaryFileId: file.getId(),
+					realFileId: diskFileId.toString().slice(1),
+				};
+			});
+			const registration: SendBatchRegistration = {
+				id: uploadingId,
+				dialogId,
+				uploaderIds: [],
+				diskEntries,
+				holderUploaderIds: [sessionId],
+			};
+
+			this.#getUploadingService().registerSendBatch?.(registration);
+		}
 
 		return {
-			uploadingId: Utils.text.getUuidV4(),
+			uploadingId,
 			uploaderIds: Type.isArrayFilled(uploaderFiles) ? [sessionId] : [],
 			sourceFilesCount: diskFiles.length,
 			overLimitCount: annotated.length - withinLimit.length,
@@ -332,12 +360,26 @@ export class UploadManager
 			}
 		});
 
+		const uploadingId = Utils.text.getUuidV4();
+		if (Type.isArrayFilled(uploaderIds))
+		{
+			const registration: SendBatchRegistration = {
+				id: uploadingId,
+				dialogId,
+				uploaderIds,
+			};
+			this.#getUploadingService().registerSendBatch?.(registration);
+		}
+
+		const uploadAllComplete = Promise.all(uploadCompletePromises);
+		void uploadAllComplete.catch(() => {});
+
 		return {
-			uploadingId: Utils.text.getUuidV4(),
+			uploadingId,
 			uploaderIds,
 			sourceFilesCount: files.length,
 			loadAllComplete: Promise.all(loadCompletePromises),
-			uploadAllComplete: Promise.all(uploadCompletePromises),
+			uploadAllComplete,
 		};
 	}
 

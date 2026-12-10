@@ -2,8 +2,9 @@ import { ajax, Dom, Runtime, Tag, Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { Loader } from 'main.loader';
 import { Layout } from 'ui.sidepanel.layout';
-import type { CompanyEditorOptions } from './types';
-import { CompanyEditorMode } from './types';
+
+import { resolveCompanyTitle } from './company-title';
+import { CompanyEditorMode, type CompanyEditorOptions } from './types';
 
 const crmEditorSettings = Object.freeze({
 	params: {
@@ -31,6 +32,7 @@ export class CompanyEditor
 	#entityTypeId: number;
 	#companyId: ?number = null;
 	#showOnlyCompany: boolean;
+	#isCompanyNameAutofilled: boolean = false;
 
 	#options: CompanyEditorOptions;
 
@@ -59,7 +61,7 @@ export class CompanyEditor
 			cacheable: false,
 			contentCallback: () => {
 				return top.BX.Runtime.loadExtension('sign.v2.company-editor')
-					.then(({ CompanyEditor }) => new CompanyEditor(options).getLayout())
+					.then(({ CompanyEditor: CompanyEditorClass }) => new CompanyEditorClass(options).getLayout())
 				;
 			},
 			events: {
@@ -218,6 +220,7 @@ export class CompanyEditor
 			}), true);
 			// eslint-disable-next-line no-underscore-dangle
 			searchBox._searchInput.value = '';
+			this.#bindCompanyNameAutocomplete(searchBox);
 			// eslint-disable-next-line no-underscore-dangle
 			Dom.remove(searchBox._changeButton);
 
@@ -240,5 +243,37 @@ export class CompanyEditor
 			});
 			searchBox.loadEntityInfo(String(this.#companyId));
 		}
+	}
+
+	#bindCompanyNameAutocomplete(searchBox): void
+	{
+		// eslint-disable-next-line no-underscore-dangle
+		const searchInput = searchBox._searchInput;
+		Dom.bind(searchInput, 'input', () => {
+			this.#isCompanyNameAutofilled = false;
+		});
+
+		const requisiteField = searchBox.getClientEditorField('REQUISITES');
+		if (Type.isNil(requisiteField))
+		{
+			return;
+		}
+
+		EventEmitter.subscribe(requisiteField, 'onFinishAutocomplete', (event) => {
+			const { data: autocompleteData } = event.getData();
+			const resolution = resolveCompanyTitle(
+				searchInput.value,
+				autocompleteData,
+				this.#isCompanyNameAutofilled,
+			);
+			this.#isCompanyNameAutofilled = resolution.isAutofilled;
+			if (!resolution.shouldUpdate)
+			{
+				return;
+			}
+
+			searchInput.value = resolution.title;
+			searchBox.getEntity().setTitle(resolution.title);
+		});
 	}
 }

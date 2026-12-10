@@ -24,6 +24,21 @@ jn.define('im/messenger/lib/element/recent/item/chat/collab', (require, exports,
 	class CollabItem extends ChatItem
 	{
 		/**
+		 * @return {RecentMessage}
+		 */
+		getItemMessage()
+		{
+			const item = this.getModelItem();
+
+			if (Feature.isCollabPreviewSourceAvailable && this.isMessageFromAnotherChat(item.message))
+			{
+				return item.message;
+			}
+
+			return super.getItemMessage();
+		}
+
+		/**
 		 * @param {RecentModelState} modelItem
 		 * @param {object} options
 		 * @return RecentItem
@@ -47,6 +62,27 @@ jn.define('im/messenger/lib/element/recent/item/chat/collab', (require, exports,
 		}
 
 		/**
+		 * A message counts as another chat's only when its chat is known and differs from
+		 * the row chat. An unknown chat proves nothing: a message the client builds itself
+		 * while uploading a file carries no chatId, and treating it as foreign would wipe
+		 * the row text.
+		 * @param {?RecentMessage} message
+		 * @return {boolean}
+		 */
+		isMessageFromAnotherChat(message)
+		{
+			const sourceChatId = Number.parseInt(message?.chatId, 10);
+			const ownChatId = Number.parseInt(this.getDialogItem()?.chatId, 10);
+
+			if (!(sourceChatId > 0) || !(ownChatId > 0))
+			{
+				return false;
+			}
+
+			return sourceChatId !== ownChatId;
+		}
+
+		/**
 		 * @return {boolean}
 		 */
 		hasNestedSource()
@@ -57,24 +93,15 @@ jn.define('im/messenger/lib/element/recent/item/chat/collab', (require, exports,
 			}
 
 			const message = this.getItemMessage();
-			const dialog = this.getDialogItem();
-
-			if (!message || !dialog)
-			{
-				return false;
-			}
 
 			// The current user's own message is shown as a regular own message,
 			// without the nested-source name or avatar.
-			if (message.senderId === serviceLocator.get('core').getUserId())
+			if (message?.senderId === serviceLocator.get('core').getUserId())
 			{
 				return false;
 			}
 
-			const sourceChatId = Number.parseInt(message.chatId, 10);
-			const ownChatId = Number.parseInt(dialog.chatId, 10);
-
-			return sourceChatId > 0 && sourceChatId !== ownChatId;
+			return this.isMessageFromAnotherChat(message);
 		}
 
 		/**
@@ -253,8 +280,9 @@ jn.define('im/messenger/lib/element/recent/item/chat/collab', (require, exports,
 				return;
 			}
 
-			const ownColor = this.isMute ? Color.base5.toHex() : Color.accentMainPrimaryalt.toHex();
-			const childrenColor = this.isMute ? Color.base5.toHex() : Color.accentMainSuccess.toHex();
+			const isMuted = this.isMuted;
+			const ownColor = isMuted ? Color.base5.toHex() : Color.accentMainPrimaryalt.toHex();
+			const childrenColor = isMuted ? Color.base5.toHex() : Color.accentMainSuccess.toHex();
 
 			const colors = [];
 			if (hasOwnBadge)
@@ -290,7 +318,7 @@ jn.define('im/messenger/lib/element/recent/item/chat/collab', (require, exports,
 				: CounterValue.unread;
 
 			let postfix = '';
-			if (this.isMute)
+			if (this.isMuted)
 			{
 				postfix = CounterPostfix.muted;
 			}
@@ -366,7 +394,7 @@ jn.define('im/messenger/lib/element/recent/item/chat/collab', (require, exports,
 		 */
 		createLegacyCounterStyle()
 		{
-			if (this.isMute)
+			if (this.isMuted)
 			{
 				this.styles.counter.backgroundColor = Theme.colors.base5;
 

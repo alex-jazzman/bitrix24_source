@@ -1841,7 +1841,7 @@ export class Dialog extends EventEmitter
 			...popupOptions,
 		} as PopupOptions);
 
-		(this.popup as unknown as EventEmitter).subscribeFromOptions(userEvents ?? {});
+		this.popup.subscribeFromOptions(userEvents ?? {});
 
 		this.rendered = true;
 
@@ -2248,6 +2248,12 @@ export class Dialog extends EventEmitter
 	 */
 	handleTagSelectorInput(): void
 	{
+		// The input handler is debounced, so it can fire after the dialog has been destroyed.
+		if (this.destroyed)
+		{
+			return;
+		}
+
 		if (this.getTagSelectorMode() === TagSelectorMode.OUTSIDE && !this.isOpen())
 		{
 			this.show();

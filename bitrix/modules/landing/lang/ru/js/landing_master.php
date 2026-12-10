@@ -264,6 +264,7 @@ $MESS["LANDING_ACTION_ERROR__SITE_GET_LIST__KNOWLEDGE"] = "<strong>Не&nbsp;у�
 $MESS["LANDING_ACTION_ERROR__BLOCK_GET_LIST"] = "<strong>Не&nbsp;удалось получить список блоков</strong>, так как произошла внутренняя ошибка. Попробуйте обновить страницу и&nbsp;повторить действие. Если это не&nbsp;решит проблему&nbsp;&mdash; обратитесь в&nbsp;поддержку.";
 $MESS["LANDING_ACTION_ERROR__UPLOAD_FILE"] = "<strong>Не&nbsp;удалось загрузить изображение</strong>. Обновите страницу и&nbsp;попробуйте загрузить заново. Если это не&nbsp;решит проблему&nbsp;&mdash; обратитесь в&nbsp;поддержку.";
 $MESS["LANDING_ACTION_ERROR__UPLOAD_BAD_FORMAT"] = "<strong>Не&nbsp;удалось загрузить файл.</strong> Возможно, его формат не&nbsp;поддерживается.";
+$MESS["LANDING_ACTION_ERROR__BLOCK_INCOMPATIBLE_SITE_TYPE"] = "Этот блок нельзя вставить на страницу";
 $MESS["LANDING_ACTION_ERROR__UNKNOWN_ACTION"] = "<strong>Не&nbsp;удалось выполнить действие</strong>, так как произошла внутренняя ошибка. Попробуйте обновить страницу и&nbsp;повторить действие. Если это не&nbsp;решит проблему&nbsp;&mdash; обратитесь в&nbsp;поддержку.";
 $MESS["LANDING_ACTION_ERROR__BAD_IMAGE"] = "<strong>Не&nbsp;удалось загрузить изображение.</strong> <br>Возможно, изображение сейчас недоступно для загрузки. Попробуйте загрузить другое изображение.";
 $MESS["LANDING_FIELD_CATALOG_CONSTRUCTOR_PLACEHOLDER_TEXT"] = "Перетащите сюда блоки из&nbsp;которых будет состоять каталог";

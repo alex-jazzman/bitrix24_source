@@ -17,6 +17,7 @@ declare type MessengerCoreRepository = {
 	queue: QueueRepository,
 	smile: SmileRepository,
 	pinMessage: PinMessageRepository,
+	personalPinMessage: PersonalPinMessageRepository,
 	copilot?: CopilotRepository,
 	draft?: DraftRepository,
 	comment: CommentRepository,
@@ -26,4 +27,5 @@ declare type MessengerCoreRepository = {
 	sticker: StickerRepository,
 	counter: CounterRepository,
 	folder: FolderRepository,
+	folderPin: FolderPinRepository,
 }

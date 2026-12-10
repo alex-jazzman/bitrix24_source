@@ -247,19 +247,6 @@
 					notRequireChanges: true,
 				},
 				{
-					// Knowledge base (note module) deep links open inside the app via /mobile/note,
-					// carrying the sub-path in the entryPath parameter (same server contract as the
-					// in-app-url note route). Needed for the WebView feed where in-app-url is not used.
-					exp: /^(?:https?:\/\/[^/?#]+)?\/note(\/[^?#]*)?(\?[^#]*)?(?:#.*)?$/i,
-					replace: '/mobile/note/?entryPath=$1$2',
-					useNewStyle: true,
-					params: {
-						titleParams: {
-							text: BX.message('MOBILE_NOTE_KB_TITLE'),
-						},
-					},
-				},
-				{
 					exp: /\/bitrix\/components\/bitrix\/voting\.attached\.result\/slider\.php\?signedattachid=(\d+\.\w+)/gi,
 					replace: '/bitrix/components/bitrix/voting.attached.result/slider.php?signedAttachId=$1',
 				},
@@ -520,6 +507,27 @@
 						);
 					},
 				},
+				{
+					resolveFunction: BX.MobileTools.noteEntryPathFromUrl,
+					openFunction(data) {
+						// eslint-disable-next-line no-undef
+						BXMobileApp.Events.postToComponent('note:kb:open', [data], 'background');
+					},
+				},
+				{
+					resolveFunction: BX.MobileTools.reportFromWorkReportUrl,
+					openFunction(data) {
+						// eslint-disable-next-line no-undef
+						BXMobileApp.Events.postToComponent('timemanbackground::report::open', [data], 'background');
+					},
+				},
+				{
+					resolveFunction: BX.MobileTools.officesFromStaffTrackUrl,
+					openFunction(data) {
+						// eslint-disable-next-line no-undef
+						BXMobileApp.Events.postToComponent('stafftrack::offices::open', [data], 'background');
+					},
+				},
 			];
 
 			resolveList.push(
@@ -746,6 +754,53 @@
 				}
 			}
 		},
+		reportFromWorkReportUrl(url)
+		{
+			if (!url)
+			{
+				return null;
+			}
+
+			let address = null;
+
+			try
+			{
+				address = new URL(url, window.location.origin);
+			}
+			catch
+			{
+				return null;
+			}
+
+			// the whole path is compared, so the page of another portal is left to open as the page it is;
+			// the path itself is the default of the timeman option WORK_REPORT_PATH, the only value known here
+			const isWorkReportPage = address.origin === window.location.origin
+				&& address.pathname.toLowerCase() === '/timeman/work_report.php';
+
+			if (!isWorkReportPage)
+			{
+				return null;
+			}
+
+			// both ids live in the hash fragment only, the url carries no query string
+			const hash = address.hash.slice(1);
+			const readId = (name) => {
+				const matched = hash.match(new RegExp(`(?:^|&)${name}=(\\d+)(?:&|$)`));
+
+				return matched ? parseInt(matched[1], 10) : 0;
+			};
+
+			const reportId = readId('report');
+			const userId = readId('user_id');
+
+			if (reportId <= 0 || userId <= 0)
+			{
+				return null;
+			}
+
+			// the address travels with the ids: the app opens this page when it cannot show the card itself
+			return { reportId, userId, url: address.href };
+		},
 		callIdFromUrl(url)
 		{
 			var regs = [
@@ -798,6 +853,62 @@
 			}
 
 			return null;
+		},
+		// Knowledge base (note module) link: the sub-path inside the base, query and hash kept as they
+		// were written. The opener sends it to the background component, which is the only place that
+		// knows the version of the shell; the address itself is never rewritten to a page any more.
+		noteEntryPathFromUrl(url)
+		{
+			if (!BX.type.isString(url))
+			{
+				return null;
+			}
+
+			const result = url.match(/^(?:https?:\/\/([^/?#]+))?\/note(\/[^?#]*)?(\?[^#]*)?(#.*)?$/i);
+			if (!result)
+			{
+				return null;
+			}
+
+			// A /note path written on a foreign host is not a link of this base: taken for one, it would
+			// open the document of that number here, and the address of the link would say one place
+			// while the app went to another. A relative link has no host and is ours by definition.
+			const host = (result[1] || '').toLowerCase();
+			if (host !== '' && host !== String(location.host).toLowerCase())
+			{
+				return null;
+			}
+
+			const path = (result[2] && result[2] !== '/') ? result[2] : '';
+
+			// An empty entry path means the home of the base, so the answer is an object: the resolve
+			// loop reads the answer itself as the sign of a match and would walk past an empty string.
+			return { entryPath: `${path}${result[3] || ''}${result[4] || ''}` };
+		},
+		officesFromStaffTrackUrl(url)
+		{
+			if (BX.message('stafftrack_offices_in_app') !== 'Y' || !BX.type.isString(url) || url === '')
+			{
+				return null;
+			}
+
+			let address = null;
+
+			try
+			{
+				address = new URL(url, window.location.origin);
+			}
+			catch
+			{
+				return null;
+			}
+
+			if (address.origin !== window.location.origin || !/\/stafftrack\/offices\/$/i.test(address.pathname))
+			{
+				return null;
+			}
+
+			return { url: address.href };
 		},
 		memberIdFromSignDocumentUrl(url)
 		{

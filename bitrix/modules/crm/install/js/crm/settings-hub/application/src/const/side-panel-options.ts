@@ -12,6 +12,7 @@ export const sidePanelOptionsByNavigationId: Readonly<Record<string, SidePanelLi
 	'product-properties': { cacheable: false, allowChangeHistory: false },
 	'mail-sendsave': { cacheable: false, allowChangeHistory: false },
 	'sms-marketplace': { cacheable: false, customLeftBoundary: 0 },
+	'sms-integrations': { width: 920, cacheable: false },
 	'document-numerators': { cacheable: false, allowChangeHistory: false },
 	'smart-invoice-numerator': { width: 480 },
 	'legacy-invoice-numerator': { width: 480 },

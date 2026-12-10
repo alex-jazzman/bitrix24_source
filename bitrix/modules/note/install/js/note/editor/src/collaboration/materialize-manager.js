@@ -1,6 +1,4 @@
-import { EventEmitter, BaseEvent } from 'main.core.events';
-import { NoteEvent } from 'note.sidebar';
-import { DocumentService } from '../application/document-service';
+import { getDocumentService } from '../application/document-service';
 
 // Non-destructive sibling of CompactManager: it ships the current markdown + uptoId so the server
 // can refresh CONTENT_UPDATED_AT, but never touches the patch journal or the yjsState snapshot.
@@ -9,21 +7,14 @@ import { DocumentService } from '../application/document-service';
 export class MaterializeManager
 {
 	#documentId: number;
-	#getCollectionId: (() => number) | null;
 	#lastMaterializedHash: string | null;
 	#lastMaterializedUpto: number;
 	#inFlightKey: string | null;
 	#inFlight: Promise<void> | null;
 
-	constructor(
-		{ documentId, getCollectionId = null }: {
-			documentId: number,
-			getCollectionId?: (() => number) | null,
-		},
-	)
+	constructor({ documentId }: { documentId: number })
 	{
 		this.#documentId = documentId;
-		this.#getCollectionId = typeof getCollectionId === 'function' ? getCollectionId : null;
 		this.#lastMaterializedHash = null;
 		this.#lastMaterializedUpto = 0;
 		this.#inFlightKey = null;
@@ -78,13 +69,13 @@ export class MaterializeManager
 	{
 		try
 		{
-			const response = await DocumentService.materialize({
+			const response = await getDocumentService().materialize({
 				documentId: this.#documentId,
 				markdown,
 				uptoId,
 			});
 
-			const data = response?.data;
+			const data = response;
 			if (data?.locked)
 			{
 				return; // someone else holds the compact lock — skip this tick, retry on the next trigger
@@ -96,37 +87,17 @@ export class MaterializeManager
 			const applied = data?.applied ?? Boolean(data?.success);
 			// Sends with different keys do not join, so two can be in flight at once and their answers can
 			// come back in the other order. The cursor check keeps the later answer from rolling the
-			// watermark back and from publishing a preview of text that is already superseded.
+			// watermark back.
 			if (applied && uptoId >= this.#lastMaterializedUpto)
 			{
 				this.#lastMaterializedHash = hash;
 				this.#lastMaterializedUpto = uptoId;
-				this.#emitExcerpt(data?.excerpt);
 			}
 		}
 		catch
 		{
 			// Materialize errors are non-fatal — the next trigger or compaction carries the text.
 		}
-	}
-
-	// Emitted from the manager rather than the provider: the last materialize of a document is fired off
-	// while the provider is being torn down, so by the time the answer arrives there is no provider left
-	// to ask. An empty string is a valid preview of an emptied document and must travel too.
-	#emitExcerpt(excerpt: mixed): void
-	{
-		if (typeof excerpt !== 'string')
-		{
-			return; // a server on the previous contract answers without a preview
-		}
-
-		EventEmitter.emit(NoteEvent.DOCUMENT_EXCERPT_CHANGED, new BaseEvent({
-			data: {
-				documentId: this.#documentId,
-				collectionId: this.#getCollectionId === null ? 0 : Number(this.#getCollectionId()) || 0,
-				excerpt,
-			},
-		}));
 	}
 
 	// Cheap, non-cryptographic hash (djb2 over char codes, prefixed with length). Only needs to

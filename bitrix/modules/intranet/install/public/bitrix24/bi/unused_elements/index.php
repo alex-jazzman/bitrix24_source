@@ -32,6 +32,7 @@ else
 					'source' => 'bi/source/',
 					'statistics' => 'bi/statistics/',
 					'unused_elements' => 'bi/unused_elements/',
+					'row_rules' => 'bi/rls/',
 				],
 			],
 			'USE_UI_TOOLBAR' => 'Y',

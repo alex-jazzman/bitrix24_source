@@ -1,8 +1,15 @@
 <?php
+
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 {
 	die();
 }
+
+use Bitrix\AiAssistant\Config\Feature;
+use Bitrix\Main\Loader;
+
+$isBitrixGptV2Available = Loader::includeModule('aiassistant')
+	&& Feature::getInstance()->isBitrixGptV2Available('bitrixgpt_v2_available', 'im');
 
 return [
 	'js' => './dist/report-drawer.bundle.js',
@@ -41,4 +48,7 @@ return [
 		'ui.vue3.mixins.loc-mixin',
 	],
 	'skip_core' => false,
+	'settings' => [
+		'isBitrixGptV2Available' => $isBitrixGptV2Available,
+	],
 ];

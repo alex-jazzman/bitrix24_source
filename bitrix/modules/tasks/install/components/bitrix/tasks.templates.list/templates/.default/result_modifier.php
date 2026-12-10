@@ -384,7 +384,12 @@ function prepareTaskRowUserBaloonHtml($arParams)
 	}
 
 	$users = Util\User::getData(array($arParams['USER_ID']));
-	$user = $users[$arParams['USER_ID']];
+	$user = $users[$arParams['USER_ID']] ?? null;
+
+	if (empty($user))
+	{
+		return Loc::getMessage('TASKS_TEMPLATES_NO');
+	}
 
 	$user['AVATAR'] = \Bitrix\Tasks\UI::getAvatar($user['PERSONAL_PHOTO'], 100, 100);
 	$user['IS_EXTERNAL'] = Util\User::isExternalUser($user['ID']);
@@ -576,6 +581,7 @@ if (!function_exists('prepareTaskTemplateroupActions'))
 					'ITEMS' => array(
 						[
 							"TYPE" => \Bitrix\Main\Grid\Panel\Types::BUTTON,
+							"ID" => "tasks-templates-bulk-delete",
 							"TEXT" => Loc::getMessage("TASKS_TEMPLATE_LIST_GROUP_ACTION_REMOVE"),
 							"VALUE" => "start_call_list",
 							"ONCHANGE" => array(
@@ -584,6 +590,11 @@ if (!function_exists('prepareTaskTemplateroupActions'))
 									"DATA" => array(array('JS' => "BX.Tasks.Component.TasksTemplatesList.getInstance().deleteSelected();"))
 								)
 							)
+						],
+						[
+							'TYPE' => \Bitrix\Main\Grid\Panel\Types::CUSTOM,
+							'VALUE' => '<input type="hidden" data-role="tasks-templates-list-context" value="'
+								. htmlspecialcharsbx($arResult['SIGNED_LIST_CONTEXT'] ?? '') . '">',
 						],
 						$snippet->getForAllCheckbox()
 					)
@@ -656,7 +667,7 @@ if (!empty($arResult['GRID']['DATA']))
 		$rowItem = array(
 			"id" => $row["ID"],
 			'has_child' => isset($row['CHILDS_COUNT']) && $row['CHILDS_COUNT'] > 0 && !$arResult['IS_SEARCH_MODE'],
-			'parent_id' => \Bitrix\Main\Grid\Context::isInternalRequest() ? $row['BASE_TEMPLATE_ID'] : 0,
+			'parent_id' => (\Bitrix\Main\Grid\Context::isInternalRequest() && !$arResult['IS_SEARCH_MODE']) ? $row['BASE_TEMPLATE_ID'] : 0,
 			"parent_group_id" => $row["GROUP_ID"],
 			'actions' => prepareTaskRowActions($row, $arParams, $arResult),
 			'attrs' => array(

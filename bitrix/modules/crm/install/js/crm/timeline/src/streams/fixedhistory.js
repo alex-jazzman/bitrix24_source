@@ -1,11 +1,16 @@
 import History from "./history";
+import { EventEmitter } from 'main.core.events';
 import {Item} from 'crm.timeline.item';
 import CompatibleItem from "../items/compatible-item";
 import {StreamType} from 'crm.timeline.item';
 
+export const PINNED_ITEMS_COUNT_CHANGE_EVENT = 'BX.Crm.Timeline:onPinnedItemsCountChange';
+
 /** @memberof BX.Crm.Timeline.Streams */
 export default class FixedHistory extends History
 {
+	#lastEmittedCount: ?number = null;
+
 	constructor()
 	{
 		super();
@@ -61,6 +66,27 @@ export default class FixedHistory extends History
 		this.refreshLayout();
 
 		this._manager.processHistoryLayoutChange();
+		this.#emitPinnedItemsCountChange();
+	}
+
+	#emitPinnedItemsCountChange(): void
+	{
+		const count = this.getItems().length;
+		if (this.#lastEmittedCount === count)
+		{
+			return;
+		}
+
+		this.#lastEmittedCount = count;
+		const manager = this.getSetting('manager');
+		EventEmitter.emit(
+			PINNED_ITEMS_COUNT_CHANGE_EVENT,
+			{
+				ownerTypeId: manager.getOwnerTypeId(),
+				ownerId: manager.getOwnerId(),
+				count,
+			},
+		);
 	}
 
 	refreshLayout()
@@ -111,6 +137,35 @@ export default class FixedHistory extends History
 		).load(BX.delegate(this.onItemsLoad, this));
 	}
 
+	bulkCreateItems(itemData): void
+	{
+		this.createAnchor();
+
+		for (const data of itemData)
+		{
+			const itemId = BX.prop.getInteger(data, 'id', BX.prop.getInteger(data, 'ID', 0));
+			if (itemId <= 0 || this.findItemById(itemId) !== null)
+			{
+				continue;
+			}
+
+			const item = this.createItem(data);
+			if (!item)
+			{
+				continue;
+			}
+
+			if (item instanceof CompatibleItem)
+			{
+				item._isFixed = true;
+			}
+			this._items.push(item);
+			item.layout();
+		}
+
+		this.#emitPinnedItemsCountChange();
+	}
+
 	addItem(item: Item, index): void
 	{
 		super.addItem(item, index);
@@ -119,6 +174,14 @@ export default class FixedHistory extends History
 		{
 			item._isFixed = true;
 		}
+
+		this.#emitPinnedItemsCountChange();
+	}
+
+	setItems(items: Array): void
+	{
+		super.setItems(items);
+		this.#emitPinnedItemsCountChange();
 	}
 
 	getItemClassName()

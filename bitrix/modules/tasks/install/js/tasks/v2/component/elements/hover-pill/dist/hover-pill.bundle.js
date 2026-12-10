@@ -72,6 +72,10 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			settingsAriaLabel: {
 				type: String,
 				default: ''
+			},
+			triggerTestId: {
+				type: String,
+				default: ''
 			}
 		},
 		emits: ['clear', 'settings'],
@@ -102,6 +106,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			}
 		},
 		methods: {
+			getTriggerElement() {
+				return this.$refs.content;
+			},
 			handleContentKeyDown(event) {
 				if (!this.isTrigger || event.key !== 'Enter' && event.key !== ' ') {
 					return;
@@ -135,6 +142,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				:aria-label="ariaLabel || null"
 				:aria-haspopup="ariaHaspopup || null"
 				:aria-expanded="ariaExpanded"
+				:data-testid="triggerTestId || null"
 				@keydown="handleContentKeyDown"
 			>
 				<slot/>
@@ -144,6 +152,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				type="button"
 				class="b24-hover-pill-remover"
 				:aria-label="clearLabel"
+				:title="clearLabel"
+				data-testid="tasks-hover-pill-clear"
 				@click.stop="handleClear"
 			>
 				<BIcon :name="Outline.CROSS_L" aria-hidden="true"/>
@@ -153,6 +163,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				type="button"
 				class="b24-hover-pill-remover"
 				:aria-label="settingsLabel"
+				:title="settingsLabel"
 				@click.stop="$emit('settings')"
 			>
 				<BIcon :name="Outline.FILTER_2_LINES" aria-hidden="true"/>

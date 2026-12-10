@@ -154,6 +154,9 @@
 		this.duration.nodeText = Helper.getNode('duration-text', this.duration.node);
 
 		this.counter = Helper.getNode('counter', this.context);
+		this.counterApprox = Helper.getNode('counter-approx', this.context);
+		this.hintExact = Helper.getNode('hint-exact', this.context);
+		this.hintApprox = Helper.getNode('hint-approx', this.context);
 		this.excludeAddButton = Helper.getNode('exclude-add-button', this.context);
 		this.excludeRemoveButton = Helper.getNode('exclude-remove-button', this.context);
 		this.excludeContainer = Helper.getNode('exclude-container', this.context);
@@ -229,6 +232,7 @@
 		paramsExclude.include = false;
 		paramsExclude.id = 'segment-exclude';
 		this.selectorExclude = new Selector(paramsExclude);
+		BX.addCustomEvent(this.selectorExclude, 'change-count', this.calculate.bind(this));
 	};
 	Manager.prototype.calculate = function ()
 	{
@@ -245,6 +249,14 @@
 				return a + b;
 			}, 0);
 		Helper.animate.numbers(this.counter, count);
+		this.showApproximateCount();
+	};
+	Manager.prototype.showApproximateCount = function ()
+	{
+		// the sum of segment counters is not deduplicated, unlike the exact count of a saved letter
+		Helper.display.change(this.counterApprox, true, true);
+		Helper.display.change(this.hintExact, false, true);
+		Helper.display.change(this.hintApprox, true, true);
 	};
 	Manager.prototype.calculateDuration = function ()
 	{

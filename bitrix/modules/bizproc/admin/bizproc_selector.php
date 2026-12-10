@@ -294,7 +294,7 @@ function BPSHideShow(id)
 	</tr>
 	<tr>
 		<td>
-			<a href="javascript:void(0)" onclick="BPSHideShow('BPSId4')"><b><?echo GetMessage("BP_SEL_ADDIT")?></b></a>
+			<a href="javascript:void(0)" onclick="BPSHideShow('BPSId4')"><b><?echo GetMessage("BP_SEL_ACTIVITY_RESULTS")?></b></a>
 		</td>
 	</tr>
 	<tr id="BPSId4" style="display:none">

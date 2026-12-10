@@ -5,7 +5,10 @@ return [
 		'loc',
 		'apptheme',
 		'assets/common',
-		'assets/icons',
+		// resolved through crm:mobile-core-fallback: assets/icons/disk on a newer mobile core,
+		// assets/icons on an older one
+		'assets/icons', // @keep
+		'assets/icons/disk', // @keep
 		'layout/ui/audio-player',
 		'layout/ui/file/selector',
 		'utils/url',
@@ -15,5 +18,6 @@ return [
 		'ui-system/blocks/icon',
 		'crm:timeline/item/ui/body/blocks/base',
 		'crm:timeline/services/file-selector-configs',
+		'crm:mobile-core-fallback',
 	],
 ];

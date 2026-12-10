@@ -23,6 +23,7 @@ $MESS["CAT_DOC_DELETE"] = "Delete document";
 $MESS["CAT_DOC_DELETE_CONFIRM"] = "Are you sure you want to delete this document?";
 $MESS["CAT_DOC_DOC_NUMBER"] = "Inventory document #";
 $MESS["CAT_DOC_EDIT"] = "Edit";
+$MESS['CAT_DOC_GROUP_ERR_ACCESS'] = 'Document #ID# was not found or is not available for this action.';
 $MESS["CAT_DOC_GROUP_ERR_CANCEL"] = "Transaction for the document #ID# is not performed yet";
 $MESS["CAT_DOC_GROUP_ERR_CONDUCT"] = "Transaction for the document #ID# is already performed ";
 $MESS["CAT_DOC_GROUP_ERR_DELETE"] = "Document #ID# cannot be deleted";

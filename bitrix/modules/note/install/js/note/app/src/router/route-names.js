@@ -5,3 +5,4 @@ export const ROUTE_NAME_ARCHIVE = 'archive';
 export const ROUTE_NAME_RECYCLE_BIN = 'recyclebin';
 export const ROUTE_NAME_DOCUMENT = 'document';
 export const ROUTE_NAME_WORKSPACE = 'workspace';
+export const ROUTE_NAME_TREE = 'tree';

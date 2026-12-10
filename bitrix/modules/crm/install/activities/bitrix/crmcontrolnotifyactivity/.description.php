@@ -66,3 +66,18 @@ if (version_compare(\Bitrix\Main\ModuleManager::getVersion('bizproc'), '26.100.0
 
 	$arActivityDescription = $activityDescription->toArray();
 }
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [
+		[
+			'id' => 'recipient_users',
+			'path' => ['ToUsers'],
+			'field' => 'ToUsers',
+			'emptyValue' => [],
+		],
+	],
+	'safeValues' => [
+		['path' => ['ToHead'], 'value' => 'N'],
+	],
+	'defaultMode' => 'skip',
+];

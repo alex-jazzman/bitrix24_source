@@ -4,4 +4,5 @@ export const TaskStatus = Object.freeze({
 	Completed: 'completed',
 	SupposedlyCompleted: 'supposedly_completed',
 	Deferred: 'deferred',
+	Declined: 'declined',
 });

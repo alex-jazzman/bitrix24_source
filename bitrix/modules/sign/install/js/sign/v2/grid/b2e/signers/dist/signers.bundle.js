@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Sign = this.BX.Sign || {};
 this.BX.Sign.V2 = this.BX.Sign.V2 || {};
 this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
-(function (exports, main_core, ui_avatar, ui_dialogs_messagebox, sign_v2_api, ui_buttons, ui_notification, main_popup) {
+(function (exports, main_core, ui_a11y, ui_avatar, ui_dialogs_messagebox, sign_v2_api, ui_buttons, ui_notification, main_popup) {
 	'use strict';
 
 	const TestId = Object.freeze({
@@ -319,6 +319,32 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 		openTemplateSend(url) {
 			this.#openSidePanel(url, TEMPLATE_SEND_PANEL_WIDTH);
 		}
+
+		/**
+		 * Hands the documents of a template out to the employees of a group, filled in and without a
+		 * signing. The popup comes with the extension of the feature and is loaded at the moment of the
+		 * action: the screen of the groups must not carry Vue and the selectors it brings along.
+		 */
+		async openHandOut(listId) {
+			try {
+				const {
+					openHandOutPopup
+				} = await BX.Runtime.loadExtension('sign.v2.b2e.hand-out');
+				if (!main_core.Type.isFunction(openHandOutPopup)) {
+					throw new TypeError('The popup of handing documents out is not available');
+				}
+				await openHandOutPopup({
+					signersListId: listId
+				});
+			} catch {
+				const message = main_core.Loc.getMessage('SIGN_SIGNERS_GRID_HAND_OUT_HINT_FAIL');
+				window.top.BX.UI.Notification.Center.notify({
+					content: message
+				});
+				// the balloon of the notification carries no live region, so the failure is spoken separately
+				ui_a11y.LiveAnnouncer.announce(message, 'assertive');
+			}
+		}
 		#openSidePanel(url, width) {
 			BX.SidePanel.Instance.open(url, {
 				width,
@@ -583,5 +609,5 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 
 	exports.Signers = Signers;
 
-})(this.BX.Sign.V2.Grid.B2e = this.BX.Sign.V2.Grid.B2e || {}, BX, BX.UI, BX.UI.Dialogs, BX.Sign.V2, BX.UI, BX.UI.Notification, BX.Main);
+})(this.BX.Sign.V2.Grid.B2e = this.BX.Sign.V2.Grid.B2e || {}, BX, BX.UI.Accessibility, BX.UI, BX.UI.Dialogs, BX.Sign.V2, BX.UI, BX.UI.Notification, BX.Main);
 //# sourceMappingURL=signers.bundle.js.map

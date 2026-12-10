@@ -16,7 +16,7 @@ import {
 } from 'ui.lexical.core';
 
 import { TRANSPARENT_GIF_SRC } from '../../constants';
-import { validateImageUrl } from '../../helpers/validate-image-url';
+import { validateImageUrl } from 'ui.bbcode.parser';
 import { type DecoratorOptions } from '../../types/decorator-options';
 import { ImageComponent } from './image-component';
 

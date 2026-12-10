@@ -1,15 +1,15 @@
-import { ActivityProvider } from 'crm.ai.call';
-import { Router } from 'crm.router';
-import { Event, Runtime, Type } from 'main.core';
+import 'crm_common';
+import { Dom, Event, Runtime, Type } from 'main.core';
 import { type BaseEvent, EventEmitter } from 'main.core.events';
 import { ButtonState } from 'ui.buttons';
-
 import 'ui.feedback.form';
+
+import { ActivityProvider } from 'crm.ai.call';
+import { Router } from 'crm.router';
+
 import type ConfigurableItem from '../configurable-item';
-import type { CopilotConfig } from './ai/copilot-base';
-import { CopilotBase } from './ai/copilot-base';
-import type { ActionParams } from './base';
-import 'crm_common';
+import { CopilotBase, type CopilotConfig } from './ai/copilot-base';
+import { type ActionParams } from './base';
 
 const COPILOT_BUTTON_NUMBER_OF_MANUAL_STARTS_WITH_BOOST_LIMIT = 5;
 
@@ -30,7 +30,26 @@ export class Call extends CopilotBase
 
 	onAfterItemLayout(item: ConfigurableItem, options): void
 	{
+		this.#markCallClient(item);
 		this.#emitCallScoringV2TourEvent(item);
+	}
+
+	onAfterItemRefreshLayout(item: ConfigurableItem): void
+	{
+		super.onAfterItemRefreshLayout(item);
+		void item.getLayoutComponent()?.$nextTick(() => {
+			this.#markCallClient(item);
+		});
+	}
+
+	#markCallClient(item: ConfigurableItem): void
+	{
+		const clientContact = item.getWrapper()?.querySelector('[data-id="clientContact"]');
+		const clientValue = clientContact?.closest('.crm-timeline__card-container_info-value');
+		if (Type.isElementNode(clientValue))
+		{
+			Dom.addClass(clientValue, 'crm-timeline__call-client');
+		}
 	}
 
 	onBeforeItemClearLayout(item: ConfigurableItem): void
@@ -344,8 +363,13 @@ export class Call extends CopilotBase
 		}
 
 		void Router.Instance.openAiReportDrawerOrLegacy(
-			'transcript',
-			payload,
+			'call-assessment',
+			{
+				activityId: payload.activityId,
+				ownerTypeId: payload.ownerTypeId,
+				ownerId: payload.ownerId,
+				targetBlock: 'transcription',
+			},
 			() => this.#openLegacyTranscriptResult(payload),
 		);
 	}
@@ -368,14 +392,18 @@ export class Call extends CopilotBase
 	#showCopilotSummary(item: ConfigurableItem, actionData: Object): void
 	{
 		void Router.Instance.openAiReportDrawerOrLegacy(
-			'summary-history',
-			actionData,
+			'call-assessment',
+			{
+				activityId: actionData.activityId,
+				ownerTypeId: actionData.ownerTypeId,
+				ownerId: actionData.ownerId,
+				targetBlock: 'summary',
+			},
 			() => this.openCopilotSummaryPopup(actionData, ActivityProvider.call),
 		);
 	}
 	// endregion
 
-	// eslint-disable-next-line sonarjs/cognitive-complexity
 	#showCopilotWelcomeTour(item: ConfigurableItem): void
 	{
 		if (!item)

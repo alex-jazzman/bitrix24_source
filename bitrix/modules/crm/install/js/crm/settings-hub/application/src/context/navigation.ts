@@ -1,4 +1,4 @@
-import { inject, type InjectionKey } from 'ui.vue3';
+import { inject, shallowRef, type InjectionKey } from 'ui.vue3';
 
 import {
 	type NavigationTarget,
@@ -7,16 +7,23 @@ import {
 
 export type NavigationContext = Readonly<{
 	get: (navigationId: string) => NavigationTarget | null,
+	replaceTargets: (navigation: NavigationTargets) => void,
 }>;
 
 export const navigationContextKey: InjectionKey<NavigationContext> = Symbol('crm-settings-hub-navigation');
 
 export function createNavigationContext(navigation: NavigationTargets): NavigationContext
 {
+	const targets = shallowRef(navigation);
+
 	return {
 		get(navigationId: string): NavigationTarget | null
 		{
-			return Object.hasOwn(navigation, navigationId) ? navigation[navigationId] : null;
+			return Object.hasOwn(targets.value, navigationId) ? targets.value[navigationId] : null;
+		},
+		replaceTargets(nextNavigation: NavigationTargets): void
+		{
+			targets.value = nextNavigation;
 		},
 	};
 }

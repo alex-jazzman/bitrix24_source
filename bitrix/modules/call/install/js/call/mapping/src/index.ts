@@ -1,4 +1,3 @@
-export { toControllerAction } from './toolbar-buttons';
 export {
 	ViewEvent,
 	ViewLayout,

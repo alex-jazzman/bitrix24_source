@@ -1,7 +1,7 @@
 import { Extension, mergeAttributes, Node, wrappingInputRule } from '@tiptap/core';
 import { sharedMarked } from './shared-marked';
 import { splitInlineAssets } from './attachments/enriched-asset-parser';
-import { findCalloutStart, parseCalloutBlock } from './callout-parser';
+import { findCalloutStart, parseCalloutBlock, rememberCalloutRun } from './callout-parser';
 import { CALLOUT_INPUT_REGEX, resolveCalloutInputType, matchCalloutEnterType, hasCalloutAncestor } from './callout-input-rule';
 
 const CALLOUT_ICON_CLASS = {
@@ -120,9 +120,10 @@ export const Callout = Node.create({
 		{
 			return findCalloutStart(src);
 		},
-		tokenize(src: string): Object | void
+		tokenize(src: string, tokens: Array<Object>): Object | void
 		{
-			const parsed = parseCalloutBlock(src);
+			rememberCalloutRun(src, tokens);
+			const parsed = parseCalloutBlock(src, tokens);
 			if (!parsed)
 			{
 				return undefined;

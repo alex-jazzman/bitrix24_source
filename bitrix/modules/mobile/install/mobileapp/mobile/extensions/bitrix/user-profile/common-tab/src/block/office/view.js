@@ -17,6 +17,8 @@ jn.define('user-profile/common-tab/src/block/office/view', (require, exports, mo
 		PLATE: 'office-card-plate',
 		PLATE_TITLE: 'office-card-plate-title',
 		PRESENCE: 'office-card-presence',
+		ADDRESS: 'office-card-address',
+		WORKING_HOURS: 'office-card-working-hours',
 	};
 
 	const PresenceStatus = {
@@ -62,12 +64,32 @@ jn.define('user-profile/common-tab/src/block/office/view', (require, exports, mo
 	};
 
 	/**
+	 * @param {{ from?: string, to?: string }|null} [workingHours]
+	 * @returns {string}
+	 */
+	const getWorkingHoursText = (workingHours) => {
+		if (!Type.isStringFilled(workingHours?.from) || !Type.isStringFilled(workingHours?.to))
+		{
+			return '';
+		}
+
+		const text = Loc.getMessage('M_PROFILE_OFFICE_WORKING_HOURS', {
+			'#FROM#': workingHours.from,
+			'#TO#': workingHours.to,
+		});
+
+		return Type.isStringFilled(text) ? text : '';
+	};
+
+	/**
 	 * @typedef {Object} OfficeSlice
 	 * @property {string} [status]
 	 * @property {number} [officeId]
 	 * @property {string} [title]
 	 * @property {string} [snapshotUrl]
+	 * @property {string} [address]
 	 * @property {string} [presence]
+	 * @property {{ from: string, to: string }|null} [workingHours]
 	 *
 	 * @typedef {Object} OfficeProps
 	 * @property {OfficeSlice|null} [office]
@@ -99,6 +121,8 @@ jn.define('user-profile/common-tab/src/block/office/view', (require, exports, mo
 					},
 				},
 				this.#renderSnapshotArea(),
+				this.#renderDetail(TestId.ADDRESS, this.office.address, Color.base2),
+				this.#renderDetail(TestId.WORKING_HOURS, getWorkingHoursText(this.office.workingHours), Color.base3),
 				this.#renderPresence(presenceText),
 			);
 		}
@@ -175,6 +199,24 @@ jn.define('user-profile/common-tab/src/block/office/view', (require, exports, mo
 			);
 		}
 
+		#renderDetail(testId, text, color)
+		{
+			if (!Type.isStringFilled(text))
+			{
+				return null;
+			}
+
+			return Text5({
+				testId,
+				text,
+				color,
+				style: {
+					marginHorizontal: Component.cardPaddingLr.toNumber(),
+					marginTop: Indent.L.toNumber(),
+				},
+			});
+		}
+
 		#renderPresence(presenceText)
 		{
 			if (presenceText === '')
@@ -202,5 +244,6 @@ jn.define('user-profile/common-tab/src/block/office/view', (require, exports, mo
 		Office: (props) => new Office(props),
 		getPresenceMessageId,
 		getPresenceText,
+		getWorkingHoursText,
 	};
 });

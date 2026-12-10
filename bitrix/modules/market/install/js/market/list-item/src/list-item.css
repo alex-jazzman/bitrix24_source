@@ -172,6 +172,14 @@
 	margin-top: auto;
 }
 
+.market-catalog__elements-item .market-rating__container.--list-rating {
+	gap: 8px;
+}
+
+.market-catalog__elements-item .market-rating__container.--list-rating .market-rating__stars {
+	margin-right: 0;
+}
+
 .market-rating__stars {
 	display: flex;
 	padding: 0 1px;

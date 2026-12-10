@@ -77,7 +77,19 @@ jn.define('layout/ui/file/viewer', (require, exports, module) => {
 					type,
 					name,
 				)) === NativeViewerMediaTypes.IMAGE)
-				.map((image) => ({ ...image, default: isDefaultImage(image, id, url) ? true : undefined }))
+				.map((image) => {
+					const preparedImage = { ...image, default: isDefaultImage(image, id, url) ? true : undefined };
+					for (const field of ['url', 'previewUrl'])
+					{
+						const path = image[field];
+						if (typeof path === 'string' && path.startsWith('/') && !path.startsWith('//'))
+						{
+							preparedImage[field] = getAbsolutePath(path);
+						}
+					}
+
+					return preparedImage;
+				})
 		);
 	}
 

@@ -40,7 +40,7 @@ export const AvatarCounter = {
 		},
 		chatCounter(): number
 		{
-			return this.$store.getters['counters/getCounterByChatId'](this.dialog.chatId);
+			return this.$store.getters['counters/getDisplayCounterByChatId'](this.dialog.chatId);
 		},
 		childrenCounter(): number
 		{

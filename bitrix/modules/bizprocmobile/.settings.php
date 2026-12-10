@@ -10,4 +10,12 @@ return [
 		],
 		'readonly' => true,
 	],
+	'services' => [
+		'value' => [
+			'bizprocmobile.workflow.observers.reader' => [
+				'className' => \Bitrix\BizprocMobile\Workflow\Observer\WorkflowObserversReader::class,
+			],
+		],
+		'readonly' => true,
+	],
 ];

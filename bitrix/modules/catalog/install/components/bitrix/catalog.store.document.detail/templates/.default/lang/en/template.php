@@ -1,4 +1,5 @@
 <?php
+$MESS['CATALOG_STORE_DOCUMENT_DETAIL_TABS_ARIA'] = 'Document sections';
 $MESS["DOCUMENT_STATUS_CANCELLED"] = "Canceled";
 $MESS["DOCUMENT_STATUS_N"] = "Draft";
 $MESS["DOCUMENT_STATUS_Y"] = "Processed";

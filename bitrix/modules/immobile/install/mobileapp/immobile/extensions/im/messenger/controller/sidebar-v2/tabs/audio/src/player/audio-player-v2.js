@@ -53,6 +53,28 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/audio/src/player/audio-player
 		#lastMediaChangeState = null;
 		#lastTimeUpdate = null;
 
+		/** @type {((itemKey: string) => Promise<boolean|null>)|null} */
+		#rowVisibilityResolver = null;
+
+		/**
+		 * Record the running panel recalculation is about. The playing file cannot stand in
+		 * for it: start decides about the record it is starting, which the native player
+		 * reports only later.
+		 *
+		 * @type {string|number|null}
+		 */
+		#panelDecisionFileId = null;
+
+		/**
+		 * Set while initActualState replays the state of the native player. That path has
+		 * already decided about the panel, and the tab scrolls the list to the row only
+		 * after it returns - a recalculation from here would ask about a row that is still
+		 * off screen and put the panel back over it.
+		 *
+		 * @type {boolean}
+		 */
+		#isBindingActualState = false;
+
 		constructor(props)
 		{
 			super(props);
@@ -125,9 +147,95 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/audio/src/player/audio-player
 			};
 
 			this.hidePanel();
-			this.#playMediaChanged(resolvedState);
+			this.#isBindingActualState = true;
+			try
+			{
+				this.#playMediaChanged(resolvedState);
+			}
+			finally
+			{
+				this.#isBindingActualState = false;
+			}
 
 			return fileId;
+		}
+
+		/**
+		 * The tab owns the list, so only it can tell whether a row is on screen; the
+		 * policy of the panel stays here. null drops the resolver when the tab goes away.
+		 *
+		 * @param {((itemKey: string) => Promise<boolean|null>)|null} resolver
+		 */
+		setRowVisibilityResolver(resolver)
+		{
+			this.#rowVisibilityResolver = resolver ?? null;
+			// The list the running recalculation asked about is not the one that answers from
+			// now on: on unmount there is none at all, and on a remount it is a new one.
+			this.#dropPanelDecision();
+		}
+
+		/**
+		 * Recalculates the panel when the audio being played changes - the scroll event
+		 * has its own entry, with the visible rows already at hand (syncPanelVisibility).
+		 * The list answers asynchronously, so a decision superseded by a later recalculation
+		 * is dropped.
+		 *
+		 * @param {string|number|null} [targetFileId] record to decide about, the playing one by default
+		 * @returns {Promise<void>}
+		 */
+		async #updatePanelVisibility(targetFileId = null)
+		{
+			const decisionFileId = targetFileId ?? this.#getPlayingFileId();
+			if (!decisionFileId || !this.#rowVisibilityResolver)
+			{
+				return;
+			}
+
+			this.#panelDecisionFileId = decisionFileId;
+
+			const itemKey = this.findItem(decisionFileId)?.getKey();
+			if (!itemKey)
+			{
+				// Audio out of the loaded page of the tab: no row can carry the controls, so
+				// the panel stays the only one the listener has.
+				this.showPanel();
+
+				return;
+			}
+
+			const isRowVisible = await this.#resolveRowVisibility(itemKey);
+			const isDecisionActual = this.#isPanelDecisionAbout(decisionFileId);
+			if (!Type.isBoolean(isRowVisible) || !isDecisionActual)
+			{
+				return;
+			}
+
+			if (isRowVisible)
+			{
+				this.hidePanel();
+
+				return;
+			}
+
+			this.showPanel();
+		}
+
+		/**
+		 * @param {string} itemKey
+		 * @returns {Promise<boolean|null>} null when the list cannot answer
+		 */
+		async #resolveRowVisibility(itemKey)
+		{
+			try
+			{
+				return await this.#rowVisibilityResolver(itemKey);
+			}
+			catch (error)
+			{
+				logger.warn('resolveRowVisibility: the list did not answer', error);
+
+				return null;
+			}
 		}
 
 		/**
@@ -142,6 +250,17 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/audio/src/player/audio-player
 			if (!playingFileId)
 			{
 				return;
+			}
+
+			// The list has just reported the rows it shows, which is the very question a
+			// recalculation about this record is still waiting an answer to - and this answer
+			// is the later one. The decision taken below replaces the one still pending, so
+			// the answer arriving afterwards must not overwrite it: a late "the row is visible"
+			// would take the panel away on a screen the row has left, and a late "the row is off
+			// screen" would put the panel back over the row that already carries the controls.
+			if (this.#isPanelDecisionAbout(playingFileId))
+			{
+				this.#dropPanelDecision();
 			}
 
 			const isPlayingRowVisible = visibleIndexes.some((index) => {
@@ -176,6 +295,10 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/audio/src/player/audio-player
 		 */
 		restorePanel()
 		{
+			// The tab is off screen, so no row of it can stand in for the panel any more: a
+			// recalculation still waiting for the list would otherwise hide the panel on a
+			// screen where nothing shows the controls.
+			this.#dropPanelDecision();
 			this.#showPanelIfHasAudio();
 		}
 
@@ -268,13 +391,17 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/audio/src/player/audio-player
 				this.onChange({ event: AudioEvents.finish, fileId: null });
 				// The playlist is over: keeping the file here would later make the panel
 				// come back for audio that is no longer loaded in the player.
-				this.#playingState = createEmptyPlayingState();
+				this.#dropPlayingRecord();
 
 				return;
 			}
 
 			this.#setPlayingState(audioState);
 			this.onChange({ event: eventStateMap[playingState] });
+			if (!this.#isBindingActualState)
+			{
+				void this.#updatePanelVisibility();
+			}
 		};
 
 		/**
@@ -360,6 +487,7 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/audio/src/player/audio-player
 		{
 			this.#resetEventCaches();
 			this.#updatePlayingState({ currentTime: 0 });
+			void this.#updatePanelVisibility(audioFile?.fileId);
 			this.playList(audioFile);
 		}
 
@@ -485,8 +613,10 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/audio/src/player/audio-player
 		{
 			this.#unsubscribePlayerEvents();
 			// A decision made inside the coalescing window would otherwise reach the native
-			// player after the tab is gone.
+			// player after the tab is gone. Cancelling only drops what is already scheduled,
+			// so a recalculation still waiting for the list loses its subject as well.
 			panelVisibilityArbiter.cancel(this.playerId);
+			this.#dropPanelDecision();
 		}
 
 		/**
@@ -523,9 +653,41 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/audio/src/player/audio-player
 		stop()
 		{
 			this.#resetEventCaches();
-			this.#playingState = createEmptyPlayingState();
+			this.#dropPlayingRecord();
 			super.stop();
 			this.player?.clearPlaylist();
+		}
+
+		/**
+		 * The player holds no record any more. A recalculation still waiting for the list has
+		 * lost the record it decides about, so its answer must not reach the panel.
+		 */
+		#dropPlayingRecord()
+		{
+			this.#playingState = createEmptyPlayingState();
+			this.#dropPanelDecision();
+		}
+
+		/**
+		 * A recalculation still waiting for the list decides about a record that is no longer
+		 * the subject: its answer must not reach the panel.
+		 */
+		#dropPanelDecision()
+		{
+			this.#panelDecisionFileId = null;
+		}
+
+		/**
+		 * Tells whether a recalculation is waiting for the list about this very record. No
+		 * recalculation is running when the subject has been dropped, and then no record
+		 * matches it.
+		 *
+		 * @param {string|number} fileId
+		 * @returns {boolean}
+		 */
+		#isPanelDecisionAbout(fileId)
+		{
+			return this.#panelDecisionFileId !== null && String(this.#panelDecisionFileId) === String(fileId);
 		}
 
 		#resetEventCaches()

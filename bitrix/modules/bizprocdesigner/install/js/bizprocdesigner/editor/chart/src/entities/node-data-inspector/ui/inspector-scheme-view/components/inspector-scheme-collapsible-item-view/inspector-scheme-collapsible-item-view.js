@@ -1,8 +1,10 @@
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import { Type } from 'main.core';
 
-import './style.css';
 import { InspectorViewItemTypeDict } from '../../../../constants';
+import { OutputSelectionCheckbox } from '../../../output-selection-checkbox/output-selection-checkbox.ts';
+
+import './style.css';
 
 /**
  * Header of a collapsible level of the scheme. Controls that belong to a node type go into the
@@ -13,6 +15,7 @@ export const InspectorSchemeCollapsibleItemView = {
 	emits: ['toggle'],
 	components: {
 		BIcon,
+		OutputSelectionCheckbox,
 	},
 	props: {
 		item: {
@@ -38,6 +41,25 @@ export const InspectorSchemeCollapsibleItemView = {
 		itemTitle(): string
 		{
 			return this.item.text;
+		},
+		nodeUserTitle(): string
+		{
+			if (!this.isNode)
+			{
+				return '';
+			}
+
+			return Type.isStringFilled(this.item?.userText) ? this.item.userText : '';
+		},
+		// Both titles in full: each of them keeps to its own line, so each of them may be truncated.
+		nodeTitleHint(): ?string
+		{
+			if (!this.isNode)
+			{
+				return null;
+			}
+
+			return this.nodeUserTitle === '' ? this.itemTitle : `${this.itemTitle}\n${this.nodeUserTitle}`;
 		},
 		isGroup(): boolean
 		{
@@ -81,9 +103,37 @@ export const InspectorSchemeCollapsibleItemView = {
 		{
 			return `--${this.itemType}`;
 		},
+		// A node is listed once as itself and once per output or child activity of its own, all under the
+		// same item id, so such a header names its port or activity on top of the id and the anchors stay
+		// one per element. A level with no id of its own is not addressable by one and takes no anchor.
+		headerTestId(): ?string
+		{
+			if (!Type.isStringFilled(this.item?.id))
+			{
+				return null;
+			}
+
+			const suffix = [this.item.outputPortId, this.item.activityName].find((part) => Type.isStringFilled(part));
+
+			return suffix
+				? this.$testId('nodeDataInspectorSchemeItemHeader', this.item.id, suffix)
+				: this.$testId('nodeDataInspectorSchemeItemHeader', this.item.id);
+		},
+		// levels grouping the nodes of a port carry no type of their own, and an empty suffix would
+		// leave the anchor hanging on a dash
+		titleTestId(): string
+		{
+			return Type.isStringFilled(this.itemType)
+				? this.$testId('nodeDataInspectorSchemeItemTitle', this.itemType)
+				: this.$testId('nodeDataInspectorSchemeItemTitle');
+		},
 	},
 	template: `
-		<div class="inspector-scheme-view__collapsible-header" :class="typeClass">
+		<div
+			class="inspector-scheme-view__collapsible-header"
+			:class="typeClass"
+			:data-test-id="headerTestId"
+		>
 			<div
 				v-if="hasChildren"
 				class="inspector-scheme-view__collapsible-header__toggle-button"
@@ -101,7 +151,20 @@ export const InspectorSchemeCollapsibleItemView = {
 				<div v-if="isNode" class="inspector-scheme-view__collapsible-header__icon">
 					<BIcon :name="nodeIconName" :size="20"/>
 				</div>
-				<span class="inspector-scheme-view__collapsible-item-title" :class="typeClass">{{ item.text }}</span>
+				<div class="inspector-scheme-view__collapsible-item-titles" :class="typeClass">
+					<span
+						class="inspector-scheme-view__collapsible-item-title"
+						:class="typeClass"
+						:title="nodeTitleHint"
+						:data-test-id="titleTestId"
+					>{{ item.text }}</span>
+					<span
+						v-if="nodeUserTitle"
+						class="inspector-scheme-view__collapsible-item-user-title"
+						:title="nodeTitleHint"
+						:data-test-id="$testId('nodeDataInspectorSchemeNodeUserTitle')"
+					>{{ nodeUserTitle }}</span>
+				</div>
 			</template>
 			<div
 				v-if="$slots['header-controls']"
@@ -110,6 +173,11 @@ export const InspectorSchemeCollapsibleItemView = {
 			>
 				<slot name="header-controls" :item="item"/>
 			</div>
+			<OutputSelectionCheckbox
+				v-if="item.outputSelection"
+				:selection="item.outputSelection"
+				:label="itemTitle"
+			/>
 		</div>
 	`,
 };

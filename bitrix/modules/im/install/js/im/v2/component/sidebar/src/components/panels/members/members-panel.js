@@ -177,7 +177,7 @@ export const MembersPanel = {
 		addPopupConfig(): {offsetTop: number, offsetLeft: number}
 		{
 			// The add-members icon sits at the right edge of the sidebar; AddToChat/AddToCollab
-			// content is ~400px, wider than the 320px sidebar. With offsetLeft 0 the popup would
+			// content is ~400px, wider than the 328px sidebar. With offsetLeft 0 the popup would
 			// open rightward past the viewport edge and widen the page. Shift it left by ~its width
 			// (minus the 22px icon) so its right edge aligns to the icon and it stays inside the
 			// viewport, opening into the chat area on the left.
@@ -207,7 +207,7 @@ export const MembersPanel = {
 			// members so the grouped first page is re-requested). Reset drops `inited`, so while
 			// the panel stays open we re-load the first page to reflect the new order.
 			// `isReloading` skips the inited transitions our own reset-recovery causes (no loop).
-			if (inited || this.isReloading)
+			if (inited || this.isReloading || this.service.chatId !== this.chatId)
 			{
 				return;
 			}
@@ -272,8 +272,6 @@ export const MembersPanel = {
 			this.isReloading = true;
 			try
 			{
-				// A deferred recovery runs after an in-flight page settled: the model then holds a
-				// stale partial page (and a mid-list cursor), so drop it before re-requesting page one.
 				if (needsReset)
 				{
 					this.$store.dispatch('sidebar/members/reset', { chatId: this.chatId });
@@ -295,8 +293,6 @@ export const MembersPanel = {
 		},
 		runPendingReload()
 		{
-			// A reset arrived while a load was in flight (see the panelInited watcher). Now that the
-			// load settled, recover to a clean first page, dropping the stale in-flight page.
 			if (this.reloadPending)
 			{
 				this.reloadPending = false;

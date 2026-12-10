@@ -37,6 +37,11 @@ jn.define('im/messenger/const/analytics', (require, exports, module) => {
 		view: 'view',
 		click: 'click',
 		clickEdit: 'click_edit',
+		// The press and not what came of it: the outcome of the very same hide is counted by the
+		// hide_folder / show_folder of the module, and two senders under one name would count the
+		// app twice. Same split the click_delete of the app already lives in.
+		clickHide: 'click_hide',
+		clickShow: 'click_show',
 		submitEdit: 'submit_edit',
 		clickCallButton: 'click_call_button',
 		saveToDisk: 'save_to_disk',
@@ -50,6 +55,7 @@ jn.define('im/messenger/const/analytics', (require, exports, module) => {
 		clickCreateTask: 'click_create_task',
 		clickCreateAiTask: 'click_create_ai_task',
 		clickCreateEvent: 'click_create_event',
+		clickCreateCheckIn: 'click_create_checkin',
 		clickAttach: 'click_attach',
 		galleryLimitException: 'gallery_limit_exception',
 		cancelFileUpload: 'cancel_file_upload',
@@ -79,18 +85,22 @@ jn.define('im/messenger/const/analytics', (require, exports, module) => {
 		pinChat: 'pin_chat',
 		typeMessage: 'type_message',
 		expandReactionList: 'expand_reaction_list',
+		clickMessageViews: 'click_message_views',
 		modeOn: 'mode_on',
 		modeOff: 'mode_off',
 		clickMCPIntegrations: 'click_mcp_integrations',
 		suggestsShow: 'suggests_show',
 		suggestsClick: 'suggests_click',
 		clickStopGeneration: 'click_stop_generation',
+		regenerateShow: 'regenerate_show',
+		clickRegenerate: 'click_regenerate',
 		modeChange: 'mode_change',
 		openNotifications: 'open_notifications',
 		openStickerTab: 'open_sticker_tab',
 		clickCreateStickerPack: 'click_create_stickerpack',
 		addStickerPack: 'add_stickerpack',
 		addMentionedUser: 'add_mentioned_user',
+		clickClearChatHistory: 'click_clear_chat_history',
 		useTextFormatting: 'use_text_formatting',
 		useChatFilter: 'use_chat_filter',
 		showUnread: 'show_unread',
@@ -107,6 +117,26 @@ jn.define('im/messenger/const/analytics', (require, exports, module) => {
 		copyGuestLink: 'copy_guest_link',
 		copyChatLink: 'copy_chat_link',
 		viewJoinPopup: 'view_join_popup',
+
+		clickSendLater: 'click_send_later',
+		viewScheduled: 'view_scheduled',
+		sendScheduledNow: 'send_scheduled_now',
+		clickChangeTime: 'click_change_time',
+		clickCopy: 'click_copy',
+		seeLater: 'see_later',
+		clickCreateThread: 'click_create_thread',
+		openThreadList: 'open_thread_list',
+		copyThreadId: 'copy_thread_id',
+		openSourceMessage: 'open_source_message',
+		requestTemplateOpenQuickPick: 'open_quick_pick',
+		requestTemplateOpenWindow: 'open_window',
+		requestTemplateSearch: 'search',
+		requestTemplateSelectSection: 'select_section',
+		requestTemplateLaunch: 'launch',
+		requestTemplateCreate: 'create_personal',
+		requestTemplateUpdate: 'update_personal',
+		requestTemplateRemove: 'delete_personal',
+		requestTemplateToggleFavorite: 'toggle_favorite',
 	});
 
 	/**
@@ -148,6 +178,7 @@ jn.define('im/messenger/const/analytics', (require, exports, module) => {
 		stickers: 'stickers',
 		project: 'project',
 		folders: 'folders',
+		requestTemplateLibrary: 'request_template_library',
 	});
 
 	const Type = Object.freeze({
@@ -327,6 +358,7 @@ jn.define('im/messenger/const/analytics', (require, exports, module) => {
 		chatStart: 'chat_start',
 		messageLink: 'message_link',
 		chatWindow: 'chat_window',
+		chatMobile: 'chat_mobile',
 		taskChat: 'task_chat',
 		chatTasks: 'chat_tasks',
 		chatSidebar: 'chat_sidebar',
@@ -345,6 +377,7 @@ jn.define('im/messenger/const/analytics', (require, exports, module) => {
 		updateChatTab: 'updateChat_tab',
 		createChatTab: 'createChat_tab',
 		userFolder: 'user_folder',
+		scheduledMessages: 'scheduled_messages',
 		createBox: 'create_box',
 		folderList: 'folder_list',
 	});
@@ -378,6 +411,13 @@ jn.define('im/messenger/const/analytics', (require, exports, module) => {
 		sharingLinkRow: 'link',
 		sharingLinkSelectMenu: 'link_menu',
 		sharingLinkMoreMenu: 'link_context_menu',
+		scheduledContextMenu: 'scheduled_context_menu',
+		// the list of threads as the way into a discussion - the only entry open_existing names, the
+		// one the report compares against open_thread_list. Every other way in leaves the slot empty
+		threadFromList: 'thread_list',
+		// the menu of the thread as a whole: what its items address is the discussion and not the
+		// single reply the context menu of a message speaks about
+		threadContextMenu: 'thread_context_menu',
 	});
 
 	const Element = Object.freeze({
@@ -399,11 +439,23 @@ jn.define('im/messenger/const/analytics', (require, exports, module) => {
 		isMemberN: 'isMember_N',
 	});
 
+	// The slot a chat spends on its own id. A discussion names no chat there - neither itself nor the
+	// one it hangs on - so the open of a discussion puts in it whether that discussion had any reply
+	// at the moment it was opened, read off the same server aggregate the plate under the message
+	// counts by. A count that never reached the client leaves the slot empty rather than calling the
+	// discussion empty.
+	const P5 = Object.freeze({
+		isEmptyY: 'isEmpty_Y',
+		isEmptyN: 'isEmpty_N',
+	});
+
 	const P1 = Object.freeze({
 		openChannel: 'chatType_channelOpen',
 		channel: 'chatType_channel',
 		generalChannel: 'chatType_channelGeneral',
-		comment: 'chatType_comments',
+		// singular, as every emitter of the client already builds it out of the chat type and as the
+		// server now sends it too; the plural of this table reached no label
+		comment: 'chatType_comment',
 		user: 'chatType_private',
 		open: 'chatType_groupOpen',
 		chat: 'chatType_groupClosed',
@@ -429,6 +481,15 @@ jn.define('im/messenger/const/analytics', (require, exports, module) => {
 		extranet: 'user_extranet',
 		collaber: 'user_collaber',
 		guest: 'user_guest',
+	});
+
+	/**
+	 * The kind of the mark travels in its own slot of the existing pin events. The name and the
+	 * values are shared with the web client: both platforms fall into one product report.
+	 */
+	const MessagePinType = Object.freeze({
+		common: 'common',
+		personal: 'personal',
 	});
 
 	const Status = Object.freeze({
@@ -459,6 +520,8 @@ jn.define('im/messenger/const/analytics', (require, exports, module) => {
 		P1,
 		P2,
 		P3,
+		P5,
+		MessagePinType,
 		Status,
 		DownloadErrorStatus,
 	});

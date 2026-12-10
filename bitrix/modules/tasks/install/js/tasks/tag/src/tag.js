@@ -162,7 +162,6 @@ export class TagActions
 						mode: 'class',
 						data: {
 							tags: this.tagStorage,
-							groupId: this.groupId,
 						},
 					})
 					.then(response => {
@@ -180,7 +179,6 @@ export class TagActions
 						mode: 'class',
 						data: {
 							tagId: tagId,
-							groupId: this.groupId,
 						},
 					})
 					.then(response => {
@@ -249,7 +247,6 @@ export class TagActions
 						data: {
 							tagId: tagId,
 							newName: newName,
-							groupId: this.groupId,
 						},
 					}).then(response => {
 						result = response.data;
@@ -340,7 +337,6 @@ export class TagActions
 					mode: 'class',
 					data: {
 						tags: tags,
-						groupId: this.groupId,
 					},
 				})
 				.then(response => {

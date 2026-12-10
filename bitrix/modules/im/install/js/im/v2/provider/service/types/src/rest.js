@@ -30,6 +30,7 @@ export type RawCommentInfo = {
 	chatId: number,
 	lastUserIds: number[],
 	messageCount: 0,
+	replyCount: number,
 	messageId: number,
 	isUserSubscribed: boolean,
 };
@@ -180,6 +181,16 @@ export type RawPin = {
 	authorId: number,
 	dateCreate: string,
 	message: RawMessage
+};
+
+// A personal pin carries no message of its own: the text of a pinned message of either kind comes
+// in `additionalMessages` of the same answer.
+export type RawPersonalPin = {
+	id: number,
+	messageId: number,
+	chatId: number,
+	authorId: number,
+	dateCreate: string
 };
 
 export type RawReaction = {

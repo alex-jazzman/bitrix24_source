@@ -1,0 +1,488 @@
+.note-search-screen {
+	position: fixed;
+	inset: var(--note-mobile-header-h, 48px) 0 0;
+	display: flex;
+	flex-direction: column;
+	color: var(--ui-color-base-1);
+	background: var(--ui-color-bg-content-primary);
+}
+
+.note-mobile-shell .note-search-screen {
+	top: 0;
+}
+
+.note-search-screen__header,
+.note-search-screen__field {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.note-search-screen__header {
+	padding: var(--ui-space-inset-sm);
+}
+
+/* The pill of the search of the sidebar on the phone (sidebar.css .note-sidebar-search-row, mobile.css). */
+.note-search-screen__field {
+	flex: 1;
+	box-sizing: border-box;
+	min-width: 0;
+	height: 44px;
+	padding-left: 12px;
+	gap: 6px;
+	border-radius: 512px;
+	cursor: text;
+	background: var(--ui-color-bg-content-secondary);
+}
+
+/* The shared field keeps the colors of the screen, not the quieter ones of the window. */
+.note-search-screen__field .note-search-input {
+	color: inherit;
+	--ui-icon-set__icon-color: initial;
+}
+
+.note-search-screen__field .note-search-input input::placeholder {
+	color: revert;
+	opacity: revert;
+}
+
+/* The clear is a touch target of 44px; the margin keeps its 18px place by the text. */
+.note-search-screen .note-search-input__clear {
+	width: 44px;
+	height: 44px;
+	margin-left: -13px;
+}
+
+/* The clear is the button of the field, so the browser draws none of its own (as .note-search-input in the window). */
+.note-search-screen input::-webkit-search-decoration,
+.note-search-screen input::-webkit-search-cancel-button {
+	-webkit-appearance: none;
+}
+
+/* The focus is the caret alone, as in the search field of the sidebar (sidebar.css .note-sidebar-search-input). */
+.note-search-screen__field .note-search-input input {
+	flex: 1 1 auto;
+	width: 100%;
+	min-width: 0;
+	padding: 0;
+	margin: 0;
+	font: inherit;
+	font-size: 16px;
+	border: 0;
+	outline: 0;
+	color: inherit;
+	background: transparent;
+	-webkit-appearance: none;
+	appearance: none;
+}
+
+.note-search-screen button,
+.note-search-sheet button {
+	box-sizing: border-box;
+	min-width: 44px;
+	min-height: 44px;
+	border: 0;
+	color: inherit;
+	background: transparent;
+	font: inherit;
+	cursor: pointer;
+}
+
+.note-search-screen__field button {
+	display: flex;
+	align-items: center;
+	position: relative;
+}
+
+.note-search-screen__badge {
+	font-size: var(--ui-font-size-xs);
+}
+
+/* The hint of too short a query is a quiet line above the rows, which stay. */
+.note-search-screen__hint {
+	flex: none;
+	padding: 0 var(--ui-space-inset-sm) var(--ui-space-inset-xs);
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-xs);
+}
+
+.note-search-screen .note-search-window__list {
+	min-height: 0;
+	padding: 0;
+}
+
+/* The message of an empty answer and of an error stands in the middle of the screen the keyboard leaves. */
+.note-search-screen .note-search-window__list.--empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	padding-bottom: var(--note-search-screen-keyboard, 0px);
+}
+
+.note-search-screen .note-search-window__list.--empty .note-search-window__state {
+	min-height: 0;
+}
+
+/* The skeleton of the phone has the two lines of its rows. */
+.note-search-screen .note-search-window__skeleton-row {
+	min-height: 56px;
+	padding: var(--ui-space-inset-xs) var(--ui-space-inset-sm);
+}
+
+.note-search-screen .note-search-window__skeleton-title {
+	flex-direction: column;
+	align-items: stretch;
+	gap: 6px;
+}
+
+.note-search-phone-row {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-height: 56px;
+	padding: var(--ui-space-inset-xs) var(--ui-space-inset-sm);
+	color: inherit;
+	text-decoration: none;
+	border-bottom: 1px solid var(--ui-color-divider-default);
+	-webkit-touch-callout: none;
+	cursor: pointer;
+}
+
+.note-search-phone-row__icon {
+	flex: 0 0 24px;
+	text-align: center;
+}
+
+.note-search-phone-row__text {
+	min-width: 0;
+}
+
+.note-search-phone-row__title,
+.note-search-phone-row__path {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.note-search-phone-row__title {
+	color: var(--ui-color-base-1);
+	font-size: 14px;
+	font-weight: 400;
+}
+
+.note-search-phone-row__path {
+	font-size: var(--ui-font-size-xs);
+	color: var(--ui-color-base-2);
+}
+
+.note-search-screen mark {
+	color: inherit;
+	background: var(--ui-color-accent-soft-blue-3);
+	font-weight: inherit;
+}
+
+.note-search-sheet-overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 1200;
+	display: flex;
+	align-items: flex-end;
+	background: rgb(0 0 0 / 40%);
+}
+
+/* The sheet is as high as its rows, up to nine tenths of the screen, and the level of the people takes all of it
+   but the status bar: the content scrolls inside, the header stays. Its height follows the overlay, which stands
+   in the part of the screen the keyboard leaves. */
+.note-search-sheet {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	max-height: min(90%, calc(100% - max(16px, env(safe-area-inset-top))));
+	padding: 0 var(--ui-space-inset-sm) max(var(--ui-space-inset-sm), env(safe-area-inset-bottom));
+	border-radius: var(--ui-border-radius-lg) var(--ui-border-radius-lg) 0 0;
+	color: var(--ui-color-base-1);
+	background: var(--ui-color-bg-content-primary);
+	animation: note-search-sheet-enter .3s cubic-bezier(.32, .72, 0, 1);
+}
+
+/* Closed any way, the sheet goes down as it came and the shade fades with it; the filters are applied already. */
+.note-search-sheet-overlay.--leaving {
+	animation: note-search-sheet-shade-leave .3s cubic-bezier(.32, .72, 0, 1) forwards;
+	pointer-events: none;
+}
+
+.note-search-sheet-overlay.--leaving .note-search-sheet {
+	animation: note-search-sheet-leave .3s cubic-bezier(.32, .72, 0, 1) forwards;
+}
+
+.note-search-sheet.--full {
+	height: calc(100% - max(16px, env(safe-area-inset-top)));
+	max-height: none;
+}
+
+.note-search-sheet__handle {
+	flex: none;
+	height: 24px;
+	touch-action: none;
+}
+
+.note-search-sheet__handle::after {
+	content: '';
+	display: block;
+	position: relative;
+	top: 10px;
+	width: 32px;
+	height: 4px;
+	margin: auto;
+	border-radius: var(--ui-border-radius-pill);
+	background: var(--ui-color-base-5);
+}
+
+.note-search-sheet__header {
+	flex: none;
+	display: grid;
+	grid-template-columns: 44px minmax(0, 1fr) 44px;
+	align-items: center;
+	min-height: 44px;
+	margin-bottom: var(--ui-space-inset-xs);
+}
+
+.note-search-sheet__back {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	grid-column: 1;
+	padding: 0;
+}
+
+.note-search-sheet__title {
+	grid-column: 2;
+	overflow: hidden;
+	font-size: 18px;
+	font-weight: var(--ui-font-weight-semi-bold, 600);
+	line-height: 24px;
+	text-align: center;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.note-search-sheet__content,
+.note-search-sheet__page {
+	flex: 1;
+	min-height: 0;
+}
+
+.note-search-sheet__content {
+	flex: 0 1 auto;
+	overflow: auto;
+}
+
+.note-search-sheet__page {
+	display: flex;
+	flex-direction: column;
+}
+
+/* A group of rows on the white of the sheet, as the native sheets of the app: a row of 52px, the dividers start
+   at the text. */
+.note-search-sheet__group,
+.note-search-sheet .note-search-filter-menu__list {
+	overflow: hidden;
+	border-radius: var(--ui-border-radius-md, 12px);
+	background: var(--ui-color-bg-content-primary);
+}
+
+.note-search-sheet__row,
+.note-search-sheet .note-search-filter-menu__row {
+	position: relative;
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	min-height: 52px;
+	padding: 0 var(--ui-space-inset-sm);
+	border-radius: 0;
+	text-align: left;
+}
+
+.note-search-sheet__row + .note-search-sheet__row::before,
+.note-search-sheet .note-search-filter-menu__row + .note-search-filter-menu__row::before {
+	content: '';
+	position: absolute;
+	top: 0;
+	right: 0;
+	left: 52px;
+	border-top: 1px solid var(--ui-color-divider-default);
+}
+
+/* A row with a reset of its own: the row and the cross are two buttons, the divider stays the one of the row. */
+.note-search-sheet__row.--split {
+	gap: 0;
+	padding: 0;
+}
+
+.note-search-sheet__row-main {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+	min-height: 52px;
+	padding: 0 var(--ui-space-inset-sm);
+	text-align: left;
+}
+
+.note-search-sheet__row-main:not(:last-child) {
+	padding-right: 0;
+}
+
+.note-search-sheet__clear {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	margin-right: 4px;
+	padding: 0;
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+}
+
+.note-search-sheet__icon {
+	flex: none;
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+}
+
+.note-search-sheet__label {
+	flex: 1 0 auto;
+	font-size: 16px;
+	line-height: 20px;
+}
+
+/* The reset is an action, not a setting: apart from the rows above, in the accent colour, without an arrow. */
+.note-search-sheet__group.--actions {
+	margin-top: var(--ui-space-stack-md, 16px);
+}
+
+.note-search-sheet__reset {
+	color: var(--ui-color-accent-main-primary);
+}
+
+.note-search-sheet__value {
+	min-width: 0;
+	overflow: hidden;
+	color: var(--ui-color-base-3);
+	font-size: 16px;
+	line-height: 20px;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.note-search-sheet__chevron {
+	flex: none;
+	margin-right: -6px;
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+}
+
+.note-search-sheet__switch {
+	flex: none;
+	width: 51px;
+	height: 31px;
+	border-radius: var(--ui-border-radius-pill);
+	background: var(--ui-color-base-5);
+	transition: background-color .15s;
+}
+
+.note-search-sheet__switch::after {
+	content: '';
+	display: block;
+	width: 27px;
+	height: 27px;
+	margin: 2px;
+	border-radius: 50%;
+	background: var(--ui-color-base-white-fixed);
+	box-shadow: 0 2px 4px rgb(0 0 0 / 20%);
+	transition: transform .15s;
+}
+
+.note-search-sheet [aria-checked="true"] .note-search-sheet__switch {
+	background: var(--ui-color-accent-main-primary);
+}
+
+.note-search-sheet [aria-checked="true"] .note-search-sheet__switch::after {
+	transform: translateX(20px);
+}
+
+.note-search-sheet .note-search-filter-menu {
+	position: static;
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	max-width: none;
+	min-height: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+.note-search-sheet__page .note-search-filter-menu {
+	flex: 1;
+}
+
+.note-search-sheet .note-search-filter-menu__search {
+	flex: none;
+	box-sizing: border-box;
+	height: 44px;
+	margin-bottom: var(--ui-space-inset-xs);
+	padding: 0 12px;
+	border-radius: 512px;
+	background: var(--ui-color-bg-content-secondary);
+}
+
+.note-search-sheet .note-search-filter-menu__list {
+	flex: 0 1 auto;
+	min-height: 0;
+	max-height: none;
+	overflow-y: auto;
+}
+
+.note-search-sheet .note-search-filter-menu__title {
+	flex: 1;
+	min-width: 0;
+	font-size: 16px;
+}
+
+.note-search-sheet .note-search-filter-menu__check {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+.note-search-sheet .note-search-filter-menu__empty {
+	text-align: center;
+}
+
+@keyframes note-search-sheet-enter {
+	from { transform: translateY(100%); }
+	to { transform: translateY(0); }
+}
+
+@keyframes note-search-sheet-leave {
+	from { transform: translateY(0); }
+	to { transform: translateY(100%); }
+}
+
+@keyframes note-search-sheet-shade-leave {
+	from { background-color: rgb(0 0 0 / 40%); }
+	to { background-color: rgb(0 0 0 / 0%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.note-search-sheet,
+	.note-search-sheet-overlay.--leaving,
+	.note-search-sheet-overlay.--leaving .note-search-sheet,
+	.note-search-sheet__switch,
+	.note-search-sheet__switch::after { transition: none; animation: none; }
+	.note-search-screen .note-search-window__list [role="listbox"] { transition: none; }
+}

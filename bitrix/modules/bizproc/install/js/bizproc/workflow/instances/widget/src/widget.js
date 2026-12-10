@@ -4,6 +4,7 @@ import { footerTypeEnum, ImageStackSteps, imageTypeEnum } from 'ui.image-stack-s
 import { Label, LabelColor, LabelSize } from 'ui.label';
 import { DateTimeFormat } from 'main.date';
 import { makeActivatable } from 'bizproc.a11y';
+import { loadAirWidgetViews, renderAirEmpty, renderAirStack, type AirWidgetViews } from './air-widget-view';
 
 import 'main.polyfill.intersectionobserver';
 
@@ -11,6 +12,7 @@ import 'ui.design-tokens';
 import 'ui.icons';
 import 'ui.icon-set.main';
 import './css/style.css';
+import './css/air.css';
 
 type WidgetParams = {
 	tplId: number,
@@ -22,6 +24,10 @@ type WidgetUsers = {
 	id: number,
 	avatarUrl?: string,
 }
+
+export type WidgetOptions = {
+	useAirDesign?: boolean,
+};
 
 const defaulFormatDuration = [
 	['s', 'sdiff'], ['i', 'idiff'], ['H', 'Hdiff'], ['d', 'ddiff'], ['m', 'mdiff'], ['Y', 'Ydiff'],
@@ -35,6 +41,7 @@ const autoRunIconType = {
 export class Widget
 {
 	#params: WidgetParams;
+	#useAirDesign: boolean = false;
 	#stack: ImageStackSteps;
 	#popupInstance: Popup;
 	#popupListNode: Element;
@@ -42,15 +49,19 @@ export class Widget
 	#listSkeleton: Element;
 	#offset: number = 0;
 
-	constructor(params: WidgetParams)
+	constructor(params: WidgetParams, options: WidgetOptions = {})
 	{
 		this.#params = params;
-		this.#initStack();
+		this.#useAirDesign = options?.useAirDesign === true;
+		if (!this.#useAirDesign)
+		{
+			this.#initStack();
+		}
 	}
 
-	static renderTo(node: HTMLElement): Widget
+	static renderTo(node: HTMLElement, options: WidgetOptions = {}): Widget
 	{
-		const instance = new Widget(JSON.parse(node.dataset.widget));
+		const instance = new Widget(JSON.parse(node.dataset.widget), options);
 
 		Dom.replace(node, instance.render());
 	}
@@ -142,7 +153,14 @@ export class Widget
 				data-testid="bizproc-instances-widget"
 			></div>
 		`;
-		this.#stack.renderTo(node);
+		if (this.#useAirDesign)
+		{
+			this.#renderAir(node, isEmpty);
+		}
+		else
+		{
+			this.#stack.renderTo(node);
+		}
 
 		if (!isEmpty)
 		{
@@ -154,6 +172,28 @@ export class Widget
 		}
 
 		return node;
+	}
+
+	// the components of ui are loaded on demand, so the content is drawn into the node once they are there
+	#renderAir(node: HTMLElement, isEmpty: boolean): void
+	{
+		Dom.addClass(node, '--air');
+
+		loadAirWidgetViews()
+			.then((ui: AirWidgetViews) => {
+				if (isEmpty)
+				{
+					Dom.append(renderAirEmpty(this.#getStackText(this.#params.allCount), ui), node);
+
+					return;
+				}
+
+				const users = Type.isArrayFilled(this.#params.users) ? this.#params.users : [];
+				const caption = this.#getStackText(this.#params.allCount);
+				renderAirStack(users, caption, ui).forEach((part: HTMLElement) => Dom.append(part, node));
+			})
+			.catch((error) => console.error(error))
+		;
 	}
 
 	#handleClick(event: MouseEvent)

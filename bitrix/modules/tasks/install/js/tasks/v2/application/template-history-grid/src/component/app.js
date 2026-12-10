@@ -1,96 +1,85 @@
-import { Runtime, Uri } from 'main.core';
-import { BaseEvent, EventEmitter } from 'main.core.events';
-import { PopupManager } from 'main.popup';
+import { Extension } from 'main.core';
 
-import { HeadlineXl } from 'ui.system.typography.vue';
+import { ReplicationAgenda, AgendaScope, AgendaVariant, AgendaGrouping } from 'tasks.v2.component.replication-agenda';
 
-import { apiClient } from 'tasks.v2.lib.api-client';
-import { Endpoint } from 'tasks.v2.const';
-
-import { TypeFields } from './fields/type-fields/type-fields';
-import { TimeFields } from './fields/time-fields/time-fields';
-import { MessageFields } from './fields/message-fields/message-fields';
-import { ErrorsFields } from './fields/errors-fields/errors-fields';
-import { GridLoader } from './grid-loader/grid-loader';
+import { HistoryGrid } from './history-grid/history-grid';
 
 import './app.css';
 
-const gridId = 'tasks-template-history-grid';
+const settings = Extension.getSettings('tasks.v2.application.template-history-grid');
 
+/**
+ * Template history sidepanel: mounts the agenda in drawer variant instead of the server grid
+ * (Endpoint.TemplateHistoryGetGrid). The agenda runs on the section controllers, so with the section
+ * disabled the window falls back to that grid: template history must not depend on the section.
+ */
 // @vue/component
 export const App = {
 	name: 'TemplateHistoryGrid',
 	components: {
-		HeadlineXl,
-		TimeFields,
-		TypeFields,
-		MessageFields,
-		ErrorsFields,
-		GridLoader,
+		ReplicationAgenda,
+		HistoryGrid,
 	},
 	props: {
 		templateId: {
 			type: [Number, String],
 			required: true,
 		},
+		templateName: {
+			type: String,
+			default: '',
+		},
 	},
-	mounted(): void
+	setup(): Object
 	{
-		EventEmitter.subscribe('Grid::beforeRequest', this.handleBeforeGridRequest);
-		EventEmitter.subscribe('Grid::updated', this.update);
-
-		void this.getData();
+		return {
+			AgendaScope,
+			AgendaVariant,
+			AgendaGrouping,
+		};
 	},
-	beforeUnmount(): void
+	data(): Object
 	{
-		EventEmitter.unsubscribe('Grid::beforeRequest', this.handleBeforeGridRequest);
-		EventEmitter.unsubscribe('Grid::updated', this.update);
-
-		BX.Main?.gridManager?.destroy(gridId);
-		PopupManager.getPopupById(`${gridId}-grid-settings-window`)?.destroy();
+		return {
+			range: { from: null, to: null },
+			statusFilter: 'all',
+		};
+	},
+	computed: {
+		isAgendaAvailable(): boolean
+		{
+			return Boolean(settings.get('isRegularTasksSectionEnabled'));
+		},
+		numericTemplateId(): number
+		{
+			return Number(this.templateId);
+		},
+		// viewer timezone offset: unix + tzOffset = local time (sec)
+		tzOffset(): number
+		{
+			return -(new Date()).getTimezoneOffset() * 60;
+		},
 	},
 	methods: {
-		async getData(): Promise<void>
+		handleOpenTask(taskId: number): void
 		{
-			const { html } = await apiClient.post(Endpoint.TemplateHistoryGetGrid, { templateId: this.templateId });
-
-			await Runtime.html(this.$refs.grid, html);
-
-			this.update();
-		},
-		handleBeforeGridRequest(event: BaseEvent): void
-		{
-			const [, eventArgs] = event.getData();
-
-			if (eventArgs.url)
-			{
-				this.nav = new Uri(eventArgs.url ?? '').getQueryParams().nav;
-			}
-
-			eventArgs.url = `/bitrix/services/main/ajax.php?action=tasks.V2.Template.History.getGridData&nav=${this.nav}`;
-			eventArgs.method = 'POST';
-			eventArgs.data = {
-				templateId: this.templateId,
-			};
-		},
-		update(): void
-		{
-			void this.$refs.timeFields.update();
-			void this.$refs.typeFields.update();
-			void this.$refs.messageFields.update();
-			void this.$refs.errorsFields.update();
+			BX.Tasks?.V2?.Application?.TaskCard?.showFullCard({ taskId });
 		},
 	},
 	template: `
-		<div class="tasks-template-history-grid-container">
-			<div class="tasks-template-history-grid-header">
-				<HeadlineXl>{{ loc('TASKS_V2_TEMPLATE_HISTORY_GRID_LOG_HEADER') }}</HeadlineXl>
-			</div>
-			<div ref="grid" class="tasks-template-history-grid-main-content"><GridLoader/></div>
-			<TimeFields ref="timeFields" :getGrid="() => this.$refs.grid"/>
-			<TypeFields ref="typeFields" :getGrid="() => this.$refs.grid"/>
-			<MessageFields ref="messageFields" :getGrid="() => this.$refs.grid"/>
-			<ErrorsFields ref="errorsFields" :getGrid="() => this.$refs.grid"/>
+		<HistoryGrid v-if="!isAgendaAvailable" :templateId/>
+		<div v-else class="tasks-template-history-grid-container">
+			<ReplicationAgenda
+				v-model:range="range"
+				v-model:statusFilter="statusFilter"
+				:scope="AgendaScope.Template"
+				:templateId="numericTemplateId"
+				:title="templateName"
+				:variant="AgendaVariant.Drawer"
+				:grouping="AgendaGrouping.Week"
+				:tzOffset="tzOffset"
+				@open-task="handleOpenTask"
+			/>
 		</div>
 	`,
 };

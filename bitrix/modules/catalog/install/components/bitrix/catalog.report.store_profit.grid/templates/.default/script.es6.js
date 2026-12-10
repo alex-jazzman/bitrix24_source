@@ -1,6 +1,6 @@
 // @flow
 
-import { Loc, Reflection, Tag, Uri } from 'main.core';
+import { Event, Loc, Reflection, Tag, Uri } from 'main.core';
 
 type Options = {
 	productListSliderUrl: string,
@@ -27,6 +27,7 @@ class StoreProfitGrid
 		BX.SidePanel.Instance.open(
 			url,
 			{
+				title: BX.message('CATALOG_REPORT_STORE_PROFIT_PRODUCTS_SLIDER_ARIA'),
 				requestMethod: 'post',
 				requestParams: {
 					filter: this.#productListSliderFilter,
@@ -46,10 +47,22 @@ class StoreProfitGrid
 		}
 
 		const titleElement = dashboardElement.querySelector('.report-visualconstructor-dashboard-widget-head-wrapper > .report-visualconstructor-dashboard-widget-title-container');
+		const helpButton = Tag.render`
+			<div role="button" tabindex="0" class="how-it-works-guide-link">${Loc.getMessage('STORE_CHART_HINT_TITLE')}</div>
+		`;
+		const showHelp = () => top.BX.Helper.show('redirect=detail&code=18502626');
+		Event.bind(helpButton, 'click', showHelp);
+		Event.bind(helpButton, 'keydown', (event) => {
+			if (event.key === 'Enter' || event.key === ' ')
+			{
+				event.preventDefault();
+				showHelp();
+			}
+		});
 		document.querySelector('.report-visualconstructor-dashboard-widget-head-wrapper').appendChild(Tag.render`
 			<div class="chart-header">
 				${titleElement}
-				<div onclick='top.BX.Helper.show("redirect=detail&code=18502626")' class="how-it-works-guide-link">${Loc.getMessage('STORE_CHART_HINT_TITLE')}</div>
+				${helpButton}
 			</div>
 		`);
 		clearInterval(this.updateWidgetTitleInterval);

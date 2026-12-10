@@ -1,3 +1,21 @@
 .sign-b2e-signing-method-selector__dropdown {
 	width: 100%;
 }
+
+.sign-b2e-signing-method-selector__description,
+.sign-b2e-signing-method-selector__explanation,
+.sign-b2e-signing-method-selector__hint {
+	margin: 0 0 var(--ui-space-stack-xs);
+	color: var(--ui-color-base-2);
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-sm);
+}
+
+.sign-b2e-signing-method-selector__explanation,
+.sign-b2e-signing-method-selector__hint {
+	margin: var(--ui-space-stack-xs) 0 0;
+}
+
+.sign-b2e-signing-method-selector__hint {
+	color: var(--ui-color-base-3);
+}

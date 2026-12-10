@@ -67,7 +67,7 @@ if ($arResult["IBLOCK_ID"])
 
 	$listAction[] = [
 		"text" => GetMessage("CT_BLLE_TOOLBAR_FIELDS_TITLE" . $typeTranslation),
-		"href" => $arResult["LIST_FIELDS_URL"],
+		"href" => $arResult["~LIST_FIELDS_URL"],
 	];
 }
 
@@ -86,7 +86,7 @@ if (!IsModuleInstalled("intranet"))
 if ($arResult["IBLOCK_ID"])
 {
 	\Bitrix\UI\Toolbar\Facade\Toolbar::addButton([
-			'link' => $arResult["LIST_URL"],
+			'link' => $arResult["~LIST_URL"],
 			'color' => \Bitrix\UI\Buttons\Color::LINK,
 			'text' => GetMessage("CT_BLLE_TOOLBAR_RETURN_LIST_ELEMENT_MSGVER_1"),
 			'icon' => \Bitrix\UI\Buttons\Icon::BACK,

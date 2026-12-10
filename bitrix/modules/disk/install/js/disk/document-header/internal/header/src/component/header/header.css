@@ -1,0 +1,13 @@
+/* The strip itself, its start with the logo and the name and the height of its place come with the
+   facade (header-shell.css), which draws the same strip before this extension arrives. */
+
+.disk-document-header.--compact .disk-document-header__end {
+	gap: var(--ui-space-inline-xs);
+}
+
+.disk-document-header__end {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	gap: var(--ui-space-inline-md);
+}

@@ -151,3 +151,27 @@ export function getScrollParent(node: HTMLElement): HTMLElement | null
 
 	return null;
 }
+
+export function revealElementInScrollParent(element: HTMLElement): void
+{
+	const scroller = getScrollParent(element);
+	if (!scroller)
+	{
+		return;
+	}
+
+	// Move only the settings content; scrollIntoView would also move the editor and page.
+	const bounds = element.getBoundingClientRect();
+	const top = scroller.getBoundingClientRect().top + scroller.clientTop;
+	const bottom = top + scroller.clientHeight;
+	// Keep controls clear of the fixed settings footer, while fitting short viewports.
+	const gap = Math.min(16, Math.max(0, (scroller.clientHeight - bounds.height) / 2));
+	if (bounds.bottom > bottom - gap)
+	{
+		scroller.scrollTop += bounds.bottom - bottom + gap;
+	}
+	else if (bounds.top < top + gap)
+	{
+		scroller.scrollTop += bounds.top - top - gap;
+	}
+}

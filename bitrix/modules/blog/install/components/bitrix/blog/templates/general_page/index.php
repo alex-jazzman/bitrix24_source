@@ -69,6 +69,7 @@ function BXBlogTabShow(id, type)
 		$APPLICATION->IncludeComponent("bitrix:blog.new_posts", ".default", Array(
 			"MESSAGE_COUNT"		=> $arParams["MESSAGE_COUNT_MAIN"],
 			"MESSAGE_LENGTH"	=>	$arParams["MESSAGE_LENGTH"],
+			"PERIOD_DAYS"		=>	$arParams["PERIOD_DAYS"],
 			"PATH_TO_BLOG"		=>	$arParams["PATH_TO_BLOG"],
 			"PATH_TO_POST"		=>	$arParams["PATH_TO_POST"],
 			"PATH_TO_GROUP_BLOG_POST"		=>	$arParams["PATH_TO_GROUP_BLOG_POST"],

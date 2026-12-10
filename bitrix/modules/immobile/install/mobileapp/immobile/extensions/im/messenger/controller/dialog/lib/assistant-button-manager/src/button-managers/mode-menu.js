@@ -10,20 +10,17 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager/src/butto
 	const { ModeMenuButton } = require('im/messenger/controller/dialog/lib/assistant-button-manager/src/const/buttons');
 	const { AssistantButtonType, AssistantButtonDesign } = require('im/messenger/controller/dialog/lib/assistant-button-manager/src/const/type');
 	const { Feature } = require('im/messenger/lib/feature');
-	const { Reasoning } = require('im/messenger/lib/reasoning');
-	const { Notification, ToastType } = require('im/messenger/lib/ui/notification');
-	const { AnalyticsService } = require('im/messenger/provider/services/analytics');
 
 	const { getLogger } = require('im/messenger/lib/logger');
 	const logger = getLogger('dialog--mode-menu');
 
 	const ModeMenuItemId = {
-		reasoning: 'reasoning',
+		research: 'research',
 		roleSelect: 'role-select',
 	};
 
 	const ModeMenuButtonTextByItemId = {
-		[ModeMenuItemId.reasoning]: Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_ASSISTANT_BUTTON_REASONING'),
+		[ModeMenuItemId.research]: Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_ASSISTANT_BUTTON_RESEARCH'),
 	};
 
 	const ModeMenuSectionCode = {
@@ -120,9 +117,9 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager/src/butto
 		/**
 		 * @returns {boolean}
 		 */
-		get isReasoningActive()
+		get isResearchActive()
 		{
-			return this.#activeModes.has(ModeMenuItemId.reasoning);
+			return this.#activeModes.has(ModeMenuItemId.research);
 		}
 
 		/**
@@ -141,68 +138,32 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager/src/butto
 			return this.#activeModes.size > 0;
 		}
 
-		/**
-		 * @param {MutationPayload<
-		 * CopilotUpdateData | CopilotUpdateCollectionData,
-		 * CopilotUpdateActions | CopilotUpdateActions
-		 * >} mutation.payload
-		 */
-		handleAssistantButtonUpdate = (mutation) => {
-			const { payload } = mutation;
-			if (!this.#isRelevantModelUpdate(payload))
-			{
-				return;
-			}
-
-			const isReasoningSupported = Reasoning.isSupported(this.dialogId);
-			if (!isReasoningSupported && this.isReasoningActive)
-			{
-				logger.log(`${this.constructor.name}.handleAssistantButtonUpdate: reasoning no longer supported, deactivating`);
-				void this.deactivateReasoning();
-			}
-		};
-
 		menuButtonTapHandler()
 		{
 			this.#openPopupMenu();
 		}
 
-		async activateReasoning()
+		async activateResearch()
 		{
-			logger.log(`${this.constructor.name}.activateReasoning`);
-
-			await this.#activateMode(ModeMenuItemId.reasoning);
-
-			AnalyticsService.getInstance().sendToggleReasoning({
-				dialogId: this.dialogId,
-				isActive: true,
-			});
+			logger.log(`${this.constructor.name}.activateResearch`);
+			await this.#activateMode(ModeMenuItemId.research);
 		}
 
-		async deactivateReasoning()
+		async deactivateResearch()
 		{
-			logger.log(`${this.constructor.name}.deactivateReasoning`);
-
-			await this.#deactivateMode(ModeMenuItemId.reasoning);
-
-			AnalyticsService.getInstance().sendToggleReasoning({
-				dialogId: this.dialogId,
-				isActive: false,
-			});
+			logger.log(`${this.constructor.name}.deactivateResearch`);
+			await this.#deactivateMode(ModeMenuItemId.research);
 		}
 
 		#openPopupMenu()
 		{
-			const isReasoningSupported = Reasoning.isSupported(this.dialogId);
-
 			const menuItems = [
-				Feature.isCopilotReasoningAvailable && {
-					id: ModeMenuItemId.reasoning,
-					title: Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_ASSISTANT_BUTTON_REASONING'),
+				Feature.isBitrixGptResearchAvailable && {
+					id: ModeMenuItemId.research,
+					title: Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_ASSISTANT_BUTTON_RESEARCH'),
 					sectionCode: ModeMenuSectionCode.general,
 					iconName: Icon.AI_STARS.getIconName(),
-					checked: this.isReasoningActive,
-					disable: !isReasoningSupported,
+					checked: this.isResearchActive,
 				},
 				{
 					id: ModeMenuItemId.roleSelect,
@@ -234,8 +195,8 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager/src/butto
 
 			switch (itemId)
 			{
-				case ModeMenuItemId.reasoning:
-					void this.#reasoningMenuItemTapHandler();
+				case ModeMenuItemId.research:
+					void this.#researchMenuItemTapHandler();
 					break;
 				case ModeMenuItemId.roleSelect:
 					void this.#copilotRoleMenuItemTapHandler();
@@ -244,22 +205,20 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager/src/butto
 			}
 		}
 
-		#reasoningMenuItemTapHandler()
+		#researchMenuItemTapHandler()
 		{
-			if (!Reasoning.isSupported(this.dialogId))
+			if (!Feature.isBitrixGptResearchAvailable)
 			{
-				Notification.showToast(ToastType.reasoningDisabled);
-
 				return;
 			}
 
-			if (this.isReasoningActive)
+			if (this.isResearchActive)
 			{
-				void this.deactivateReasoning();
+				void this.deactivateResearch();
 			}
 			else
 			{
-				void this.activateReasoning();
+				void this.activateResearch();
 			}
 		}
 
@@ -325,30 +284,8 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager/src/butto
 		 */
 		#getButtonTypeByModeItem(modeMenuItemId)
 		{
-			return modeMenuItemId === ModeMenuItemId.reasoning ? AssistantButtonType.reasoning : null;
+			return modeMenuItemId === ModeMenuItemId.research ? AssistantButtonType.research : null;
 		}
-
-		/**
-		 * @param {MutationPayload<
-		 * CopilotUpdateData | CopilotUpdateCollectionData,
-		 * CopilotUpdateActions | CopilotUpdateActions
-		 * >} payload
-		 * @return {boolean}
-		 */
-		#isRelevantModelUpdate = (payload) => {
-			const { data, actionName } = payload;
-			if (actionName === 'update')
-			{
-				return data.dialogId === this.dialogId && !Type.isNil(data.fields.engine);
-			}
-
-			if (actionName === 'setCollection')
-			{
-				return data.updateItems.some((item) => item.dialogId === this.dialogId && !Type.isNil(item?.fields.engine));
-			}
-
-			return false;
-		};
 
 		async #updateModeMenuButton()
 		{

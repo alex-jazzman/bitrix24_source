@@ -9,8 +9,8 @@ jn.define('timeman/statemanager/redux/slices/worktime/thunk', (require, exports,
 
 	const DEVICE = 'mobile';
 
-	const runActionPromise = ({ action, options }) => new Promise((resolve, reject) => {
-		(new RunActionExecutor(action, options))
+	const runActionPromise = ({ action, options, skipsDuplicateRequests = true }) => new Promise((resolve, reject) => {
+		const executor = (new RunActionExecutor(action, options))
 			.enableJson()
 			.setHandler((response) => {
 				if (response.errors?.length > 0)
@@ -23,25 +23,38 @@ jn.define('timeman/statemanager/redux/slices/worktime/thunk', (require, exports,
 				{
 					resolve(response);
 				}
-			})
-			.setSkipDuplicateRequests()
+			});
+		if (skipsDuplicateRequests)
+		{
+			executor.setSkipDuplicateRequests();
+		}
+
+		executor
 			.call(false)
 			.catch(console.error);
 	});
 
 	const condition = () => isOnline();
 
+	/**
+	 * @param {Object} [params]
+	 * @param {boolean} [params.yieldsToLaterPull] an update of pull applied after the request stays over the answer
+	 */
 	const fetchCurrentRecord = createAsyncThunk(
 		`${sliceName}/fetchCurrentRecord`,
-		async () => {
+		async (params) => {
+			const yieldsToLaterPull = Boolean(params?.yieldsToLaterPull);
+			const requestedAt = yieldsToLaterPull ? Date.now() : null;
 			const response = await runActionPromise({
 				action: 'timeman.V2.Record.getCurrentRecord',
 				options: { userId: env.userId },
+				// A duplicate waits for a request in flight, whose answer the server may have read before requestedAt.
+				skipsDuplicateRequests: !yieldsToLaterPull,
 			});
 
 			const record = response?.data ?? null;
 
-			return { record };
+			return { record, requestedAt };
 		},
 		{ condition },
 	);

@@ -682,7 +682,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 					userId: params.userId,
 					formType: params.email ? intranet_reinvite.FormType.EMAIL : intranet_reinvite.FormType.PHONE,
 					bindElement: button.getContainer(),
-					inputValue: params.email ?? params.phoneNumber ?? '',
+					inputValue: params.email || params.phoneNumber || '',
 					transport: this.#updateData.bind(params)
 				});
 				//This is a hack. When the row is updated, a new button is created.

@@ -2,6 +2,10 @@
  * @module crm/product-grid/components/sku-selector/elements/bottom-panel
  */
 jn.define('crm/product-grid/components/sku-selector/elements/bottom-panel', (require, exports, module) => {
+	/**
+	 * @param {CrmSkuSelectorBottomPanelProps} props
+	 * @returns {BottomToolbar}
+	 */
 	function BottomPanel(props)
 	{
 		return new UI.BottomToolbar({
@@ -29,20 +33,12 @@ jn.define('crm/product-grid/components/sku-selector/elements/bottom-panel', (req
 					props.price,
 					props.quantity,
 				),
-				View(
-					{
-						style: {
-							paddingLeft: 40,
-							paddingRight: 40,
-						},
-					},
-					new PrimaryButton({
-						text: props.saveButtonCaption,
-						rounded: true,
-						style: {},
-						onClick: () => props.onSave(),
-					}),
-				),
+				new PrimaryButton({
+					text: props.saveButtonCaption,
+					rounded: true,
+					style: {},
+					onClick: () => props.onSave(),
+				}),
 			),
 		});
 	}

@@ -14,12 +14,15 @@ import {
 	AnalyticsSection,
 	AnalyticsSubSection,
 	AnalyticsTool,
+	MessagePinType,
+	type MessagePinTypeItem,
 } from '../const';
-import { getCategoryByChat } from '../helpers/get-category-by-chat-type';
+import { getCategoryByChat, getCategoryByChatType } from '../helpers/get-category-by-chat-type';
+import { getChatIdParam } from '../helpers/get-chat-id-param';
 import { getChatType } from '../helpers/get-chat-type';
-import { getProjectId } from '../helpers/get-collab-id.js';
 import { getFolderSection } from '../helpers/get-folder-section';
 import { getLayoutName } from '../helpers/get-layout-name';
+import { getProjectP4 } from '../helpers/get-project-p4';
 import { getUserType } from '../helpers/get-user-type.js';
 import { MessageForward } from './message-forward';
 import { MessagePins } from './message-pins';
@@ -113,17 +116,14 @@ export class MessageContextMenu
 			c_section: AnalyticsSection.chatWindow,
 			p2: getUserType(),
 			p3: this.#getFilesAmountParam(messageId),
-			p5: `chatId_${chat.chatId}`,
+			p5: getChatIdParam(chat),
 			...this.#getBaseParams(dialogId),
 		};
 
-		if (params.category === AnalyticsCategory.collab)
+		const projectId = getProjectP4(chat);
+		if (projectId)
 		{
-			const projectId = getProjectId(chat);
-			if (projectId)
-			{
-				params.p4 = projectId;
-			}
+			params.p4 = projectId;
 		}
 
 		sendData(params);
@@ -141,17 +141,14 @@ export class MessageContextMenu
 			c_element: AnalyticsElement.more,
 			p2: getUserType(),
 			p3: this.#getFilesAmountParam(messageId),
-			p5: `chatId_${chat.chatId}`,
+			p5: getChatIdParam(chat),
 			...this.#getBaseParams(dialogId),
 		};
 
-		if (params.category === AnalyticsCategory.collab)
+		const projectId = getProjectP4(chat);
+		if (projectId)
 		{
-			const projectId = getProjectId(chat);
-			if (projectId)
-			{
-				params.p4 = projectId;
-			}
+			params.p4 = projectId;
 		}
 
 		sendData(params);
@@ -233,6 +230,23 @@ export class MessageContextMenu
 		sendData(params);
 	}
 
+	// AC-001: the item of the menu of a message, the only entry into a thread the client reports. The
+	// button of the feed creates one too and is deliberately left untracked.
+	onCreateThread(dialogId: string): void
+	{
+		const chat: ImModelChat = Core.getStore().getters['chats/get'](dialogId, true);
+
+		const params = {
+			category: getCategoryByChat(chat),
+			event: AnalyticsEvent.clickCreateThread,
+			c_section: AnalyticsSection.chatWindow,
+			p2: getUserType(),
+			...this.#getBaseParams(dialogId),
+		};
+
+		sendData(params);
+	}
+
 	onSelect(dialogId: string): void
 	{
 		const chat: ImModelChat = Core.getStore().getters['chats/get'](dialogId, true);
@@ -245,6 +259,32 @@ export class MessageContextMenu
 		};
 
 		sendData(params);
+	}
+
+	onReactionSelect(dialogId: string): void
+	{
+		const chat: ImModelChat = Core.getStore().getters['chats/get'](dialogId, true);
+
+		sendData({
+			category: getCategoryByChatType(chat.type),
+			event: AnalyticsEvent.setReaction,
+			c_section: AnalyticsSection.chatWindow,
+			c_element: AnalyticsElement.reactionPanel,
+			...this.#getBaseParams(dialogId),
+		});
+	}
+
+	onMessageAudienceClick(dialogId: string): void
+	{
+		const chat: ImModelChat = Core.getStore().getters['chats/get'](dialogId, true);
+
+		sendData({
+			category: getCategoryByChatType(chat.type),
+			event: AnalyticsEvent.clickMessageViews,
+			c_section: AnalyticsSection.chatWindow,
+			p2: getUserType(),
+			...this.#getBaseParams(dialogId),
+		});
 	}
 
 	onMark(dialogId: string): void
@@ -337,10 +377,11 @@ export class MessageContextMenu
 		sendData(params);
 	}
 
-	onPin(dialogId: string): void
+	onPin(dialogId: string, pinType: MessagePinTypeItem = MessagePinType.common): void
 	{
 		this.messagePins.onSendData({
 			dialogId,
+			pinType,
 			eventParams: {
 				event: AnalyticsEvent.pinMessage,
 				c_section: AnalyticsSection.chatWindow,
@@ -348,10 +389,11 @@ export class MessageContextMenu
 		});
 	}
 
-	onReachingPinsLimit(dialogId: string): void
+	onReachingPinsLimit(dialogId: string, pinType: MessagePinTypeItem = MessagePinType.common): void
 	{
 		this.messagePins.onSendData({
 			dialogId,
+			pinType,
 			eventParams: {
 				event: AnalyticsEvent.pinnedMessageLimitException,
 				c_section: AnalyticsSection.chatWindow,
@@ -359,10 +401,11 @@ export class MessageContextMenu
 		});
 	}
 
-	onUnpin(dialogId: string): void
+	onUnpin(dialogId: string, pinType: MessagePinTypeItem = MessagePinType.common): void
 	{
 		this.messagePins.onUnpin({
 			dialogId,
+			pinType,
 			eventParams: {
 				c_section: AnalyticsSection.chatWindow,
 			},

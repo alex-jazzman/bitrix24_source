@@ -9,8 +9,15 @@ import type { Entity as DashboardRelatedEntity } from 'biconnector.dashboard-rel
 import { DashboardGroup } from 'biconnector.dashboard-group';
 import { AirButtonStyle, Button, ButtonSize } from 'ui.buttons';
 import { Dialog } from 'ui.system.dialog';
+import { FocusMonitor } from 'ui.a11y';
+import { DialogA11y } from 'biconnector.dialog-a11y';
 
 import './css/main.css';
+
+const CONSTRUCTOR_WAITING_PAGE_URL = '/bi/dashboard/?wait=constructor';
+const CONSTRUCTOR_NOT_READY_ERROR_CODE = 'SUPERSET_NOT_READY';
+const CONSTRUCTOR_START_TIMEOUT = 60000;
+const CONSTRUCTOR_RETRY_DELAY = 5000;
 
 type DashboardInfo = {
 	id: number,
@@ -20,16 +27,72 @@ type DashboardInfo = {
 	editLink: string,
 	title: string,
 	openInEditMode?: boolean,
+	// Where the focus goes after a window of the flow when its opener is gone.
+	restoreTarget?: () => ?HTMLElement,
 };
 
 type DeleteDashboardDialogOptions = {
 	dashboardId: number | string,
 	dashboardType: 'SYSTEM' | 'MARKET' | 'CUSTOM' | string,
+	opener?: ?HTMLElement,
+	restoreTarget?: () => ?HTMLElement,
 };
 
 type DeleteDashboardDialogResult = {
 	status: 'deleted' | 'cancelled' | 'blocked',
 };
+
+const MENU_LINK_SELECTOR = '.main-buttons-item-link';
+const MENU_MORE_LINK_SELECTOR = '.main-buttons-item-more > .main-buttons-item-link';
+const GENERAL_SETTINGS_HANDLER = 'openSettingsSlider()';
+
+const isShown = (node: ?HTMLElement): boolean => {
+	return Type.isDomNode(node) && node.isConnected && node.getClientRects().length > 0;
+};
+
+/**
+ * The item of the top menu whose submenu is open: «Settings» of the panel, or «More» when «Settings» sits in it.
+ * «More» may close its popup before the item runs, so the item of the menu that holds the general settings
+ * stands for the opener then.
+ */
+function findShownMenuOpener(): ?HTMLElement
+{
+	const expanded = [...document.querySelectorAll(`${MENU_LINK_SELECTOR}[aria-expanded="true"]`)]
+		.find((node) => isShown(node))
+	;
+	if (expanded)
+	{
+		return expanded;
+	}
+
+	return document.querySelector(`.main-buttons-item[data-item*="${GENERAL_SETTINGS_HANDLER}"] > ${MENU_LINK_SELECTOR}`);
+}
+
+/**
+ * A focus the page still holds stays; a lost one goes to the item, or to «More» of the same menu once the item
+ * has moved into it. A focus left in the closed slider or in a menu counts as lost. The mouse keeps the page as is.
+ */
+function restoreFocusToMenuOpener(opener: HTMLElement, closedNode: ?HTMLElement = null): void
+{
+	// A screen reader in its browse mode leaves the input unknown: only the mouse keeps the page as is.
+	if (FocusMonitor.Instance.getLastInputModality() === 'pointer')
+	{
+		return;
+	}
+
+	const active = document.activeElement;
+	const isInClosed = Type.isDomNode(closedNode) && closedNode.contains(active);
+	// The slider gives the focus back to the item of the submenu, and the menu closes right after.
+	const isInMenu = Boolean(active?.closest?.('.popup-window'));
+	if (active && active !== document.body && active.isConnected && !isInClosed && !isInMenu)
+	{
+		return;
+	}
+
+	const more = opener.closest('.main-buttons')?.querySelector(MENU_MORE_LINK_SELECTOR) ?? null;
+	const target = [opener, more].find((node) => isShown(node));
+	target?.focus();
+}
 
 export class DashboardManager
 {
@@ -169,24 +232,15 @@ export class DashboardManager
 			},
 		});
 
+		const cancelBtn = this.#createCopyCancelButton(() => popup.hide());
+
 		const popup = new Dialog({
 			content: confirmContent,
 			overlay: true,
 			width: 400,
 			hasOverlay: true,
 			title: Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_LOGIN_POPUP_TITLE'),
-			centerButtons: [
-				continueBtn,
-				new Button({
-					text: Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_LOGIN_POPUP_CANCEL_BTN'),
-					size: ButtonSize.LARGE,
-					style: AirButtonStyle.PLAIN,
-					useAirDesign: true,
-					onclick: () => {
-						popup.hide();
-					},
-				}),
-			],
+			centerButtons: [continueBtn, cancelBtn],
 			events: {
 				onHide: () => {
 					onCloseProcessing('popup_copy');
@@ -194,7 +248,25 @@ export class DashboardManager
 			},
 		});
 
+		// The copy is not undone in one step either, so the window opens on the way out.
+		DialogA11y.bind(popup, confirmContent, {
+			initialFocus: () => cancelBtn.getContainer(),
+			restoreTarget: dashboardInfo.restoreTarget,
+			narrow: true,
+		});
+
 		popup.show();
+	}
+
+	#createCopyCancelButton(onClick: () => void): Button
+	{
+		return new Button({
+			text: Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_LOGIN_POPUP_CANCEL_BTN'),
+			size: ButtonSize.LARGE,
+			style: AirButtonStyle.PLAIN,
+			useAirDesign: true,
+			onclick: onClick,
+		});
 	}
 
 	processLoginDashboard(
@@ -206,18 +278,11 @@ export class DashboardManager
 	{
 		const popupType = 'popup_login';
 
-		this.getEditUrl(dashboardInfo)
-			.then((response) => {
-				onCompleteProcessing(popupType);
-				if (response)
-				{
-					window.open(response, '_blank').focus();
-				}
-			})
-			.catch(() => {
-				onFailProcessing(popupType);
-				window.open(dashboardInfo.editLink, '_blank').focus();
-			})
+		this.openDashboardInConstructor(dashboardInfo)
+			.then(
+				() => onCompleteProcessing(popupType),
+				() => onFailProcessing(popupType),
+			)
 			.finally(() => {
 				onCloseProcessing();
 			});
@@ -232,11 +297,12 @@ export class DashboardManager
 	}
 
 	async #openUrlInNewTab(
-		getUrl: () => Promise<string>,
+		getUrl: (tab: Window) => Promise<string>,
 		fallbackErrorMessage: string,
+		initialUrl: string = 'about:blank',
 	): Promise<void>
 	{
-		const tab = window.open('about:blank', '_blank');
+		const tab = window.open(initialUrl, '_blank');
 
 		if (!tab)
 		{
@@ -253,7 +319,7 @@ export class DashboardManager
 
 		try
 		{
-			const url = await getUrl();
+			const url = await getUrl(tab);
 
 			if (!Type.isStringFilled(url))
 			{
@@ -289,10 +355,43 @@ export class DashboardManager
 
 	async openConstructorWorkspace(): Promise<void>
 	{
+		const giveUpAt = Date.now() + CONSTRUCTOR_START_TIMEOUT;
+
 		return this.#openUrlInNewTab(
-			() => this.getConstructorUrl().then((response) => response?.data),
+			(tab) => this.#requestConstructorUrl(tab, giveUpAt),
 			Loc.getMessage('SUPERSET_DASHBOARD_CONSTRUCTOR_OPEN_ERROR'),
+			CONSTRUCTOR_WAITING_PAGE_URL,
 		);
+	}
+
+	// A frozen instance refuses the url until the background startup wakes it up.
+	async #requestConstructorUrl(tab: Window, giveUpAt: number): Promise<string>
+	{
+		try
+		{
+			const response = await this.getConstructorUrl();
+
+			return response?.data;
+		}
+		catch (response)
+		{
+			const isStarting = response?.errors?.[0]?.code === CONSTRUCTOR_NOT_READY_ERROR_CODE;
+			if (!isStarting || tab.closed || Date.now() + CONSTRUCTOR_RETRY_DELAY > giveUpAt)
+			{
+				throw response;
+			}
+
+			await new Promise((resolve) => {
+				setTimeout(resolve, CONSTRUCTOR_RETRY_DELAY);
+			});
+
+			if (tab.closed)
+			{
+				throw response;
+			}
+		}
+
+		return this.#requestConstructorUrl(tab, giveUpAt);
 	}
 
 	duplicateDashboard(dashboardId: number | string): Promise
@@ -334,11 +433,14 @@ export class DashboardManager
 	exportDashboard(
 		dashboardId: number,
 		openedFrom: string,
+		options: { opener?: ?HTMLElement, restoreTarget?: ?(() => ?HTMLElement) } = {},
 	): Promise
 	{
 		const exportMaster: DashboardExportMaster = new DashboardExportMaster({
 			dashboardId,
 			openedFrom,
+			opener: options?.opener ?? null,
+			restoreTarget: options?.restoreTarget ?? null,
 		});
 
 		/** @see BX.BIConnector.DashboardExportMaster.showPopup() */
@@ -360,26 +462,31 @@ export class DashboardManager
 	{
 		const dashboardId = options?.dashboardId;
 		const dashboardType = options?.dashboardType ?? '';
+		const opener = options?.opener ?? null;
+		const restoreTarget = options?.restoreTarget ?? null;
 
 		if (dashboardType !== 'MARKET')
 		{
-			return this.showDeleteConfirmationPopup(dashboardId, dashboardType);
+			return this.showDeleteConfirmationPopup(dashboardId, dashboardType, opener, restoreTarget);
 		}
 
 		let isPopupClosedByUser = false;
 		let isPopupClosingBySystem = false;
 
-		const loadingPopup = new Dialog({
-			content: Tag.render`
-				<div class="dashboard-delete-loading-popup">
-					<div class="dashboard-delete-loading-popup-spinner-wrapper">
-						<div class="dashboard-delete-loading-popup-spinner"></div>
-					</div>
-					<div class="dashboard-delete-loading-popup-text">
-						${Text.encode(Loc.getMessage('SUPERSET_DASHBOARD_DELETE_POPUP_LOAD'))}
-					</div>
+		const waitingText = Loc.getMessage('SUPERSET_DASHBOARD_DELETE_POPUP_LOAD');
+		const loadingContent = Tag.render`
+			<div class="dashboard-delete-loading-popup">
+				<div class="dashboard-delete-loading-popup-spinner-wrapper">
+					<div class="dashboard-delete-loading-popup-spinner"></div>
 				</div>
-			`,
+				<div class="dashboard-delete-loading-popup-text">
+					${Text.encode(waitingText)}
+				</div>
+			</div>
+		`;
+
+		const loadingPopup = new Dialog({
+			content: loadingContent,
 			width: 400,
 			height: 176,
 			title: ' ',
@@ -400,6 +507,14 @@ export class DashboardManager
 			},
 		});
 
+		const loadingA11yOptions = { label: waitingText, announce: waitingText, narrow: true, restoreTarget };
+		if (opener)
+		{
+			loadingA11yOptions.opener = opener;
+		}
+
+		const loadingA11y = DialogA11y.bind(loadingPopup, loadingContent, loadingA11yOptions);
+
 		const hideLoadingPopup = (): void => {
 			isPopupClosingBySystem = true;
 			loadingPopup.hide();
@@ -414,14 +529,17 @@ export class DashboardManager
 					return { status: 'cancelled' };
 				}
 
+				// The waiting is closed for the next window: the focus goes there, the opener is passed along.
+				const nextOpener = loadingA11y.getOpener();
+				loadingA11y.skipRestore();
 				hideLoadingPopup();
 
 				if (result.data && result.data.length > 0)
 				{
-					return this.showRelatedEntitiesToDelete(result.data);
+					return this.showRelatedEntitiesToDelete(result.data, nextOpener, restoreTarget);
 				}
 
-				return this.showDeleteConfirmationPopup(dashboardId, dashboardType);
+				return this.showDeleteConfirmationPopup(dashboardId, dashboardType, nextOpener, restoreTarget);
 			})
 			.catch((response) => {
 				if (isPopupClosedByUser)
@@ -440,6 +558,8 @@ export class DashboardManager
 	showDeleteConfirmationPopup(
 		dashboardId: number | string,
 		dashboardType: string,
+		opener: ?HTMLElement = null,
+		restoreTarget: ?() => ?HTMLElement = null,
 	): Promise<DeleteDashboardDialogResult>
 	{
 		const message = dashboardType === 'CUSTOM'
@@ -471,6 +591,18 @@ export class DashboardManager
 				reject(response);
 			};
 
+			const focusSource = opener ?? (document.activeElement === document.body ? null : document.activeElement);
+
+			// The deletion cannot be undone, so the dialog opens with the focus on the safe answer.
+			const cancelButton = new Button({
+				text: Loc.getMessage('SUPERSET_DASHBOARD_DELETE_POPUP_CAPTION_NO'),
+				size: ButtonSize.LARGE,
+				useAirDesign: true,
+				style: AirButtonStyle.FILLED,
+				dataset: { autofocus: '' },
+				onclick: () => deletePopup.hide(),
+			});
+
 			const deletePopup = new Dialog({
 				title: Loc.getMessage('SUPERSET_DASHBOARD_DELETE_POPUP_TITLE'),
 				content: message,
@@ -480,13 +612,7 @@ export class DashboardManager
 				closeByEsc: true,
 				disableScrolling: true,
 				centerButtons: [
-					new Button({
-						text: Loc.getMessage('SUPERSET_DASHBOARD_DELETE_POPUP_CAPTION_NO'),
-						size: ButtonSize.LARGE,
-						useAirDesign: true,
-						style: AirButtonStyle.FILLED,
-						onclick: () => deletePopup.hide(),
-					}),
+					cancelButton,
 					new Button({
 						text: Loc.getMessage('SUPERSET_DASHBOARD_DELETE_POPUP_CAPTION_YES'),
 						useAirDesign: true,
@@ -520,12 +646,22 @@ export class DashboardManager
 				},
 			});
 
+			// The message is a text, not a node: any node inside the window binds it.
+			DialogA11y.bind(deletePopup, cancelButton.getContainer(), {
+				opener: focusSource,
+				initialFocus: () => cancelButton.getContainer(),
+				restoreTarget,
+				narrow: true,
+			});
+
 			deletePopup.show();
 		});
 	}
 
 	showRelatedEntitiesToDelete(
 		entities: DashboardRelatedEntity[],
+		opener: ?HTMLElement = null,
+		restoreTarget: ?() => ?HTMLElement = null,
 	): Promise<DeleteDashboardDialogResult>
 	{
 		const list = new DashboardRelatedEntitiesList(entities, {
@@ -537,34 +673,37 @@ export class DashboardManager
 		return new Promise((resolve) => {
 			let isResolved = false;
 
-			const popup = new Dialog({
-				content: Tag.render`
-					<div class="market-dashboard-delete-popup">
-						<div class="market-dashboard-delete-popup-text">
-							${Loc.getMessage('SUPERSET_DASHBOARD_DELETE_RELATED_OBJECTS_TEXT', {
-								'[link]': '<a class="biconnector-grid-scope-hint-more" onclick="top.BX.Helper.show(`redirect=detail&code=26703788`)">',
-								'[/link]': '</a>',
-							})}
-						</div>
-						${list.render()}
+			const content = Tag.render`
+				<div class="market-dashboard-delete-popup">
+					<div class="market-dashboard-delete-popup-text">
+						${Loc.getMessage('SUPERSET_DASHBOARD_DELETE_RELATED_OBJECTS_TEXT', {
+							'[link]': '<a class="biconnector-grid-scope-hint-more"'
+								+ ' onclick="top.BX.Helper.show(`redirect=detail&code=26703788`)">',
+							'[/link]': '</a>',
+						})}
 					</div>
-				`,
+					${list.render()}
+				</div>
+			`;
+
+			const okButton = new Button({
+				text: Loc.getMessage('SUPERSET_DASHBOARD_DELETE_RELATED_OBJECTS_OK_BTN'),
+				onclick: () => {
+					popup.hide();
+				},
+				useAirDesign: true,
+				size: ButtonSize.LARGE,
+				style: AirButtonStyle.FILLED,
+			});
+
+			const popup = new Dialog({
+				content,
 				width: 540,
 				closeByEsc: true,
 				hasOverlay: true,
 				disableScrolling: true,
 				title: Loc.getMessage('SUPERSET_DASHBOARD_DELETE_RELATED_OBJECTS_TITLE'),
-				centerButtons: [
-					new Button({
-						text: Loc.getMessage('SUPERSET_DASHBOARD_DELETE_RELATED_OBJECTS_OK_BTN'),
-						onclick: () => {
-							popup.hide();
-						},
-						useAirDesign: true,
-						size: ButtonSize.LARGE,
-						style: AirButtonStyle.FILLED,
-					}),
-				],
+				centerButtons: [okButton],
 				events: {
 					onHide: () => {
 						if (!isResolved)
@@ -576,36 +715,30 @@ export class DashboardManager
 				},
 			});
 
+			const a11yOptions = { initialFocus: () => okButton.getContainer(), restoreTarget, narrow: true };
+			if (opener)
+			{
+				a11yOptions.opener = opener;
+			}
+
+			DialogA11y.bind(popup, content, a11yOptions);
+
 			popup.show();
 		});
 	}
 
 	openRelatedEntity(url: string, onDone: ?Function = null): void
 	{
-		const tab = window.open('about:blank', '_blank');
-
-		const openUrl = (targetUrl: string): void => {
-			if (tab)
-			{
-				tab.location.href = targetUrl;
-			}
-			else
-			{
-				window.open(targetUrl, '_blank');
-			}
-
-			if (onDone)
-			{
-				onDone();
-			}
-		};
-
-		this.getSupersetEntityLoginUrl(url)
-			.then((result) => {
-				openUrl(result.data);
-			})
-			.catch(() => {
-				openUrl(url);
+		this.#openUrlInNewTab(
+			() => this.getSupersetEntityLoginUrl(url).then((result) => result.data),
+			Loc.getMessage('SUPERSET_DASHBOARD_CONSTRUCTOR_OPEN_ERROR'),
+		)
+			.catch(() => {})
+			.finally(() => {
+				if (onDone)
+				{
+					onDone();
+				}
 			})
 		;
 	}
@@ -680,7 +813,7 @@ export class DashboardManager
 				const dashboardIds = response?.data?.restartedDashboardIds;
 				if (!dashboardIds)
 				{
-					return;
+					return response;
 				}
 
 				const dashboardList = [];
@@ -695,6 +828,8 @@ export class DashboardManager
 				EventEmitter.emit(window, 'BIConnector.Superset.DashboardManager:onDashboardBatchStatusUpdate', {
 					dashboardList,
 				});
+
+				return response;
 			},
 		);
 	}
@@ -745,12 +880,26 @@ export class DashboardManager
 			}
 		}
 
+		// The general settings open from the submenu of «Settings» of the panel, which is gone once the slider closes.
+		const returnTarget = isDashboardSettings ? null : findShownMenuOpener();
 		BX.SidePanel.Instance.open(
 			sliderLink.toString(),
 			{
 				width: dashboardId === null ? 600 : 790,
 				allowChangeHistory: false,
 				cacheable: false,
+				...(returnTarget
+					? {
+						events: {
+							onCloseComplete: (event: BaseEvent) => {
+								// The closed slider still holds the focus until it is destroyed right after this event.
+								const closedNode = event?.getSlider?.()?.getOverlay?.() ?? null;
+								setTimeout(() => restoreFocusToMenuOpener(returnTarget, closedNode));
+							},
+						},
+					}
+					: {}
+				),
 			},
 		);
 	}
@@ -822,6 +971,10 @@ export class DashboardManager
 					if (data)
 					{
 						resolve(data);
+					}
+					else
+					{
+						reject(response);
 					}
 				})
 				.catch((e) => {

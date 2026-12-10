@@ -13,6 +13,7 @@ const nodeNameToTextFormat: Record<string, TextFormatType> = {
 	u: 'underline',
 	sub: 'subscript',
 	sup: 'superscript',
+	icode: 'code',
 };
 
 // the parameter is as wide as BBCodeConversionFn declares it: a narrower one made every

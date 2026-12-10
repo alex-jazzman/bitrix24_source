@@ -4,39 +4,25 @@ declare(strict_types=1);
 
 namespace Bitrix\Note\Infrastructure\Agent\Link;
 
-use Bitrix\Note\Internal\Service\Link\DocumentLinkIndexService;
+use Bitrix\Note\Internal\Repository\DocumentRepository;
 
 /**
- * Retries the link rebuild of ONE document whose write failed, then removes itself.
+ * Compatible hand-off of ONE document to the queue of
+ * {@see \Bitrix\Note\Infrastructure\Agent\Freshness\DerivedProjectionAgent}, then removes itself.
  *
- * There is no queue of pending documents: registering the agent IS the record, one b_agent row per
- * document, the id and the attempt number carried by the row's NAME. The string a tick returns
- * replaces that NAME (CAgent::ExecuteAgents), which is how the attempt counter advances; returning
- * '' deletes the row. A portal with nothing broken carries no row at all, which is why the
- * migrations deliberately never register this agent — same reasoning as
- * {@see \Bitrix\Note\Infrastructure\Agent\Access\SubtreeAclReconcileAgent}.
- *
- * The retry budget is finite: a rebuild that keeps failing is a defect, and an agent looping on it
- * forever would only bury it. Exhaustion is written to the log and the row goes; the next save of
- * that document rebuilds the set anyway, since the whole set is rewritten every time.
+ * A failed link rebuild raises the document's IS_DERIVED_STALE flag, and the projection agent rebuilds
+ * it from there; nothing registers a row of this agent. The class serves the rows registered by earlier
+ * versions — one b_agent row per document, the id and the attempt number carried by the row's NAME, which
+ * CAgent evaluates with the two ints only. Such a row raises the flag and returns '', which deletes it. A
+ * failed hand-off returns the very same expression and the row stays for the next run: '' would delete
+ * the only record of the document. The attempt number limits nothing.
  */
 final class DocumentLinkRepairAgent
 {
-	private const AGENT_INTERVAL = 300;
-	private const MAX_ATTEMPTS = 5;
-
 	/**
-	 * @param int $attempt 1 for the registration made at the moment of failure.
-	 * @param DocumentLinkIndexService|null $indexService Injection seam for tests; CAgent evaluates
-	 *                                                    the expression with the two ints only.
-	 * @return string '' when the document is done with (deletes this agent), otherwise the retry
-	 *                expression
+	 * @return string '' once the document is in the queue (deletes this agent), otherwise the same expression
 	 */
-	public static function run(
-		int $documentId = 0,
-		int $attempt = 1,
-		?DocumentLinkIndexService $indexService = null,
-	): string
+	public static function run(int $documentId = 0, int $attempt = 1): string
 	{
 		if ($documentId <= 0)
 		{
@@ -45,31 +31,23 @@ final class DocumentLinkRepairAgent
 
 		try
 		{
-			($indexService ?? new DocumentLinkIndexService())->rebuildOrFail($documentId);
+			(new DocumentRepository())->markDerivedStale([$documentId]);
 
 			return '';
 		}
 		catch (\Throwable $e)
 		{
-			self::logError('DocumentLinkRepairAgent: document ' . $documentId . ': ' . $e->getMessage());
+			self::logError(
+				'DocumentLinkRepairAgent: handing document ' . $documentId . ' to the projection queue failed: '
+				. $e->getMessage(),
+			);
 		}
 
-		if ($attempt >= self::MAX_ATTEMPTS)
-		{
-			self::logError('DocumentLinkRepairAgent: giving up on document ' . $documentId);
-
-			return '';
-		}
-
-		return self::expression($documentId, $attempt + 1);
+		return self::expression($documentId, $attempt);
 	}
 
 	/**
-	 * Idempotent registration, called by {@see DocumentLinkRepairScheduler}.
-	 *
-	 * AddAgent dedups by NAME, so repeated failures on the same document collapse into the one row
-	 * still sitting at attempt 1. $existError = false keeps the duplicate case from pushing a
-	 * CAdminException into $APPLICATION on every failed save.
+	 * Puts the document into the projection queue; registers no row.
 	 */
 	public static function schedule(int $documentId): void
 	{
@@ -78,18 +56,7 @@ final class DocumentLinkRepairAgent
 			return;
 		}
 
-		\CAgent::AddAgent(
-			self::expression($documentId, 1),
-			'note',
-			'N',
-			self::AGENT_INTERVAL,
-			'',
-			'Y',
-			'',
-			100,
-			false,
-			false,
-		);
+		(new DocumentRepository())->markDerivedStale([$documentId]);
 	}
 
 	/**

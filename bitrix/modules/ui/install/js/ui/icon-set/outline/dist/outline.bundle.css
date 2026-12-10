@@ -775,6 +775,23 @@
 	--o-ui-icon-set__path_video-record-4: url("/bitrix/js/ui/icon-set/outline/dist/images/video-record-4.svg");
 	--o-ui-icon-set__path_video-record-5: url("/bitrix/js/ui/icon-set/outline/dist/images/video-record-5.svg");
 	--o-ui-icon-set__path_voice-to-message: url("/bitrix/js/ui/icon-set/outline/dist/images/voice-to-message.svg");
+	--o-ui-icon-set__path_bi-edit: url("/bitrix/js/ui/icon-set/outline/dist/images/bi-edit.svg");
+	--o-ui-icon-set__path_business-process-ai: url("/bitrix/js/ui/icon-set/outline/dist/images/business-process-ai.svg");
+	--o-ui-icon-set__path_cat: url("/bitrix/js/ui/icon-set/outline/dist/images/cat.svg");
+	--o-ui-icon-set__path_code-dots: url("/bitrix/js/ui/icon-set/outline/dist/images/code-dots.svg");
+	--o-ui-icon-set__path_cowork-code: url("/bitrix/js/ui/icon-set/outline/dist/images/cowork-code.svg");
+	--o-ui-icon-set__path_crm-analytics: url("/bitrix/js/ui/icon-set/outline/dist/images/crm-analytics.svg");
+	--o-ui-icon-set__path_image-ai: url("/bitrix/js/ui/icon-set/outline/dist/images/image-ai.svg");
+	--o-ui-icon-set__path_maneki-neko: url("/bitrix/js/ui/icon-set/outline/dist/images/maneki-neko.svg");
+	--o-ui-icon-set__path_mic-script: url("/bitrix/js/ui/icon-set/outline/dist/images/mic-script.svg");
+	--o-ui-icon-set__path_node-pool: url("/bitrix/js/ui/icon-set/outline/dist/images/node-pool.svg");
+	--o-ui-icon-set__path_personal-data-consent: url("/bitrix/js/ui/icon-set/outline/dist/images/personal-data-consent.svg");
+	--o-ui-icon-set__path_pin-yourself: url("/bitrix/js/ui/icon-set/outline/dist/images/pin-yourself.svg");
+	--o-ui-icon-set__path_segment-sales: url("/bitrix/js/ui/icon-set/outline/dist/images/segment-sales.svg");
+	--o-ui-icon-set__path_segment-sales-ai: url("/bitrix/js/ui/icon-set/outline/dist/images/segment-sales-ai.svg");
+	--o-ui-icon-set__path_text-formatting: url("/bitrix/js/ui/icon-set/outline/dist/images/text-formatting.svg");
+	--o-ui-icon-set__path_unpin-yourself: url("/bitrix/js/ui/icon-set/outline/dist/images/unpin-yourself.svg");
+	--o-ui-icon-set__path_voice-to-message-ai: url("/bitrix/js/ui/icon-set/outline/dist/images/voice-to-message-ai.svg");
 }
 
 .ui-icon-set.--o-double-gis {
@@ -3875,4 +3892,72 @@
 
 .ui-icon-set.--o-voice-to-message {
 	--ui-icon-set__icon-path: var(--o-ui-icon-set__path_voice-to-message);
+}
+
+.ui-icon-set.--o-bi-edit {
+	--ui-icon-set__icon-path: var(--o-ui-icon-set__path_bi-edit);
+}
+
+.ui-icon-set.--o-business-process-ai {
+	--ui-icon-set__icon-path: var(--o-ui-icon-set__path_business-process-ai);
+}
+
+.ui-icon-set.--o-cat {
+	--ui-icon-set__icon-path: var(--o-ui-icon-set__path_cat);
+}
+
+.ui-icon-set.--o-code-dots {
+	--ui-icon-set__icon-path: var(--o-ui-icon-set__path_code-dots);
+}
+
+.ui-icon-set.--o-cowork-code {
+	--ui-icon-set__icon-path: var(--o-ui-icon-set__path_cowork-code);
+}
+
+.ui-icon-set.--o-crm-analytics {
+	--ui-icon-set__icon-path: var(--o-ui-icon-set__path_crm-analytics);
+}
+
+.ui-icon-set.--o-image-ai {
+	--ui-icon-set__icon-path: var(--o-ui-icon-set__path_image-ai);
+}
+
+.ui-icon-set.--o-maneki-neko {
+	--ui-icon-set__icon-path: var(--o-ui-icon-set__path_maneki-neko);
+}
+
+.ui-icon-set.--o-mic-script {
+	--ui-icon-set__icon-path: var(--o-ui-icon-set__path_mic-script);
+}
+
+.ui-icon-set.--o-node-pool {
+	--ui-icon-set__icon-path: var(--o-ui-icon-set__path_node-pool);
+}
+
+.ui-icon-set.--o-personal-data-consent {
+	--ui-icon-set__icon-path: var(--o-ui-icon-set__path_personal-data-consent);
+}
+
+.ui-icon-set.--o-pin-yourself {
+	--ui-icon-set__icon-path: var(--o-ui-icon-set__path_pin-yourself);
+}
+
+.ui-icon-set.--o-segment-sales {
+	--ui-icon-set__icon-path: var(--o-ui-icon-set__path_segment-sales);
+}
+
+.ui-icon-set.--o-segment-sales-ai {
+	--ui-icon-set__icon-path: var(--o-ui-icon-set__path_segment-sales-ai);
+}
+
+.ui-icon-set.--o-text-formatting {
+	--ui-icon-set__icon-path: var(--o-ui-icon-set__path_text-formatting);
+}
+
+.ui-icon-set.--o-unpin-yourself {
+	--ui-icon-set__icon-path: var(--o-ui-icon-set__path_unpin-yourself);
+}
+
+.ui-icon-set.--o-voice-to-message-ai {
+	--ui-icon-set__icon-path: var(--o-ui-icon-set__path_voice-to-message-ai);
 }

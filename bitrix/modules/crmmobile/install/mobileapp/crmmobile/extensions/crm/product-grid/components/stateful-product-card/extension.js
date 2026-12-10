@@ -4,6 +4,7 @@
 jn.define('crm/product-grid/components/stateful-product-card', (require, exports, module) => {
 	const { Loc } = require('loc');
 	const AppTheme = require('apptheme');
+	const { Color } = require('tokens');
 	const { isEmpty } = require('utils/object');
 	const { ProductCard } = require('layout/ui/product-grid/components/product-card');
 	const { InlineSkuTree } = require('layout/ui/product-grid/components/inline-sku-tree');
@@ -14,8 +15,14 @@ jn.define('crm/product-grid/components/stateful-product-card', (require, exports
 	const { ProductContextMenu } = require('crm/product-grid/menu/product-context-menu');
 	const { Haptics } = require('haptics');
 
+	/**
+	 * @extends {LayoutComponent<StatefulProductCardProps, StatefulProductCardState>}
+	 */
 	class StatefulProductCard extends LayoutComponent
 	{
+		/**
+		 * @param {StatefulProductCardProps} props
+		 */
 		constructor(props)
 		{
 			super(props);
@@ -23,25 +30,11 @@ jn.define('crm/product-grid/components/stateful-product-card', (require, exports
 			/** @type {ProductCard} */
 			this.statelessProductCardRef = null;
 
-			/** @type {{productRow: ProductRow}} */
 			this.state = this.buildState(props);
 		}
 
 		/**
-		 * @returns {{
-		 * 	index: number,
-		 *	editable: boolean,
-		 *	vatRates: CrmProductGridVatRate[],
-		 *	measures: CrmProductGridMeasure[],
-		 *	iblockId: number,
-		 *	isAllowedReservation: boolean,
-		 *  isReservationRestrictedByPlan: boolean
-		 * 	defaultDateReserveEnd: number,
-		 *	entityDetailPageUrl: string,
-		 *  entityId: number,
-		 *  entityTypeId: number,
-		 *  permissions: CrmProductGridCatalogPermissions,
-		 * }}
+		 * @returns {StatefulProductCardProps}
 		 */
 		getProps()
 		{
@@ -49,8 +42,8 @@ jn.define('crm/product-grid/components/stateful-product-card', (require, exports
 		}
 
 		/**
-		 * @param {object} props
-		 * @returns {{productRow: ProductRow}}
+		 * @param {StatefulProductCardProps} props
+		 * @returns {StatefulProductCardState}
 		 */
 		buildState(props)
 		{
@@ -59,11 +52,18 @@ jn.define('crm/product-grid/components/stateful-product-card', (require, exports
 			};
 		}
 
+		/**
+		 * @param {StatefulProductCardProps} props
+		 * @returns {void}
+		 */
 		componentWillReceiveProps(props)
 		{
 			this.state = this.buildState(props);
 		}
 
+		/**
+		 * @returns {void}
+		 */
 		validate()
 		{
 			this.actualizeInputReserveQuantity();
@@ -84,6 +84,9 @@ jn.define('crm/product-grid/components/stateful-product-card', (require, exports
 			return false;
 		}
 
+		/**
+		 * @returns {ReturnType<typeof View>}
+		 */
 		render()
 		{
 			return View(
@@ -130,6 +133,9 @@ jn.define('crm/product-grid/components/stateful-product-card', (require, exports
 			);
 		}
 
+		/**
+		 * @returns {void}
+		 */
 		onRemove()
 		{
 			if (this.props.onRemove)
@@ -138,16 +144,28 @@ jn.define('crm/product-grid/components/stateful-product-card', (require, exports
 			}
 		}
 
+		/**
+		 * @param {number} newValue
+		 * @returns {void}
+		 */
 		onChangePrice(newValue)
 		{
 			this.recalculate((calculator) => calculator.calculateBasePrice(newValue));
 		}
 
+		/**
+		 * @param {number} newValue
+		 * @returns {void}
+		 */
 		onChangeSum(newValue)
 		{
 			this.recalculate((calculator) => calculator.calculateRowSum(newValue));
 		}
 
+		/**
+		 * @param {number} newValue
+		 * @returns {void}
+		 */
 		onChangeQuantity(newValue)
 		{
 			const productRow = this.state.productRow;
@@ -156,11 +174,20 @@ jn.define('crm/product-grid/components/stateful-product-card', (require, exports
 			this.recalculate((calculator) => calculator.calculateQuantity(newValue));
 		}
 
+		/**
+		 * @param {number} newValue
+		 * @returns {void}
+		 */
 		onChangeDiscountValue(newValue)
 		{
 			this.recalculate((calculator) => calculator.calculateDiscount(newValue));
 		}
 
+		/**
+		 * @param {number} discountType one of DiscountType values
+		 * @param {number|false} discountValue false keeps the current discount value
+		 * @returns {void}
+		 */
 		onChangeDiscountType(discountType, discountValue)
 		{
 			if (discountValue === false)
@@ -178,6 +205,10 @@ jn.define('crm/product-grid/components/stateful-product-card', (require, exports
 			}
 		}
 
+		/**
+		 * @param {CrmSkuSelectorSaveParams} params
+		 * @returns {void}
+		 */
 		onChangeVariation({ variationData, quantity, skuTree })
 		{
 			const productRow = this.state.productRow;
@@ -252,6 +283,9 @@ jn.define('crm/product-grid/components/stateful-product-card', (require, exports
 			});
 		}
 
+		/**
+		 * @returns {void}
+		 */
 		onChange()
 		{
 			if (this.props.onChange)
@@ -260,6 +294,11 @@ jn.define('crm/product-grid/components/stateful-product-card', (require, exports
 			}
 		}
 
+		/**
+		 * @param {(calculator: ProductCalculator) => ProductRowSchema} calculationFn
+		 * @param {(productRow: ProductRow) => Partial<StatefulProductCardState>} [nextStateFn]
+		 * @returns {void}
+		 */
 		recalculate(calculationFn, nextStateFn)
 		{
 			const productRow = this.state.productRow;
@@ -269,6 +308,9 @@ jn.define('crm/product-grid/components/stateful-product-card', (require, exports
 			this.setState(nextState, () => this.onChange());
 		}
 
+		/**
+		 * @returns {void}
+		 */
 		actualizeInputReserveQuantity()
 		{
 			if (!this.hasAccess('catalog_deal_product_reserve'))
@@ -281,6 +323,9 @@ jn.define('crm/product-grid/components/stateful-product-card', (require, exports
 			this.setState({ productRow });
 		}
 
+		/**
+		 * @returns {void}
+		 */
 		showProductDetailsBackdrop()
 		{
 			const productRow = this.state.productRow;
@@ -328,6 +373,9 @@ jn.define('crm/product-grid/components/stateful-product-card', (require, exports
 			});
 		}
 
+		/**
+		 * @returns {void}
+		 */
 		showSkuSelector()
 		{
 			const productRow = this.state.productRow;
@@ -336,12 +384,12 @@ jn.define('crm/product-grid/components/stateful-product-card', (require, exports
 				swipeAllowed: true,
 				swipeContentAllowed: false,
 				mediumPositionPercent: 80,
-				navigationBarColor: AppTheme.colors.bgSecondary,
+				navigationBarColor: Color.bgContentPrimary.toHex(),
 				hideNavigationBar: true,
 			};
 			const widgetParams = {
 				modal: true,
-				backgroundColor: AppTheme.colors.bgSecondary,
+				backgroundColor: Color.bgContentPrimary.toHex(),
 				backdrop,
 			};
 
@@ -361,6 +409,9 @@ jn.define('crm/product-grid/components/stateful-product-card', (require, exports
 			});
 		}
 
+		/**
+		 * @returns {void}
+		 */
 		showProductContextMenu()
 		{
 			Haptics.impactLight();
@@ -379,7 +430,9 @@ jn.define('crm/product-grid/components/stateful-product-card', (require, exports
 
 		/**
 		 * Method triggers background animation, means that element was changed
+		 *
 		 * @public
+		 * @returns {void}
 		 */
 		blink()
 		{
@@ -389,6 +442,10 @@ jn.define('crm/product-grid/components/stateful-product-card', (require, exports
 			}
 		}
 
+		/**
+		 * @param {string} permission
+		 * @returns {boolean}
+		 */
 		hasAccess(permission)
 		{
 			return Boolean(this.props.permissions[permission]);

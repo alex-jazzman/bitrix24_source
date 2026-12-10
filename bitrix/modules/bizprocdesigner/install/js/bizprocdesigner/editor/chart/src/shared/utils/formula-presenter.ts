@@ -27,14 +27,14 @@ function isWhitespace(char)
 
 function isDigit(char)
 {
-	const code = char.charCodeAt(0);
+	const code = char.codePointAt(0);
 
 	return code >= 48 && code <= 57;
 }
 
 function isAsciiLetter(char)
 {
-	const code = char.charCodeAt(0);
+	const code = char.codePointAt(0);
 
 	return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
 }
@@ -248,14 +248,263 @@ function readNamedOperand(source, at, options)
 	return { presentation, end: parsed.end };
 }
 
-export function presentFormula(value, options)
+function pushPart(scan, text)
 {
-	const pendings = [];
-	const fallback = {
-		label: options.fallbackLabel,
+	const state = scan;
+	if (text !== '')
+	{
+		state.labelParts.push(text);
+		state.lastOutputCharacter = text.charAt(text.length - 1);
+	}
+}
+
+function appendToken(scan, text)
+{
+	const state = scan;
+	if (state.spacePending && state.labelParts.length > 0 && state.lastOutputCharacter !== '(')
+	{
+		pushPart(scan, ' ');
+	}
+	pushPart(scan, text);
+	state.spacePending = false;
+}
+
+function markFrame(scan)
+{
+	const state = scan;
+	const frame = state.frames[state.frames.length - 1];
+	if (frame)
+	{
+		frame.hasToken = true;
+	}
+}
+
+function consumeReference(scan, options)
+{
+	const state = scan;
+	if (!state.expectOperand)
+	{
+		return false;
+	}
+
+	// Saved references may use either the workflow notation or the automation designer notation.
+	const operand = state.source.charAt(state.at + 1) === '='
+		? readReferenceOperand(state.source, state.at, options)
+		: readNamedOperand(state.source, state.at, options)
+	;
+	if (operand === null)
+	{
+		return false;
+	}
+
+	appendToken(scan, operand.presentation.label);
+	if (state.unresolved === null && operand.presentation.unresolved)
+	{
+		state.unresolved = operand.presentation.unresolved;
+	}
+
+	if (operand.presentation.pending)
+	{
+		state.pendings.push(operand.presentation.pending);
+	}
+	markFrame(scan);
+	state.expectOperand = false;
+	state.at = operand.end;
+
+	return true;
+}
+
+function consumeFunction(scan, options)
+{
+	const state = scan;
+	if (!state.expectOperand)
+	{
+		return false;
+	}
+
+	const end = readWhile(state.source, state.at, isIdentifierPart);
+	const argumentsAt = skipWhitespace(state.source, end);
+	if (state.source.charAt(argumentsAt) !== '(')
+	{
+		return false;
+	}
+	const functionLabel = options.resolveFunctionLabel(state.source.slice(state.at, end).toLowerCase());
+	if (functionLabel === null || functionLabel === '')
+	{
+		return false;
+	}
+
+	markFrame(scan);
+	appendToken(scan, functionLabel);
+	state.spacePending = false;
+	pushPart(scan, '(');
+	state.frames.push({ kind: 'function', hasToken: false });
+	state.expectOperand = true;
+	state.at = argumentsAt + 1;
+
+	return true;
+}
+
+function consumeOperand(scan, options)
+{
+	const state = scan;
+	const char = state.source.charAt(state.at);
+	if (char === '\'' || char === '"')
+	{
+		if (!state.expectOperand)
+		{
+			return false;
+		}
+		const end = readString(state.source, state.at);
+		if (end === null)
+		{
+			return false;
+		}
+		appendToken(scan, state.source.slice(state.at, end));
+		markFrame(scan);
+		state.expectOperand = false;
+		state.at = end;
+
+		return true;
+	}
+
+	if (char === '{')
+	{
+		return consumeReference(scan, options);
+	}
+
+	if (isDigit(char))
+	{
+		if (!state.expectOperand)
+		{
+			return false;
+		}
+		const end = readNumber(state.source, state.at);
+		appendToken(scan, state.source.slice(state.at, end).replace('.', options.decimalSeparator));
+		markFrame(scan);
+		state.expectOperand = false;
+		state.at = end;
+
+		return true;
+	}
+
+	return isIdentifierStart(char) ? consumeFunction(scan, options) : null;
+}
+
+function consumeDelimiter(scan)
+{
+	const state = scan;
+	const char = state.source.charAt(state.at);
+	if (char === '(')
+	{
+		if (!state.expectOperand)
+		{
+			return false;
+		}
+		markFrame(scan);
+		appendToken(scan, char);
+		state.frames.push({ kind: 'group', hasToken: false });
+		state.expectOperand = true;
+		state.at++;
+
+		return true;
+	}
+
+	if (char === ')')
+	{
+		const frame = state.frames.pop();
+		if (!frame || (state.expectOperand && (frame.kind === 'group' || frame.hasToken)))
+		{
+			return false;
+		}
+		state.spacePending = false;
+		pushPart(scan, char);
+		state.expectOperand = false;
+		state.at++;
+
+		return true;
+	}
+
+	if (char === ',' || char === ';')
+	{
+		const frame = state.frames[state.frames.length - 1];
+		if (state.expectOperand || frame?.kind !== 'function')
+		{
+			return false;
+		}
+		markFrame(scan);
+		state.spacePending = false;
+		pushPart(scan, char);
+		state.spacePending = true;
+		state.expectOperand = true;
+		state.at++;
+
+		return true;
+	}
+
+	const operator = readOperator(state.source, state.at);
+	if (operator === null || (state.expectOperand && operator.raw !== '+' && operator.raw !== '-'))
+	{
+		return false;
+	}
+	appendToken(scan, operator.label);
+	markFrame(scan);
+	state.expectOperand = true;
+	state.at += operator.raw.length;
+
+	return true;
+}
+
+function scanFormula(source, options, fallback, pendings)
+{
+	const scan = {
+		source,
+		at: 0,
+		expectOperand: true,
+		spacePending: false,
+		lastOutputCharacter: '',
+		labelParts: [],
+		frames: [],
 		unresolved: null,
 		pendings,
 	};
+	while (scan.at < source.length)
+	{
+		if (isWhitespace(source.charAt(scan.at)))
+		{
+			scan.spacePending = true;
+			scan.at++;
+			continue;
+		}
+		const operand = consumeOperand(scan, options);
+		if (operand === false)
+		{
+			return fallback;
+		}
+
+		if (operand === true)
+		{
+			continue;
+		}
+
+		if (!consumeDelimiter(scan))
+		{
+			return fallback;
+		}
+	}
+
+	if (scan.expectOperand || scan.frames.length > 0)
+	{
+		return fallback;
+	}
+
+	return { label: scan.labelParts.join(''), unresolved: scan.unresolved, pendings };
+}
+
+export function presentFormula(value, options)
+{
+	const pendings = [];
+	const fallback = { label: options.fallbackLabel, unresolved: null, pendings };
 	if (value.length > MAX_FORMULA_PRESENTATION_LENGTH)
 	{
 		return fallback;
@@ -267,216 +516,5 @@ export function presentFormula(value, options)
 		return fallback;
 	}
 
-	const labelParts = [];
-	const frames = [];
-	let unresolved = null;
-	let at = 0;
-	let expectOperand = true;
-	let spacePending = false;
-	let lastOutputCharacter = '';
-
-	const pushPart = (text) => {
-		if (text === '')
-		{
-			return;
-		}
-
-		labelParts.push(text);
-		lastOutputCharacter = text.charAt(text.length - 1);
-	};
-	const appendToken = (text) => {
-		if (spacePending && labelParts.length > 0 && lastOutputCharacter !== '(')
-		{
-			pushPart(' ');
-		}
-		pushPart(text);
-		spacePending = false;
-	};
-	const markFrame = () => {
-		const frame = frames[frames.length - 1];
-		if (frame)
-		{
-			frame.hasToken = true;
-		}
-	};
-
-	while (at < source.length)
-	{
-		const char = source.charAt(at);
-		if (isWhitespace(char))
-		{
-			spacePending = true;
-			at++;
-			continue;
-		}
-
-		if (char === '\'' || char === '"')
-		{
-			if (!expectOperand)
-			{
-				return fallback;
-			}
-
-			const end = readString(source, at);
-			if (end === null)
-			{
-				return fallback;
-			}
-
-			appendToken(source.slice(at, end));
-			markFrame();
-			expectOperand = false;
-			at = end;
-			continue;
-		}
-
-		if (char === '{')
-		{
-			if (!expectOperand)
-			{
-				return fallback;
-			}
-
-			// A saved reference reaches the form converted to the `{{...}}` notation of the automation
-			// designer ({@see \Bitrix\Bizproc\Automation\Helper::convertProperties}), inside a formula
-			// as well - both forms name one value and are read here the same way.
-			const operand = source.charAt(at + 1) === '='
-				? readReferenceOperand(source, at, options)
-				: readNamedOperand(source, at, options)
-			;
-			if (operand === null)
-			{
-				return fallback;
-			}
-
-			appendToken(operand.presentation.label);
-			if (unresolved === null && operand.presentation.unresolved)
-			{
-				unresolved = operand.presentation.unresolved;
-			}
-			if (operand.presentation.pending)
-			{
-				pendings.push(operand.presentation.pending);
-			}
-
-			markFrame();
-			expectOperand = false;
-			at = operand.end;
-			continue;
-		}
-
-		if (isDigit(char))
-		{
-			if (!expectOperand)
-			{
-				return fallback;
-			}
-
-			const end = readNumber(source, at);
-			appendToken(source.slice(at, end).replace('.', options.decimalSeparator));
-			markFrame();
-			expectOperand = false;
-			at = end;
-			continue;
-		}
-
-		if (isIdentifierStart(char))
-		{
-			if (!expectOperand)
-			{
-				return fallback;
-			}
-
-			const end = readWhile(source, at, isIdentifierPart);
-			const argumentsAt = skipWhitespace(source, end);
-			if (source.charAt(argumentsAt) !== '(')
-			{
-				return fallback;
-			}
-
-			const functionLabel = options.resolveFunctionLabel(source.slice(at, end).toLowerCase());
-			if (functionLabel === null || functionLabel === '')
-			{
-				return fallback;
-			}
-
-			markFrame();
-			appendToken(functionLabel);
-			spacePending = false;
-			pushPart('(');
-			frames.push({ kind: 'function', hasToken: false });
-			expectOperand = true;
-			at = argumentsAt + 1;
-			continue;
-		}
-
-		if (char === '(')
-		{
-			if (!expectOperand)
-			{
-				return fallback;
-			}
-
-			markFrame();
-			appendToken(char);
-			frames.push({ kind: 'group', hasToken: false });
-			expectOperand = true;
-			at++;
-			continue;
-		}
-
-		if (char === ')')
-		{
-			const frame = frames.pop();
-			if (!frame || (expectOperand && (frame.kind === 'group' || frame.hasToken)))
-			{
-				return fallback;
-			}
-
-			spacePending = false;
-			pushPart(char);
-			expectOperand = false;
-			at++;
-			continue;
-		}
-
-		if (char === ',' || char === ';')
-		{
-			const frame = frames[frames.length - 1];
-			if (expectOperand || frame?.kind !== 'function')
-			{
-				return fallback;
-			}
-
-			markFrame();
-			spacePending = false;
-			pushPart(char);
-			spacePending = true;
-			expectOperand = true;
-			at++;
-			continue;
-		}
-
-		const operator = readOperator(source, at);
-		if (operator === null || (expectOperand && operator.raw !== '+' && operator.raw !== '-'))
-		{
-			return fallback;
-		}
-
-		appendToken(operator.label);
-		markFrame();
-		expectOperand = true;
-		at += operator.raw.length;
-	}
-
-	if (expectOperand || frames.length > 0)
-	{
-		return fallback;
-	}
-
-	return {
-		label: labelParts.join(''),
-		unresolved,
-		pendings,
-	};
+	return scanFormula(source, options, fallback, pendings);
 }

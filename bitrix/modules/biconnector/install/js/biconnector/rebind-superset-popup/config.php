@@ -11,7 +11,9 @@ return [
 		'biconnector.card-select-popup',
 		'biconnector.error-message',
 		'main.core',
+		'ui.buttons',
 		'ui.notification',
+		'ui.system.dialog',
 	],
 	'skip_core' => false,
 ];

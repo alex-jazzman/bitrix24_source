@@ -1,4 +1,5 @@
 <?php
+$MESS['BP_SSA_ACTIVITY_ACCESS_DENIED'] = 'You do not have permission to start the smart script.';
 $MESS["BP_SSA_ACTIVITY_EMPTY_DOCUMENT_ID"] = "Item ID is missing.";
 $MESS["BP_SSA_ACTIVITY_EMPTY_START_BY"] = "The field \"Run as user\" is required.";
 $MESS["BP_SSA_ACTIVITY_INCORRECT_TEMPLATE_ID"] = "Invalid template ID.";
@@ -13,6 +14,7 @@ $MESS["BP_SSA_ACTIVITY_MAP_TEMPLATE_ID"] = "Smart script";
 $MESS["BP_SSA_ACTIVITY_NOT_FOUND_DOCUMENT"] = "Cannot find item with this ID.";
 $MESS["BP_SSA_ACTIVITY_NOT_FOUND_TEMPLATE"] = "Smart script not found or inactive.";
 $MESS["BP_SSA_ACTIVITY_NOT_MATCH_DOCUMENT_TYPE"] = "The type of the selected item ID is not supported by smart scripts.";
+$MESS['BP_SSA_ACTIVITY_START_FAILED'] = 'Could not start the smart script.';
 $MESS["BP_SSA_ACTIVITY_TEMPLATE_PARAMETERS_ERROR"] = "The required parameter is empty: #NAME#.";
 $MESS["BP_SSA_ACTIVITY_VALIDATE_EMPTY_DOCUMENT_ID"] = "The field \"Item ID\" is required.";
 $MESS["BP_SSA_ACTIVITY_VALIDATE_EMPTY_START_BY"] = "The field \"Run as user\" is required.";

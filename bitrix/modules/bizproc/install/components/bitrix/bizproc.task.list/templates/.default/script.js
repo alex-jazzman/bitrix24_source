@@ -2,13 +2,143 @@
 (function (main_core, ui_entitySelector, bizproc_a11y) {
 	'use strict';
 
+	const PLACEHOLDER_SELECTOR = '[data-role="bp-air-alert"]';
+	const MOUNTED_ATTRIBUTE$1 = 'data-bp-air-mounted';
+
+	/**
+	 * Shows the errors of the list in the Air view: the server leaves a placeholder with the text of the error, the
+	 * alert of ui is drawn in it once.
+	 */
+	function mountAirAlerts(root) {
+		const placeholders = [...root.querySelectorAll(`${PLACEHOLDER_SELECTOR}:not([${MOUNTED_ATTRIBUTE$1}])`)];
+		const mounts = [];
+		for (const placeholder of placeholders) {
+			main_core.Dom.attr(placeholder, MOUNTED_ATTRIBUTE$1, 'Y');
+			const message = placeholder.dataset.message ?? '';
+			if (main_core.Type.isStringFilled(message.trim())) {
+				mounts.push([placeholder, message]);
+			}
+		}
+		if (mounts.length === 0) {
+			return Promise.resolve();
+		}
+		return main_core.Runtime.loadExtension('ui.system.alert').then(({
+			Alert,
+			AlertDesign
+		}) => {
+			for (const [placeholder, message] of mounts) {
+				// a string is put into the alert as a text: the server gives the error without its tags
+				const alert = new Alert({
+					design: AlertDesign.tintedAlert,
+					content: message
+				});
+				main_core.Dom.append(alert.render(), placeholder);
+			}
+		});
+	}
+
+	const CONTAINER_SELECTOR = '[data-role="bp-air-task-buttons"]';
+	const MOUNTED_ATTRIBUTE = 'data-bp-air-mounted';
+	/**
+	 * Draws the decision buttons of the running tasks of the list in the Air view: the server leaves a container with
+	 * the data of the task in a row, the view of bizproc.task draws the buttons in it. A container is drawn once, so the
+	 * list mounts at every update of the grid.
+	 */
+	function mountAirTaskButtons(root, options) {
+		const containers = [...root.querySelectorAll(`${CONTAINER_SELECTOR}:not([${MOUNTED_ATTRIBUTE}])`)];
+		const mounts = [];
+		for (const container of containers) {
+			// the mark goes first: the next update of the grid must not draw the buttons a second time while they load
+			main_core.Dom.attr(container, MOUNTED_ATTRIBUTE, 'Y');
+			const task = readTask(container);
+			if (task) {
+				mounts.push([container, task]);
+			}
+		}
+		if (mounts.length === 0) {
+			return Promise.resolve();
+		}
+		return main_core.Runtime.loadExtension('bizproc.task').then(({
+			InlineTaskView,
+			Task
+		}) => {
+			for (const [container, task] of mounts) {
+				const view = new InlineTaskView({
+					task: new Task({
+						id: task.id,
+						name: task.name,
+						url: task.url,
+						isInline: task.isInline,
+						controls: {
+							buttons: task.buttons.map(button => ({
+								...button,
+								onclick: createDecisionHandler(task, button, options.gridId)
+							}))
+						}
+					}),
+					useAirDesign: true,
+					onDefaultButtonClick: createDefaultButtonHandler(task, options.reloadGrid)
+				});
+				const node = view.render();
+				if (main_core.Type.isDomNode(node)) {
+					main_core.Dom.append(node, container);
+				}
+			}
+		});
+	}
+	function readTask(container) {
+		let task = null;
+		try {
+			task = JSON.parse(container.dataset.task ?? '');
+		} catch {
+			return null;
+		}
+		if (!main_core.Type.isPlainObject(task) || !main_core.Type.isInteger(task.id) || task.id <= 0) {
+			return null;
+		}
+		return {
+			id: task.id,
+			name: main_core.Type.isString(task.name) ? task.name : '',
+			url: main_core.Type.isString(task.url) ? task.url : '',
+			isInline: task.isInline === true,
+			defaultAction: task.defaultAction === 'link' ? 'link' : 'popup',
+			targetUserId: main_core.Type.isInteger(task.targetUserId) ? task.targetUserId : 0,
+			buttons: main_core.Type.isArray(task.buttons) ? task.buttons.filter(button => main_core.Type.isPlainObject(button) && main_core.Type.isStringFilled(button.NAME)) : []
+		};
+	}
+
+	/**
+	 * The decision answers the task as the legacy button of the row did. The view calls it with the node of the Air
+	 * button as the context, so the button shows the wait.
+	 */
+	function createDecisionHandler(task, button, gridId) {
+		return function answer() {
+			BX.Bizproc.doInlineTask({
+				TASK_ID: task.id,
+				[button.NAME]: button.VALUE
+			}, () => BX.Main.gridManager.reload(gridId), this);
+		};
+	}
+
+	/** «Приступить» opens the legacy window of the task; a task that has a page of its own is left to its link. */
+	function createDefaultButtonHandler(task, reloadGrid) {
+		if (task.defaultAction === 'link') {
+			return null;
+		}
+		return (event, node) => {
+			BX.Bizproc.showTaskPopup(task.id, reloadGrid, task.targetUserId, node);
+		};
+	}
+
 	const namespace = main_core.Reflection.namespace('BX.Bizproc.Component');
 	class TaskList {
 		#gridId;
 		#delegateToSelector;
 		#delegateToUserId = 0;
+		#useAirDesign = false;
 		constructor(options) {
 			this.#gridId = options.gridId;
+			this.#useAirDesign = options.useAirDesign === true;
 			this.#initSelectors();
 		}
 		#initSelectors() {
@@ -41,14 +171,34 @@
 		init() {
 			const delegateToWrapper = document.getElementById('ACTION_DELEGATE_TO_WRAPPER');
 			if (delegateToWrapper) {
-				this.#delegateToSelector.renderTo(delegateToWrapper);
+				if (this.#delegateToSelector.isRendered()) {
+					main_core.Dom.append(this.#delegateToSelector.getOuterContainer(), delegateToWrapper);
+				} else {
+					this.#delegateToSelector.renderTo(delegateToWrapper);
+				}
 				main_core.Dom.attr(delegateToWrapper, {
 					role: 'group',
 					'aria-label': main_core.Loc.getMessage('BPATL_A11Y_DELEGATE_TO_LABEL')
 				});
 			}
+			if (this.#useAirDesign) {
+				this.#mountAirView();
+			}
 			this.#enhanceRows();
 			this.subscribeGridEvents();
+		}
+
+		// the containers of the Air view are drawn by the server, a mounted one is marked and passed by
+		#mountAirView() {
+			const root = document.querySelector('.bp-task-list.--air');
+			if (!main_core.Type.isDomNode(root)) {
+				return;
+			}
+			mountAirAlerts(root);
+			mountAirTaskButtons(root, {
+				gridId: this.#gridId,
+				reloadGrid: () => this.reloadGrid()
+			});
 		}
 
 		// init() runs on every Grid::updated and from the reloadTable() callback, so

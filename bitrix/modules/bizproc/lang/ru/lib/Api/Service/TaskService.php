@@ -11,4 +11,4 @@ $MESS["BIZPROC_LIB_API_TASK_SERVICE_DO_INLINE_TASK_COMPLETE_ERROR"] = "Зада�
 $MESS['BIZPROC_LIB_API_TASK_SERVICE_ERROR_CURRENT_USER_NOT_MEMBER'] = 'Вы не являетесь участником этого задания';
 $MESS['BIZPROC_LIB_API_TASK_SERVICE_ERROR_TASK_ALREADY_DONE'] = 'Задание уже выполнено';
 $MESS['BIZPROC_LIB_API_TASK_SERVICE_ERROR_TARGET_USER_NOT_MEMBER'] = 'Сотрудник уже не участвует в этом задании';
-$MESS['BIZPROC_LIB_API_TASK_SERVICE_DO_TASK_COLLECTION_ERROR_FILE_FIELD'] = 'В задании есть поле для файла, выполните его отдельно';
+$MESS['BIZPROC_LIB_API_TASK_SERVICE_DO_TASK_COLLECTION_ERROR_FILE_FIELD'] = 'Задания с полем «Файлы» нужно выполнить отдельно';

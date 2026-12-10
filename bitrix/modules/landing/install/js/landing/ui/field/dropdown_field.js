@@ -155,7 +155,9 @@
 				if (!this.contentRoot)
 				{
 					this.popupRoot = this.layout.parentElement.parentElement.parentElement;
-					this.popupRoot.appendChild(this.popup.popupWindow.popupContainer);
+					// The menu may be created by the frame copy of BX: target container moves its Escape
+					// and autoHide listeners to the document of the panel.
+					this.popup.popupWindow.setTargetContainer(this.popupRoot);
 					this.popupRoot.style.position = "relative";
 				}
 			}

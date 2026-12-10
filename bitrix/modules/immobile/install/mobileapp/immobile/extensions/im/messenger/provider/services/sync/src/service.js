@@ -23,6 +23,16 @@ jn.define('im/messenger/provider/services/sync/service', (require, exports, modu
 	 */
 	class SyncService
 	{
+		/**
+		 * Whether the changelog reported itself broken (`navigationData.resetRequired`) in the last
+		 * completed run, in the run before it and in the run going on now. The sign is sticky - the
+		 * answer of a reset hands back the previous cursor and the next run gets the reset again -
+		 * so the first detection is told apart from a repetition.
+		 */
+		#isResetRequiredInLastRun = false;
+		#isResetRequiredInPreviousRun = false;
+		#isResetRequiredInCurrentRun = false;
+
 		constructor()
 		{
 			this.syncInProgress = false;
@@ -133,6 +143,27 @@ jn.define('im/messenger/provider/services/sync/service', (require, exports, modu
 		}
 
 		/**
+		 * The changelog was broken in the last completed run. Holds until the next run and keeps the
+		 * full first page in the request of the recent tab while it holds.
+		 *
+		 * @return {boolean}
+		 */
+		wasResetRequired()
+		{
+			return this.#isResetRequiredInLastRun;
+		}
+
+		/**
+		 * The changelog became broken in the last completed run and was not in the run before it.
+		 *
+		 * @return {boolean}
+		 */
+		isResetDetectedNow()
+		{
+			return this.#isResetRequiredInLastRun && !this.#isResetRequiredInPreviousRun;
+		}
+
+		/**
 		 * @param {AppStatusType} appStatus
 		 * @return {Promise<void>}
 		 */
@@ -154,7 +185,9 @@ jn.define('im/messenger/provider/services/sync/service', (require, exports, modu
 				const lastSyncServerDate = await this.#getLastSyncServerDate();
 				const lastSyncDate = await this.#getLastSyncDate();
 
+				this.#isResetRequiredInCurrentRun = false;
 				await this.#loadChangelog({ fromDate: lastSyncDate, fromServerDate: lastSyncServerDate });
+				this.#completeResetRequiredRun();
 
 				await this.#syncComplete();
 			}
@@ -312,6 +345,11 @@ jn.define('im/messenger/provider/services/sync/service', (require, exports, modu
 			}
 
 			const { navigationData } = result;
+			if (navigationData?.resetRequired === true)
+			{
+				this.#isResetRequiredInCurrentRun = true;
+			}
+
 			await this.#updateServerDate(navigationData.lastServerDate);
 
 			const hasMore = navigationData.hasMore === true
@@ -325,6 +363,18 @@ jn.define('im/messenger/provider/services/sync/service', (require, exports, modu
 					fromServerDate: navigationData.lastServerDate,
 					lastId: navigationData.lastId,
 				});
+			}
+		}
+
+		#completeResetRequiredRun()
+		{
+			this.#isResetRequiredInPreviousRun = this.#isResetRequiredInLastRun;
+			this.#isResetRequiredInLastRun = this.#isResetRequiredInCurrentRun;
+			this.#isResetRequiredInCurrentRun = false;
+
+			if (this.#isResetRequiredInLastRun)
+			{
+				this.#processWarning('the changelog requires a reset', { detectedNow: this.isResetDetectedNow() });
 			}
 		}
 

@@ -30,6 +30,7 @@ return [
 		'ui-system/typography/text-input',
 		'utils/array',
 		'utils/function',
+		'utils/logger/warn-logger',
 		'utils/object',
 		'utils/random',
 		'utils/url',

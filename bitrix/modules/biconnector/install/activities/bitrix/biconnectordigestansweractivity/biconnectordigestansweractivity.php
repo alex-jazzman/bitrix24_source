@@ -17,7 +17,8 @@ use Bitrix\Main\Localization\Loc;
  * Tells what the answer of the digest agent means for the recipient: a summary to deliver, a report that
  * did not answer the tools in time and is retried, or a refusal of the model reported to the recipient
  * at once. The error text of the AI service is never read: the outcome rests on the journal the tools of
- * the run keep and, when it holds nothing, on the text of the answer.
+ * the run keep and, when it holds no failure, on the text of the answer together with the mark that a tool
+ * got the data of the report: a text written without reading the data is no summary.
  */
 class CBPBIConnectorDigestAnswerActivity extends BaseActivity implements IBPConfigurableActivity
 {
@@ -75,8 +76,10 @@ class CBPBIConnectorDigestAnswerActivity extends BaseActivity implements IBPConf
 
 		// The mark outweighs the text: after a tool was told the report is unavailable, the model answers
 		// with words about missing data, which is no summary to deliver.
-		$reason = $runId !== '' && $userId > 0 ? (new DigestToolFailureJournal())->find($runId, $userId) : null;
+		$journal = new DigestToolFailureJournal();
+		$reason = $runId !== '' && $userId > 0 ? $journal->find($runId, $userId) : null;
 
+		$hasAnswer = trim($this->getStringProperty(self::PARAM_BI_DIGEST_AI_RESULT)) !== '';
 		$outcome = self::OUTCOME_FAILED;
 		$reasonCode = '';
 		if ($reason !== null)
@@ -84,7 +87,12 @@ class CBPBIConnectorDigestAnswerActivity extends BaseActivity implements IBPConf
 			$outcome = self::OUTCOME_TEMPORARY;
 			$reasonCode = $reason->code();
 		}
-		elseif (trim($this->getStringProperty(self::PARAM_BI_DIGEST_AI_RESULT)) !== '')
+		elseif (
+			$hasAnswer
+			&& $runId !== ''
+			&& $userId > 0
+			&& $journal->hasDataRead($runId, $userId)
+		)
 		{
 			$outcome = self::OUTCOME_DELIVERED;
 		}
@@ -97,6 +105,9 @@ class CBPBIConnectorDigestAnswerActivity extends BaseActivity implements IBPConf
 			'user_id' => $userId,
 			'outcome' => $outcome,
 			'reason_code' => $reasonCode,
+			'failure_cause' => $outcome === self::OUTCOME_FAILED
+				? ($hasAnswer ? 'data_read_not_confirmed' : 'empty_answer')
+				: '',
 		]);
 
 		return new ErrorCollection();

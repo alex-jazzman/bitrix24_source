@@ -3,5 +3,4 @@ module.exports = {
 	output: 'dist/license-notify.bundle.js',
 	namespace: 'BX.Intranet',
 	browserslist: true,
-	minification: true,
 };

@@ -8,6 +8,7 @@ jn.define('layout/ui/product-grid/components/summary', (require, exports, module
 	const { DiscountPrice } = require('layout/ui/product-grid/components/discount-price');
 	const { Money, MoneyView } = require('layout/ui/money');
 	const { animate, transition } = require('animation');
+	const { Typography } = require('tokens');
 
 	/**
 	 * @class ProductGridSummary
@@ -139,7 +140,7 @@ jn.define('layout/ui/product-grid/components/summary', (require, exports, module
 			discountCaption && Text({
 				style: {
 					color: AppTheme.colors.base4,
-					fontSize: 12,
+					...Typography.text6.getValue(),
 				},
 				text: discountCaption,
 			}),
@@ -166,7 +167,7 @@ jn.define('layout/ui/product-grid/components/summary', (require, exports, module
 	function Taxes({ totalTax, taxIncluded, taxPartlyIncluded, currency })
 	{
 		const normal = {
-			fontSize: 12,
+			fontSize: Typography.text6.getValue().fontSize,
 			color: AppTheme.colors.base4,
 		};
 		const bold = {
@@ -240,7 +241,7 @@ jn.define('layout/ui/product-grid/components/summary', (require, exports, module
 				testId: 'product-grid-summary-items-count',
 				text: countCaption,
 				style: {
-					fontSize: 18,
+					...Typography.text1.getValue(),
 					color: AppTheme.colors.base2,
 					opacity: 0.4,
 				},
@@ -266,7 +267,7 @@ jn.define('layout/ui/product-grid/components/summary', (require, exports, module
 					text: totalCaption,
 					style: {
 						color: AppTheme.colors.base2,
-						fontSize: 18,
+						fontSize: Typography.text1.getValue().fontSize,
 						fontWeight: 'bold',
 						marginRight: 6,
 					},

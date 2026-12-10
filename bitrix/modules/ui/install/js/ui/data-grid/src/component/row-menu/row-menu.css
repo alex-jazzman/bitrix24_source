@@ -1,0 +1,4 @@
+.ui-data-grid-row-menu {
+	display: inline-flex;
+	color: var(--ui-color-base-3);
+}

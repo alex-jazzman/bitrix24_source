@@ -2,6 +2,7 @@ import { ajax as Ajax, Dom, Event, Loc, Tag, Text, Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { DashboardParametersSelector } from 'biconnector.dashboard-parameters-selector';
 import { ApacheSupersetAnalytics } from 'biconnector.apache-superset-analytics';
+import { LiveAnnouncer } from 'ui.a11y';
 import { AhaMoment } from 'biconnector.aha-moment';
 import { resolveErrorHtml } from 'biconnector.error-message';
 import { type ShareSettingState } from 'biconnector.share-setting';
@@ -17,6 +18,9 @@ import {
 	GalleryField,
 } from './fields';
 import { ShareSettingField } from './fields/share-setting-field';
+
+const DESCRIPTION_TITLE_ID = 'dashboard-edit-description-title';
+const SAVE_REASON_ID = 'dashboard-edit-save-reason';
 
 type DefaultValues = {
 	title: string,
@@ -59,10 +63,14 @@ export class SupersetDashboardEditManager
 	#node: HTMLElement;
 	#paramsSelector: ?DashboardParametersSelector;
 	#saveButton: ?Button;
+	#saveReasonNode: ?HTMLElement = null;
+	#isSaving: boolean = false;
+	#isSaveUnavailable: boolean = false;
 	#attachedExternalId: ?number = null;
 	#attachedPublished: ?boolean = null;
 	#snapshotTitle: ?string = null;
 	#attachedCardNode: ?HTMLElement = null;
+	#detachButton: ?Button = null;
 	#attachAhaMomentShown: boolean = false;
 	#titleField: TitleField;
 	#descriptionField: DescriptionField;
@@ -101,7 +109,9 @@ export class SupersetDashboardEditManager
 		this.#render();
 		this.#saveButton = ButtonManager.createFromNode(document.querySelector('#dashboard-button-save'));
 		this.#saveButton?.getContainer().setAttribute('data-testid', 'biconnector-dashboard-edit-save-button');
-		this.#saveButton?.setDisabled(true);
+		this.#bindUnavailableSave();
+		this.#setSaveUnavailable(true);
+		this.#describeSaveReason(this.#isGroupMissing(this.#paramsSelector?.getValues()));
 
 		EventEmitter.subscribe('BIConnector.DashboardParamsSelector:initCompleted', this.#onParamSelectorInit.bind(this));
 		EventEmitter.subscribe('BIConnector.DashboardParamsSelector:onChange', this.#onSelectorChange.bind(this));
@@ -132,7 +142,7 @@ export class SupersetDashboardEditManager
 		}
 
 		Dom.append(this.#getDescriptionSection(), this.#node);
-		this.#descriptionField.bind(this.#node);
+		this.#descriptionField.bind(this.#node, DESCRIPTION_TITLE_ID);
 
 		Dom.append(this.#getGallerySection(), this.#node);
 		this.#galleryField.bind(this.#node);
@@ -174,9 +184,16 @@ export class SupersetDashboardEditManager
 
 		const angleOffset = Math.round((button.offsetWidth / 2) + Popup.getOption('angleMinTop'));
 
+		const setExpanded = (expanded: boolean) => {
+			button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+		};
+
 		const menu = MenuManager.create({
 			id: menuId,
+			// The menu is named as the button that opens it.
+			ariaLabel: Loc.getMessage('DASHBOARD_EDIT_MORE_BUTTON_ARIA'),
 			closeByEsc: true,
+			focusTrap: { initialFocus: 'container' },
 			cacheable: false,
 			angle: { offset: angleOffset },
 			autoHide: true,
@@ -193,6 +210,11 @@ export class SupersetDashboardEditManager
 					},
 				},
 			],
+			events: {
+				onShow: () => setExpanded(true),
+				onClose: () => setExpanded(false),
+				onDestroy: () => setExpanded(false),
+			},
 		});
 
 		menu.show();
@@ -201,6 +223,14 @@ export class SupersetDashboardEditManager
 	#openAttachPopup(): void
 	{
 		let selectedItem = null;
+		let attached = false;
+
+		const returnFocus = () => {
+			if (!attached)
+			{
+				this.#focusMoreButton();
+			}
+		};
 
 		const attachButton = new Button({
 			text: Loc.getMessage('DASHBOARD_EDIT_ATTACH_CONFIRM'),
@@ -210,7 +240,10 @@ export class SupersetDashboardEditManager
 			useAirDesign: true,
 			style: AirButtonStyle.FILLED,
 			size: ButtonSize.LARGE,
-			onclick: () => this.#handleAttachConfirm(selectedItem, dialog),
+			onclick: () => {
+				attached = Boolean(selectedItem);
+				this.#handleAttachConfirm(selectedItem, dialog);
+			},
 		});
 		attachButton.setDisabled(true);
 
@@ -222,6 +255,7 @@ export class SupersetDashboardEditManager
 			onclick: () => {
 				dialog.hide();
 				dialog.destroy();
+				returnFocus();
 			},
 		});
 
@@ -231,14 +265,13 @@ export class SupersetDashboardEditManager
 		Dom.append(attachButton.getContainer(), buttonsContainer);
 		Dom.append(cancelButton.getContainer(), buttonsContainer);
 
-		const closeButton = Tag.render`
-			<div class="ui-icon-set --cross-l dashboard-attach-popup-close"></div>
-		`;
+		const closeButton = this.#renderAttachCloseButton();
 
+		const titleId = `dashboard-attach-popup-title-${Text.getRandom(8)}`;
 		const headerContent = Tag.render`
 			<div class="dashboard-attach-popup-header">
 				<div class="dashboard-attach-popup-header-text">
-					<div class="dashboard-attach-popup-header-title">
+					<div class="dashboard-attach-popup-header-title" id="${titleId}">
 						${Loc.getMessage('DASHBOARD_EDIT_ATTACH_DIALOG_TITLE')}
 					</div>
 					<div class="dashboard-attach-popup-header-subtitle">
@@ -252,6 +285,7 @@ export class SupersetDashboardEditManager
 		Event.bind(closeButton, 'click', () => {
 			dialog.hide();
 			dialog.destroy();
+			returnFocus();
 		});
 
 		const dialog = new Dialog({
@@ -287,12 +321,14 @@ export class SupersetDashboardEditManager
 			},
 			popupOptions: {
 				overlay: true,
-				closeIcon: true,
 				autoHide: false,
 				animation: 'fading-slide',
-				className: 'dashboard-attach-popup',
+				className: 'dashboard-attach-popup biconnector-dashboard-attach-dialog',
+				ariaLabelledBy: titleId,
 			},
 			events: {
+				// Esc only hides the dialog; the focus would otherwise drop to the body when no focus trap restores it.
+				onHide: returnFocus,
 				'Item:onSelect': (event) => {
 					selectedItem = event.getData().item;
 					attachButton.setDisabled(false);
@@ -305,6 +341,19 @@ export class SupersetDashboardEditManager
 		});
 
 		dialog.show();
+	}
+
+	#renderAttachCloseButton(): HTMLElement
+	{
+		return Tag.render`
+			<button
+				type="button"
+				class="dashboard-attach-popup-close"
+				aria-label="${Text.encode(Loc.getMessage('DASHBOARD_EDIT_ATTACH_CLOSE_ARIA') ?? '')}"
+			>
+				<span class="ui-icon-set --cross-l" aria-hidden="true"></span>
+			</button>
+		`;
 	}
 
 	#handleAttachConfirm(selectedItem: ?Object, dialog: Dialog): void
@@ -332,6 +381,10 @@ export class SupersetDashboardEditManager
 		this.#titleField.setValue(title);
 		this.#titleField.setHintVisible(true);
 		this.#renderAttachedCard(title);
+		this.#detachButton?.getContainer().focus();
+		LiveAnnouncer.announce(
+			Loc.getMessage('DASHBOARD_EDIT_ATTACHED_ANNOUNCE_ARIA', { '#TITLE#': title }) ?? '',
+		);
 		this.#showAttachAhaMoment();
 	}
 
@@ -345,7 +398,7 @@ export class SupersetDashboardEditManager
 			return;
 		}
 
-		const detachButton = new Button({
+		this.#detachButton = new Button({
 			text: Loc.getMessage('DASHBOARD_EDIT_ATTACHED_CARD_DETACH'),
 			useAirDesign: true,
 			style: AirButtonStyle.OUTLINE,
@@ -364,7 +417,7 @@ export class SupersetDashboardEditManager
 				</div>
 			</div>
 		`;
-		Dom.append(detachButton.getContainer(), this.#attachedCardNode);
+		Dom.append(this.#detachButton.getContainer(), this.#attachedCardNode);
 		Dom.prepend(this.#attachedCardNode, container);
 	}
 
@@ -374,6 +427,7 @@ export class SupersetDashboardEditManager
 		{
 			Dom.remove(this.#attachedCardNode);
 			this.#attachedCardNode = null;
+			this.#detachButton = null;
 		}
 	}
 
@@ -422,6 +476,12 @@ export class SupersetDashboardEditManager
 		this.#attachedPublished = null;
 		this.#titleField.setHintVisible(false);
 		this.#removeAttachedCard();
+		document.querySelector('.dashboard-edit-more-btn')?.focus();
+	}
+
+	#focusMoreButton(): void
+	{
+		document.querySelector('.dashboard-edit-more-btn')?.focus({ preventScroll: true });
 	}
 
 	#getDescriptionSection(): HTMLElement
@@ -431,8 +491,13 @@ export class SupersetDashboardEditManager
 				<div class="ui-entity-editor-section-header">
 					<div class="ui-entity-editor-header-title">
 						<div class="ui-entity-editor-header-title-text dashboard-edit-section-title">
-							<span class="ui-icon-set --o-info-circle dashboard-edit-section-title-icon"></span>
-							<span>${Loc.getMessage('DASHBOARD_EDIT_DESCRIPTION_SECTION_TITLE') ?? ''}</span>
+							<span
+								class="ui-icon-set --o-info-circle dashboard-edit-section-title-icon"
+								aria-hidden="true"
+							></span>
+							<span id="${DESCRIPTION_TITLE_ID}">
+								${Loc.getMessage('DASHBOARD_EDIT_DESCRIPTION_SECTION_TITLE') ?? ''}
+							</span>
 						</div>
 					</div>
 				</div>
@@ -455,7 +520,10 @@ export class SupersetDashboardEditManager
 				<div class="ui-entity-editor-section-header">
 					<div class="ui-entity-editor-header-title">
 						<div class="ui-entity-editor-header-title-text dashboard-edit-section-title">
-							<span class="ui-icon-set --o-file dashboard-edit-section-title-icon"></span>
+							<span
+								class="ui-icon-set --o-file dashboard-edit-section-title-icon"
+								aria-hidden="true"
+							></span>
 							<span>${Loc.getMessage('DASHBOARD_EDIT_MAIN_SECTION_TITLE') ?? ''}</span>
 						</div>
 					</div>
@@ -483,7 +551,10 @@ export class SupersetDashboardEditManager
 				<div class="ui-entity-editor-section-header">
 					<div class="ui-entity-editor-header-title">
 						<div class="ui-entity-editor-header-title-text dashboard-edit-section-title">
-							<span class="ui-icon-set --o-image dashboard-edit-section-title-icon"></span>
+							<span
+								class="ui-icon-set --o-image dashboard-edit-section-title-icon"
+								aria-hidden="true"
+							></span>
 							<span>${Loc.getMessage('DASHBOARD_EDIT_GALLERY_SECTION_TITLE') ?? ''}</span>
 						</div>
 					</div>
@@ -512,21 +583,113 @@ export class SupersetDashboardEditManager
 
 	#updateSaveButtonState(): void
 	{
-		if (!this.#saveButton)
+		if (!this.#saveButton || this.#isSaving)
 		{
 			return;
 		}
 
-		const selectorData = this.#paramsSelector?.getValues();
+		const isDisabled = this.#isGroupMissing(this.#paramsSelector?.getValues());
+		this.#setSaveUnavailable(isDisabled);
+		this.#describeSaveReason(isDisabled);
+	}
+
+	/**
+	 * The unavailable save keeps the look of a disabled button but stays in Tab, so its reason can be heard:
+	 * `aria-disabled` instead of the native disabled.
+	 */
+	#setSaveUnavailable(isUnavailable: boolean): void
+	{
+		const saveButtonNode = this.#saveButton?.getContainer();
+		if (!Type.isDomNode(saveButtonNode))
+		{
+			return;
+		}
+
+		this.#isSaveUnavailable = isUnavailable;
+		this.#saveButton.setState(isUnavailable ? ButtonState.DISABLED : null);
+		Dom.attr(saveButtonNode, 'aria-disabled', isUnavailable ? 'true' : null);
+	}
+
+	/**
+	 * A click on the unavailable save (a mouse, Enter or Space) reaches neither the save of the form
+	 * nor the button panel, which would put the button into waiting.
+	 */
+	#bindUnavailableSave(): void
+	{
+		const saveButtonNode = this.#saveButton?.getContainer();
+		if (!Type.isDomNode(saveButtonNode))
+		{
+			return;
+		}
+
+		Event.bind(saveButtonNode, 'click', (event: MouseEvent) => {
+			if (this.#isSaveUnavailable)
+			{
+				event.preventDefault();
+				event.stopImmediatePropagation();
+			}
+		}, { capture: true });
+	}
+
+	#isGroupMissing(selectorData: ?Object): boolean
+	{
 		const hasGroups = this.#groupsField.hasValue(selectorData);
-		const isDisabled = !hasGroups && (!this.#props.isEditMode || !this.#props.isAllowedClearGroups);
-		this.#saveButton.setDisabled(isDisabled);
+
+		return !hasGroups && (!this.#props.isEditMode || !this.#props.isAllowedClearGroups);
+	}
+
+	/**
+	 * Why the save is unavailable is the description of the button and of the groups.
+	 */
+	#describeSaveReason(isGroupMissing: boolean): void
+	{
+		const saveButtonNode = this.#saveButton?.getContainer();
+		if (!Type.isDomNode(saveButtonNode))
+		{
+			return;
+		}
+
+		if (!isGroupMissing)
+		{
+			saveButtonNode.removeAttribute('aria-describedby');
+			this.#paramsSelector?.setGroupsDescription(null);
+
+			return;
+		}
+
+		if (!this.#saveReasonNode)
+		{
+			const reason = Loc.getMessage('DASHBOARD_EDIT_SAVE_NEED_GROUP_ARIA') ?? '';
+			this.#saveReasonNode = Tag.render`<span id="${SAVE_REASON_ID}" hidden>${Text.encode(reason)}</span>`;
+			Dom.insertAfter(this.#saveReasonNode, saveButtonNode);
+		}
+
+		Dom.attr(saveButtonNode, 'aria-describedby', SAVE_REASON_ID);
+		this.#paramsSelector?.setGroupsDescription(SAVE_REASON_ID);
+	}
+
+	/**
+	 * The button stays focusable while the form is saved: a native disabled would drop the focus to the body.
+	 */
+	#setSaving(isSaving: boolean): void
+	{
+		this.#isSaving = isSaving;
+		this.#saveButton.setState(isSaving ? ButtonState.WAITING : null);
+		Dom.attr(this.#saveButton.getContainer(), 'aria-disabled', isSaving ? 'true' : null);
+	}
+
+	#onSaveFailed(errorHtml: string): void
+	{
+		BX.UI.Notification.Center.notify({ content: errorHtml });
+		this.#setSaving(false);
+		this.#updateSaveButtonState();
+		this.#saveButton.getContainer().focus();
 	}
 
 	// noinspection JSUnusedGlobalSymbols
 	onClickSave(): void
 	{
-		if (!this.#saveButton)
+		if (!this.#saveButton || this.#isSaving || this.#isSaveUnavailable)
 		{
 			return;
 		}
@@ -576,7 +739,7 @@ export class SupersetDashboardEditManager
 			saveData.externalPublished = this.#attachedPublished;
 		}
 
-		this.#saveButton.setWaiting(true);
+		this.#setSaving(true);
 
 		Ajax.runComponentAction(
 			this.#props.componentName,
@@ -593,10 +756,7 @@ export class SupersetDashboardEditManager
 				const dashboard = response?.data?.dashboard;
 				if (!dashboard)
 				{
-					BX.UI.Notification.Center.notify({
-						content: Text.encode(Loc.getMessage('DASHBOARD_EDIT_SAVE_RESPONSE_ERROR') ?? ''),
-					});
-					this.#saveButton?.setWaiting(false);
+					this.#onSaveFailed(Text.encode(Loc.getMessage('DASHBOARD_EDIT_SAVE_RESPONSE_ERROR') ?? ''));
 
 					return;
 				}
@@ -629,10 +789,7 @@ export class SupersetDashboardEditManager
 				BX.SidePanel.Instance.getTopSlider().close();
 			})
 			.catch((response) => {
-				BX.UI.Notification.Center.notify({
-					content: resolveErrorHtml(response, Loc.getMessage('DASHBOARD_EDIT_SAVE_ERROR')),
-				});
-				this.#saveButton?.setWaiting(false);
+				this.#onSaveFailed(resolveErrorHtml(response, Loc.getMessage('DASHBOARD_EDIT_SAVE_ERROR')));
 			})
 		;
 	}

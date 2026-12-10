@@ -14,6 +14,7 @@ import hasBlock from './internal/has-block';
 import hasCreateButton from './internal/has-create-button';
 import onAnimationEnd from './internal/on-animation-end';
 import isEmpty from './internal/is-empty';
+import { isMarkupEditorMode } from './internal/markup-editor-mode';
 
 BX.Landing.getMode = () => 'edit';
 
@@ -22,6 +23,14 @@ BX.Landing.getMode = () => 'edit';
 // outline selector in landing.ui.card.basecard must all agree on these values.
 const BLOCKS_LIST_ROLE = 'list';
 const BLOCK_CARD_ROLE = 'listitem';
+
+const MARKUP_PAGE_LOCKED_ERROR = 'LANDING_MARKUP_PAGE_LOCKED';
+const MARKUP_PAGE_HINT_ROLE = 'markup-page-hint';
+// Not localized on purpose: AI sites and ordinary sites are kept apart, the hint is a fallback only.
+const MARKUP_PAGE_HINT_TEXT = 'Edit this page in chat.';
+// BX.Landing.ErrorManager collects errors for 100 ms before it shows its generic message,
+// the explanation of the server must replace that message, not be replaced by it.
+const ERROR_MANAGER_SHOW_DELAY = 150;
 
 // The list is laid out in several columns, and the rows it is cut into here are
 // the visual ones - the reading order of the list itself stays linear.
@@ -103,6 +112,98 @@ function createBlocksListNavigator(list: HTMLElement)
 
 		return targetRow[Math.min(columnIndex, targetRow.length - 1)] || null;
 	};
+}
+
+class BlocksPanel extends Content
+{
+	#opener: ?HTMLElement = null;
+	#cancelled: boolean = false;
+	#hiding: ?Promise<any> = null;
+
+	constructor(id: string, data: Object)
+	{
+		super(id, data);
+		this.subscribe('onCancel', () => {
+			this.#cancelled = true;
+		});
+	}
+
+	show({ opener } = {}): Promise<any>
+	{
+		if (!this.isShown() && !Dom.hasClass(this.layout, this.classShow))
+		{
+			this.#opener = opener ?? null;
+			this.#cancelled = false;
+		}
+
+		return super.show();
+	}
+
+	hide(): Promise<any>
+	{
+		if (this.#hiding === null && this.isShown())
+		{
+			this.#hiding = super.hide().finally(() => {
+				this.#hiding = null;
+			});
+		}
+
+		return this.#hiding ?? super.hide();
+	}
+
+	deactivateDialogA11y(): void
+	{
+		const focusWasInside = this.hasFocusInside();
+
+		// The close button emits onCancel after hide() starts, but before the trap deactivates.
+		void this.getFocusTrap().then(async (trap) => {
+			const opener = this.#opener;
+			this.#opener = null;
+			if (!this.#cancelled)
+			{
+				trap?.deactivate();
+
+				return;
+			}
+
+			this.#cancelled = false;
+			trap?.setRestoreFocus(false);
+			trap?.deactivate();
+			trap?.setRestoreFocus(true);
+
+			// Until hide() completes, Content.show() still considers this panel open.
+			await this.#hiding;
+			if (focusWasInside && this.layout.hidden && (this.hasFocusInside() || this.isFocusLost()))
+			{
+				this.#restoreFocus(opener);
+			}
+		}).catch(() => {});
+	}
+
+	#restoreFocus(opener: ?HTMLElement): void
+	{
+		const { FocusNavigator, InteractivityChecker } = A11y.getLoaded();
+		const openerWindow = opener?.ownerDocument.defaultView;
+		// The add button may be transparent until :focus-within reveals its toolbar.
+		if (opener?.isConnected && openerWindow
+			&& !opener.matches(':disabled, [aria-disabled="true"]')
+			&& !opener.closest('[inert], [hidden], [aria-hidden="true"]')
+			&& opener.getClientRects().length > 0
+			&& openerWindow.getComputedStyle(opener).visibility === 'visible'
+			&& this.focusOpener(opener, FocusNavigator))
+		{
+			return;
+		}
+
+		const controls = this.layout.ownerDocument.querySelectorAll('.landing-ui-panel-top button');
+		const fallback = [...controls].find((control) => (
+			InteractivityChecker.isFocusable(control) && !InteractivityChecker.isDisabled(control)
+		));
+		if (fallback)
+		{
+			this.focusOpener(fallback, FocusNavigator);
+		}
+	}
 }
 
 /**
@@ -424,9 +525,104 @@ export class Main extends EventEmitter
 		if (area)
 		{
 			area.innerHTML = '';
-			Dom.append(this.createInsertBlockButton(area).layout, area);
+
+			// the retouch edits the page in place: an empty area gets neither the add button nor the hint about the chat
+			if (!this.isBlockAddingAllowed() && isMarkupEditorMode())
+			{
+				Dom.removeClass(area, 'landing-empty');
+
+				return;
+			}
+
+			const control = this.isBlockAddingAllowed()
+				? this.createInsertBlockButton(area).layout
+				: this.createMarkupPageHint()
+			;
+			Dom.append(control, area);
 			Dom.addClass(area, 'landing-empty');
 		}
+	}
+
+	isBlockAddingAllowed(): boolean
+	{
+		return Env.getInstance().isBlockAddingAllowed();
+	}
+
+	createMarkupPageHint(): HTMLElement
+	{
+		return Tag.render`
+			<div class="landing-markup-page-hint" data-role="${MARKUP_PAGE_HINT_ROLE}">
+				${MARKUP_PAGE_HINT_TEXT}
+			</div>
+		`;
+	}
+
+	hasEmptyAreaControl(area: HTMLElement): boolean
+	{
+		return (
+			hasCreateButton(area)
+			|| (Type.isDomNode(area) && area.querySelector(`[data-role="${MARKUP_PAGE_HINT_ROLE}"]`) !== null)
+		);
+	}
+
+	showMarkupPageHintMessage()
+	{
+		// the page is edited in place in the retouch mode, the texts about the chat do not fit it
+		if (isMarkupEditorMode())
+		{
+			return;
+		}
+
+		const alert = BX.Landing.UI.Panel.Alert?.getInstance();
+		if (alert)
+		{
+			void alert.show('alert', MARKUP_PAGE_HINT_TEXT, true);
+		}
+	}
+
+	getMarkupPageLockedErrorText(error): ?string
+	{
+		const errors = Type.isArray(error?.result) ? error.result : [];
+		const lockedError = errors.find((item) => item?.error === MARKUP_PAGE_LOCKED_ERROR);
+		if (!lockedError)
+		{
+			return null;
+		}
+
+		return Type.isStringFilled(lockedError.error_description)
+			? lockedError.error_description
+			: MARKUP_PAGE_HINT_TEXT
+		;
+	}
+
+	showMarkupPageLockedError(text: string)
+	{
+		// the text of the server sends the user to the chat, the retouch is the editor here
+		if (isMarkupEditorMode())
+		{
+			return;
+		}
+
+		setTimeout(() => {
+			const alert = BX.Landing.UI.Panel.Alert?.getInstance();
+			if (alert)
+			{
+				void alert.show('error', Text.encode(text), true);
+			}
+		}, ERROR_MANAGER_SHOW_DELAY);
+	}
+
+	/**
+	 * The page became custom after the editor was opened: the stale option is corrected
+	 * and the add block buttons of empty areas give way to the hint.
+	 */
+	lockBlockAdding()
+	{
+		Env.getInstance().setOptions({ markupPage: true });
+
+		this.getLayoutAreas()
+			.filter((area) => !hasBlock(area))
+			.forEach((area) => this.initEmptyArea(area));
 	}
 
 
@@ -442,6 +638,12 @@ export class Main extends EventEmitter
 				Dom.remove(button);
 			}
 
+			const hint = area.querySelector(`[data-role="${MARKUP_PAGE_HINT_ROLE}"]`);
+			if (hint)
+			{
+				Dom.remove(hint);
+			}
+
 			Dom.removeClass(area, 'landing-empty');
 		}
 	}
@@ -454,13 +656,13 @@ export class Main extends EventEmitter
 	{
 		this.getLayoutAreas()
 			.filter((area) => {
-				return hasBlock(area) && hasCreateButton(area);
+				return hasBlock(area) && this.hasEmptyAreaControl(area);
 			})
 			.forEach(this.destroyEmptyArea, this);
 
 		this.getLayoutAreas()
 			.filter((area) => {
-				return !hasBlock(area) && !hasCreateButton(area);
+				return !hasBlock(area) && !this.hasEmptyAreaControl(area);
 			})
 			.forEach(this.initEmptyArea, this);
 
@@ -526,6 +728,12 @@ export class Main extends EventEmitter
 	// eslint-disable-next-line class-methods-use-this
 	makeControlsExternal()
 	{
+		// the retouch editor draws its own frame of the device width, the block controls stay off it
+		if (isMarkupEditorMode())
+		{
+			return;
+		}
+
 		BX.onCustomEvent('BX.Landing.Main:changeControls', ['external', Main.topInPercent()]);
 		Dom.addClass(document.body, 'landing-ui-external-controls');
 	}
@@ -563,6 +771,12 @@ export class Main extends EventEmitter
 	 */
 	setTouchDevice()
 	{
+		// the touch markup of landing would restyle the page under the frame of the retouch editor
+		if (isMarkupEditorMode())
+		{
+			return;
+		}
+
 		Dom.removeClass(document.documentElement, 'bx-no-touch');
 		Dom.addClass(document.documentElement, 'bx-touch');
 	}
@@ -644,6 +858,13 @@ export class Main extends EventEmitter
 	 */
 	showBlocksPanel(block, area, button, insertBefore)
 	{
+		if (!this.isBlockAddingAllowed())
+		{
+			this.showMarkupPageHintMessage();
+
+			return;
+		}
+
 		BX.UI.Analytics.sendData({
 			tool: BX.Landing.Main.getAnalyticsCategoryByType(),
 			category: 'widget_list',
@@ -663,7 +884,7 @@ export class Main extends EventEmitter
 			Dom.append(this.getBlocksPanel().overlay, rootWindow.document.body);
 		}
 
-		this.getBlocksPanel().show();
+		this.getBlocksPanel().show({ opener: button?.layout });
 		this.disableAddBlockButtons();
 
 		if (!!area && !!button)
@@ -717,9 +938,10 @@ export class Main extends EventEmitter
 		const {blocks} = this.options;
 		const categories = Object.keys(blocks);
 
-		const panel = new Content('blocks_panel', {
+		const panel = new BlocksPanel('blocks_panel', {
 			title: Loc.getMessage('LANDING_CONTENT_BLOCKS_TITLE'),
 			className: 'landing-ui-panel-block-list',
+			hideAnimationName: 'hideContentPanel',
 			scrollAnimation: true,
 		});
 		panel.getFocusTrapOptions = () => ({
@@ -1175,6 +1397,13 @@ export class Main extends EventEmitter
 		BX.Landing.PageObject.getBlocks().remove(block);
 		Dom.remove(block.node);
 		BX.onCustomEvent('Landing.Block:onAfterDelete', [block]);
+
+		// The block stays stored until it is pasted: the cut only makes its history step,
+		// so the undo brings the block back to the editor. A failure is shown by the backend.
+		Backend.getInstance()
+			.action('Landing::cutBlock', { lid: block.lid, block: block.id }, { code: block.manifest.code })
+			.then(() => BX.Landing.History.getInstance().push())
+			.catch(() => {});
 	}
 
 
@@ -1185,6 +1414,13 @@ export class Main extends EventEmitter
 	 */
 	onPasteBlock(block, callback)
 	{
+		if (!this.isBlockAddingAllowed())
+		{
+			this.showMarkupPageHintMessage();
+
+			return;
+		}
+
 		if (window.localStorage.landingBlockId)
 		{
 			let action = 'Landing::copyBlock';
@@ -1211,8 +1447,41 @@ export class Main extends EventEmitter
 			Backend.getInstance()
 				.batch(action, requestBody, {action})
 				.then((res) => {
+					const answer = res[action];
+					if (answer?.type === 'error')
+					{
+						return Promise.reject(answer);
+					}
+
 					this.currentBlock = block;
-					return this.addBlock(res[action].result.content, false, false, callback);
+					return this.addBlock(answer.result.content, false, false, callback);
+				})
+				.then(() => {
+					// only the paste of a cut block makes a history step
+					return action === 'Landing::moveBlock'
+						? BX.Landing.History.getInstance().reload()
+						: null;
+				})
+				.catch((error) => {
+					const response = error?.[action] ?? error;
+					if (
+						Type.isArray(response?.result)
+						&& response.result.length > 0
+						&& response.result.every((item) => item?.error === 'BLOCK_INCOMPATIBLE_SITE_TYPE')
+					)
+					{
+						return;
+					}
+
+					// a custom page as the source is refused too, so the current page stays unlocked;
+					// the refusal of a batch arrives keyed by the action
+					const lockedErrorText = this.getMarkupPageLockedErrorText(response);
+					if (lockedErrorText === null)
+					{
+						throw error;
+					}
+
+					this.showMarkupPageLockedError(lockedErrorText);
 				});
 		}
 	}
@@ -1296,6 +1565,15 @@ export class Main extends EventEmitter
 		const id = Text.toNumber(restoreId);
 		this.hideBlocksPanel();
 
+		// restoring a removed block is left to the server: a page without its carrier is not custom
+		if (!id && !this.isBlockAddingAllowed())
+		{
+			this.insertBefore = false;
+			this.showMarkupPageHintMessage();
+
+			return Promise.resolve(null);
+		}
+
 		return this.showBlockLoader()
 			.then(this.loadBlock(blockCode, id, preventHistory))
 			.then((res) => {
@@ -1315,6 +1593,21 @@ export class Main extends EventEmitter
 				BX.onCustomEvent('BX.Landing.Block:onAfterAdd', res);
 
 				return p;
+			})
+			.catch((error) => {
+				const lockedErrorText = this.getMarkupPageLockedErrorText(error);
+				if (lockedErrorText === null)
+				{
+					throw error;
+				}
+
+				this.insertBefore = false;
+				void this.hideBlockLoader();
+				this.enableAddBlockButtons();
+				this.lockBlockAdding();
+				this.showMarkupPageLockedError(lockedErrorText);
+
+				return null;
 			});
 	}
 

@@ -8,3 +8,6 @@ export type { LockedDocumentWarning } from './locked-document-warning';
 
 export { renderSaveAsField, SAVE_AS_FIELD_ID } from './save-as-field';
 export type { SaveAsField } from './save-as-field';
+
+export { renderTreeItem } from './tree-item';
+export type { TreeItemObject, TreeItemState } from './tree-item';

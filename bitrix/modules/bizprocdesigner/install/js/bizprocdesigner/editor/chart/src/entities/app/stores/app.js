@@ -24,7 +24,6 @@ export const useAppStore = defineStore('bizprocdesigner-app-store', {
 		},
 		hideRightPanel(): void
 		{
-			this.isDataInspectorPanelShown = false;
 			this.isShownRightPanel = false;
 			this.isShownPreviewPanel = false;
 			useNodeDataInspectorStore().resetDataInspector();
@@ -34,10 +33,16 @@ export const useAppStore = defineStore('bizprocdesigner-app-store', {
 		setShowPreviewPanel(isShow: boolean): void
 		{
 			this.isShownPreviewPanel = isShow;
+			if (isShow)
+			{
+				// Both panels live in the same slot left of the settings, and the data one is above:
+				// an opened preview would stay covered by it.
+				this.isDataInspectorPanelShown = false;
+			}
 		},
 		showPreviewPanel(): void
 		{
-			this.isShownPreviewPanel = true;
+			this.setShowPreviewPanel(true);
 		},
 		showDebugBar(): void
 		{
@@ -50,6 +55,24 @@ export const useAppStore = defineStore('bizprocdesigner-app-store', {
 		toggleDebugBar(): void
 		{
 			this.isShownDebugBar = !this.isShownDebugBar;
+		},
+		tryShowDataInspectorPanel(): boolean
+		{
+			const tableSettings = useDataViewDefinitionStore();
+			if (tableSettings.isOpen && tableSettings.isDirty)
+			{
+				return false;
+			}
+
+			if (tableSettings.isOpen)
+			{
+				tableSettings.close();
+			}
+
+			this.isShownPreviewPanel = false;
+			this.isDataInspectorPanelShown = true;
+
+			return true;
 		},
 		toggleDataInspectorPanel(): void
 		{

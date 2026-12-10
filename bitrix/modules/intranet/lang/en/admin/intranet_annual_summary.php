@@ -1,0 +1,31 @@
+<?php
+
+$MESS['INTRANET_AS_ADMIN_FILTER_FIND'] = 'User ID or name';
+$MESS['INTRANET_AS_ADMIN_FILTER_LESS_THAN_FIVE'] = 'Fewer than 5 metrics calculated';
+$MESS['INTRANET_AS_ADMIN_GRID_ELIGIBILITY'] = 'This list includes only real, active users who registered before October 1, 2026.';
+$MESS['INTRANET_AS_ADMIN_GRID_ID'] = 'ID';
+$MESS['INTRANET_AS_ADMIN_GRID_METRIC_CODES'] = 'Metric codes';
+$MESS['INTRANET_AS_ADMIN_GRID_METRIC_COUNT'] = 'Metric count';
+$MESS['INTRANET_AS_ADMIN_GRID_NAME'] = 'User';
+$MESS['INTRANET_AS_ADMIN_INTRO'] = 'Annual summary administration.';
+$MESS['INTRANET_AS_ADMIN_NEXT_EXEC'] = 'Next calculation: #DATE#';
+$MESS['INTRANET_AS_ADMIN_PROVIDERS_CLEAR_ALL'] = 'Deselect all';
+$MESS['INTRANET_AS_ADMIN_PROVIDERS_INVALID'] = 'Could not save provider settings. Refresh the page and try again.';
+$MESS['INTRANET_AS_ADMIN_PROVIDERS_SAVE'] = 'Save settings';
+$MESS['INTRANET_AS_ADMIN_PROVIDERS_SELECT_ALL'] = 'Select all';
+$MESS['INTRANET_AS_ADMIN_PROVIDERS_TITLE'] = 'Data providers';
+$MESS['INTRANET_AS_ADMIN_PROVIDER_ENABLED'] = 'Enabled';
+$MESS['INTRANET_AS_ADMIN_PROVIDER_ID'] = 'Provider ID';
+$MESS['INTRANET_AS_ADMIN_PROVIDER_NO'] = 'No';
+$MESS['INTRANET_AS_ADMIN_PROVIDER_YES'] = 'Yes';
+$MESS['INTRANET_AS_ADMIN_SCHEDULE'] = 'Schedule calculation';
+$MESS['INTRANET_AS_ADMIN_SHOW_USER_SUMMARY'] = 'View annual summary';
+$MESS['INTRANET_AS_ADMIN_START'] = 'Start calculation';
+$MESS['INTRANET_AS_ADMIN_START_AT'] = 'Start date and time';
+$MESS['INTRANET_AS_ADMIN_START_AT_INVALID'] = 'Select a future date and time.';
+$MESS['INTRANET_AS_ADMIN_START_FAILED'] = 'Could not start calculation.';
+$MESS['INTRANET_AS_ADMIN_STOP'] = 'Stop calculation';
+$MESS['INTRANET_AS_ADMIN_STOP_FAILED'] = 'Could not stop calculation.';
+$MESS['INTRANET_AS_ADMIN_TAB_PROVIDERS'] = 'Providers';
+$MESS['INTRANET_AS_ADMIN_TAB_USERS'] = 'Users';
+$MESS['INTRANET_AS_ADMIN_TITLE'] = 'Annual summary';

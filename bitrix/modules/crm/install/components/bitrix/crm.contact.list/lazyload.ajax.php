@@ -64,29 +64,42 @@ elseif (isset($componentData['params']) && is_array($componentData['params']))
 }
 
 //Security check
-$userPermissions = CCrmPerms::GetCurrentUserPermissions();
-$filter = isset($componentParams['INTERNAL_FILTER']) && is_array($componentParams['INTERNAL_FILTER'])
-	? $componentParams['INTERNAL_FILTER'] : array();
-$ID = isset($filter['ID']) ? $filter['ID'] : 0;
-$leadID = isset($filter['LEAD_ID']) ? $filter['LEAD_ID'] : 0;
-$companyID = isset($filter['COMPANY_ID']) ? $filter['COMPANY_ID'] : 0;
-$associatedCompanyID = isset($filter['ASSOCIATED_COMPANY_ID']) ? $filter['ASSOCIATED_COMPANY_ID'] : 0;
-$associatedDealID = isset($filter['ASSOCIATED_DEAL_ID']) ? $filter['ASSOCIATED_DEAL_ID'] : 0;
-
-$isPermitted = (
-	($ID > 0 && CCrmContact::CheckReadPermission($ID, $userPermissions))
-	|| ($leadID > 0 && CCrmLead::CheckReadPermission($leadID, $userPermissions))
-	|| ($companyID > 0 && CCrmCompany::CheckReadPermission($companyID, $userPermissions))
-	|| ($associatedCompanyID > 0 && CCrmCompany::CheckReadPermission($associatedCompanyID, $userPermissions))
-	|| ($associatedDealID > 0 && CCrmDeal::CheckReadPermission($associatedDealID, $userPermissions))
-);
-if (!$isPermitted)
+$isClientTab = \Bitrix\Crm\Component\EntityList\ClientTab\ClientTabContext::hasParameter($componentParams);
+if ($isClientTab)
 {
-	$isPermitted = \Bitrix\Crm\Service\Container::getInstance()->getParentFieldManager()->tryPrepareListComponentParametersWithParentItem(
-		\CCrmOwnerType::Contact,
-		$componentParams
-	);
+	// The client tab is admitted only by the read access to its owner, checked again on every request
+	$isPermitted = \Bitrix\Crm\Component\EntityList\ClientTab\ClientTabContext::tryCreate(
+		$componentParams,
+		\CCrmOwnerType::Contact
+	) !== null;
 }
+else
+{
+	$userPermissions = CCrmPerms::GetCurrentUserPermissions();
+	$filter = isset($componentParams['INTERNAL_FILTER']) && is_array($componentParams['INTERNAL_FILTER'])
+		? $componentParams['INTERNAL_FILTER'] : array();
+	$ID = isset($filter['ID']) ? $filter['ID'] : 0;
+	$leadID = isset($filter['LEAD_ID']) ? $filter['LEAD_ID'] : 0;
+	$companyID = isset($filter['COMPANY_ID']) ? $filter['COMPANY_ID'] : 0;
+	$associatedCompanyID = isset($filter['ASSOCIATED_COMPANY_ID']) ? $filter['ASSOCIATED_COMPANY_ID'] : 0;
+	$associatedDealID = isset($filter['ASSOCIATED_DEAL_ID']) ? $filter['ASSOCIATED_DEAL_ID'] : 0;
+
+	$isPermitted = (
+		($ID > 0 && CCrmContact::CheckReadPermission($ID, $userPermissions))
+		|| ($leadID > 0 && CCrmLead::CheckReadPermission($leadID, $userPermissions))
+		|| ($companyID > 0 && CCrmCompany::CheckReadPermission($companyID, $userPermissions))
+		|| ($associatedCompanyID > 0 && CCrmCompany::CheckReadPermission($associatedCompanyID, $userPermissions))
+		|| ($associatedDealID > 0 && CCrmDeal::CheckReadPermission($associatedDealID, $userPermissions))
+	);
+	if (!$isPermitted)
+	{
+		$isPermitted = \Bitrix\Crm\Service\Container::getInstance()->getParentFieldManager()->tryPrepareListComponentParametersWithParentItem(
+			\CCrmOwnerType::Contact,
+			$componentParams
+		);
+	}
+}
+
 if (!$isPermitted)
 {
 	die();

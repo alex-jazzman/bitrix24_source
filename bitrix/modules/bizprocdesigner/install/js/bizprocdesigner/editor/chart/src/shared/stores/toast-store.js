@@ -1,6 +1,6 @@
 import { defineStore } from 'ui.vue3.pinia';
 import { SHARED_TOAST_TYPES } from '../constants';
-import type { ToastMessage, ToastType } from '../types';
+import { type ToastMessage, type ToastType } from '../types';
 
 type ToastState = {
 	toastQueue: Array<ToastMessage>

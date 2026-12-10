@@ -5,7 +5,7 @@
 jn.define('im/messenger/controller/sidebar-v2/tabs/audio/src/item', (require, exports, module) => {
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { ListItem } = require('im/messenger/controller/sidebar-v2/ui/layout/list-item');
-	const { playbackTimeIndicator } = require(
+	const { PlaybackTimeIndicator } = require(
 		'im/messenger/controller/sidebar-v2/tabs/audio/src/ui/playback-time-indicator',
 	);
 	const { TitleDate } = require('im/messenger/controller/sidebar-v2/tabs/audio/src/ui/title-date');
@@ -56,11 +56,15 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/audio/src/item', (require, ex
 		}
 
 		createTitle = () => {
-			const { stage, currentTime, duration } = this.props;
+			const { stage, currentTime, duration, fileId, audioController } = this.props;
 
 			if (stage === PlayerStage.PLAYING || stage === PlayerStage.PAUSED)
 			{
-				return playbackTimeIndicator({
+				// The indicator follows the playback itself: a tick pushed through the list would
+				// rebuild the whole row instead of these three labels.
+				return new PlaybackTimeIndicator({
+					fileId,
+					audioController,
 					duration,
 					currentTime,
 					testId: this.getTestId(),
@@ -71,7 +75,7 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/audio/src/item', (require, ex
 		};
 
 		showActionMenu = ({ ref: target }) => {
-			const { fileId, messageId, dialogId, widgetNavigator } = this.props;
+			const { fileId, messageId, dialogId, widgetNavigator, id, chatId, authorId } = this.props;
 
 			void fileActionMenu({
 				testId: this.getTestId(),
@@ -79,6 +83,9 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/audio/src/item', (require, ex
 				dialogId,
 				messageId,
 				widgetNavigator,
+				id,
+				chatId,
+				authorId,
 			}).show(target);
 		};
 	}

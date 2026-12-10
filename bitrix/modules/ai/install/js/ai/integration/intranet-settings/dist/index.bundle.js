@@ -116,6 +116,8 @@
 		};
 	}
 
+	// Enabling a parent switcher only reveals its children; these ones are switched on as well.
+	const AUTO_ENABLED_CHILDREN = ['im_allow_bitrixgpt_voice_widget'];
 	class AiPage extends ui_formElements_field.BaseSettingsPage {
 		static #groupIconDefaultSet = 'ui.icon-set.main';
 		static #groupIconDefaultIcon = '--copilot-ai';
@@ -374,6 +376,10 @@
 								const node = this.#itemFields[child]?.row?.getRowView();
 								if (node) {
 									isActive ? node.show() : node.hide();
+								}
+								const childField = this.#itemFields[child]?.field;
+								if (isActive && AUTO_ENABLED_CHILDREN.includes(child) && childField instanceof ui_formElements_view.Checker && !childField.isChecked()) {
+									this.#setCheckerState(childField, true);
 								}
 							});
 						});

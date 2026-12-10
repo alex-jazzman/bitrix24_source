@@ -44,3 +44,4 @@ $MESS['DOCUMENT_LIST_ERR_ACCESS_DENIED_CLOUD'] = "У вас недостаточ
 $MESS['DOCUMENT_LIST_ERR_ACCESS_DENIED_BOX'] = "У вас недостаточно прав на доступ к Складскому учёту. Для предоставления прав обратитесь к Администратору портала. Подробная информация находится в <a href=\"https://dev.1c-bitrix.ru/learning/course/index.php?COURSE_ID=48&LESSON_ID=25010\" target=\"_blank\">статье учебного курса Администратор сервиса Битрикс24</a>.";
 $MESS['DOCUMENT_LIST_ERR_ACCESS_DENIED'] = "Недостаточно прав для просмотра раздела #DOCUMENT_TYPE_NAME#";
 $MESS['DOCUMENT_LIST_FIELDS_SETTINGS'] = "Настройки пользовательских полей";
+$MESS['DOCUMENT_LIST_SETTINGS_BUTTON_ARIA'] = 'Настроить пользовательские поля документов';

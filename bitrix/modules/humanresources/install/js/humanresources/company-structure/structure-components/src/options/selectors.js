@@ -2,6 +2,7 @@ import { Loc } from 'main.core';
 import { type TabOptions } from 'ui.entity-selector';
 import { EntityTypes } from 'humanresources.company-structure.utils';
 import CommunicationsStub from './communications-stub';
+import { CompactSearchStub } from './compact-search-stub';
 import './style.css';
 
 export const getChatDialogEntity = function(): Object {
@@ -166,5 +167,14 @@ export const getCommunicationsRecentTabOptions = function(
 			title,
 			subtitle,
 		},
+	};
+};
+
+// the default search stub is sized for a full dialog and overflows a dropdown selector.
+// Only the markup is replaced: the texts stay the ones SearchTab puts in stubOptions by
+// default (UI_SELECTOR_SEARCH_STUB_*), so they arrive translated in every locale.
+export const getCompactSearchTabOptions = function(): TabOptions {
+	return {
+		stub: CompactSearchStub,
 	};
 };

@@ -42,6 +42,7 @@ Extension::load([
 	'catalog.document-card',
 	'catalog.entity-card',
 	'catalog.document-model',
+	'catalog.store-a11y',
 ]);
 
 $bodyClass = $APPLICATION->GetPageProperty("BodyClass");
@@ -179,13 +180,19 @@ $wrapperClassNames[] = $arResult['INCLUDE_CRM_ENTITY_EDITOR'] ? 'catalog-entity-
 
 <div id="<?=htmlspecialcharsbx($containerId)?>" class="<?=implode(' ', $wrapperClassNames);?>">
 	<div class="<?=$tabContainerClassName?>">
-		<ul id="<?=htmlspecialcharsbx($tabMenuContainerId)?>" class="catalog-entity-section-tabs-container">
+		<ul
+			id="<?=htmlspecialcharsbx($tabMenuContainerId)?>"
+			class="catalog-entity-section-tabs-container"
+			role="tablist"
+			aria-label="<?=htmlspecialcharsbx(Loc::getMessage('CATALOG_STORE_DOCUMENT_DETAIL_TABS_ARIA'))?>"
+		>
 			<?php
 			foreach ($tabs as $tab)
 			{
 				$classNames = ['catalog-entity-section-tab'];
+				$isActiveTab = isset($tab['active']) && $tab['active'];
 
-				if (isset($tab['active']) && $tab['active'])
+				if ($isActiveTab)
 				{
 					$classNames[] = 'catalog-entity-section-tab-current';
 				}
@@ -193,9 +200,19 @@ $wrapperClassNames[] = $arResult['INCLUDE_CRM_ENTITY_EDITOR'] ? 'catalog-entity-
 				{
 					$classNames[] = 'catalog-entity-section-tab-disabled';
 				}
+				$tabElementId = "{$guid}_tab_{$tab['id']}";
+				$panelElementId = "{$guid}_panel_{$tab['id']}";
 				?>
-				<li data-tab-id="<?=htmlspecialcharsbx($tab['id'])?>" class="<?=implode(' ', $classNames)?>">
-					<a class="catalog-entity-section-tab-link" href="#"><?=htmlspecialcharsbx($tab['name'])?></a>
+				<li data-tab-id="<?=htmlspecialcharsbx($tab['id'])?>" class="<?=implode(' ', $classNames)?>" role="presentation">
+					<a
+						class="catalog-entity-section-tab-link"
+						href="#"
+						role="tab"
+						id="<?=htmlspecialcharsbx($tabElementId)?>"
+						aria-controls="<?=htmlspecialcharsbx($panelElementId)?>"
+						aria-selected="<?=($isActiveTab ? 'true' : 'false')?>"
+						tabindex="<?=($isActiveTab ? '0' : '-1')?>"
+					><?=htmlspecialcharsbx($tab['name'])?></a>
 				</li>
 				<?php
 			}
@@ -213,10 +230,17 @@ $wrapperClassNames[] = $arResult['INCLUDE_CRM_ENTITY_EDITOR'] ? 'catalog-entity-
 			if ($tab['active'] !== true)
 			{
 				$className .= ' catalog-entity-section-tab-content-hide catalog-entity-section-above-overlay';
-				$style = 'style="display: none;"';
+				$style = 'style="display: none;" hidden';
 			}
 			?>
-			<div data-tab-id="<?=htmlspecialcharsbx($tabId)?>" class="<?=$className?>" <?=$style?>>
+			<div
+				data-tab-panel-id="<?=htmlspecialcharsbx($tabId)?>"
+				class="<?=$className?>"
+				role="tabpanel"
+				id="<?=htmlspecialcharsbx("{$guid}_panel_{$tabId}")?>"
+				aria-labelledby="<?=htmlspecialcharsbx("{$guid}_tab_{$tabId}")?>"
+				<?=$style?>
+			>
 				<?php
 				$tabFolderPath = Application::getDocumentRoot().$templateFolder.'/tabs/';
 				$file = new File($tabFolderPath.$tabId.'.php');
@@ -263,6 +287,7 @@ $wrapperClassNames[] = $arResult['INCLUDE_CRM_ENTITY_EDITOR'] ? 'catalog-entity-
 			lockedCancellation: <?= ($arResult['IS_PRODUCT_BATCH_METHOD_SELECTED'] ? 'true' : 'false') ?>,
 			includeCrmEntityEditor: <?= ($arResult['INCLUDE_CRM_ENTITY_EDITOR'] ? 'true' : 'false') ?>,
 			insidePageTitleConfig: <?= Json::encode($insidePageTitleConfig) ?>,
+			pageTitle: <?= CUtil::PhpToJSObject((string)$APPLICATION->GetTitle()) ?>,
 		}
 	);
 

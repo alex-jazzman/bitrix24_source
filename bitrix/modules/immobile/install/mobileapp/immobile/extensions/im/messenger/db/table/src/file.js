@@ -2,11 +2,13 @@
  * @module im/messenger/db/table/file
  */
 jn.define('im/messenger/db/table/file', (require, exports, module) => {
+	const { Type } = require('type');
 	const {
 		Table,
 		FieldType,
 		FieldDefaultValue,
 	} = require('im/messenger/db/table/table');
+	const { Feature } = require('im/messenger/lib/feature');
 
 	class FileTable extends Table
 	{
@@ -44,6 +46,38 @@ jn.define('im/messenger/db/table/file', (require, exports, module) => {
 				{ name: 'isVoiceNote', type: FieldType.boolean, defaultValue: FieldDefaultValue.falseBoolean },
 				{ name: 'isVideoNote', type: FieldType.boolean, defaultValue: FieldDefaultValue.falseBoolean },
 			];
+		}
+
+		/**
+		 * Every row the chat is credited with, the ones no stored message points at included: a caller
+		 * that cleans the files of a chat needs them as candidates, or the rows a message never reached
+		 * would outlive the chat being cleared.
+		 *
+		 * @param {number} chatId
+		 * @return {Promise<Array<number>>}
+		 */
+		async getIdListByChatId(chatId)
+		{
+			if (!this.isSupported || !Feature.isLocalStorageEnabled || !Type.isNumber(chatId))
+			{
+				return [];
+			}
+
+			const selectResult = await this.executeSql({
+				query: `
+					SELECT id
+					FROM ${this.getName()}
+					WHERE chatId = ?
+				`,
+				values: [chatId],
+			});
+
+			if (!Type.isArrayFilled(selectResult?.rows))
+			{
+				return [];
+			}
+
+			return selectResult.rows.map(([fileId]) => Number(fileId));
 		}
 	}
 

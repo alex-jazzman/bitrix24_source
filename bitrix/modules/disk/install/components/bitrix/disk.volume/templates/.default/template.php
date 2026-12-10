@@ -70,7 +70,7 @@ if ($arResult['Storage']['FILE_COUNT'] > 0)
 				</div>
 			</div>
 			<div class="disk-volume-right-block">
-				<div class="disk-volume-logo-main"></div>
+				<div class="disk-volume-logo-main" aria-hidden="true"></div>
 			</div>
 		</div>
 		<?
@@ -87,7 +87,7 @@ if ($arResult['Storage']['FILE_COUNT'] > 0)
 				</div>
 			</div>
 			<div class="disk-volume-right-block">
-				<div class="disk-volume-logo-main"></div>
+				<div class="disk-volume-logo-main" aria-hidden="true"></div>
 			</div>
 		</div>
 		<div id="bx-disk-volume-buttons" class="disk-volume-button-container --with-top-border --center">
@@ -106,24 +106,26 @@ if ($arResult['Storage']['FILE_COUNT'] > 0)
 		</div>
 
 		<div id="bx-disk-volume-process" class="disk-volume-container disk-volume-wrap-state">
-			<h1 id="bx-disk-volume-process-title" class="disk-volume-title"><?= Loc::getMessage('DISK_VOLUME_MEASURE_TITLE')?></h1>
+			<h1 id="bx-disk-volume-process-title" class="disk-volume-title" tabindex="-1"><?= Loc::getMessage('DISK_VOLUME_MEASURE_TITLE')?></h1>
 			<div id="bx-disk-volume-loader" class="disk-volume-loader">
-				<div class="disk-volume-loader-logo"></div>
-				<svg class="disk-volume-circular" viewBox="25 25 50 50">
+				<div class="disk-volume-loader-logo" aria-hidden="true"></div>
+				<svg class="disk-volume-circular" viewBox="25 25 50 50" aria-hidden="true" focusable="false">
 					<circle class="disk-volume-path" cx="50" cy="50" r="20" fill="none" stroke-miterlimit="10"/>
 				</svg>
 			</div>
-			<div id="bx-disk-volume-loader-progress-bar" class="disk-volume-loader-progress-bar">
-				<div class="disk-volume-loader-progress-bar-number">0%</div>
+			<div id="bx-disk-volume-loader-progress-bar" class="disk-volume-loader-progress-bar"
+				role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"
+				aria-label="<?= htmlspecialcharsbx(Loc::getMessage('DISK_VOLUME_MEASURE_PROGRESS_ARIA_LABEL')) ?>">
+				<div class="disk-volume-loader-progress-bar-number" aria-hidden="true">0%</div>
 				<div class="disk-volume-loader-progress-bar-line">
 					<div class="disk-volume-loader-progress-bar-line-active"></div>
 				</div>
 			</div>
 			<div class="disk-volume-info" >
 				<?= Loc::getMessage("DISK_VOLUME_MEASURE_PROCESS"); ?>
-				<span id="bx-disk-volume-process-cancel" class="disk-volume-cancel-link" >
+				<button type="button" id="bx-disk-volume-process-cancel" class="disk-volume-cancel-link" >
 					<?= Loc::getMessage('DISK_VOLUME_CANCEL') ?>
-				</span>
+				</button>
 			</div>
 		</div>
 		<?
@@ -184,7 +186,11 @@ if ($arResult['Storage']['FILE_COUNT'] > 0)
 		if (count($arResult[$plotIndicatorId]['LIST']) > 0)
 		{
 			?>
-			<div class="bx-disk-interface-percent-diagram">
+			<div
+				class="bx-disk-interface-percent-diagram"
+				role="img"
+				aria-labelledby="bx-disk-volume-usage-legend-title"
+			>
 			<?
 			if ($arResult['ONLY_DISK_MODE'])
 			{
@@ -218,7 +224,12 @@ if ($arResult['Storage']['FILE_COUNT'] > 0)
 					'alt' => $alt,
 				);
 				?>
-				<div class="bx-disk-interface-percent-part --c<?= $step ?>" style="flex:<?= $width ?>;" title="<?= $title ?>"></div>
+				<div
+					class="bx-disk-interface-percent-part --c<?= $step ?>"
+					style="flex:<?= $width ?>;"
+					title="<?= $title ?>"
+					aria-hidden="true"
+				></div>
 				<?
 			}
 			if (isset($arResult[$plotIndicatorId]['OTHER']))
@@ -240,7 +251,12 @@ if ($arResult['Storage']['FILE_COUNT'] > 0)
 					$tt += $row['FILE_SIZE'];
 				}
 				?>
-				<div class="bx-disk-interface-percent-part --c<?= $step ?>" style="flex:<?= $width ?>;" title="<?= $title ?>"></div>
+				<div
+					class="bx-disk-interface-percent-part --c<?= $step ?>"
+					style="flex:<?= $width ?>;"
+					title="<?= $title ?>"
+					aria-hidden="true"
+				></div>
 				<?
 				$legend['other'] = array(
 					'step' => $step,
@@ -256,18 +272,30 @@ if ($arResult['Storage']['FILE_COUNT'] > 0)
 				echo "\n". \Cfile::FormatSize($tt);
 			?>-->
 			<div class="bx-disk-interface-percent-legend">
-				<div class="bx-disk-interface-percent-legend-title"><?= Loc::getMessage('DISK_VOLUME_DISK_USAGE'); ?></div>
+				<div id="bx-disk-volume-usage-legend-title" class="bx-disk-interface-percent-legend-title">
+					<?= Loc::getMessage('DISK_VOLUME_DISK_USAGE'); ?>
+				</div>
+				<ul
+					class="bx-disk-interface-percent-legend-list"
+					role="list"
+					aria-labelledby="bx-disk-volume-usage-legend-title"
+				>
 				<?
 				foreach ($legend as $row)
 				{
 					?>
-					<div class="bx-disk-interface-percent-legend-part">
-						<span class="bx-disk-interface-percent-legend-part-circle --c<?= $row['step'] ?>"></span>
-						<span class="bx-disk-interface-percent-legend-part-text" title="<?= $row['alt'] ?>"><?= $row['title'] ?></span>
-					</div>
+					<li class="bx-disk-interface-percent-legend-part">
+						<span
+							class="bx-disk-interface-percent-legend-part-circle --c<?= $row['step'] ?>"
+							aria-hidden="true"
+						></span>
+						<span class="bx-disk-interface-percent-legend-part-text"><?= $row['title'] ?></span>
+						<span class="disk-volume-visually-hidden"><?= ' ' . $row['alt'] ?></span>
+					</li>
 					<?
 				}
 				?>
+				</ul>
 			</div>
 			<?
 		}
@@ -289,48 +317,58 @@ if ($arResult['Storage']['FILE_COUNT'] > 0)
 				<div id="disc-volume-space-selector" class="disc-volume-space-entity-container">
 					<? if ($arResult['DROP_UNNECESSARY_VERSION_COUNT'] > 0): ?>
 						<div id="disc-volume-space-unnecessaryVersion" data-checked="N" data-type="unnecessaryVersion" class="disc-volume-space-entity-block <?
-										if ($workerInProcesUnnecessaryVersion): ?>disc-volume-space-entity-block-inprocess<? endif ?>">
-							<div class="disc-volume-space-entity-checkbox"></div>
-							<div class="disc-volume-space-entity-inprocess">
-								<svg class="disc-volume-circular" viewBox="25 25 50 50">
+										if ($workerInProcesUnnecessaryVersion): ?>disc-volume-space-entity-block-inprocess<? endif ?>"
+							role="checkbox" tabindex="0" aria-checked="false"
+							<? if ($workerInProcesUnnecessaryVersion): ?>aria-disabled="true"<? endif ?>
+							aria-labelledby="disc-volume-space-unnecessaryVersion-title"
+							aria-describedby="bx-disk-volume-total-unnecessary-format disc-volume-space-unnecessaryVersion-note">
+							<div class="disc-volume-space-entity-checkbox" aria-hidden="true"></div>
+							<div class="disc-volume-space-entity-inprocess" aria-hidden="true">
+								<svg class="disc-volume-circular" viewBox="25 25 50 50" focusable="false">
 									<circle class="disc-volume-circular-path" cx="50" cy="50" r="20"  stroke-miterlimit="10"></circle>
 									<circle class="disc-volume-circular-inner-path" cx="50" cy="50" r="20"  stroke-miterlimit="10" ></circle>
 								</svg>
 							</div>
-							<div class="disc-volume-space-entity-image disc-volume-space-entity-image-shredder"></div>
+							<div class="disc-volume-space-entity-image disc-volume-space-entity-image-shredder"
+								aria-hidden="true"></div>
 							<div class="disc-volume-space-entity-inner">
-								<div class="disc-volume-space-text"><?= Loc::getMessage('DISK_VOLUME_MAY_DROP_UNNECESSARY_VERSION') ?></div>
+								<div id="disc-volume-space-unnecessaryVersion-title" class="disc-volume-space-text"><?= Loc::getMessage('DISK_VOLUME_MAY_DROP_UNNECESSARY_VERSION') ?></div>
 								<div id="bx-disk-volume-total-unnecessary-format" class="disc-volume-space-text-grey">
 									<?= $arResult['DROP_UNNECESSARY_VERSION_FORMAT'] ?>
 									<? if($arResult['DROP_UNNECESSARY_VERSION'] == 0): ?>
 										(<?= Loc::getMessage('DISK_VOLUME_COUNT', array('#FILE_COUNT#' => $arResult['DROP_UNNECESSARY_VERSION_COUNT']))?>)
 									<? endif; ?>
 								</div>
-								<div class="disc-volume-notice-small disk-volume-hint" data-hint="unnecessary_version"><?= Loc::getMessage('DISK_VOLUME_MAY_DROP_UNNECESSARY_VERSION_NOTE') ?></div>
+								<div class="disc-volume-notice-small disk-volume-hint" data-hint="unnecessary_version"><span id="disc-volume-space-unnecessaryVersion-note"><?= Loc::getMessage('DISK_VOLUME_MAY_DROP_UNNECESSARY_VERSION_NOTE') ?></span></div>
 							</div>
 						</div>
 					<? endif ?>
 
 					<? if ($arResult['DROP_TRASHCAN_COUNT'] > 0): ?>
 						<div id="disc-volume-space-trashCan" data-checked="N" data-type="trashcan" class="disc-volume-space-entity-block <?
-									if ($workerInProcesTrashCan): ?>disc-volume-space-entity-block-inprocess<? endif ?>">
-							<div class="disc-volume-space-entity-checkbox"></div>
-							<div class="disc-volume-space-entity-inprocess">
-								<svg class="disc-volume-circular" viewBox="25 25 50 50">
+									if ($workerInProcesTrashCan): ?>disc-volume-space-entity-block-inprocess<? endif ?>"
+							role="checkbox" tabindex="0" aria-checked="false"
+							<? if ($workerInProcesTrashCan): ?>aria-disabled="true"<? endif ?>
+							aria-labelledby="disc-volume-space-trashCan-title"
+							aria-describedby="bx-disk-volume-total-trashcan-format disc-volume-space-trashCan-note">
+							<div class="disc-volume-space-entity-checkbox" aria-hidden="true"></div>
+							<div class="disc-volume-space-entity-inprocess" aria-hidden="true">
+								<svg class="disc-volume-circular" viewBox="25 25 50 50" focusable="false">
 									<circle class="disc-volume-circular-path" cx="50" cy="50" r="20"  stroke-miterlimit="10"/>
 									<circle class="disc-volume-circular-inner-path" cx="50" cy="50" r="20"  stroke-miterlimit="10"/>
 								</svg>
 							</div>
-							<div class="disc-volume-space-entity-image disc-volume-space-entity-image-basket"></div>
+							<div class="disc-volume-space-entity-image disc-volume-space-entity-image-basket"
+								aria-hidden="true"></div>
 							<div class="disc-volume-space-entity-inner">
-								<div class="disc-volume-space-text"><?= Loc::getMessage('DISK_VOLUME_MAY_DROP_TRASHCAN') ?></div>
+								<div id="disc-volume-space-trashCan-title" class="disc-volume-space-text"><?= Loc::getMessage('DISK_VOLUME_MAY_DROP_TRASHCAN') ?></div>
 								<div  id="bx-disk-volume-total-trashcan-format" class="disc-volume-space-text-grey">
 									<?= $arResult['DROP_TRASHCAN_FORMAT'] ?>
 									<? if($arResult['DROP_TRASHCAN'] == 0): ?>
 										(<?= Loc::getMessage('DISK_VOLUME_COUNT', array('#FILE_COUNT#' => $arResult['DROP_TRASHCAN_COUNT']))?>)
 									<? endif; ?>
 								</div>
-								<div class="disc-volume-notice-small disk-volume-hint" data-hint="dropped_trashcan"><?= Loc::getMessage('DISK_VOLUME_MAY_DROP_TRASHCAN_NOTE') ?></div>
+								<div class="disc-volume-notice-small disk-volume-hint" data-hint="dropped_trashcan"><span id="disc-volume-space-trashCan-note"><?= Loc::getMessage('DISK_VOLUME_MAY_DROP_TRASHCAN_NOTE') ?></span></div>
 							</div>
 						</div>
 					<? endif ?>
@@ -353,7 +391,8 @@ if ($arResult['Storage']['FILE_COUNT'] > 0)
 					?>
 				</div>
 
-				<div class="disc-volume-notice-small">
+				<div id="bx-disk-volume-space-live" class="disc-volume-notice-small"
+					aria-live="polite" aria-atomic="true">
 					<span id="bx-disk-volume-space" style="height:0;display:none">
 						<span id="bx-disk-volume-space-amount" class="disk-volume-space-amount-small"></span>
 						<?= Loc::getMessage('DISK_VOLUME_AVAILABLE_SPACE'); ?>
@@ -452,80 +491,120 @@ if ($arResult['Storage']['FILE_COUNT'] > 0)
 		BX.Disk.measureManager.amount.DROP_TOTAL_SIZE_FORMAT = '<?= $arResult['DROP_TOTAL_SIZE_FORMAT'] ?>';
 
 
+		function toggleSpaceBlock(block)
+		{
+			var inProcess = BX.hasClass(block, 'disc-volume-space-entity-block-inprocess');
+			if(inProcess)
+			{
+				return;
+			}
+
+			var checked = (BX.data(block, 'checked') === 'Y');
+			var type = BX.data(block, 'type');
+			if(checked)
+			{
+				drop[type] = false;
+				BX.data(block, 'checked', 'N');
+				block.setAttribute('aria-checked', 'false');
+				BX.removeClass(block, 'disc-volume-space-entity-checkbox-active');
+			}
+			else
+			{
+				drop[type] = true;
+				BX.data(block, 'checked', 'Y');
+				block.setAttribute('aria-checked', 'true');
+				BX.addClass(block, 'disc-volume-space-entity-checkbox-active');
+			}
+			if(drop.unnecessaryVersion || drop.trashcan)
+			{
+				BX.Dom.removeClass(buttonRunCleaner, 'ui-btn-disabled');
+				BX.Dom.attr(buttonRunCleaner, 'disabled', null);
+			}
+			else
+			{
+				BX.Dom.addClass(buttonRunCleaner, 'ui-btn-disabled');
+				BX.Dom.attr(buttonRunCleaner, 'disabled', true);
+			}
+
+			if(drop.unnecessaryVersion || drop.trashcan)
+			{
+				if(drop.unnecessaryVersion && drop.trashcan)
+				{
+					spaceAmountLabel.innerHTML = BX.Disk.measureManager.amount.DROP_TOTAL_SIZE_FORMAT;
+				}
+				else if(drop.unnecessaryVersion)
+				{
+					spaceAmountLabel.innerHTML = BX.Disk.measureManager.amount.DROP_UNNECESSARY_VERSION_FORMAT;
+				}
+				else if(drop.trashcan)
+				{
+					spaceAmountLabel.innerHTML = BX.Disk.measureManager.amount.DROP_TRASHCAN_FORMAT;
+				}
+				if(spaceLabel.style.display !== "block")
+				{
+					spaceLabel.style.height = 0;
+					spaceLabel.style.opacity = 0;
+					spaceLabel.style.display = "block";
+
+					setTimeout(function (){
+						spaceLabel.style.opacity = 1;
+						spaceLabel.style.height = spaceLabel.scrollHeight + "px";
+					}, 10);
+				}
+			}
+			else
+			{
+				spaceLabel.style.opacity = 0;
+				spaceLabel.style.height = 0;
+
+				setTimeout( function(){
+					spaceLabel.style.display = "none";
+				}, 10);
+			}
+		}
+
+		function setSpaceBlockInProcess(block, inProcess)
+		{
+			if (!block)
+			{
+				return;
+			}
+
+			if (inProcess)
+			{
+				BX.addClass(block, 'disc-volume-space-entity-block-inprocess');
+				block.setAttribute('aria-disabled', 'true');
+			}
+			else
+			{
+				BX.removeClass(block, 'disc-volume-space-entity-block-inprocess');
+				block.removeAttribute('aria-disabled');
+			}
+		}
+
 		BX.bindDelegate(
 			BX('disc-volume-space-selector'),
 			'click',
 			{className: 'disc-volume-space-entity-block'},
 			function()
 			{
-				var inProcess = BX.hasClass(this, 'disc-volume-space-entity-block-inprocess');
-				if(inProcess)
-				{
-					return;
-				}
-
-				var checked = (BX.data(this, 'checked') === 'Y');
-				var type = BX.data(this, 'type');
-				if(checked)
-				{
-					drop[type] = false;
-					BX.data(this, 'checked', 'N');
-					BX.removeClass(this, 'disc-volume-space-entity-checkbox-active');
-				}
-				else
-				{
-					drop[type] = true;
-					BX.data(this, 'checked', 'Y');
-					BX.addClass(this, 'disc-volume-space-entity-checkbox-active');
-				}
-				if(drop.unnecessaryVersion || drop.trashcan)
-				{
-					BX.Dom.removeClass(buttonRunCleaner, 'ui-btn-disabled');
-					BX.Dom.attr(buttonRunCleaner, 'disabled', null);
-				}
-				else
-				{
-					BX.Dom.addClass(buttonRunCleaner, 'ui-btn-disabled');
-					BX.Dom.attr(buttonRunCleaner, 'disabled', true);
-				}
-
-				if(drop.unnecessaryVersion || drop.trashcan)
-				{
-					if(drop.unnecessaryVersion && drop.trashcan)
-					{
-						spaceAmountLabel.innerHTML = BX.Disk.measureManager.amount.DROP_TOTAL_SIZE_FORMAT;
-					}
-					else if(drop.unnecessaryVersion)
-					{
-						spaceAmountLabel.innerHTML = BX.Disk.measureManager.amount.DROP_UNNECESSARY_VERSION_FORMAT;
-					}
-					else if(drop.trashcan)
-					{
-						spaceAmountLabel.innerHTML = BX.Disk.measureManager.amount.DROP_TRASHCAN_FORMAT;
-					}
-					if(spaceLabel.style.display !== "block")
-					{
-						spaceLabel.style.height = 0;
-						spaceLabel.style.opacity = 0;
-						spaceLabel.style.display = "block";
-
-						setTimeout(function (){
-							spaceLabel.style.opacity = 1;
-							spaceLabel.style.height = spaceLabel.scrollHeight + "px";
-						}, 10);
-					}
-				}
-				else
-				{
-					spaceLabel.style.opacity = 0;
-					spaceLabel.style.height = 0;
-
-					setTimeout( function(){
-						spaceLabel.style.display = "none";
-					}, 10);
-				}
+				toggleSpaceBlock(this);
 			}
 		);
+
+		// the cards are checkboxes built of divs, so the keys a checkbox answers to are handled here
+		BX.bind(BX('disc-volume-space-selector'), 'keydown', function(e)
+		{
+			if (!BX.hasClass(e.target, 'disc-volume-space-entity-block'))
+			{
+				return;
+			}
+			if ((e.key === ' ' || e.key === 'Spacebar' || e.key === 'Enter') && !e.repeat)
+			{
+				e.preventDefault();
+				toggleSpaceBlock(e.target);
+			}
+		});
 
 		BX.bind(buttonRunCleaner, 'click', function()
 		{
@@ -551,21 +630,24 @@ if ($arResult['Storage']['FILE_COUNT'] > 0)
 				BX.addClass(startMeasureButton, 'ui-btn-wait');
 				BX.addClass(buttonRunCleaner, 'ui-btn-wait');
 				buttonRunCleaner.disabled = true;
+				buttonRunCleaner.setAttribute('aria-busy', 'true');
 
 				BX.Disk.measureManager.callAction(BX.merge(
 					{
 						'action': '<?= $component::ACTION_SETUP_CLEANER_JOB ?>',
 						'after': function () {
 							buttonRunCleaner.disabled = false;
+							buttonRunCleaner.removeAttribute('aria-busy');
+							buttonRunCleaner.focus();
 							BX.removeClass(startMeasureButton, 'ui-btn-wait');
 							BX.removeClass(buttonRunCleaner, 'ui-btn-wait');
 							if (param.deleteUnnecessaryVersion === 'Y')
 							{
-								BX.addClass(spaceSelectorUnnecessaryVersion, 'disc-volume-space-entity-block-inprocess');
+								setSpaceBlockInProcess(spaceSelectorUnnecessaryVersion, true);
 							}
 							if (param.emptyTrashcan === 'Y')
 							{
-								BX.addClass(spaceSelectorTrashCan, 'disc-volume-space-entity-block-inprocess');
+								setSpaceBlockInProcess(spaceSelectorTrashCan, true);
 							}
 						}
 					},
@@ -579,7 +661,7 @@ if ($arResult['Storage']['FILE_COUNT'] > 0)
 			var blockInProcess = BX.findChildrenByClassName(BX('bx-disk-volume-main-block'), 'disc-volume-space-entity-block-inprocess');
 			for (var i in blockInProcess)
 			{
-				BX.removeClass(blockInProcess[i], 'disc-volume-space-entity-block-inprocess');
+				setSpaceBlockInProcess(blockInProcess[i], false);
 			}
 		});
 

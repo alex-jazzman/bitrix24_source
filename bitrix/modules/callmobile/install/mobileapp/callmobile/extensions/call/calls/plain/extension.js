@@ -75,6 +75,7 @@ jn.define('call/calls/plain', (require, exports, module) => {
 
 			this.localStream = null;
 			this.videoEnabled = Boolean(params.videoEnabled);
+			this.restartCapturePending = false;
 			this.muted = Boolean(params.muted);
 			this.invitePeriod = params.invitePeriod;
 			this.isCopilotActive = Boolean(params.isCopilotActive);
@@ -321,6 +322,132 @@ jn.define('call/calls/plain', (require, exports, module) => {
 				this.localStream.getVideoTracks().forEach(track => track.enabled = !this.videoPaused);
 				this.signaling.sendVideoPaused(this.users, this.videoPaused);
 			}
+		}
+
+		/**
+		 * Asks the device for the capture again without touching the camera state on success:
+		 * the track stays the same, so nothing is republished and no state is sent to the peers.
+		 *
+		 * @returns {Promise<"unchanged"|"cameraDisabled"|"deferred">} "unchanged" - the camera state
+		 *   was not touched; "cameraDisabled" - the restart failed and the camera was switched off
+		 *   the regular way, the peers told; "deferred" - the restart failed and the switch-off did
+		 *   not happen, nothing was changed and the peers know nothing. In THIS scheme "deferred" is
+		 *   practically unreachable: setVideoEnabled has no re-entry flag here and lowers the camera
+		 *   flag as its first action, before any side effect, so after the fallback branch the flag is
+		 *   always down. The JWT scheme is where that outcome comes from.
+		 */
+		async restartVideoCapture()
+		{
+			if (!this.canRestartVideoCapture())
+			{
+				this.log("call restartVideoCapture: unchanged, nothing to restart");
+
+				return "unchanged";
+			}
+
+			if (this.restartCapturePending)
+			{
+				this.log("call restartVideoCapture: unchanged, restart already running");
+
+				return "unchanged";
+			}
+
+			this.restartCapturePending = true;
+			try
+			{
+				await MediaDevices.requestCameraAccess();
+				// The state may have moved on while the native answer was awaited: the call could be
+				// over, the camera switched off, or the application in the background again - and the
+				// capture would then run with nobody left to stop it.
+				if (!this.canRestartVideoCapture())
+				{
+					this.log("call restartVideoCapture: unchanged, state changed while awaiting access");
+
+					return "unchanged";
+				}
+
+				MediaDevices.startCapture();
+				this.log("call restartVideoCapture: capture requested");
+
+				return "unchanged";
+			}
+			catch (error)
+			{
+				// The same window on the failure path: on a call that is over, switching the camera
+				// off would stop the capture of the DEVICE and send a state nobody is waiting for.
+				if (!this.isCallLiveWithCamera())
+				{
+					this.log("call restartVideoCapture: unchanged, call is no longer live");
+					this.log(error);
+
+					return "unchanged";
+				}
+
+				// The pause request must not outlive the state it describes: once the camera is off,
+				// setVideoPaused() returns early on `!videoEnabled` for good, and the video track would
+				// stay disabled inside the stream - the next switch-on reuses that very track and gives
+				// a live track with no frames. Lifted here, while the camera flag is still up.
+				if (this.videoPaused)
+				{
+					this.setVideoPaused(false);
+				}
+
+				try
+				{
+					await this.setVideoEnabled(false);
+				}
+				catch
+				{
+					// The outcome is read off the flag below and not off this call.
+				}
+
+				if (this.videoEnabled)
+				{
+					// Two calls and not two arguments: CallUtil.getLogMessage REPLACES the text with
+					// the stack when an argument is an Error, and the label of the branch is lost.
+					this.log("call restartVideoCapture: deferred");
+					this.log(error);
+
+					return "deferred";
+				}
+
+				// The switch-off path sends the camera state as its LAST step (the tail of
+				// setVideoEnabled), so a throw anywhere before that would leave the peer with an
+				// unexplained tile. Sent here again to make the state reach the peer whatever
+				// happened inside; a duplicate on the normal path costs nothing - the receiving
+				// models drop a write that does not change the value.
+				this.signaling.sendCameraState(this.users, this.videoEnabled);
+				this.log("call restartVideoCapture: cameraDisabled");
+				this.log(error);
+
+				return "cameraDisabled";
+			}
+			finally
+			{
+				this.restartCapturePending = false;
+			}
+		}
+
+		canRestartVideoCapture()
+		{
+			// `videoPaused` keeps the capture from being taken back while the application sits in the
+			// background - the very state this operation exists to undo. The regular path unpauses
+			// before asking for the restart (controller onAppActive), so it is not blocked by this.
+			return this.isCallLiveWithCamera() && !this.videoPaused;
+		}
+
+		/**
+		 * The call is still running and owns a live camera track. Liveness is read off `ready`: it goes
+		 * down in hangup() and decline() and is nulled in destroy(), while `localStream` and
+		 * `videoEnabled` outlive a hangup of our own side - the controller finishes a call through
+		 * clearEverything(), which never calls destroy(), so the media objects say nothing about it.
+		 */
+		isCallLiveWithCamera()
+		{
+			return this.videoEnabled
+				&& Boolean(this.ready)
+				&& Boolean(this.localStream)
+				&& this.localStream.getVideoTracks().length > 0;
 		}
 
 		switchCamera()
@@ -885,11 +1012,28 @@ jn.define('call/calls/plain', (require, exports, module) => {
 		{
 			const cameraStateValue = params.cameraState === true || params.cameraState === 'Y' || params.cameraState === 1 || params.cameraState === '1';
 			const peer = this.getPeer(params.senderId);
-			if (peer)
+			if (!peer)
 			{
-				peer.remoteCameraState = cameraStateValue;
-				peer.updateIncomingTracksFromPeerConnection();
+				// Clients publish the signaling of this scheme themselves, so `senderId` is unverified.
+				// `peers` holds every participant for the whole life of the call, so this asks about
+				// membership and not about a connection (`peerConnection` is null until media is
+				// negotiated): an id outside the call would park a camera state in the buffer of the
+				// layer, which is drained on join events only.
+				return;
 			}
+
+			peer.remoteCameraState = cameraStateValue;
+			peer.updateIncomingTracksFromPeerConnection();
+
+			// Without this the classic scheme leaves the camera state of a remote participant with no
+			// carrier at all: the incoming video track is not removed when the camera goes off (it stays
+			// live and simply stops producing frames), so the layer would keep the frozen frame instead
+			// of the placeholder. Emitted even with no connection to the participant: the indication must
+			// not depend on the state of the connection. The JWT schemes already emit this event.
+			this.eventEmitter.emit(BX.Call.Event.onUserCameraState, [
+				params.senderId,
+				cameraStateValue,
+			]);
 		}
 
 		_onPullEventVideoPaused(params)

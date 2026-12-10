@@ -167,6 +167,7 @@ export const MainHeader = {
 				class="bx-im-sidebar-header__context-menu-icon bx-im-messenger__context-menu-icon"
 				@click="onContextMenuClick"
 				ref="context-menu"
+				data-testid="im-sidebar-header-menu-button"
 			></button>
 			<component
 				v-if="showAddToChatPopup"

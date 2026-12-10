@@ -56,16 +56,35 @@ jn.define('im/messenger/lib/parser/markdown/rules/table-rules', (require, export
 	}
 
 	/**
-	 * Try to parse a GFM table starting at the given line index. The header sets the width: shorter
-	 * rows are padded with empty cells and wider rows are truncated to it.
+	 * @param {string[]} cells
+	 * @param {number} width
+	 * @returns {string[]}
+	 */
+	function fitRow(cells, width)
+	{
+		const fitted = cells.slice(0, width);
+		while (fitted.length < width)
+		{
+			fitted.push('');
+		}
+
+		return fitted;
+	}
+
+	/**
+	 * Try to parse a GFM table starting at the given line index. By default the header sets the width:
+	 * shorter rows are padded with empty cells and wider rows are truncated to it. With padToWidestRow the
+	 * widest of the header and the rows sets it instead, and the header is padded like any short row, so
+	 * no cell is lost; the column cap then applies to that width.
 	 * Returns parsed table data and the index of the next line after the table,
 	 * or null if no valid table found.
 	 *
 	 * @param {string[]} lines
 	 * @param {number} startIndex
+	 * @param {boolean} [padToWidestRow]
 	 * @returns {{ headers: string[], rows: string[][], endIndex: number } | null}
 	 */
-	function tryParseTable(lines, startIndex)
+	function tryParseTable(lines, startIndex, padToWidestRow = false)
 	{
 		if (startIndex + 1 >= lines.length)
 		{
@@ -92,17 +111,12 @@ jn.define('im/messenger/lib/parser/markdown/rules/table-rules', (require, export
 		}
 
 		const rows = [];
+		let width = headers.length;
 		let i = startIndex + 2;
 		while (i < lines.length && lines[i].includes('|'))
 		{
 			const cells = parseRow(lines[i]);
-
-			while (cells.length < headers.length)
-			{
-				cells.push('');
-			}
-
-			rows.push(cells.slice(0, headers.length));
+			rows.push(cells);
 			i++;
 
 			// Over-tall table: bail to raw text rather than convert (see MAX_TABLE_ROWS).
@@ -110,9 +124,24 @@ jn.define('im/messenger/lib/parser/markdown/rules/table-rules', (require, export
 			{
 				return null;
 			}
+
+			if (padToWidestRow)
+			{
+				width = Math.max(width, cells.length);
+
+				// A row that widens the table over the cap makes the whole table over-wide.
+				if (width > MAX_TABLE_COLUMNS)
+				{
+					return null;
+				}
+			}
 		}
 
-		return { headers, rows, endIndex: i };
+		return {
+			headers: fitRow(headers, width),
+			rows: rows.map((cells) => fitRow(cells, width)),
+			endIndex: i,
+		};
 	}
 
 	// encodeURIComponent throws URIError on a lone UTF-16 surrogate - half of a pair, e.g. an emoji a
@@ -387,6 +416,47 @@ jn.define('im/messenger/lib/parser/markdown/rules/table-rules', (require, export
 	}
 
 	/**
+	 * Walk the GFM tables of a text and replace each one (all of its lines) with what the replacer
+	 * returns for it; every other line passes through as is. A table over the row or column cap is not
+	 * a table here (see tryParseTable) and stays raw text.
+	 *
+	 * @param {string} text
+	 * @param {function({ headers: string[], rows: string[][] }, string): string} replacer - gets the
+	 *   parsed table and its source lines joined back with '\n'
+	 * @param {boolean} [padToWidestRow] - the widest row sets the table width (see tryParseTable)
+	 * @returns {string}
+	 */
+	function replaceTables(text, replacer, padToWidestRow = false)
+	{
+		if (!text.includes('|'))
+		{
+			return text;
+		}
+
+		const lines = text.split('\n');
+		const result = [];
+		let i = 0;
+
+		while (i < lines.length)
+		{
+			const table = tryParseTable(lines, i, padToWidestRow);
+			if (table)
+			{
+				const source = lines.slice(i, table.endIndex).join('\n');
+				result.push(replacer({ headers: table.headers, rows: table.rows }, source));
+				i = table.endIndex;
+			}
+			else
+			{
+				result.push(lines[i]);
+				i++;
+			}
+		}
+
+		return result.join('\n');
+	}
+
+	/**
 	 * Find and convert GFM tables in text. In canonical mode the token this returns is not finished
 	 * yet: the payload still carries fenced protector placeholders, so a caller that has protectors
 	 * to restore can reach inside it. Only finishTables below returns a token the consumer may read.
@@ -399,40 +469,33 @@ jn.define('im/messenger/lib/parser/markdown/rules/table-rules', (require, export
 	 * @param {RegExp[]} [options.protectorPatterns] - placeholder shapes of the caller's protectors
 	 * @param {function(string): string} [options.resolveEscapes] - the caller's escape resolver, for the
 	 *   URL rules inside a cell (see canonicalCell)
+	 * @param {boolean} [options.padToWidestRow] - the widest row sets the table width instead of the
+	 *   header (see tryParseTable)
 	 * @returns {string}
 	 */
 	function convertTables(text, options = {})
 	{
 		const { mode = 'decode', renderMode, tableNonce, protectorPatterns, resolveEscapes } = options;
 
-		if (!text.includes('|'))
-		{
-			return text;
-		}
+		return replaceTables(
+			text,
+			(tableData) => formatTable(tableData, { mode, renderMode, tableNonce, protectorPatterns, resolveEscapes }),
+			options.padToWidestRow === true,
+		);
+	}
 
-		const lines = text.split('\n');
-		const result = [];
-		let i = 0;
-
-		while (i < lines.length)
-		{
-			const table = tryParseTable(lines, i);
-			if (table)
-			{
-				result.push(formatTable(
-					{ headers: table.headers, rows: table.rows },
-					{ mode, renderMode, tableNonce, protectorPatterns, resolveEscapes },
-				));
-				i = table.endIndex;
-			}
-			else
-			{
-				result.push(lines[i]);
-				i++;
-			}
-		}
-
-		return result.join('\n');
+	/**
+	 * Hand the source of every GFM table to the caller, which puts an inert placeholder in its place, so
+	 * the table reaches the output exactly as typed - no token, no link, no inline rule inside a cell.
+	 * Detection is the same as convertTables uses, so what is kept is exactly what would be converted.
+	 *
+	 * @param {string} text
+	 * @param {function(string): string} keep - gets the table source, returns its placeholder
+	 * @returns {string}
+	 */
+	function keepTableSource(text, keep)
+	{
+		return replaceTables(text, (tableData, source) => keep(source));
 	}
 
 	/**
@@ -451,6 +514,7 @@ jn.define('im/messenger/lib/parser/markdown/rules/table-rules', (require, export
 	 * @param {RegExp[]} [options.protectorPatterns] - placeholder shapes of the caller's protectors
 	 * @param {function(string): string} [options.resolveEscapes] - the caller's escape resolver, for the
 	 *   URL rules inside a cell (see canonicalCell)
+	 * @param {boolean} [options.padToWidestRow] - see convertTables
 	 * @param {function(string): string} [applyPendingPasses] - the caller's passes between the phases
 	 * @returns {string}
 	 */
@@ -469,5 +533,6 @@ jn.define('im/messenger/lib/parser/markdown/rules/table-rules', (require, export
 	module.exports = {
 		convertTables,
 		finishTables,
+		keepTableSource,
 	};
 });

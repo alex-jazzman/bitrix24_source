@@ -3,11 +3,30 @@ import {Conv, Type} from './util/registry';
 import {Button} from './util/button';
 import * as Form from './form/registry';
 import * as Compatibility from './compatibility';
+import {LegalDocumentsService} from './service/legal-documents.ts';
 
 type PendingSiteButtonForm = {
 	show: () => void,
 	hide: () => void,
 };
+
+function unwrapActionResponse(response: Object): Object
+{
+	const data = response?.result ?? response?.data ?? response;
+	const outerErrors = Array.isArray(response?.errors) ? response.errors : [];
+	const innerErrors = Array.isArray(data?.errors) ? data.errors : [];
+	const error = outerErrors.find((item) => Type.string(item?.code))
+		?? innerErrors.find((item) => Type.string(item?.code));
+	const errorCode = error?.code || response?.error || data?.error;
+	if (errorCode)
+	{
+		const failure = new Error(error?.message || response?.error_description || String(errorCode));
+		failure.code = errorCode;
+		throw failure;
+	}
+
+	return data;
+}
 
 function createTelemetryAttempt(): Object
 {
@@ -162,9 +181,60 @@ class Application
 		};
 
 		const instance = this.create(options);
+		const legalConfig = b24options.data?.legalDocuments;
+		if (legalConfig?.enabled === true)
+		{
+			const transportAvailable = legalConfig.presentationAction === 'crm.site.form.get'
+				&& legalConfig.presentationParameter === 'legalDocumentsOnly'
+				&& legalConfig.submissionSupported === true;
+			if (transportAvailable)
+			{
+				instance.provider.legalSubmissionAvailable = true;
+			}
+
+			const legalDocuments = new LegalDocumentsService({
+				formId: Number(b24options.id),
+				enabled: true,
+				context: { sec: b24options.sec, address: b24options.address },
+				request: options.provider.legalPresentation
+					|| (transportAvailable ? this.getLegalPresentationProvider24() : null),
+			});
+			instance.setLegalDocumentsService(legalDocuments);
+			const loadingPresentation = legalDocuments.load();
+			const presentationGeneration = legalDocuments.getGeneration();
+			void loadingPresentation
+				.then((presentation) => {
+					if (
+						presentation
+						&& instance.legalDocumentsService === legalDocuments
+						&& legalDocuments.isPresentationCurrent(presentationGeneration)
+					)
+					{
+						instance.replaceLegalDocuments(presentation);
+					}
+				})
+				.catch(() => {});
+		}
 		instance.subscribe(Form.EventTypes.destroy, () => this.remove(instance.getId()));
 
 		return instance;
+	}
+
+	getLegalPresentationProvider24(): Function
+	{
+		return ({ formId, sec, address }) => {
+			const formData = new FormData();
+			formData.set('id', String(formId));
+			formData.set('sec', String(sec));
+			formData.set('legalDocumentsOnly', 'Y');
+
+			return this.post(
+				`${address}/bitrix/services/main/ajax.php?action=crm.site.form.get`,
+				formData,
+			)
+				.then((response) => response.json())
+				.then(unwrapActionResponse);
+		};
 	}
 
 	createWidgetForm24(b24options: B24Options, options: Form.Options): Form.Controller
@@ -330,52 +400,71 @@ class Application
 			formData.set('lang', form.language);
 			formData.set('trace', trace);
 			formData.set('entities', JSON.stringify(b24options.entities || []));
-			formData.set('security_sign', eventData.sign || b24options.sign);
-			const explicitConsents = (form.agreements || []).reduce((selected, agreement) => {
-				if (!agreement.isAcceptedBySubmit() && agreement.value() === 'Y')
-				{
-					selected[agreement.name] = 'Y';
-				}
+			formData.set('security_sign', eventData.sign || b24options.sign || '');
+			const explicitConsents = (form.agreements || [])
+				.filter((agreement) => agreement.isLegalDocument?.() !== true)
+				.reduce((selected, agreement) => {
+					if (!agreement.isAcceptedBySubmit() && agreement.value() === 'Y')
+					{
+						selected[agreement.name] = 'Y';
+					}
 
-				return selected;
-			}, {});
+					return selected;
+				}, {});
 			formData.set('explicitConsents', JSON.stringify(explicitConsents));
-			const displayedSubmitAgreements = (form.agreements || []).reduce((displayed, agreement) => {
-				if (agreement.isAcceptedBySubmit())
-				{
-					displayed[agreement.name] = agreement.options.revision;
-				}
+			const displayedSubmitAgreements = (form.agreements || [])
+				.filter((agreement) => agreement.isLegalDocument?.() !== true)
+				.reduce((displayed, agreement) => {
+					if (agreement.isAcceptedBySubmit())
+					{
+						displayed[agreement.name] = agreement.options.revision;
+					}
 
-				return displayed;
-			}, {});
+					return displayed;
+				}, {});
 			formData.set('displayedSubmitAgreements', JSON.stringify(displayedSubmitAgreements));
 			formData.set('telemetry_sign', b24options.telemetrySign || '');
 			telemetry.appendTo(formData);
+			let submissionData = formData;
+			if (form.legalDocumentsService)
+			{
+				if (form.provider.legalSubmissionAvailable !== true)
+				{
+					const error = new Error('Legal submission transport unavailable');
+					error.code = 'FEATURE_UNAVAILABLE';
+					throw error;
+				}
+
+				const answers = (form.agreements || [])
+					.filter((agreement) => agreement.isLegalDocument?.() === true)
+					.map((agreement) => ({
+						documentId: agreement.options.documentId,
+						versionId: agreement.options.versionId,
+						accepted: agreement.value() === 'Y',
+					}));
+				form.legalDocumentsService.prepareSubmission(answers, formData);
+				submissionData = form.legalDocumentsService.getPreparedFormData();
+			}
 
 			return this.post(
 				b24options.address + '/bitrix/services/main/ajax.php?action=crm.site.form.fill',
-				formData
+				submissionData
 			).then((response) => {
 				return response.json();
 			}).then((data) => {
-				if (data.error)
+				const result = unwrapActionResponse(data);
+				if (result?.gid && window.b24Tracker?.guest?.setGid)
 				{
-					throw new Error(data.error_description || data.error);
+					window.b24Tracker.guest.setGid(result.gid);
 				}
 
-				data = data.result;
-				if (data && data.gid && window.b24Tracker && b24Tracker.guest && b24Tracker.guest.setGid)
-				{
-					b24Tracker.guest.setGid(data.gid);
-				}
-
-				if (data?.resultId && data?.refill?.active)
+				if (result?.resultId && result?.refill?.active)
 				{
 					telemetry.rotate();
 				}
 
 				return new Promise(resolve => {
-					resolve(data);
+					resolve(result);
 				});
 			});
 		};

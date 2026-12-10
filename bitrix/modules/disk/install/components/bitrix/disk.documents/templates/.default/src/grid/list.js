@@ -76,7 +76,7 @@ export default class List
 				const objectId = popup.uniquePopupId.replace(/^menu-popup-main-grid-actions-menu-/, '');
 
 				popup.getContentContainer().classList.add('disk-documents-animate');
-				popup.getContentContainer().style.height = 80 + 'px';
+				popup.getContentContainer().style.height = 88 + 'px';
 
 				Backend
 					.getMenuActions(objectId, this.#analytics)

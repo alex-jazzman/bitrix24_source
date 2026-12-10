@@ -113,4 +113,15 @@ export type CopilotGenerationStatePullHandlerParams = {
 	chatId: number,
 	status: 'generating' | 'stopped' | 'completed' | 'error',
 	initiatorId: number,
+	messageId?: number | null,
+};
+
+export type ChatHistoryDeletedPullHandlerParams = {
+	chatId: number,
+	dialogId: DialogId,
+	// the border the server cleared up to: a message above it is still there
+	lastId: number,
+	// the counter of the recipient after the cleanup; a recipient without a relation of their own,
+	// a reader of an open channel, gets none
+	counter?: number,
 };

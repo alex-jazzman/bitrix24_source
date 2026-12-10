@@ -12,6 +12,7 @@ return [
 		'im.v2.application.core',
 		'im.v2.component.animation',
 		'im.v2.component.list.container.collab',
+		'im.v2.component.search',
 		'im.v2.const',
 		'im.v2.lib.a11y',
 		'im.v2.lib.collab',

@@ -22,10 +22,8 @@ export class Image extends TextField
 	aiButton = null;
 	copilotContext = null;
 	copilotCategory = null;
-	useCopilotInIframe = false;
 	copilotFinishInitPromise = new Promise(() => {});
 	isEditorSaved = false;
-	settingsDocumentClickHandler: Function;
 	settingsWindowScrollHandler: Function;
 	copilotSettingsEventsBound = false;
 	copilotScrollAnimationFrameId: ?number = null;
@@ -106,7 +104,7 @@ export class Image extends TextField
 		this.image.dataset.fileid2x = this.content.id2x;
 
 		this.hiddenImage = Dom.create("img", {
-			props: {className: "landing-ui-field-image-hidden"},
+			props: {className: "landing-ui-field-image-hidden", alt: ''},
 		});
 
 		if (Type.isPlainObject(this.content) && "src" in this.content)
@@ -145,23 +143,21 @@ export class Image extends TextField
 			&& (this.type === "background" || this.type === "image")
 		)
 		{
-			this.useCopilotInIframe = this.uploadParams.action === 'Landing::uploadFile';
 			this.defineCopilotCategory();
 			const copilotOptions = {
 				moduleId: 'landing',
 				contextId: this.getAiContext(),
+				feature: 'image_site',
 				category: this.copilotCategory,
 				useText: false,
 				useImage: true,
 				autoHide: true,
 			};
 
-			this.copilotContext = this.useCopilotInIframe ? BX : top.BX;
+			this.copilotContext = BX;
 			this.stylePanel = StylePanel.getInstance().layout;
 			this.stylePanelContent = StylePanel.getInstance().content;
-			this.settingsDocumentClickHandler = this.onClickStylePanel.bind(this);
 			this.settingsWindowScrollHandler = this.onScrollContentPanel.bind(this);
-			this.bindCopilotSettingsEvents();
 			this.copilotContext.Runtime.loadExtension('ai.copilot').then(({ Copilot, CopilotEvents}) => {
 				this.imageCopilot = new Copilot(copilotOptions);
 
@@ -191,6 +187,7 @@ export class Image extends TextField
 				}
 			});
 			this.right.appendChild(this.aiButton.layout);
+			this.bindCopilotSettingsEvents();
 		}
 
 		this.right.appendChild(this.uploadButton.layout);
@@ -603,32 +600,12 @@ export class Image extends TextField
 
 	getCopilotBindElementPosition(): {left: number, top: number}
 	{
-		const offsetY = 3;
-		const bindElementPosition = this.copilotBindElement.getBoundingClientRect();
-		const frameOffset = this.getCopilotFrameOffset();
+		const position = this.copilotBindElement.getBoundingClientRect();
+		const ownerWindow = this.copilotBindElement.ownerDocument.defaultView;
 
 		return {
-			left: bindElementPosition.left + frameOffset.left,
-			top: bindElementPosition.bottom + frameOffset.top + offsetY,
-		};
-	}
-
-	getCopilotFrameOffset(): {left: number, top: number}
-	{
-		if (
-			this.contextType !== Image.CONTEXT_TYPE_SETTINGS
-			|| this.useCopilotInIframe
-			|| !Type.isElementNode(window.frameElement)
-		)
-		{
-			return {left: 0, top: 0};
-		}
-
-		const framePosition = window.frameElement.getBoundingClientRect();
-
-		return {
-			left: framePosition.left,
-			top: framePosition.top,
+			left: position.left + ownerWindow.scrollX,
+			top: position.bottom + ownerWindow.scrollY + 3,
 		};
 	}
 
@@ -642,7 +619,6 @@ export class Image extends TextField
 			return;
 		}
 
-		Event.bind(document, 'click', this.settingsDocumentClickHandler);
 		Event.bind(window, 'scroll', this.settingsWindowScrollHandler);
 		this.copilotSettingsEventsBound = true;
 	}
@@ -657,7 +633,6 @@ export class Image extends TextField
 			return;
 		}
 
-		Event.unbind(document, 'click', this.settingsDocumentClickHandler);
 		Event.unbind(window, 'scroll', this.settingsWindowScrollHandler);
 		this.copilotSettingsEventsBound = false;
 	}
@@ -813,13 +788,17 @@ export class Image extends TextField
 	defineCopilotCategory()
 	{
 		this.copilotCategory = this.contextType === 'style' ? 'landing_designer'
-			: (this.useCopilotInIframe ? 'landing_setting'
+			: (this.uploadParams.action === 'Landing::uploadFile' ? 'landing_setting'
 				: 'landing_editor');
 	}
 
 	getAiContext(): string
 	{
-		return 'image_site_' + Env.getInstance().getSiteId();
+		const isSettings = this.uploadParams.action === 'Site::uploadFile'
+			|| (this.uploadParams.action === 'Landing::uploadFile' && this.contextType === Image.CONTEXT_TYPE_SETTINGS);
+		const prefix = isSettings ? 'image_site_settings_' : 'image_site_';
+
+		return prefix + Env.getInstance().getSiteId();
 	}
 
 	onUploadClick(event)

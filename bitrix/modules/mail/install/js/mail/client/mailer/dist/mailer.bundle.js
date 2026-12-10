@@ -4,16 +4,20 @@ this.BX.Mail = this.BX.Mail || {};
 (function (exports, main_core, main_core_events, mail_client_binding, mail_client_mailboxselector, mail_client_errorbox, mail_client_filtertoolbar, mail_migrationState) {
 	'use strict';
 
+	const MAILBOX_GRID_COUNTER_REFRESH_DELAY_MS = 2000;
+	const MAILBOX_GRID_COUNTER_REFRESH_JITTER_MS = 3000;
 	class Mailer {
 		#filter;
 		#filterToolbar;
 		#mailboxId;
 		#mailboxGridButtonCounterRequest = null;
 		#isMailboxGridButtonCounterRefreshQueued = false;
+		#mailboxGridButtonCounterRefreshTimer = null;
 		#migrationMailboxIds = [];
 		#migrationReloadStarted = false;
 		#migrationActiveMailboxIds = new Set();
 		#reloadPage;
+		#destroyed = false;
 		focusReset = false;
 		constructor(config = {
 			filterId: '',
@@ -22,7 +26,8 @@ this.BX.Mail = this.BX.Mail || {};
 			configPath: '',
 			mailboxSelectorConfig: null,
 			isDraftMode: false,
-			staticCounter: null
+			staticCounter: null,
+			mailboxGridCounterWatchTag: null
 		}) {
 			// delete the loader (the envelope is bouncing)
 			const elements = top.document.getElementsByClassName('mail-loader-modifier');
@@ -52,10 +57,10 @@ this.BX.Mail = this.BX.Mail || {};
 				wrapper: mailErrorBoxWrapper,
 				errorLink: config.configPath,
 				currentMailboxId: this.#mailboxId,
-				mailboxConnected: config.mailboxConnected,
-				migrationNotice: config.migrationNotice
+				mailboxConnected: config.mailboxConnected
 			});
-			const filterToolbar = new mail_client_filtertoolbar.FilterToolbar({
+			const createFilterToolbar = config.filterToolbarFactory ?? (options => new mail_client_filtertoolbar.FilterToolbar(options));
+			const filterToolbar = createFilterToolbar({
 				wrapper: mailCounterWrapper,
 				filter: this.#filter,
 				staticCounter: config.staticCounter
@@ -65,6 +70,7 @@ this.BX.Mail = this.BX.Mail || {};
 			this.binding = new mail_client_binding.Binding(this.#mailboxId);
 			mail_client_binding.Binding.initButtons();
 			this.#subscribeToMailboxGridButtonRefresh();
+			this.#extendMailboxGridCounterWatch(config.mailboxGridCounterWatchTag);
 			this.#initMigrationState();
 			main_core_events.EventEmitter.subscribe('Grid::updated', event => {
 				const [grid] = event.getCompatData();
@@ -170,8 +176,26 @@ this.BX.Mail = this.BX.Mail || {};
 				if (command !== 'mailbox_grid_button_counter_refresh' && command !== 'connection_request_count_changed') {
 					return;
 				}
-				this.#refreshMailboxGridButtonCounter();
+				this.#scheduleMailboxGridButtonCounterRefresh();
 			});
+		}
+		#extendMailboxGridCounterWatch(tag) {
+			if (!main_core.Type.isStringFilled(tag) || !main_core.Type.isFunction(BX.PULL?.extendWatch)) {
+				return;
+			}
+			BX.PULL.extendWatch(tag);
+		}
+		#scheduleMailboxGridButtonCounterRefresh() {
+			if (!this.#getMailboxGridButton() || this.#mailboxGridButtonCounterRefreshTimer !== null) {
+				return;
+			}
+
+			// Spread the requests of many open pages that received the same broadcast at once.
+			const delay = MAILBOX_GRID_COUNTER_REFRESH_DELAY_MS + Math.floor(Math.random() * (MAILBOX_GRID_COUNTER_REFRESH_JITTER_MS + 1));
+			this.#mailboxGridButtonCounterRefreshTimer = setTimeout(() => {
+				this.#mailboxGridButtonCounterRefreshTimer = null;
+				this.#refreshMailboxGridButtonCounter();
+			}, delay);
 		}
 		#refreshMailboxGridButtonCounter() {
 			if (!this.#getMailboxGridButton()) {
@@ -235,6 +259,14 @@ this.BX.Mail = this.BX.Mail || {};
 		}
 		getFilterToolbar() {
 			return this.#filterToolbar;
+		}
+		destroy() {
+			if (this.#destroyed) {
+				return;
+			}
+			this.#destroyed = true;
+			this.#filterToolbar?.destroy();
+			this.#filterToolbar = null;
 		}
 		#initMailboxSelector(selectorConfig) {
 			if (!selectorConfig) {

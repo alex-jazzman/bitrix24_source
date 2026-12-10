@@ -1,11 +1,16 @@
 <?php
 
+use Bitrix\Landing\Markup\Editor\AdapterRegistration;
+
 $event = \Bitrix\Main\UpdateSystem\Migration::getInstance()->event();
 
 $event->register('ai', 'onTuningLoad', '\Bitrix\Landing\Connector\Ai', 'onTuningLoad');
 $event->register('ai', 'onBeforeCompletions', '\Bitrix\Landing\Connector\Ai', 'onBeforeCompletions');
 $event->register('ai', 'onQueueJobExecute', '\Bitrix\Landing\Copilot\EventHandler', 'onQueueJobExecute');
 $event->register('ai', 'onQueueJobFail', '\Bitrix\Landing\Copilot\EventHandler', 'onQueueJobFail');
+
+$event->register('aiassistant', 'onAiNodeQueueSuccess', '\Bitrix\Landing\Copilot\EventHandler', 'onAiNodeQueueSuccess');
+$event->register('aiassistant', 'onAiNodeQueueError', '\Bitrix\Landing\Copilot\EventHandler', 'onAiNodeQueueError');
 
 $event->register('bitrix24', 'onAfterPortalBlockedByLicenseScanner', '\Bitrix\Landing\Connector\Bitrix24', 'onAfterPortalBlockedByLicenseScanner');
 
@@ -42,3 +47,7 @@ $event->register('socialnetwork', 'onFillSocNetFeaturesList', '\Bitrix\Landing\C
 $event->register('socialnetwork', 'onFillSocNetMenu', '\Bitrix\Landing\Connector\SocialNetwork', 'onFillSocNetMenu');
 $event->register('socialnetwork', 'onSocNetGroupDelete', '\Bitrix\Landing\Connector\SocialNetwork', 'onSocNetGroupDelete');
 $event->register('socialnetwork', 'onSocNetFeaturesUpdate', '\Bitrix\Landing\Connector\SocialNetwork', 'onSocNetFeaturesUpdate');
+
+$event->register('visualeditor', 'onRegisterEditorAdapters', AdapterRegistration::class, 'onRegisterEditorAdapters');
+$event->register('intranet', 'onInitSummaryProviders',
+	'Bitrix\Landing\Integration\Intranet\AnnualSummary\InitSiteSummaryProvider', 'handle');

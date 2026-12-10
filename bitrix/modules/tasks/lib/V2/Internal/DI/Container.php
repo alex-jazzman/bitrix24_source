@@ -28,6 +28,7 @@ use Bitrix\Tasks\V2\Internal\Integration\Socialnetwork\Service\ProjectChatResolv
 use Bitrix\Tasks\V2\Internal\Integration\Intranet\Service\AbsenceService;
 use Bitrix\Tasks\V2\Internal\Integration\Intranet\Service\ToolService;
 use Bitrix\Tasks\V2\Internal\Integration\Intranet\Service\UserUrlService;
+use Bitrix\Tasks\V2\Internal\Repository\CheckListTaskLinkRepositoryInterface;
 use Bitrix\Tasks\V2\Internal\Repository\DeadlineChangeLogRepository;
 use Bitrix\Tasks\V2\Internal\Repository\DeadlineChangeLogRepositoryInterface;
 use Bitrix\Tasks\V2\Internal\Repository\DuplicateCandidateRepositoryInterface;
@@ -85,6 +86,7 @@ use Bitrix\Tasks\V2\Internal\Service\Counter\Collector\MentionedCollector;
 use Bitrix\Tasks\V2\Internal\Service\Counter\Collector\UserCollector;
 use Bitrix\Tasks\V2\Internal\Service\Task\TaskStageService;
 use Bitrix\Tasks\V2\Internal\Service\Task\ScenarioService;
+use Bitrix\Tasks\V2\Internal\Service\Task\Stage\StageCompatibilityService;
 use Bitrix\Tasks\V2\Internal\Service\Task\TimeManagementService;
 use Bitrix\Tasks\V2\Internal\Service\Task\TimerService;
 use Bitrix\Tasks\V2\Internal\Service\Task\UpdateService;
@@ -315,6 +317,11 @@ class Container extends AbstractContainer
 		return $this->get(StageRepositoryInterface::class);
 	}
 
+	public function getStageCompatibilityService(): StageCompatibilityService
+	{
+		return $this->get(StageCompatibilityService::class);
+	}
+
 	public function getTaskAccessService(): TaskAccessService
 	{
 		return $this->get(TaskAccessService::class);
@@ -488,6 +495,11 @@ class Container extends AbstractContainer
 	public function getCheckListMapper(): CheckListMapper
 	{
 		return $this->get(CheckListMapper::class);
+	}
+
+	public function getCheckListTaskLinkRepository(): CheckListTaskLinkRepositoryInterface
+	{
+		return $this->get(CheckListTaskLinkRepositoryInterface::class);
 	}
 
 	public function getCounterProjectCollector(): Counter\Collector\ProjectCollector

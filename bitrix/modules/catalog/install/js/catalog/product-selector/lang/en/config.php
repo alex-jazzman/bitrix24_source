@@ -27,6 +27,7 @@ $MESS["CATALOG_SELECTOR_IS_EMPTY_SUBTITLE"] = "You can create a new product with
 $MESS["CATALOG_SELECTOR_IS_EMPTY_TITLE"] = "There are no products matching your entry.";
 $MESS["CATALOG_SELECTOR_LICENSE_EXPLODE"] = "Upgrade your plan now";
 $MESS["CATALOG_SELECTOR_LIMITED_PRODUCT_CREATION"] = "You have reached the maximum number of products available on your current plan.";
+$MESS['CATALOG_SELECTOR_MOBILE_POPUP_CLOSE_ARIA'] = 'Close barcode search tip';
 $MESS["CATALOG_SELECTOR_MOBILE_POPUP_HELP_BUTTON"] = "Details";
 $MESS["CATALOG_SELECTOR_MOBILE_POPUP_INSTRUCTION"] = "Scan the QR code below to open the online store on your mobile device";
 $MESS["CATALOG_SELECTOR_MOBILE_POPUP_SEND_PUSH_BUTTON"] = "I already have the app";

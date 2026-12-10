@@ -1,0 +1,19 @@
+<?php
+$MESS['MOBILE_VIBECODE_CATALOG_DELETE_CANCEL'] = 'Cancel';
+$MESS['MOBILE_VIBECODE_CATALOG_DELETE_CONFIRM'] = 'Delete';
+$MESS['MOBILE_VIBECODE_CATALOG_DELETE_CONFIRM_HINT'] = 'Enter the app name to delete it.';
+$MESS['MOBILE_VIBECODE_CATALOG_DELETE_COPY_ARIA'] = 'Copy app name';
+$MESS['MOBILE_VIBECODE_CATALOG_DELETE_COPY_ERROR'] = 'Could not copy name. Enter it manually.';
+$MESS['MOBILE_VIBECODE_CATALOG_DELETE_COPY_SUCCESS'] = 'App name copied';
+$MESS['MOBILE_VIBECODE_CATALOG_DELETE_INPUT_ARIA'] = 'Name of the app to delete';
+$MESS['MOBILE_VIBECODE_CATALOG_DELETE_INPUT_PLACEHOLDER'] = 'Enter app name';
+$MESS['MOBILE_VIBECODE_CATALOG_DELETE_OPEN_PLATFORM'] = 'Open in Vibecode';
+$MESS['MOBILE_VIBECODE_CATALOG_DELETE_RESULT_ACCESS_DENIED'] = 'Insufficient access permissions to delete this app.';
+$MESS['MOBILE_VIBECODE_CATALOG_DELETE_RESULT_ALREADY_DELETED'] = 'This app was already deleted and has been removed from the catalog.';
+$MESS['MOBILE_VIBECODE_CATALOG_DELETE_RESULT_COMPLETE'] = 'The app has been deleted.';
+$MESS['MOBILE_VIBECODE_CATALOG_DELETE_RESULT_FAILED'] = 'Could not delete the app.';
+$MESS['MOBILE_VIBECODE_CATALOG_DELETE_RESULT_PARTIAL'] = 'The app has only been partially deleted.';
+$MESS['MOBILE_VIBECODE_CATALOG_DELETE_RESULT_TEMPORARY'] = 'Cannot delete the app right now. Please try again later.';
+$MESS['MOBILE_VIBECODE_CATALOG_DELETE_RESULT_UNKNOWN'] = 'Could not confirm deletion. Data may have been partially deleted. You can try and delete the app again.';
+$MESS['MOBILE_VIBECODE_CATALOG_DELETE_TITLE'] = 'Delete app';
+$MESS['MOBILE_VIBECODE_CATALOG_DELETE_WARNING'] = 'The app and its Bitrix24 Vibecode server will be deleted. The app keys will be revoked. This action cannot be undone.';

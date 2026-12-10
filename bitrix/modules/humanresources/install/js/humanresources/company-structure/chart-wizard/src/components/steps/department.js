@@ -438,6 +438,7 @@ export const Department = {
 								type="text"
 								maxlength="255"
 								class="ui-ctl-element"
+								data-testid="hr-chart-wizard-department-name-input"
 								ref="title"
 								:placeholder="namePlaceholder"
 								@input="applyData()"
@@ -458,6 +459,7 @@ export const Department = {
 					<div
 						v-if="shouldErrorHighlight && departmentName?.trim() === ''"
 						class="chart-wizard__department_item-error"
+						data-testid="hr-chart-wizard-department-name-error"
 					>
 						<div class="ui-icon-set --warning"></div>
 						<span class="chart-wizard__department_item-error-message">

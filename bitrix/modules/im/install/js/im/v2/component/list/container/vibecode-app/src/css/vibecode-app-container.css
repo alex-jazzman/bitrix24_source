@@ -18,6 +18,11 @@
 
 .bx-im-list-container-vibecode-app__search-input_container {
 	flex-grow: 1;
+	min-width: var(--im-messenger__search-input_min-width);
+}
+
+.bx-im-list-container-vibecode-app__create-slot {
+	margin-inline-start: var(--ui-space-inline-xs);
 }
 
 .bx-im-list-container-vibecode-app__elements_container {

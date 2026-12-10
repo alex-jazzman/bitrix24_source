@@ -19,7 +19,8 @@ declare type MessengerPushEvent = {
 		message: PushRawMessage,
 		notify: boolean,
 		userInChat: Record<number, Array<number>>,
-		users: Record<number, RawUser>
+		users: Record<number, RawUser>,
+		skipRecentUpdate?: true,
 		sticker: StickerState | '',
 		recentConfig: {
 			chatId: number,

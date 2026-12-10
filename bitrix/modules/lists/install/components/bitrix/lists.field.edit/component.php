@@ -306,8 +306,12 @@ if($_SERVER["REQUEST_METHOD"] == "POST" && check_bitrix_sessid())
 
 			foreach($_POST["LIST_DEF"] as $def)
 			{
-				$def = intval($def);
-				if($def > 0 && isset($arField["LIST"][$def]))
+				if (
+					(is_string($def) || is_int($def))
+					&& isset($arField['LIST'][$def]['VALUE'])
+					&& is_string($arField['LIST'][$def]['VALUE'])
+					&& trim($arField['LIST'][$def]['VALUE']) !== ''
+				)
 				{
 					$arField["LIST"][$def]["DEF"] = "Y";
 				}
@@ -444,6 +448,7 @@ if($bVarsFromForm)
 				"ID" => $k,
 				"SORT" => $v["SORT"],
 				"VALUE" => $v["VALUE"],
+				"~VALUE" => $v["VALUE"],
 			);
 		}
 		while($n >= 0)

@@ -1,6 +1,8 @@
 /* eslint-disable operator-linebreak */
-import { Dom, Event, Loc, Tag, Uri } from 'main.core';
+import { Dom, Event, Loc, Tag, Text, Type, Uri } from 'main.core';
 import { BaseEvent, EventEmitter } from 'main.core.events';
+import { VisuallyHidden } from 'ui.a11y';
+import { FocusHint } from 'biconnector.focus-hint';
 import { Item, TagSelector } from 'ui.entity-selector';
 import type { Parameter, ParameterSelectorParams } from './types';
 import './css/main.css';
@@ -22,6 +24,8 @@ export class DashboardParametersSelector
 	#isNew: boolean;
 
 	#scopeOwners: Map<string, Set<string>> = new Map();
+
+	#groupsField: ?HTMLElement = null;
 
 	constructor(params: ParameterSelectorParams)
 	{
@@ -55,41 +59,68 @@ export class DashboardParametersSelector
 
 	getLayout(): HTMLElement
 	{
+		const uid = Text.getRandom().toLowerCase();
+		const groupsTitleId = `dashboard-params-groups-title-${uid}`;
+		const paramsTitleId = `dashboard-params-params-title-${uid}`;
+
 		const container = Tag.render`
 			<div class="dashboard-params-container">
 				<div class="dashboard-params-title-container">
 					<div class="dashboard-params-title">
-						${Loc.getMessage('DASHBOARD_PARAMS_SELECTOR_GROUPS')}
-						${this.#isAllowedClearGroups ? '' : `<span class="ui-require-sign">*</span>`}
-						<span data-hint="${Loc.getMessage('DASHBOARD_PARAMS_SELECTOR_GROUPS_HINT_MSGVER_1')}"></span>
+						<span id="${groupsTitleId}">${Loc.getMessage('DASHBOARD_PARAMS_SELECTOR_GROUPS')}</span>
+						${this.#isAllowedClearGroups ? '' : '<span class="ui-require-sign" aria-hidden="true">*</span>'}
+						${this.#renderHintButton(
+							Loc.getMessage('DASHBOARD_PARAMS_SELECTOR_GROUPS_HINT_ARIA'),
+							Loc.getMessage('DASHBOARD_PARAMS_SELECTOR_GROUPS_HINT_MSGVER_1'),
+						)}
 					</div>
 				</div>
-				<div class="dashboard-params-groups-selector"></div>
+				<div
+					class="dashboard-params-groups-selector"
+					role="group"
+					aria-labelledby="${groupsTitleId}"
+				></div>
 
 				<div class="dashboard-params-title-container">
 					<div>
 						<div class="dashboard-params-title">
-							${Loc.getMessage('DASHBOARD_PARAMS_SELECTOR_PARAMS')}
-							${this.isNewDashboard && this.activeUrlParamsSelector ? `
-								<span data-hint='${Loc.getMessage('DASHBOARD_PARAMS_SELECTOR_PARAMS_HINT')}'></span>
-							` : ''}
+							<span id="${paramsTitleId}">${Loc.getMessage('DASHBOARD_PARAMS_SELECTOR_PARAMS')}</span>
+							${this.isNewDashboard && this.activeUrlParamsSelector
+								? this.#renderHintButton(
+									Loc.getMessage('DASHBOARD_PARAMS_SELECTOR_PARAMS_HINT_ARIA'),
+									Loc.getMessage('DASHBOARD_PARAMS_SELECTOR_PARAMS_HINT'),
+								)
+								: ''}
 						</div>
 					</div>
-					<div class="dashboard-params-list-link">
+					<button type="button" class="dashboard-params-list-link">
 						${Loc.getMessage('DASHBOARD_PARAMS_SELECTOR_PARAMS_LIST')}
-					</div>
+					</button>
 				</div>
-				<div class="dashboard-params-params-selector"></div>
+				<div
+					class="dashboard-params-params-selector"
+					role="group"
+					aria-labelledby="${paramsTitleId}"
+				></div>
 			</div>
 		`;
+
+		if (!this.#isAllowedClearGroups)
+		{
+			const requiredText = new VisuallyHidden();
+			// The leading space keeps the phrase a word of its own in the name of the group.
+			requiredText.textContent = ` ${Loc.getMessage('DASHBOARD_PARAMS_SELECTOR_GROUPS_REQUIRED_ARIA')}`;
+			Dom.append(requiredText, container.querySelector(`#${groupsTitleId}`));
+		}
+
+		this.#groupsField = container.querySelector('.dashboard-params-groups-selector');
+
 		BX.UI.Hint.init(container);
 
 		this.#initGroupSelector();
 		this.#groupSelector.renderTo(container.querySelector('.dashboard-params-groups-selector'));
 
-		// Param selector will be loaded on GroupSelector's onLoadScope event handler.
-		const stubParamsSelector: TagSelector = new TagSelector({ locked: true });
-		stubParamsSelector.renderTo(container.querySelector('.dashboard-params-params-selector'));
+		this.#renderStubParamsSelector(container.querySelector('.dashboard-params-params-selector'));
 
 		Event.bind(
 			container.querySelector('.dashboard-params-list-link'),
@@ -98,6 +129,82 @@ export class DashboardParametersSelector
 		);
 
 		return container;
+	}
+
+	/**
+	 * The parameters are drawn when the groups are loaded. Till then "+ Add" stays in Tab and is heard
+	 * as unavailable, but does nothing; locked is kept only when the real selector is locked too.
+	 */
+	#renderStubParamsSelector(field: HTMLElement): void
+	{
+		const stub: TagSelector = new TagSelector({ locked: !this.activeUrlParamsSelector });
+		stub.renderTo(field);
+		Dom.attr(stub.getAddButtonLink(), 'aria-disabled', 'true');
+
+		Event.bind(field, 'click', (event: MouseEvent) => {
+			if (!this.#paramsSelector)
+			{
+				event.preventDefault();
+				event.stopPropagation();
+			}
+		}, { capture: true });
+	}
+
+	/**
+	 * The "?" of a title: a button named by its own phrase and described by the text of the hint. The pointer
+	 * shows the hint as ui.hint does; the focus from the keyboard, Enter and Space show it too; blur and Esc
+	 * hide it, and Esc then goes no further, so the slider stays open.
+	 */
+	#renderHintButton(name: string, text: string): HTMLElement
+	{
+		const descriptionId = `dashboard-params-hint-${Text.getRandom().toLowerCase()}`;
+		const button: HTMLElement = Tag.render`
+			<button
+				type="button"
+				class="dashboard-params-hint-button"
+				data-hint="${Text.encode(text)}"
+				aria-label="${Text.encode(name)}"
+				aria-describedby="${descriptionId}"
+			></button>
+		`;
+		const description: HTMLElement = Tag.render`<span id="${descriptionId}" hidden>${Text.encode(text)}</span>`;
+
+		const hint = FocusHint.bind(button, {
+			getManager: () => BX.UI.Hint,
+			getText: () => Text.encode(text),
+			focusVisibleOnly: true,
+			escapePreventsDefault: true,
+		});
+		Event.bind(button, 'click', (event: MouseEvent) => {
+			// Enter and Space click with no pointer; the pointer shows the hint by hovering already.
+			if (event.detail === 0)
+			{
+				hint.show(button);
+			}
+		});
+
+		return Tag.render`<span class="dashboard-params-hint">${button}${description}</span>`;
+	}
+
+	/**
+	 * Points the description of the groups field at a node of the caller, such as the reason why
+	 * the form cannot be saved yet; null takes the description off.
+	 */
+	setGroupsDescription(id: ?string): void
+	{
+		if (!this.#groupsField)
+		{
+			return;
+		}
+
+		if (Type.isStringFilled(id))
+		{
+			Dom.attr(this.#groupsField, 'aria-describedby', id);
+
+			return;
+		}
+
+		this.#groupsField.removeAttribute('aria-describedby');
 	}
 
 	selectGroups(groupIds: number[]): void
@@ -264,10 +371,17 @@ export class DashboardParametersSelector
 		});
 
 		Dom.addClass(paramSelector.getDialog().getContainer(), 'biconnector-settings-entity-selector');
-		Dom.clean(document.querySelector('.dashboard-params-params-selector'));
-		paramSelector.renderTo(document.querySelector('.dashboard-params-params-selector'));
+
+		const field: HTMLElement = document.querySelector('.dashboard-params-params-selector');
+		const hadFocus: boolean = field.contains(document.activeElement);
+		Dom.clean(field);
+		paramSelector.renderTo(field);
 
 		this.#paramsSelector = paramSelector;
+		if (hadFocus && !paramSelector.isLocked())
+		{
+			paramSelector.getAddButtonLink().focus();
+		}
 
 		this.#addHintsToExistingTags();
 

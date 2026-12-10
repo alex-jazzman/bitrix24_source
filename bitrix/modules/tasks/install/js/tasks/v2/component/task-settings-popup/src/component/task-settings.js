@@ -190,9 +190,12 @@ export const TaskSettings = {
 			this.localFlags.needsControl = this.isTaskControlLocked
 				? false
 				: (this.templateStateFlags.needsControl ?? false);
+			// The replication sheet's skip-weekends toggle reads/writes task.matchesWorkTime, so seed
+			// from the task to keep both surfaces in sync. On template create the task is already
+			// initialized from templateStateFlags, so the default value is unchanged.
 			this.localFlags.matchesWorkTime = this.isMatchesWorkTimeLocked
 				? false
-				: (this.templateStateFlags.matchesWorkTime ?? false);
+				: (this.task.matchesWorkTime ?? false);
 		}
 		else
 		{
@@ -217,7 +220,7 @@ export const TaskSettings = {
 		},
 	},
 	template: `
-		<div class="tasks-task-settings">
+		<div class="tasks-task-settings" data-testid="tasks-task-settings">
 			<TaskSetting
 				v-model="taskControl"
 				:label="loc('TASKS_V2_TASK_SETTINGS_POPUP_CONTROL_LABEL')"
@@ -228,7 +231,9 @@ export const TaskSettings = {
 			<TaskSetting
 				v-if="!isTemplate"
 				v-model="isDefaultDeadlineActive"
-				:label="loc('TASKS_V2_TASK_SETTINGS_POPUP_DEADLINE_LABEL')"
+				:label="loc('TASKS_V2_TASK_SETTINGS_POPUP_DEADLINE_LABEL_MSGVER_1')"
+				:questionMarkHint="loc('TASKS_V2_TASK_SETTINGS_POPUP_DEADLINE_HINT')"
+				data-testid="tasks-task-settings-deadline"
 			>
 				<TaskDeadlineDefaultSetting
 					v-if="isDefaultDeadlineActive"
@@ -250,10 +255,12 @@ export const TaskSettings = {
 			</TaskSetting>
 			<TaskSetting
 				v-model="matchesWorkTime"
+				:hasContent="false"
 				:label="loc('TASKS_V2_TASK_SETTINGS_POPUP_WORK_TIME_LABEL')"
-				:questionMarkHint="loc('TASKS_V2_TASK_SETTINGS_POPUP_WORK_TIME_HINT')"
+				:questionMarkHint="loc('TASKS_V2_TASK_SETTINGS_POPUP_WORK_TIME_HINT_MSGVER_1')"
 				:lock="isMatchesWorkTimeLocked"
 				:featureId="matchesWorkTimeFeatureId"
+				data-testid="tasks-task-settings-work-time"
 			/>
 			<TaskSetting
 				v-if="!isTemplate"

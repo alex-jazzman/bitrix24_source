@@ -7,3 +7,5 @@ $MESS['VIBECODECONNECTOR_CATALOG_OPEN_APP_LOAD_ERROR'] = 'Не удалось з
 $MESS['VIBECODECONNECTOR_CATALOG_OPEN_APP_AUTHOR'] = '#NAME# — автор приложения';
 $MESS['VIBECODECONNECTOR_CATALOG_OPEN_APP_DEFAULT_TITLE'] = 'Приложение';
 $MESS['VIBECODECONNECTOR_CATALOG_OPEN_APP_RESTART'] = 'Перезапустить';
+$MESS['VIBECODECONNECTOR_CATALOG_OPEN_APP_NOT_IN_CATALOG_TITLE'] = 'Приложение не зарегистрировано в каталоге компании';
+$MESS['VIBECODECONNECTOR_CATALOG_OPEN_APP_NOT_IN_CATALOG_TEXT'] = 'Перейдите по ссылке ниже — приложение откроется в новой вкладке';

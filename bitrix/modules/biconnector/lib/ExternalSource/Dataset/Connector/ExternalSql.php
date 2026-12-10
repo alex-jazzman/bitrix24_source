@@ -38,13 +38,21 @@ abstract class ExternalSql extends Sql
 
 	public function query(array $parameters, int $limit, array $dateFormats = []): \Generator
 	{
+		$this->querySql = null;
+		$this->queryErrorLogged = false;
+		if ($this->getType() === Type::Clickhouse)
+		{
+			$result = yield from parent::query($parameters, $limit, $dateFormats);
+
+			// The echo of a reformatted query may carry the values of the row condition past the masker.
+			return ($result->isSuccess() || $this->queryMasker === null) ? $result : $this->publishErrors($result);
+		}
+
 		if (!in_array($this->getType(), [Type::Mysql, Type::Pgsql], true))
 		{
 			return yield from parent::query($parameters, $limit, $dateFormats);
 		}
 
-		$this->querySql = null;
-		$this->queryErrorLogged = false;
 		if (($this->rawInfo['TABLE_NAME'] ?? '') === '')
 		{
 			return (new Result())->addError($this->getPublicQueryError());
@@ -67,6 +75,14 @@ abstract class ExternalSql extends Sql
 			return $result;
 		}
 
+		return $this->publishErrors($result);
+	}
+
+	/**
+	 * Replaces the database errors with the public one, logging the first of them unless it is logged already.
+	 */
+	private function publishErrors(Result $result): Result
+	{
 		$publicResult = (new Result())->setData($result->getData());
 		foreach ($result->getErrors() as $error)
 		{
@@ -107,6 +123,15 @@ abstract class ExternalSql extends Sql
 		return $this->sourceId === null
 			? ''
 			: ScopeId::forExternalSource($this->sourceId);
+	}
+
+	/**
+	 * Columns of an external database may have a collation of their own, so the collation of the database
+	 * says nothing about them.
+	 */
+	protected function isRlsDatabaseCollationTrusted(): bool
+	{
+		return false;
 	}
 
 	protected function getConnection(): ?DB\Connection
@@ -178,7 +203,17 @@ abstract class ExternalSql extends Sql
 		/* @var ExternalSource\Source\ExternalSql $source */
 		$source = Source\Factory::getSource($this->getType(), $sourceId);
 
-		return $source->getConnection(null, $this->sqlTimeLimitSeconds);
+		return $source->getConnection(null, $this->getConnectionTimeLimitSeconds());
+	}
+
+	/**
+	 * Time budget handed over to the external connection.
+	 *
+	 * @return int|null
+	 */
+	protected function getConnectionTimeLimitSeconds(): ?int
+	{
+		return $this->sqlTimeLimitSeconds;
 	}
 
 	/**
@@ -235,11 +270,11 @@ abstract class ExternalSql extends Sql
 	{
 		$this->queryErrorLogged = true;
 		Logger::logErrors(
-			[new Error($errorMessage)],
+			[new Error($this->maskQueryError($errorMessage))],
 			[
 				'connectionType' => $this->getType()->value,
 				'connectionId' => $this->sourceId ?? 0,
-				'sql' => $sql ?? '',
+				'sql' => $this->queryMasker?->maskSql($sql ?? '') ?? $sql ?? '',
 			],
 		);
 	}

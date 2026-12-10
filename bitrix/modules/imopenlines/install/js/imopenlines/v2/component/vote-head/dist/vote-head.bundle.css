@@ -1,0 +1,43 @@
+.bx-imol-vote-head {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	box-sizing: border-box;
+	width: 100%;
+	padding: 20px;
+	background-color: var(--ui-color-bg-content-primary);
+}
+
+.bx-imol-vote-head__title {
+	font-size: 16px;
+	font-weight: 600;
+	color: var(--ui-color-base-1);
+}
+
+.bx-imol-vote-head__comment .ui-ctl-element {
+	min-height: 80px;
+	resize: vertical;
+}
+
+.bx-imol-vote-head__actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+}
+
+.bx-imol-vote-head__stars {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.bx-imol-vote-head__star {
+	--ui-icon-set__icon-color: var(--ui-color-base-6);
+
+	display: inline-flex;
+	cursor: pointer;
+}
+
+.bx-imol-vote-head__star.--active {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-warning);
+}

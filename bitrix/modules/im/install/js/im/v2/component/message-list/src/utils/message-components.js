@@ -1,3 +1,5 @@
+import { BitrixVue } from 'ui.vue3';
+
 import { FeedbackFormMessage } from 'imopenlines.v2.component.message.feedback-form';
 import { HiddenMessage } from 'imopenlines.v2.component.message.hidden';
 import { MultiDialogErrorMessage } from 'imopenlines.v2.component.message.multidialog-error';
@@ -39,12 +41,18 @@ import { VoteMessage } from 'im.v2.component.message.vote';
 import { ContactMessage } from 'im.v2.component.message.contact';
 import { ZoomInviteMessage } from 'im.v2.component.message.zoom-invite';
 
+const UploadLimitErrorMessage = BitrixVue.defineAsyncComponent(
+	'im.v2.component.message.upload-limit-error',
+	'UploadLimitErrorMessage',
+);
+
 export const MessageComponents = {
 	DefaultMessage,
 	FileMessage,
 	SmileMessage,
 	StickerMessage,
 	ErrorMessage,
+	UploadLimitErrorMessage,
 	CallInviteMessage,
 	DeletedMessage,
 	UnsupportedMessage,

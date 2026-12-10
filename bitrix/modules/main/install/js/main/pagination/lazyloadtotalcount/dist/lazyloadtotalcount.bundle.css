@@ -1,3 +1,9 @@
+.main-pagination-lazyload-count_container {
+	display: inline-flex;
+	align-items: center;
+	vertical-align: bottom;
+}
+
 .main-pagination-lazyload-count_counter {
 	cursor: pointer;
 }

@@ -1,18 +1,7 @@
-/*
- * The alert keeps the surface its own colour gives it. The wash of white at 15% it used to carry was
- * drawn for another background and leaves none here: red letters end up straight on the page, while
- * the migration banner right under it stands on a card of its own - one pair, two different things.
- */
 .ui-alert-mail-error-box {
 	border-radius: 16px;
 	margin-top: var(--ui-space-stack-xs2);
 	margin-bottom: var(--ui-space-stack-xs2);
-}
-
-.mail-error-box__title {
-	display: block;
-	margin-bottom: var(--ui-space-stack-2xs);
-	font-weight: var(--ui-font-weight-semi-bold);
 }
 
 .mail-error-box__actions {

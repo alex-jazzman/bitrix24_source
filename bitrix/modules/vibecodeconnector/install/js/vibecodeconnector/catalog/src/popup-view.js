@@ -1,34 +1,45 @@
-import { Tag } from 'main.core';
+import { Dom, Event, Loc, Tag } from 'main.core';
+import { AirButtonStyle, Button, ButtonSize } from 'ui.buttons';
 
-import { type TabConfig } from './catalog';
-import { type TabController } from './tab-controller';
+import { type CatalogSelection, type TabConfig } from './catalog';
+import { type CatalogItemFields } from './catalog-item-store';
+import {
+	type CatalogItem,
+	type CatalogItemAction,
+	type CatalogListState,
+} from './tab-controller';
 import { CatalogPopupFab } from './components/popup-fab';
 import { CatalogPopupList } from './components/popup-list';
 import { CatalogPopupSearch } from './components/popup-search';
-import { type CatalogStateValue } from './components/popup-state-dropdown';
 import { CatalogPopupTabsNav } from './components/popup-tabs-nav';
 import { renderPopupTitleLink } from './components/popup-title-link';
+import { isMarketplaceName, isTabCountersEnabled } from './utils/settings';
 
 type CatalogPopupViewOptions = {
 	tabs: Array<TabConfig>,
-	newAppsCount?: number,
-	initialState?: CatalogStateValue,
 	onTabSelect: (string) => void,
-	onStateSelect?: (CatalogStateValue) => void,
-	onReloadRequested?: () => void,
 	onSearchInput: () => void,
 	onSearchClear: () => void,
+	onSearchReset?: () => void,
 	onScroll: () => void,
 	onChatOpen?: () => void,
 	onCreateClosed?: () => void,
+	discoveryState: CatalogListState,
+	onRetryRequested?: (selection: CatalogSelection) => void,
+	onOverviewRetryRequested?: () => void,
+	onReaction?: (itemId: number, selected: boolean) => void,
+	onFavoriteToggle?: (itemId: number, selected: boolean) => void,
+	onPinToggle?: (itemId: number, pinned: boolean) => void,
+	onItemChanged?: (itemId: number, fields: CatalogItemFields) => void,
+	onItemRenamed?: (item: CatalogItem) => void,
+	onItemDeleted?: (item: CatalogItem) => void,
+	onReloadRequested?: () => void,
+	onShelfLoadMore?: (selection: CatalogSelection) => void,
+	onItemActionCommitted?: (action: CatalogItemAction) => void,
+	onMarket?: () => void,
 	useSearch?: boolean,
 	initialSkeletonTiles: number,
 	paginationSkeletonTiles: number,
-};
-
-type CatalogPopupListOptions = {
-	activeTabId: string,
-	controllers: Map<string, TabController>,
 };
 
 export class CatalogPopupView
@@ -38,26 +49,41 @@ export class CatalogPopupView
 	#search: CatalogPopupSearch;
 	#list: CatalogPopupList;
 	#fab: CatalogPopupFab;
+	#options: CatalogPopupViewOptions;
+	#hasShelves: boolean = false;
+	#marketNode: HTMLElement | null = null;
+	#searching: boolean = false;
 
 	constructor(options: CatalogPopupViewOptions)
 	{
-		this.#tabsNav = new CatalogPopupTabsNav({
-			tabs: options.tabs,
-			newAppsCount: options.newAppsCount,
-			initialState: options.initialState,
-			onTabSelect: options.onTabSelect,
-			onStateSelect: options.onStateSelect,
-		});
+		this.#options = options;
+		this.#tabsNav = this.#createTabsNav(options.discoveryState);
 		this.#search = new CatalogPopupSearch({
 			onInput: options.onSearchInput,
 			onClear: options.onSearchClear,
 			useSearch: options.useSearch,
 		});
-		this.#fab = new CatalogPopupFab({ onCreateClosed: options.onCreateClosed });
+		this.#fab = new CatalogPopupFab({
+			onCreateClosed: options.onCreateClosed,
+			getInitialPrompt: () => this.#search.getRawQuery(),
+			compact: true,
+		});
 		this.#list = new CatalogPopupList({
 			onScroll: options.onScroll,
 			onChatOpen: options.onChatOpen,
+			onRetryRequested: options.onRetryRequested,
+			onOverviewRetryRequested: options.onOverviewRetryRequested,
+			onSearchReset: options.onSearchReset,
+			onReaction: options.onReaction,
+			onFavoriteToggle: options.onFavoriteToggle,
+			onPinToggle: options.onPinToggle,
+			onItemChanged: options.onItemChanged,
+			onItemRenamed: options.onItemRenamed,
+			onItemDeleted: options.onItemDeleted,
 			onReloadRequested: options.onReloadRequested,
+			onShelfLoadMore: options.onShelfLoadMore,
+			onItemActionCommitted: options.onItemActionCommitted,
+			onFocusLost: () => this.#focusNavigation(),
 			initialSkeletonTiles: options.initialSkeletonTiles,
 			paginationSkeletonTiles: options.paginationSkeletonTiles,
 		});
@@ -71,7 +97,7 @@ export class CatalogPopupView
 		}
 
 		this.#rootNode = Tag.render`
-			<div class="vibecode-catalog">
+			<div class="vibecode-catalog --ui-context-content-light">
 				<header class="vibecode-catalog__header">
 					${renderPopupTitleLink()}
 					<div class="vibecode-catalog__search">
@@ -81,12 +107,88 @@ export class CatalogPopupView
 				</header>
 				<div class="vibecode-catalog__content">
 					${this.#list.render()}
-					${this.#fab.render()}
 				</div>
+				${this.#renderFooter(this.#fab.render())}
 			</div>
 		`;
 
 		return this.#rootNode;
+	}
+
+	#createTabsNav(state: CatalogListState): CatalogPopupTabsNav
+	{
+		this.#hasShelves = state.overview.shelves.length > 0;
+
+		return new CatalogPopupTabsNav({
+			tabs: this.#options.tabs.filter((tab) => tab.id !== 'shelves' || this.#hasShelves),
+			onTabSelect: this.#options.onTabSelect,
+			selectedKey: state.selectedKey,
+			counts: state.overview.newCounts,
+			showCounters: isTabCountersEnabled(),
+		});
+	}
+
+	#renderFooter(fab: HTMLElement): HTMLElement
+	{
+		if (this.#options.onMarket)
+		{
+			const button = new Button({
+				size: ButtonSize.MEDIUM,
+				useAirDesign: true,
+				style: AirButtonStyle.PLAIN,
+				text: Loc.getMessage(isMarketplaceName()
+					? 'VIBECODECONNECTOR_CATALOG_MARKETPLACE_BUTTON'
+					: 'VIBECODECONNECTOR_CATALOG_MARKET_BUTTON'),
+				props: { type: 'button' },
+				dataset: { testid: 'vibecode-catalog-market' },
+			});
+			this.#marketNode = button.render();
+			Event.bind(this.#marketNode, 'click', this.#options.onMarket);
+		}
+
+		return Tag.render`<footer class="vibecode-catalog__footer-market">${this.#marketNode}${fab}</footer>`;
+	}
+
+	renderDiscovery(state: CatalogListState): void
+	{
+		if (!this.#rootNode)
+		{
+			return;
+		}
+
+		if (this.#hasShelves !== (state.overview.shelves.length > 0))
+		{
+			const oldNav = this.#tabsNav.render();
+			const hadFocus = oldNav.contains(document.activeElement);
+			this.#tabsNav.destroy();
+			this.#tabsNav = this.#createTabsNav(state);
+			const newNav = this.#tabsNav.render();
+			Dom.replace(oldNav, newNav);
+			if (hadFocus)
+			{
+				this.focusSearch();
+			}
+		}
+		this.#searching = state.query !== '';
+		this.#tabsNav.update({
+			selectedKey: state.selectedKey,
+			counts: state.overview.newCounts,
+			searching: this.#searching,
+		});
+		this.#list.renderDiscovery(state);
+	}
+
+	#focusNavigation(): void
+	{
+		if (this.#searching || !this.#tabsNav.focusActiveTab())
+		{
+			this.focusSearch();
+		}
+	}
+
+	updateItems(itemIds: Array<number>): void
+	{
+		this.#list.updateItems(itemIds);
 	}
 
 	destroy(): void
@@ -95,6 +197,11 @@ export class CatalogPopupView
 		this.#search.destroy();
 		this.#list.destroy();
 		this.#fab.destroy();
+		if (this.#marketNode && this.#options.onMarket)
+		{
+			Event.unbind(this.#marketNode, 'click', this.#options.onMarket);
+		}
+		this.#marketNode = null;
 		this.#rootNode = null;
 	}
 
@@ -105,47 +212,12 @@ export class CatalogPopupView
 
 	getSearchQuery(): string
 	{
-		return this.#search.getQuery();
+		return this.#search.getRawQuery();
 	}
 
-	setActiveTab(tabId: string | null): void
+	clearSearch(): void
 	{
-		this.#tabsNav.setActiveTab(tabId);
-	}
-
-	setNewAppsCount(value: number): void
-	{
-		this.#tabsNav.setNewAppsCount(value);
-	}
-
-	setState(state: CatalogStateValue): void
-	{
-		this.#tabsNav.setState(state);
-	}
-
-	isStateMenuOpen(): boolean
-	{
-		return this.#tabsNav.isStateMenuOpen();
-	}
-
-	closeStateMenu(): void
-	{
-		this.#tabsNav.closeStateMenu();
-	}
-
-	focusStateChip(): void
-	{
-		this.#tabsNav.focusStateChip();
-	}
-
-	isFocusInsideList(): boolean
-	{
-		return this.#list.containsFocus();
-	}
-
-	renderList(options: CatalogPopupListOptions): void
-	{
-		this.#list.renderItems(options);
+		this.#search.clear();
 	}
 
 	isScrollThresholdReached(thresholdPx: number): boolean

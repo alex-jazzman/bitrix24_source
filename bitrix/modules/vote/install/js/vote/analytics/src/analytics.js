@@ -66,6 +66,11 @@ const sendDataByImOptions = async (
 		rest.type = type;
 	}
 
+	if (event === AnalyticsEvents.resumePoll)
+	{
+		rest.category = AnalyticsCategories.polls;
+	}
+
 	sendData(rest);
 };
 
@@ -79,7 +84,7 @@ const downloadResult = (messageId: number): void => {
 	sendData(options);
 };
 
-const setupVote = (optionValue: boolean | number, event: string, messageId: string): void => {
+const setupVote = (optionValue: boolean | number | string, event: string, messageId: string): void => {
 	let type = '';
 	switch (event)
 	{
@@ -89,8 +94,11 @@ const setupVote = (optionValue: boolean | number, event: string, messageId: stri
 		case AnalyticsEvents.setCancelVote:
 			type = optionValue ? 'Y' : 'N';
 			break;
+		case AnalyticsEvents.setOwnAnswer:
+			type = optionValue ? 'Y' : 'N';
+			break;
 		case AnalyticsEvents.setTimeLimit:
-			type = optionValue ? 'limited' : '';
+			type = optionValue;
 			break;
 		case AnalyticsEvents.setOptions:
 			type = optionValue > 2 ? 'multiple' : 'two';
@@ -113,14 +121,20 @@ export const VoteAnalytics = {
 	publishVote,
 	downloadResult,
 	setupVote,
-	vote: (dialogId: string, messageId: number): void => {
-		sendDataByImOptions(dialogId, messageId, AnalyticsEvents.vote);
+	vote: (dialogId: string, messageId: number, isOwnAnswer: boolean = false): void => {
+		sendDataByImOptions(dialogId, messageId, AnalyticsEvents.vote, isOwnAnswer ? 'own_answer' : null);
 	},
 	revokeVote: (dialogId: string, messageId: number): void => {
 		sendDataByImOptions(dialogId, messageId, AnalyticsEvents.cancelVote);
 	},
 	completeVote: (dialogId: string, messageId: number): void => {
 		sendDataByImOptions(dialogId, messageId, AnalyticsEvents.finishPoll, 'user');
+	},
+	// The type is the preset of the new deadline: the exact moment of the end is not sent.
+	resumeVote: (dialogId: string, messageId: number, type: string): void => {
+		sendDataByImOptions(dialogId, messageId, AnalyticsEvents.resumePoll, type).catch((error) => {
+			console.error(error);
+		});
 	},
 	copyLink: (dialogId: string, messageId: number, type: string): void => {
 		sendDataByImOptions(dialogId, messageId, AnalyticsEvents.copyPollLink, type);

@@ -9,6 +9,7 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager/src/butto
 	const { Analytics, EventType, DialogWidgetType } = require('im/messenger/const');
 	const {
 		ReasoningButton,
+		ResearchButton,
 		MCPButton,
 		ASSISTANT_BUTTON_PRIORITY,
 	} = require('im/messenger/controller/dialog/lib/assistant-button-manager/src/const/buttons');
@@ -59,6 +60,7 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager/src/butto
 
 			this.state = {
 				isReasoningActive: false,
+				isResearchActive: false,
 			};
 
 			this.#marketManager = new MarketManager({ dialogLocator });
@@ -73,7 +75,14 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager/src/butto
 		{
 			this.#visibleButtons.clear();
 
-			if (this.dialogType === DialogWidgetType.copilot && Feature.isCopilotReasoningAvailable)
+			if (this.dialogType === DialogWidgetType.copilot && Feature.isBitrixGptV2Available)
+			{
+				if (Feature.isBitrixGptResearchAvailable)
+				{
+					this.#applyButton({ ...ResearchButton });
+				}
+			}
+			else if (this.dialogType === DialogWidgetType.copilot && Feature.isCopilotReasoningAvailable)
 			{
 				const design = Reasoning.isSupported(this.dialogId)
 					? AssistantButtonDesign.grey
@@ -128,6 +137,11 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager/src/butto
 			return this.state.isReasoningActive;
 		}
 
+		get isResearchActive()
+		{
+			return this.state.isResearchActive;
+		}
+
 		/**
 		 * @returns {number|null}
 		 */
@@ -150,7 +164,9 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager/src/butto
 			return {
 				mcp: hasMcpButton ? this.#mcpSelectedAuthId !== null : null,
 				mcpServerName: null,
-				reasoning: hasReasoningButton ? this.state.isReasoningActive : null,
+				reasoning: !Feature.isBitrixGptV2Available && hasReasoningButton
+					? this.state.isReasoningActive
+					: null,
 				webSearch: null,
 				agentMode: null,
 			};
@@ -209,6 +225,9 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager/src/butto
 				case AssistantButtonType.reasoning:
 					void this.#reasoningButtonTapHandler();
 					break;
+				case AssistantButtonType.research:
+					void this.#researchButtonTapHandler();
+					break;
 				case MCPButton.id:
 					void this.#mcpButtonTapHandler();
 					break;
@@ -221,6 +240,11 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager/src/butto
 
 		async #reasoningButtonTapHandler()
 		{
+			if (Feature.isBitrixGptV2Available)
+			{
+				return;
+			}
+
 			const isSupported = Reasoning.isSupported(this.dialogId);
 			if (!isSupported)
 			{
@@ -256,6 +280,21 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager/src/butto
 			});
 		}
 
+		async #researchButtonTapHandler()
+		{
+			if (!Feature.isBitrixGptV2Available || !Feature.isBitrixGptResearchAvailable)
+			{
+				return;
+			}
+
+			const willBeActive = !this.state.isResearchActive;
+			await this.updateAssistantButton(AssistantButtonType.research, {
+				...ResearchButton,
+				design: willBeActive ? AssistantButtonDesign.primary : AssistantButtonDesign.grey,
+			});
+			this.state.isResearchActive = willBeActive;
+		}
+
 		/**
 		 * @param {MutationPayload<
 		 * CopilotUpdateData | CopilotUpdateCollectionData,
@@ -263,6 +302,11 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager/src/butto
 		 * >} mutation.payload
 		 */
 		#handleAssistantButtonUpdate = (mutation) => {
+			if (Feature.isBitrixGptV2Available)
+			{
+				return;
+			}
+
 			const { payload } = mutation;
 			if (!this.#isRelevantModelUpdate(payload))
 			{

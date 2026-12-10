@@ -15,6 +15,7 @@ jn.define('navigator/base', (require, exports, module) => {
 		constructor(props)
 		{
 			this.navigator = PageManager.getNavigator();
+			this.boundHandlers = {};
 		}
 
 		/**
@@ -42,6 +43,22 @@ jn.define('navigator/base', (require, exports, module) => {
 						resolve(false);
 					});
 			});
+		}
+
+		/**
+		 * The handler bound to this instance exactly once. `bind` returns a new function on
+		 * every call, so `BX.removeCustomEvent(event, this.onX.bind(this))` removes nothing:
+		 * the unsubscribe looks for a function that was never subscribed. Subscribe and
+		 * unsubscribe have to pass the same reference, and this method is where it comes from.
+		 *
+		 * @param {string} methodName name of a method of this navigator
+		 * @return {Function}
+		 */
+		boundHandler(methodName)
+		{
+			this.boundHandlers[methodName] ??= this[methodName].bind(this);
+
+			return this.boundHandlers[methodName];
 		}
 
 		/**

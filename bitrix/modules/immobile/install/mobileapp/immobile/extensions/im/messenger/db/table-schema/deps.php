@@ -15,6 +15,7 @@ return [
 		'./src/draft',
 		'./src/folder',
 		'./src/folder-chat',
+		'./src/folder-pin',
 		'./src/folder-source',
 		'./src/recent',
 		'./src/recent-section',

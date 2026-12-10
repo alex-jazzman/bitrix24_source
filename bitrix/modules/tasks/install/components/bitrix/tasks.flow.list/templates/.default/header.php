@@ -73,7 +73,7 @@ if ($isBitrix24Template)
 $isTrial = $arResult['isFeatureTrialable'] ? 'Y' : 'N';
 
 ?>
-	<div class="ui-actions-bar">
+	<div class="ui-actions-bar tasks-flow__actions-bar" data-testid="tasks-flow-list-actions-bar">
 		<?php
 
 		$APPLICATION->IncludeComponent(
@@ -96,23 +96,25 @@ $isTrial = $arResult['isFeatureTrialable'] ? 'Y' : 'N';
 		?>
 
 		<div class="ui-actions-bar__buttons">
-		<div
+		<button
+			type="button"
 			class="tasks-flow__guide-btn"
 			onclick="BX.Tasks.Flow.Grid.showGuide('<?=$isTrial?>');"
 			data-id="tasks-flow-guide-btn"
+			data-testid="tasks-flow-list-guide-button"
 		>
 			<span class="tasks-flow__guide-btn_icon-avatar <?=$arResult['guidePhotoClass']?>">
-				<div class="tasks-flow__guide-btn_icon">
-					<div
+				<span class="tasks-flow__guide-btn_icon">
+					<span
 						class="ui-icon-set --play-circle"
 						style="--ui-icon-set__icon-size: 18px; --ui-icon-set__icon-color: white;"
-					></div>
-				</div>
+					></span>
+				</span>
 			</span>
 			<span class="tasks-flow__guide-btn_text">
 				<?=Loc::getMessage("TASKS_FLOW_LIST_GUIDE_BTN")?>
 			</span>
-		</div>
+		</button>
 	</div>
 </div>
 

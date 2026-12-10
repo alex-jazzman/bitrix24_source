@@ -278,6 +278,8 @@ this.BX.Crm.EntityList = this.BX.Crm.EntityList || {};
 
 	class Router {
 		static #handlers = new Set([]);
+		// by grid id: a filter outlives the routers, a panel is initialized again every time its tab is redrawn
+		static #selectedIdsFilters = new Map();
 		#gridId;
 		#progressBarRepo;
 		#extensionSettings;
@@ -302,6 +304,16 @@ this.BX.Crm.EntityList = this.BX.Crm.EntityList || {};
 		static unregisterHandler(handler) {
 			this.#handlers.delete(handler);
 		}
+		static setSelectedIdsFilter(gridId, filter) {
+			if (!main_core.Type.isStringFilled(gridId)) {
+				throw new TypeError('expected gridId to be a non empty string');
+			}
+			if (main_core.Type.isFunction(filter)) {
+				this.#selectedIdsFilters.set(gridId, filter);
+			} else {
+				this.#selectedIdsFilters.delete(gridId);
+			}
+		}
 		startListening() {
 			for (const HandlerClass of this.constructor.#handlers) {
 				const eventName = `BX.Crm.EntityList.Panel:${HandlerClass.getEventName()}`;
@@ -324,10 +336,36 @@ this.BX.Crm.EntityList = this.BX.Crm.EntityList || {};
 					console.error(`entity list panel grid not found: ${this.#gridId}`);
 					return;
 				}
+				const forAll = grid.getActionsPanel()?.getForAllCheckbox()?.checked ?? false;
+				const selectedIds = this.#filterSelectedIds(HandlerClass.getEventName(), grid.getRows().getSelectedIds());
+				if (selectedIds === null) {
+					return;
+				}
 				const eventHandler = new HandlerClass(eventData);
 				eventHandler.injectDependencies(this.#progressBarRepo, this.#extensionSettings);
-				eventHandler.execute(grid, grid.getRows().getSelectedIds(), grid.getActionsPanel()?.getForAllCheckbox()?.checked ?? false);
+				eventHandler.execute(grid, selectedIds, forAll);
 			};
+		}
+
+		/**
+		 * Returns null when the filter left nothing of a non-empty selection: the action is not executed then.
+		 */
+		#filterSelectedIds(eventName, selectedIds) {
+			const filter = Router.#selectedIdsFilters.get(this.#gridId);
+			if (!filter) {
+				return selectedIds;
+			}
+			const filteredIds = filter(eventName, [...selectedIds]);
+			const result = main_core.Type.isArray(filteredIds) ? filteredIds : [];
+			if (selectedIds.length > 0 && result.length === 0) {
+				ui_notification.UI.Notification.Center.notify({
+					content: main_core.Loc.getMessage('CRM_ENTITY_LIST_PANEL_HIDDEN_ITEMS_SKIPPED'),
+					autoHide: true,
+					autoHideDelay: NOTIFICATION_AUTO_HIDE_DELAY
+				});
+				return null;
+			}
+			return result;
 		}
 		#getGrid() {
 			const gridManager = main_core.Reflection.getClass('BX.Main.gridManager');
@@ -1352,11 +1390,23 @@ this.BX.Crm.EntityList = this.BX.Crm.EntityList || {};
 		return LoadEnumsAndEditSelected.loadEnums(grid, entityTypeId, categoryId);
 	}
 
+	/**
+	 * Filters the ids selected in the grid before a panel action gets them.
+	 * An action that has nothing left after the filter is not executed, the user is notified.
+	 * Null removes the filter.
+	 *
+	 * @memberof BX.Crm.EntityList.Panel
+	 */
+	function setSelectedIdsFilter(gridId, filter) {
+		Router.setSelectedIdsFilter(gridId, filter);
+	}
+
 	exports.ExecuteRestartAutomation = ExecuteRestartAutomation;
 	exports.createCallList = createCallList;
 	exports.createCallListAndShowAlertOnErrors = createCallListAndShowAlertOnErrors;
 	exports.init = init;
 	exports.loadEnumsGridEditData = loadEnumsGridEditData;
+	exports.setSelectedIdsFilter = setSelectedIdsFilter;
 
 })(this.BX.Crm.EntityList.Panel = this.BX.Crm.EntityList.Panel || {}, BX.Crm.Autorun, BX, BX.UI.Notification, BX.UI.Dialogs, BX, BX.Event, BX.Collections, BX.Crm, BX.UI.EntitySelector);
 //# sourceMappingURL=panel.bundle.js.map

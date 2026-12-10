@@ -56,26 +56,12 @@ export class RequestSender
 
 	updateItemSort(data): Promise
 	{
-		return this.sendRequestToComponent(data, 'updateItemSort')
-			.then((response) => {
-				if (this.isPartialPlacementResponse(response))
-				{
-					throw response;
-				}
-
-				return response;
-			})
-		;
+		return this.sendRequestToComponent(data, 'updateItemSort');
 	}
 
-	isPartialPlacementResponse(response): boolean
+	moveItemsBeforeItem(data): Promise
 	{
-		return response?.data?.refreshRequired === true
-			|| (
-				Type.isArray(response?.errors)
-				&& response.errors.some((error) => error.code === 'PARTIAL_PLACEMENT')
-			)
-		;
+		return this.sendRequestToComponent(data, 'moveItemsBeforeItem');
 	}
 
 	addTag(data): Promise
@@ -266,25 +252,31 @@ export class RequestSender
 
 	showErrorAlert(response: ErrorResponse, alertTitle?: string)
 	{
-		if (Type.isUndefined(response.errors))
+		this.showErrorAlertBox(response, alertTitle);
+	}
+
+	/**
+	 * The same alert, but the dialog itself is returned: a caller that has to wait for its closing
+	 * needs an observable box, and the signature of showErrorAlert() stays untouched.
+	 */
+	showErrorAlertBox(response: ErrorResponse, alertTitle?: string): ?MessageBox
+	{
+		if (Type.isUndefined(response.errors) || response.errors.length === 0)
 		{
 			return null;
 		}
 
-		if (response.errors.length)
+		const firstError = response.errors.shift();
+		if (!firstError)
 		{
-			const firstError = response.errors.shift();
-			if (firstError)
-			{
-				const errorCode = (firstError.code ? firstError.code : '');
-
-				const message = firstError.message + ' ' + errorCode;
-				const title = (alertTitle ? alertTitle : Loc.getMessage('TASKS_SCRUM_ERROR_TITLE_POPUP'));
-
-				return MessageBox.alert(message, title);
-			}
+			return null;
 		}
 
-		return null;
+		const errorCode = (firstError.code ? firstError.code : '');
+
+		const message = firstError.message + ' ' + errorCode;
+		const title = (alertTitle ? alertTitle : Loc.getMessage('TASKS_SCRUM_ERROR_TITLE_POPUP'));
+
+		return MessageBox.alert(message, title);
 	}
 }

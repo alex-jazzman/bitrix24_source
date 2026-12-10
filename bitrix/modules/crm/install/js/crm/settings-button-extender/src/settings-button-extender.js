@@ -3,6 +3,7 @@ import { TodoPingSettingsMenu } from 'crm.activity.todo-ping-settings-menu';
 import { NameService } from 'crm.ai.name-service';
 import { Restriction } from 'crm.kanban.restriction';
 import { SettingsController, Type as SortType } from 'crm.kanban.sort';
+import { ToolbarComponent } from 'crm.toolbar-component';
 import { Loc, Reflection, Runtime, Text, Type } from 'main.core';
 import { type BaseEvent, EventEmitter } from 'main.core.events';
 import { Menu, type MenuItem, type MenuItemOptions } from 'main.popup';
@@ -199,6 +200,10 @@ export class SettingsButtonExtender
 
 		return {
 			text: Loc.getMessage('CRM_SETTINGS_BUTTON_EXTENDER_PUSH_CRM'),
+			// crm.toolbar-component does not auto-close the settings menu inside this branch:
+			// pings are toggled several in a row, other items close the menu themselves;
+			// without a toolbar that knows the mark the branch just keeps the old behaviour
+			dataset: ToolbarComponent?.SETTINGS_MENU_KEEP_OPEN_DATASET,
 			items: pushCrmItems,
 		};
 	}

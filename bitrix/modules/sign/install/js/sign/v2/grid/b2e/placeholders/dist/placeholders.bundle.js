@@ -1757,6 +1757,10 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 				type: Boolean,
 				default: true
 			},
+			documentUid: {
+				type: String,
+				default: null
+			},
 			/**
 			 * The panel took the place of a previous copy of itself (a field was deleted), so the focus has
 			 * nowhere to return: it goes to the entry of the restored panel, unless the user has already
@@ -2237,7 +2241,7 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 					});
 				}
 				void this.hcmLinkPlaceholdersLoader.show();
-				this.api.placeholder.listByHcmLinkCompanyId(hcmLinkCompanyId).then(data => {
+				this.api.placeholder.listByHcmLinkCompanyId(hcmLinkCompanyId, this.documentUid).then(data => {
 					this.hcmLinkSections = data;
 				}).catch(error => {
 					console.error('Failed to load hcmLink placeholders:', error);
@@ -2342,13 +2346,14 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 	 * not in the way it is built: both load the list and build the whole application anew from it.
 	 */
 	class PlaceholdersMount {
-		#api = new sign_v2_api.Api();
+		#api;
 		#options;
 		#loader;
 		#app = null;
 		#appInstance = null;
 		constructor(options) {
 			this.#options = options;
+			this.#api = options.api ?? new sign_v2_api.Api();
 			this.#loader = new main_loader.Loader({
 				target: options.container
 			});
@@ -2359,7 +2364,7 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 		async load(clearCache = false, restoreFocus = false) {
 			void this.#loader.show();
 			try {
-				const placeholdersData = await this.#api.placeholder.list(clearCache);
+				const placeholdersData = await this.#api.placeholder.list(clearCache, this.#options.documentUid ?? null);
 				this.mount(placeholdersData, restoreFocus);
 			} catch (error) {
 				console.error('Load placeholders data error:', error);
@@ -2375,6 +2380,7 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 			this.#app = ui_vue3.BitrixVue.createApp(PlaceholdersApp, {
 				sectionsData: placeholdersData,
 				showHeader: this.#options.showHeader ?? true,
+				documentUid: this.#options.documentUid ?? null,
 				restoreFocus,
 				onListUpdate: options => {
 					void this.load(true, options?.restoreFocus === true);
@@ -2397,7 +2403,7 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 	});
 	class Placeholders {
 		#mount = null;
-		async show() {
+		async show(documentUid = null) {
 			return new Promise(resolve => {
 				BX.SidePanel.Instance.open(sidePanelConfig.link, {
 					width: sidePanelConfig.width,
@@ -2405,7 +2411,8 @@ this.BX.Sign.V2.Grid = this.BX.Sign.V2.Grid || {};
 					contentCallback: async () => {
 						const container = this.#createContainer();
 						this.#mount = new PlaceholdersMount({
-							container
+							container,
+							documentUid
 						});
 						await this.#mount.load();
 						return container;

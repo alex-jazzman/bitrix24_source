@@ -92,6 +92,7 @@ export class ConstantsStep extends StepWithErrors
 			this.#documentType,
 			{
 				signedDocumentId: this.#signedDocumentId,
+				templateId: this.#templateId,
 				onSubmit: () => this.#handleSaveClick(this.#saveButton),
 				// the step head already renders this.name as a heading
 				titleLevel: null,

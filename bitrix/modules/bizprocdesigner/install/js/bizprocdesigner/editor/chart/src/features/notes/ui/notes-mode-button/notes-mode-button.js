@@ -3,11 +3,11 @@
  * schema starts a note; the note itself is only created by the form of its first message (AC-007),
  * so this button writes nothing of its own.
  *
- * The state of the mode belongs to the editor - a click on the schema and the tools that switch the
- * mode off live there - so the button is driven by `v-model` and holds nothing but its own listener.
+ * The state of the mode belongs to the editor - a click on the schema, the shortcut and the exit by
+ * Escape all live there - so the button is driven by `v-model` and only ever gives the mode up when
+ * the template stops allowing it.
  */
 
-import { Event } from 'main.core';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import { defineComponent } from 'ui.vue3';
 import { hint } from 'ui.vue3.directives.hint';
@@ -21,7 +21,6 @@ import './notes-mode-button.css';
 const BUTTON_TEST_ID = 'bizprocdesigner-notes-mode-button';
 const ICON_SIZE = 20;
 const HINT_TIMEOUT_MS = 2000;
-const ESCAPE_KEY = 'Escape';
 
 type NotesModeButtonHint = {
 	text: string,
@@ -143,14 +142,6 @@ export const NotesModeButton = defineComponent({
 			}
 		},
 	},
-	mounted(): void
-	{
-		Event.bind(document, 'keydown', this.handleDocumentKeydown);
-	},
-	beforeUnmount(): void
-	{
-		Event.unbind(document, 'keydown', this.handleDocumentKeydown);
-	},
 	methods: {
 		handleClick(): void
 		{
@@ -160,17 +151,6 @@ export const NotesModeButton = defineComponent({
 			}
 
 			this.$emit('update:modelValue', !this.modelValue);
-		},
-		/**
-		 * Escape leaves the mode from anywhere on the schema. The form of a draft stops the key on its
-		 * own root, so a draft being written is dropped by Escape and the mode stays on.
-		 */
-		handleDocumentKeydown(event: KeyboardEvent): void
-		{
-			if (event.key === ESCAPE_KEY && this.modelValue)
-			{
-				this.$emit('update:modelValue', false);
-			}
 		},
 	},
 	template: `

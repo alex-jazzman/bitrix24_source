@@ -1,32 +1,18 @@
 import { ajax, Type } from 'main.core';
+import { getNoteClient } from 'note.client';
+import { normalizeLevel, normalizeSection, normalizePreloadedLevels } from 'note.ui.document-list';
 
-const ACTION_LIST = 'note.infrastructure.DocumentController.listArchived';
+// Sections of the archive and the content of one level.
+const ACTION_SECTIONS = 'note.infrastructure.DocumentController.archiveSections';
+const ACTION_LEVEL = 'note.infrastructure.DocumentController.archiveLevel';
+const ACTION_LEVELS = 'note.infrastructure.DocumentController.archiveLevels';
 const ACTION_RESTORE = 'note.infrastructure.DocumentController.restore';
 const ACTION_RESTORE_ALL = 'note.infrastructure.DocumentController.restoreAll';
 const ACTION_DELETE_ALL = 'note.infrastructure.DocumentController.deleteAllArchived';
 const ACTION_RESOLVE_BULK = 'note.infrastructure.DocumentController.resolveBulkSelection';
 const ACTION_RESTORE_MANY = 'note.infrastructure.DocumentController.restoreMany';
 const ACTION_DELETE_MANY = 'note.infrastructure.DocumentController.deleteMany';
-
 const SECTION_ARCHIVE = 'archive';
-
-export type ArchivedDocument = {
-	id: number,
-	parentId: number | null,
-	title: string,
-	collectionId: number,
-	collectionTitle: string,
-	archivedAt: string | null,
-	archivedBy: ?{ id: number, name: string, isSystem?: boolean },
-	canRestore: boolean,
-	excerpt: string,
-	author: ?{ id: number, name: string, photoUrl: ?string, isSystem?: boolean },
-};
-
-export type ArchivedListResult = {
-	items: ArchivedDocument[],
-	nextCursor: ?Object,
-};
 
 // DTO-01: outcome of a bulk operation. On limitExceeded the counters are all zero and nothing was applied.
 export type BulkOutcome = {
@@ -42,122 +28,38 @@ export type BulkResolution = {
 	limitExceeded: boolean,
 };
 
+type ApiClient = {
+	run(action: string, data?: Object): Promise<mixed>,
+};
+
 export class ArchiveService
 {
-	async list({ limit = 50, afterCursor = null }: { limit?: number, afterCursor?: ?Object } = {}): Promise<ArchivedListResult>
+	// The page builds the service itself, so the client comes from the module point of note.client.
+	#client: ApiClient = getNoteClient();
+
+	// The order of the sections in the archive is alphabetical: there is no freshness of an
+	// operation here to sort by, and the page itself does not re-sort what it was given.
+	// The bases arrive a page at a time, like the content inside a section: the answer names the base
+	// it stopped at, and that key comes back with the request for the page after it.
+	async sections(cursor: ?Object = null): Promise<{
+		sections: Array<Object>,
+		hasMoreSections: boolean,
+		nextSectionCursor: ?Object,
+		levels: Object,
+	}>
 	{
 		try
 		{
-			const response = await ajax.runAction(ACTION_LIST, {
-				data: {
-					limit,
-					afterCursor: afterCursor || null,
-				},
-			});
-			const data = response?.data ?? {};
-			const documents = Array.isArray(data.items) ? data.items : [];
+			const data = cursor === null ? {} : { cursor };
+			const response = await ajax.runAction(ACTION_SECTIONS, { data });
+			const raw = response?.data?.sections;
 
 			return {
-				items: documents.map((doc) => ({
-					id: Number(doc.id) || 0,
-					parentId: doc.parentId == null ? null : Number(doc.parentId),
-					title: String(doc.title || ''),
-					collectionId: Number(doc.collectionId) || 0,
-					collectionTitle: String(doc.collectionTitle || ''),
-					archivedAt: doc.archivedAt ? String(doc.archivedAt) : null,
-					archivedBy: Type.isPlainObject(doc.archivedBy)
-						? {
-							id: Number(doc.archivedBy.id) || 0,
-							name: String(doc.archivedBy.name || ''),
-							isSystem: doc.archivedBy.isSystem === true,
-						}
-						: null,
-					canRestore: Boolean(doc.canRestore),
-					excerpt: String(doc.excerpt || ''),
-					author: Type.isPlainObject(doc.author)
-						? {
-							id: Number(doc.author.id) || 0,
-							name: String(doc.author.name || ''),
-							photoUrl: doc.author.photoUrl ? String(doc.author.photoUrl) : null,
-							isSystem: doc.author.isSystem === true,
-						}
-						: null,
-				})),
-				nextCursor: Type.isPlainObject(data.nextCursor) ? data.nextCursor : null,
-			};
-		}
-		catch (error)
-		{
-			throw new Error(this.#extractErrorMessage(error));
-		}
-	}
-
-	async restore(id: number): Promise<void>
-	{
-		try
-		{
-			await ajax.runAction(ACTION_RESTORE, {
-				data: { id },
-			});
-		}
-		catch (error)
-		{
-			throw new Error(this.#extractErrorMessage(error));
-		}
-	}
-
-	async restoreAll(): Promise<{ restoredCount: number, restoredCollections: Array<Object> }>
-	{
-		try
-		{
-			const response = await ajax.runAction(ACTION_RESTORE_ALL, { data: {} });
-			const data = response?.data ?? {};
-
-			return {
-				restoredCount: Number(data.restoredCount) || 0,
-				restoredCollections: Array.isArray(data.restoredCollections) ? data.restoredCollections : [],
-			};
-		}
-		catch (error)
-		{
-			throw new Error(this.#extractErrorMessage(error));
-		}
-	}
-
-	async deleteAll(): Promise<{ deletedCount: number }>
-	{
-		try
-		{
-			const response = await ajax.runAction(ACTION_DELETE_ALL, { data: {} });
-			const data = response?.data ?? {};
-
-			return {
-				deletedCount: Number(data.deletedCount) || 0,
-			};
-		}
-		catch (error)
-		{
-			throw new Error(this.#extractErrorMessage(error));
-		}
-	}
-
-	// API-08 dry-run: true affected volume (roots + descendants) for an explicit archive selection.
-	async resolveBulkSelection(ids: number[], withNested: boolean): Promise<BulkResolution>
-	{
-		try
-		{
-			const response = await ajax.runAction(ACTION_RESOLVE_BULK, {
-				data: {
-					documentIds: this.#normalizeIds(ids),
-					section: SECTION_ARCHIVE,
-					withNested: withNested ? 1 : 0,
-				},
-			});
-			const data = response?.data ?? {};
-
-			return {
-				affectedCount: Number(data.affectedCount) || 0,
-				limitExceeded: data.limitExceeded === true,
+				sections: (Array.isArray(raw) ? raw : []).map((section) => normalizeSection(section)),
+				hasMoreSections: response?.data?.hasMoreSections === true,
+				nextSectionCursor: response?.data?.nextSectionCursor ?? null,
+				// First page of the sections the reader lands on, shipped with the list itself.
+				levels: normalizePreloadedLevels(response?.data?.levels),
 			};
 		}
 		catch (error)
@@ -166,11 +68,104 @@ export class ArchiveService
 		}
 	}
 
+	// One level: the top of a section (parentId null) or the children of a node.
+	async level(
+		{ collectionId = null, parentId = null, cursor = null, limit = 50 }: {
+			collectionId?: ?number, parentId?: ?number, cursor?: ?Object, limit?: number,
+		} = {},
+	): Promise<Object>
+	{
+		try
+		{
+			const response = await ajax.runAction(ACTION_LEVEL, {
+				data: {
+					collectionId,
+					parentId,
+					cursor: cursor || null,
+					limit,
+				},
+			});
+
+			return normalizeLevel(response?.data);
+		}
+		catch (error)
+		{
+			throw this.#wrapError(error);
+		}
+	}
+
+	/**
+	 * Top levels of several sections at once - the ones the reader scrolled to, past those whose
+	 * content travelled with the list. The map comes in the shape the section list carries it, so
+	 * both are read by the same parser.
+	 *
+	 * A section the answer does not name is one there was nothing to answer for: an id naming no
+	 * base, a base this reader may not see, one emptied between the two requests. That is not an
+	 * error, and the caller reads the absence as such.
+	 */
+	async levels(
+		{ collectionIds = [], limit = 50 }: { collectionIds?: Array<number>, limit?: number } = {},
+	): Promise<Object>
+	{
+		try
+		{
+			const response = await ajax.runAction(ACTION_LEVELS, {
+				data: { collectionIds, limit },
+			});
+
+			return normalizePreloadedLevels(response?.data?.levels);
+		}
+		catch (error)
+		{
+			throw this.#wrapError(error);
+		}
+	}
+
+	async restore(id: number): Promise<void>
+	{
+		await this.#client.run(ACTION_RESTORE, { id });
+	}
+
+	async restoreAll(): Promise<{ restoredCount: number, restoredCollections: Array<Object> }>
+	{
+		const data = await this.#client.run(ACTION_RESTORE_ALL);
+
+		return {
+			restoredCount: Number(data?.restoredCount) || 0,
+			restoredCollections: Array.isArray(data?.restoredCollections) ? data.restoredCollections : [],
+		};
+	}
+
+	async deleteAll(): Promise<{ deletedCount: number }>
+	{
+		const data = await this.#client.run(ACTION_DELETE_ALL);
+
+		return {
+			deletedCount: Number(data?.deletedCount) || 0,
+		};
+	}
+
+	// API-08 dry-run: true affected volume (roots + descendants) for an explicit archive selection.
+	async resolveBulkSelection(ids: number[], withNested: boolean): Promise<BulkResolution>
+	{
+		const data = await this.#client.run(ACTION_RESOLVE_BULK, {
+			documentIds: this.#normalizeIds(ids),
+			section: SECTION_ARCHIVE,
+			withNested: withNested ? 1 : 0,
+		});
+
+		return {
+			affectedCount: Number(data?.affectedCount) || 0,
+			limitExceeded: data?.limitExceeded === true,
+		};
+	}
+
 	// API-03
-	async restoreMany(ids: number[]): Promise<BulkOutcome>
+	async restoreMany(ids: number[], withNested: boolean = false): Promise<BulkOutcome>
 	{
 		return this.#runBulk(ACTION_RESTORE_MANY, {
 			documentIds: this.#normalizeIds(ids),
+			withNested: withNested ? 1 : 0,
 		});
 	}
 
@@ -186,16 +181,9 @@ export class ArchiveService
 
 	async #runBulk(action: string, data: Object): Promise<BulkOutcome>
 	{
-		try
-		{
-			const response = await ajax.runAction(action, { data });
+		const response = await this.#client.run(action, data);
 
-			return this.#parseOutcome(response?.data?.outcome);
-		}
-		catch (error)
-		{
-			throw this.#wrapError(error);
-		}
+		return this.#parseOutcome(response?.outcome);
 	}
 
 	#parseOutcome(raw: mixed): BulkOutcome

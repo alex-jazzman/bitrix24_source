@@ -11,7 +11,15 @@ jn.define('tasks/checklist/controller', (require, exports, module) => {
 	const { ChecklistWidget } = require('tasks/checklist/widget');
 	const { ChecklistView } = require('tasks/checklist/view-model');
 	const { ChecklistEntityType } = require('tasks/checklist/enum');
-	const { readChecklistFilter, saveChecklistFilter } = require('tasks/checklist/controller/src/filter-storage');
+	const checklistApi = require('tasks/statemanager/redux/slices/checklists/api');
+	const {
+		readChecklistFilter,
+		saveChecklistFilter,
+		readHideCompletedWrite,
+		startHideCompletedWrite,
+		finishHideCompletedWrite,
+		hasHideCompletedWriteSince,
+	} = require('tasks/checklist/controller/src/filter-storage');
 	const {
 		checklistsUpserted,
 		checklistsReplacedForEntity,
@@ -35,6 +43,111 @@ jn.define('tasks/checklist/controller', (require, exports, module) => {
 	} = require('tasks/statemanager/redux/slices/checklist-items');
 	const { selectByTaskIdOrGuid } = require('tasks/statemanager/redux/slices/tasks');
 
+	const HIDE_COMPLETED_CHANGED_EVENT = 'tasks.checklist:hideCompletedChanged';
+	const controllersByUser = new Map();
+	const syncStatesByUser = new Map();
+	const writeStatesByUser = new Map();
+
+	const userKey = (userId) => Number(userId) || 0;
+	const getSyncState = (userId) => {
+		const key = userKey(userId);
+		const state = syncStatesByUser.get(key) ?? { readPromise: null };
+		syncStatesByUser.set(key, state);
+
+		return state;
+	};
+	const readHideCompletedSettings = (userId) => {
+		const state = getSyncState(userId);
+		if (!state.readPromise)
+		{
+			const write = readHideCompletedWrite(userId);
+			state.readPromise = checklistApi.getSettings()
+				.then((response) => ({ response, write }))
+				.finally(() => {
+					state.readPromise = null;
+				});
+		}
+
+		return state.readPromise;
+	};
+
+	const registerController = (controller) => {
+		const key = userKey(controller.getContext().userId);
+		const controllers = controllersByUser.get(key) ?? new Set();
+		controllers.add(controller);
+		controllersByUser.set(key, controllers);
+	};
+
+	const unregisterController = (controller) => {
+		const key = userKey(controller.getContext().userId);
+		const controllers = controllersByUser.get(key);
+		controllers?.delete(controller);
+
+		if (controllers?.size === 0)
+		{
+			controllersByUser.delete(key);
+		}
+	};
+
+	const startWriteQueue = (key, state) => {
+		state.promise = (async () => {
+			while (state.pending)
+			{
+				const request = state.pending;
+				state.pending = null;
+				await request.save(request.hideCompleted);
+
+				const awaited = finishHideCompletedWrite(key, request.writeId);
+
+				// this request answered last, so the server now holds its value; a published intent
+				// that differs means the server is stale and has to be corrected, whoever published it
+				if (awaited.hideCompleted !== request.hideCompleted && !state.pending)
+				{
+					// the correction is a request of its own, so it publishes its own intent: a settings read
+					// overlapping it would otherwise accept the very value being corrected
+					state.pending = {
+						...request,
+						writeId: startHideCompletedWrite(key, awaited.hideCompleted),
+						hideCompleted: awaited.hideCompleted,
+					};
+				}
+			}
+		})().finally(() => {
+			state.promise = null;
+			if (state.pending)
+			{
+				startWriteQueue(key, state);
+			}
+			else
+			{
+				writeStatesByUser.delete(key);
+			}
+		});
+	};
+
+	const enqueueHideCompletedWrite = (userId, hideCompleted, save) => {
+		const key = userKey(userId);
+		const state = writeStatesByUser.get(key) ?? { pending: null, promise: null };
+		const writeId = startHideCompletedWrite(key, hideCompleted);
+		state.pending = {
+			hideCompleted,
+			save,
+			writeId,
+		};
+		writeStatesByUser.set(key, state);
+
+		if (!state.promise)
+		{
+			startWriteQueue(key, state);
+		}
+	};
+
+	BX.addCustomEvent(HIDE_COMPLETED_CHANGED_EVENT, ({ userId, hideCompleted }) => {
+		controllersByUser.get(userKey(userId))?.forEach((controller) => {
+			controller.applyGlobalHideCompleted(hideCompleted);
+		});
+	});
+
 	/** @class ChecklistController */
 	class ChecklistController
 	{
@@ -44,7 +157,11 @@ jn.define('tasks/checklist/controller', (require, exports, module) => {
 			this.props = { ...props };
 			this.entityType = props.entityType ?? ChecklistEntityType.TASK.getValue();
 			this.props.taskId = props.taskId ?? props.entityId;
-
+			this.filter = this.#persistsFilter()
+				? readChecklistFilter(this.props.userId)
+				: {};
+			this.filterRevision = 0;
+			this.settingsRequestToken = 0;
 			/** @type {Map<ChecklistItemId, object>} */
 			this.widgetMap = new Map();
 
@@ -55,17 +172,77 @@ jn.define('tasks/checklist/controller', (require, exports, module) => {
 			this.focusController = this.#createFocusController();
 
 			this.handleOnSave = debounce(this.handleOnSave, 1000, this);
+
+			if (this.#persistsFilter())
+			{
+				registerController(this);
+			}
+		}
+
+		destructor()
+		{
+			this.settingsRequestToken++;
+			unregisterController(this);
 		}
 
 		/** @return {Promise} */
 		init()
 		{
-			if (!isOnline() && this.#hasStoreData())
+			const online = isOnline();
+			if (!online && this.#hasStoreData())
 			{
 				return Promise.resolve();
 			}
 
-			return this.fetch();
+			const fetchPromise = this.fetch();
+			if (online)
+			{
+				void this.syncFilterFromServer();
+			}
+
+			return fetchPromise;
+		}
+
+		/** @return {Promise<void>} */
+		async syncFilterFromServer()
+		{
+			if (!this.#persistsFilter())
+			{
+				return;
+			}
+
+			const requestToken = ++this.settingsRequestToken;
+			const filterRevision = this.filterRevision;
+
+			try
+			{
+				const { response, write } = await readHideCompletedSettings(this.props.userId);
+				const hideCompleted = response?.data?.hideCompleted;
+				if (
+					response?.status !== 'success'
+					|| (hideCompleted !== true && hideCompleted !== false)
+					|| requestToken !== this.settingsRequestToken
+					|| filterRevision !== this.filterRevision
+					|| hasHideCompletedWriteSince(this.props.userId, write)
+				)
+				{
+					return;
+				}
+
+				// re-applying an unchanged value is not free: it drops the per-item alwaysShow
+				// exceptions of the open lists and reloads their widgets
+				if (this.filter.hideCompleted === hideCompleted)
+				{
+					return;
+				}
+
+				this.#applyFilter({ ...this.filter, hideCompleted });
+				this.#publishHideCompleted(hideCompleted);
+			}
+			catch
+			{
+				return;
+			}
 		}
 
 		/** @return {boolean} */
@@ -257,10 +434,7 @@ jn.define('tasks/checklist/controller', (require, exports, module) => {
 					autoCompleteItem: false,
 				});
 
-				if (this.#persistsFilter())
-				{
-					viewModel.setFilter(readChecklistFilter(this.props.userId), true);
-				}
+				viewModel.setFilter(this.filter, true);
 
 				this.viewModelCache.set(checklistId, viewModel);
 			}
@@ -284,11 +458,144 @@ jn.define('tasks/checklist/controller', (require, exports, module) => {
 		 * @param {ChecklistConditions} filter
 		 */
 		#handleFilterChanged = (filter) => {
-			if (this.#persistsFilter())
-			{
-				saveChecklistFilter(this.props.userId, filter);
-			}
+			this.setFilter(filter);
 		};
+
+		/**
+		 * @param {ChecklistConditions} filter
+		 * @return {void}
+		 */
+		setFilter(filter)
+		{
+			if (!this.#persistsFilter())
+			{
+				// templates and DoD show the filter menu too, so their choice still has to reach the
+				// list - it just lives in memory instead of the stored per-user preference
+				this.#applyFilter(filter, false);
+
+				return;
+			}
+
+			const previousHideCompleted = this.filter.hideCompleted;
+			this.#applyFilter(filter);
+
+			if (previousHideCompleted !== this.filter.hideCompleted)
+			{
+				this.filterRevision++;
+				// the write is queued first: it marks the shared storage, so a card reading the settings
+				// in another context already sees that the server answer is about to become stale
+				this.#enqueueHideCompletedSave(this.filter.hideCompleted);
+				this.#publishHideCompleted(this.filter.hideCompleted);
+			}
+		}
+
+		/**
+		 * @param {boolean} hideCompleted
+		 * @return {void}
+		 */
+		applyGlobalHideCompleted(hideCompleted)
+		{
+			if (!this.#persistsFilter() || this.filter.hideCompleted === Boolean(hideCompleted))
+			{
+				return;
+			}
+
+			this.filterRevision++;
+			this.#applyFilter({ ...this.filter, hideCompleted }, false);
+		}
+
+		/**
+		 * @param {boolean} hideCompleted
+		 * @return {void}
+		 */
+		#publishHideCompleted(hideCompleted)
+		{
+			const event = {
+				userId: userKey(this.props.userId),
+				hideCompleted: Boolean(hideCompleted),
+			};
+
+			controllersByUser.get(event.userId)?.forEach((controller) => {
+				controller.applyGlobalHideCompleted(event.hideCompleted);
+			});
+			BX.postComponentEvent(HIDE_COMPLETED_CHANGED_EVENT, [event]);
+		}
+
+		/**
+		 * @param {boolean} hideCompleted
+		 * @return {void}
+		 */
+		#enqueueHideCompletedSave(hideCompleted)
+		{
+			enqueueHideCompletedWrite(
+				this.props.userId,
+				Boolean(hideCompleted),
+				(value) => this.#saveHideCompleted(value),
+			);
+		}
+
+		/**
+		 * @param {ChecklistConditions} filter
+		 * @return {void}
+		 */
+		#applyFilter(filter, persist = true)
+		{
+			this.filter = {
+				onlyMine: Boolean(filter?.onlyMine),
+				hideCompleted: Boolean(filter?.hideCompleted),
+			};
+
+			if (persist)
+			{
+				saveChecklistFilter(this.props.userId, this.filter);
+			}
+			this.viewModelCache.forEach((viewModel, checklistId) => {
+				viewModel.setFilter(this.filter, true);
+				this.#reloadWidgetFilter(checklistId);
+			});
+		}
+
+		/**
+		 * @param {ChecklistItemId} checklistId
+		 * @return {void}
+		 */
+		#reloadWidgetFilter(checklistId)
+		{
+			const widget = this.widgetMap.get(checklistId);
+			widget?.getComponent?.()?.reload?.(this.filter);
+			widget?.update?.({
+				highlightMoreButton: Object.values(this.filter).some(Boolean),
+			});
+		}
+
+		/**
+		 * @param {boolean} hideCompleted
+		 * @return {Promise<void>}
+		 */
+		async #saveHideCompleted(hideCompleted)
+		{
+			try
+			{
+				const response = await checklistApi.setHideCompleted({ hide: hideCompleted });
+				if (response?.status === 'success')
+				{
+					return;
+				}
+
+				throw response;
+			}
+			catch (error)
+			{
+				console.error(error);
+				showErrorToast(
+					{
+						message: Loc.getMessage('TASKSMOBILE_CHECKLIST_CONTROLLER_SAVE_ERROR'),
+						position: Position.BOTTOM,
+					},
+					this.#getToastWidget(),
+				);
+			}
+		}
 
 		/**
 		 * @param {ChecklistItemId} checklistId
@@ -335,8 +642,7 @@ jn.define('tasks/checklist/controller', (require, exports, module) => {
 			const { checklist } = params;
 			const checklistId = checklist.getId();
 
-			return new Promise((resolve) => {
-				ChecklistWidget.open({
+			return ChecklistWidget.open({
 					userId,
 					groupId,
 					diskConfig,
@@ -359,9 +665,12 @@ jn.define('tasks/checklist/controller', (require, exports, module) => {
 					...params,
 				}).then((checklistWidget) => {
 					this.widgetMap.set(checklistId, checklistWidget);
-					resolve(checklistWidget);
-				}).catch(console.error);
-			});
+					if (this.#persistsFilter())
+					{
+						this.#reloadWidgetFilter(checklistId);
+					}
+					return checklistWidget;
+				});
 		}
 
 		/**
@@ -515,10 +824,15 @@ jn.define('tasks/checklist/controller', (require, exports, module) => {
 
 		/**
 		 * @param {ChecklistItemId} checklistId
-		 * @return {void}
+		 * @return {Promise<boolean>}
 		 */
-		#handleOnClose(checklistId)
+		async #handleOnClose(checklistId)
 		{
+			if (this.hasUploadingFiles())
+			{
+				return false;
+			}
+
 			this.widgetMap.delete(checklistId);
 			this.#removeEmptyChecklists();
 
@@ -530,6 +844,13 @@ jn.define('tasks/checklist/controller', (require, exports, module) => {
 			}
 
 			this.props.onClose?.();
+
+			if (this.props.destroyOnClose && this.widgetMap.size === 0)
+			{
+				this.destructor();
+			}
+
+			return true;
 		}
 
 		/**
@@ -584,5 +905,12 @@ jn.define('tasks/checklist/controller', (require, exports, module) => {
 		}
 	}
 
-	module.exports = { ChecklistController, readChecklistFilter, saveChecklistFilter };
+	module.exports = {
+		ChecklistController,
+		readChecklistFilter,
+		saveChecklistFilter,
+		readHideCompletedWrite,
+		startHideCompletedWrite,
+		finishHideCompletedWrite,
+	};
 });

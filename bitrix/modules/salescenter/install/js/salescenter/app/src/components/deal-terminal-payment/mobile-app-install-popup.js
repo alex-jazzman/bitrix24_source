@@ -1,6 +1,7 @@
-import { Loc, Tag, Text, Event, ajax as Ajax } from 'main.core';
-import { Popup } from 'main.popup';
+import { Dom, Loc, Tag, Text, Event, ajax as Ajax } from 'main.core';
+import { MenuManager, Popup } from 'main.popup';
 import { Button, ButtonIcon, ButtonState } from 'ui.buttons';
+import { bindMenuButton, withDialogDefaults, withMenuDefaults } from 'salescenter.a11y';
 import { App } from '../../app';
 
 type MobileAppInstallPopupOptions = {
@@ -59,22 +60,25 @@ class MobileAppInstallPopup
 			},
 		});
 
-		this.mainPopup = new Popup({
-			className: 'salescenter-popup-mobile',
-			overlay: true,
-			content: popupContent,
-			closeIcon: true,
-			maxWidth: 666,
-			buttons: [
-				this.sendButton,
-				linkButton,
-			],
-			events: {
-				onClose: () => {
-					this.root.closeApplication();
+		this.mainPopup = new Popup(withDialogDefaults(
+			{
+				className: 'salescenter-popup-mobile',
+				overlay: true,
+				content: popupContent,
+				closeIcon: true,
+				maxWidth: 666,
+				buttons: [
+					this.sendButton,
+					linkButton,
+				],
+				events: {
+					onClose: () => {
+						this.root.closeApplication();
+					},
 				},
 			},
-		});
+			Loc.getMessage('SALESCENTER_A11Y_MOBILE_APP_DIALOG_ARIA'),
+		));
 
 		this.mainPopup.show();
 
@@ -120,36 +124,28 @@ class MobileAppInstallPopup
 
 		if (this.selectedSender)
 		{
-			Event.bind(sendersSelector, 'click', () => {
-				const menuItems = [];
-				this.senders.forEach((sender) => {
-					menuItems.push({
-						text: Text.encode(sender.name),
-						onclick: () => {
-							this.selectedSender = sender;
-							sendersSelector.firstChild.innerText = Text.encode(this.selectedSender.name);
-							this.sendersMenu?.close();
-						},
-					});
-				});
-
-				BX.PopupMenu.show(
-					'sender-menu',
-					sendersSelector,
-					menuItems,
-					{
-						offsetTop: 0,
-						offsetLeft: 36,
-						angle: { position: 'top', offset: 0 },
+			const menuItems = [];
+			this.senders.forEach((sender) => {
+				menuItems.push({
+					text: Text.encode(sender.name),
+					onclick: () => {
+						this.selectedSender = sender;
+						sendersSelector.firstChild.innerText = Text.encode(this.selectedSender.name);
+						this.sendersMenu?.close();
 					},
-				);
-
-				this.sendersMenu = BX.PopupMenu.getCurrentMenu();
+				});
 			});
+
+			this.sendersMenu = this.createSelectorMenu(
+				'sender-menu',
+				sendersSelector,
+				menuItems,
+				Loc.getMessage('SALESCENTER_A11Y_SENDER_MENU_ARIA'),
+			);
 		}
 		else
 		{
-			Event.bind(sendersSelector, 'click', () => {
+			this.bindSelectorButton(sendersSelector, () => {
 				BX.SidePanel.Instance.open(
 					this.sendersConfig.connectUrl,
 					{
@@ -170,36 +166,28 @@ class MobileAppInstallPopup
 
 		if (this.selectedPhoneNumber)
 		{
-			Event.bind(phoneSelector, 'click', () => {
-				const menuItems = [];
-				this.phoneNumbers.forEach((phoneNumber) => {
-					menuItems.push({
-						text: Text.encode(phoneNumber),
-						onclick: () => {
-							this.selectedPhoneNumber = phoneNumber;
-							phoneSelector.firstChild.innerText = Text.encode(this.selectedPhoneNumber);
-							this.phoneMenu?.close();
-						},
-					});
-				});
-
-				BX.PopupMenu.show(
-					'phone-menu',
-					phoneSelector,
-					menuItems,
-					{
-						offsetTop: 0,
-						offsetLeft: 36,
-						angle: { position: 'top', offset: 0 },
+			const menuItems = [];
+			this.phoneNumbers.forEach((phoneNumber) => {
+				menuItems.push({
+					text: Text.encode(phoneNumber),
+					onclick: () => {
+						this.selectedPhoneNumber = phoneNumber;
+						phoneSelector.firstChild.innerText = Text.encode(this.selectedPhoneNumber);
+						this.phoneMenu?.close();
 					},
-				);
-
-				this.phoneMenu = BX.PopupMenu.getCurrentMenu();
+				});
 			});
+
+			this.phoneMenu = this.createSelectorMenu(
+				'phone-menu',
+				phoneSelector,
+				menuItems,
+				Loc.getMessage('SALESCENTER_A11Y_PHONE_MENU_ARIA'),
+			);
 		}
 		else
 		{
-			Event.bind(phoneSelector, 'click', () => {
+			this.bindSelectorButton(phoneSelector, () => {
 				BX.SidePanel.Instance.open(
 					`/company/personal/user/${this.userId}/`,
 					{
@@ -211,6 +199,62 @@ class MobileAppInstallPopup
 					},
 				);
 			});
+		}
+	}
+
+	createSelectorMenu(id: string, selector: HTMLElement, menuItems: Array, accessibleName: string): Object
+	{
+		MenuManager.destroy(id);
+
+		const menu = MenuManager.create(withMenuDefaults(
+			{
+				id,
+				bindElement: selector,
+				items: menuItems,
+				offsetTop: 0,
+				offsetLeft: 36,
+				angle: { position: 'top', offset: 0 },
+			},
+			accessibleName,
+		));
+		bindMenuButton(selector, menu);
+		this.bindSelectorButton(selector, () => {
+			menu.show();
+		});
+
+		return menu;
+	}
+
+	bindSelectorButton(selector: HTMLElement, handler: Function): void
+	{
+		Dom.attr(selector, { role: 'button', tabindex: 0 });
+		this.bindSelectorName(selector);
+		Event.bind(selector, 'click', handler);
+		Event.bind(selector, 'keydown', (event: KeyboardEvent) => {
+			if (['Enter', ' ', 'ArrowDown'].includes(event.key))
+			{
+				event.preventDefault();
+				handler();
+			}
+		});
+	}
+
+	bindSelectorName(selector: HTMLElement): void
+	{
+		const nameNode = selector.parentNode?.querySelector('.salescenter-popup-mobile__service-name');
+		const valueNode = selector.querySelector('.salescenter-popup-mobile__service-value');
+		const ids = [];
+		[[nameNode, 'name'], [valueNode, 'value']].forEach(([node, suffix]) => {
+			if (node)
+			{
+				Dom.attr(node, { id: node.id || `${selector.id}-${suffix}` });
+				ids.push(node.id);
+			}
+		});
+
+		if (ids.length > 0)
+		{
+			Dom.attr(selector, { 'aria-labelledby': ids.join(' ') });
 		}
 	}
 

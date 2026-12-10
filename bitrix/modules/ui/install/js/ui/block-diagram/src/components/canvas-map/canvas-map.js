@@ -4,6 +4,7 @@ import './canvas-map.css';
 // ui.design-tokens is the legacy set and is needed while DEFAULT_BLOCK_COLOR lives there.
 import 'ui.design-tokens';
 import 'ui.design-tokens.air';
+import { Event } from 'main.core';
 import {
 	toValue,
 	computed,
@@ -15,7 +16,15 @@ import {
 	onUnmounted,
 	type ComputedRef,
 } from 'ui.vue3';
-import { useActionKeyshortcuts, useBlockDiagram, useCanvas, useLoc } from '../../composables';
+import {
+	bindCancelPaths,
+	useActionKeyshortcuts,
+	useBlockDiagram,
+	useCanvas,
+	useLoc,
+	type UnbindCancelPaths,
+} from '../../composables';
+import { MOUSE_BUTTON } from '../../constants';
 import {
 	CANVAS_ACTION_ID,
 	buildCanvasKeyShortcuts,
@@ -24,7 +33,9 @@ import {
 	getMapScale,
 	getMapViewportRect,
 	isPointInMapRect,
+	isValidBackdropBlockTypes,
 	isValidColorPalette,
+	MAP_DEFAULT_BACKDROP_BLOCK_TYPES,
 } from '../../utils';
 import type { MapPalette } from '../../utils';
 
@@ -33,12 +44,13 @@ type CanvasMapSetup = {
 	mapLabel: string;
 	keyShortcuts: ComputedRef<string>;
 	onMapMouseDown: (event: MouseEvent) => void;
-	onMapMouseMove: (event: MouseEvent) => void;
-	onMapMouseUp: () => void;
 };
 
 const DEFAULT_BLOCK_COLOR = 'var(--ui-color-palette-gray-15)';
-const DEFAULT_FRAME_BLOCK_COLOR = 'rgba(0,0,0,0.05)';
+// The fill of a background block without a color of its own. It is an extension point the same way
+// the color of the view frame below is, and for the same reason left undeclared: a consumer whose
+// backdrops have a default fill of their own declares the token on any ancestor.
+const DEFAULT_FRAME_BLOCK_COLOR = 'var(--ui-block-diagram-map-frame-color, rgba(0,0,0,0.05))';
 // The frame of the current view is drawn with a graphics context, so a CSS rule of a consumer
 // never reaches it - the token is the extension point instead, and it is deliberately left
 // undeclared: a value declared on the container would beat the same token declared by a consumer
@@ -86,6 +98,14 @@ export const CanvasMap = {
 				return isValidColorPalette(value);
 			},
 		},
+		backdropBlockTypes: {
+			type: Array,
+			default: () => [...MAP_DEFAULT_BACKDROP_BLOCK_TYPES],
+			validator(value): boolean
+			{
+				return isValidBackdropBlockTypes(value);
+			},
+		},
 	},
 	// eslint-disable-next-line max-lines-per-function
 	setup(props, { expose }): CanvasMapSetup
@@ -100,6 +120,7 @@ export const CanvasMap = {
 			zoom,
 			mapRenderer,
 			canvasMapRef,
+			inputState,
 		} = useBlockDiagram();
 		const { setCamera } = useCanvas();
 		const loc = useLoc();
@@ -107,7 +128,7 @@ export const CanvasMap = {
 		const keyShortcuts = computed((): string => {
 			return buildCanvasKeyShortcuts(toValue(fitToViewKeyshortcuts));
 		});
-		const { mapWidth, mapHeight, blockColors, frameColors } = toRefs(props);
+		const { mapWidth, mapHeight, blockColors, frameColors, backdropBlockTypes } = toRefs(props);
 		const mapEl = useTemplateRef('map');
 		const mapRootEl = useTemplateRef('mapRoot');
 		const mapLabel = loc.getMessage('UI_BLOCK_DIAGRAM_CANVAS_MAP_LABEL');
@@ -120,8 +141,23 @@ export const CanvasMap = {
 		});
 
 		// Re-measured every frame of the gesture: layout may shift or the page may scroll while it runs.
+		// The map is drawn in the content box, so the frame around it is left out of the measure.
 		const getMapRect = (): DOMRect | null => {
-			return toValue(mapEl)?.getBoundingClientRect() ?? null;
+			const element = toValue(mapEl);
+
+			if (!element)
+			{
+				return null;
+			}
+
+			const rect = element.getBoundingClientRect();
+
+			return new DOMRect(
+				rect.left + element.clientLeft,
+				rect.top + element.clientTop,
+				element.clientWidth,
+				element.clientHeight,
+			);
 		};
 
 		// Rectangles of the last drawn frame. The array is handed to the renderer as is, and a
@@ -137,6 +173,7 @@ export const CanvasMap = {
 		// The element registered as the focus surface. The unregistration names it so that a panel
 		// unmounted after a later one mounted does not drop the registration that later one made.
 		let registeredMapRoot = null;
+		let unbindCancelPaths: UnbindCancelPaths | null = null;
 
 		const canvasMapStyle = computed((): { [string]: string } => ({
 			width: `${toValue(mapWidth)}px`,
@@ -147,6 +184,7 @@ export const CanvasMap = {
 			canvasWidth: toValue(canvasWidth),
 			canvasHeight: toValue(canvasHeight),
 			blocksRectMap: toValue(blocksRectMap),
+			backdropBlockTypes: toValue(backdropBlockTypes),
 		}));
 
 		const renderScale = computed((): number => getMapScale(toValue(layout), {
@@ -273,6 +311,7 @@ export const CanvasMap = {
 			}
 
 			registeredMapRoot = null;
+			stopDragging();
 		});
 
 		function updateCamera(clientX: number, clientY: number): void
@@ -314,6 +353,12 @@ export const CanvasMap = {
 
 		function onMapMouseDown(event: MouseEvent): void
 		{
+			// A non-primary press opens a gesture whose mouseup the context menu eats.
+			if (event.button !== MOUSE_BUTTON.LEFT)
+			{
+				return;
+			}
+
 			event.preventDefault();
 
 			const rect = getMapRect();
@@ -322,7 +367,9 @@ export const CanvasMap = {
 				return;
 			}
 
-			interactionState.isDragging = true;
+			// The default of the press is prevented, so the browser does not move the focus by itself.
+			focus();
+			startDragging();
 
 			const mouseRelX = event.clientX - rect.left;
 			const mouseRelY = event.clientY - rect.top;
@@ -350,14 +397,47 @@ export const CanvasMap = {
 				return;
 			}
 
+			// The release went somewhere the window never heard of - to a context menu or to
+			// another application - so the gesture is over even though no mouseup came.
+			if ((event.buttons & 1) === 0)
+			{
+				stopDragging();
+
+				return;
+			}
+
 			event.preventDefault();
 			updateCamera(event.clientX, event.clientY);
 		}
 
 		function onMapMouseUp(): void
 		{
+			stopDragging();
+		}
+
+		// The gesture is followed on the window rather than on the map: the cursor may leave the map
+		// and even the window while the button is held, and the release may happen anywhere.
+		function startDragging(): void
+		{
+			if (interactionState.isDragging)
+			{
+				return;
+			}
+
+			interactionState.isDragging = true;
+			Event.bind(window, 'mousemove', onMapMouseMove);
+			Event.bind(window, 'mouseup', onMapMouseUp);
+			unbindCancelPaths = bindCancelPaths(inputState, stopDragging);
+		}
+
+		function stopDragging(): void
+		{
 			interactionState.isDragging = false;
 			interactionState.mode = null;
+			Event.unbind(window, 'mousemove', onMapMouseMove);
+			Event.unbind(window, 'mouseup', onMapMouseUp);
+			unbindCancelPaths?.();
+			unbindCancelPaths = null;
 		}
 
 		function focus(): void
@@ -372,8 +452,6 @@ export const CanvasMap = {
 			mapLabel,
 			keyShortcuts,
 			onMapMouseDown,
-			onMapMouseMove,
-			onMapMouseUp,
 		};
 	},
 	template: `
@@ -392,9 +470,6 @@ export const CanvasMap = {
 				class="ui-block-diagram-canvas-map"
 				aria-hidden="true"
 				@mousedown="onMapMouseDown"
-				@mousemove="onMapMouseMove"
-				@mouseup="onMapMouseUp"
-				@mouseleave="onMapMouseUp"
 			></canvas>
 		</div>
 	`,

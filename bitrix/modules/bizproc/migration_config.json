@@ -3,7 +3,8 @@
 	"installDirectoriesMapping": {
 		"install/components": "components",
 		"install/js": "js",
-		"install/activities": "activities"
+		"install/activities": "activities",
+		"install/tools": "tools"
 	},
 	"publicDirectoriesMapping": {
 		"install/public": ""

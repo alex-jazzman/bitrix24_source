@@ -32,6 +32,11 @@
 	width: clamp(320px, var(--air-right-panel-width, 380px), 40vw);
 }
 
+/* The container takes the focus only programmatically on open: no ring around the whole panel. */
+.dashboard-bitrixgpt-panel:focus-visible {
+	outline: none;
+}
+
 .dashboard-bitrixgpt-panel.--resizing {
 	transition: none;
 }
@@ -58,6 +63,11 @@
 	inset: 0;
 	z-index: 10000;
 	cursor: col-resize;
+}
+
+.dashboard-bitrixgpt-panel__resize-handle:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset-inset);
 }
 
 .dashboard-bitrixgpt-panel__stub {
@@ -109,6 +119,13 @@
 }
 
 .dashboard-bitrixgpt-panel__stub-close:focus-visible {
-	outline: 2px solid var(--ui-color-accent-main-primary);
-	outline-offset: 2px;
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+@media (forced-colors: active) {
+	.dashboard-bitrixgpt-panel__resize-handle:focus-visible,
+	.dashboard-bitrixgpt-panel__stub-close:focus-visible {
+		outline-color: Highlight;
+	}
 }

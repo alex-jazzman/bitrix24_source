@@ -25,12 +25,12 @@ if(!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 $toolbarId = $arParams['TOOLBAR_ID'];
 ?>
 <div class="bx-disk-interface-toolbar <?= $arParams['CLASS_NAME'] ?>" id="<?=htmlspecialcharsbx($toolbarId)?>">
-	<table cellpadding="0" cellspacing="0" border="0" class="bx-disk-interface-toolbar" style="width: 100%;">
+	<table cellpadding="0" cellspacing="0" border="0" class="bx-disk-interface-toolbar" role="presentation" style="width: 100%;">
 		<tbody>
 
 		<tr>
 			<td class="bx-content">
-				<table cellpadding="0" cellspacing="0" border="0">
+				<table cellpadding="0" cellspacing="0" border="0" role="presentation">
 					<tbody>
 					<tr><?php
 					foreach($arParams['BUTTONS'] as $item)
@@ -59,15 +59,26 @@ $toolbarId = $arParams['TOOLBAR_ID'];
 			</td>
 			<? if(!empty($arParams['DROPDOWN_FILTER'])){ ?>
 			<td class="bx-disk-content " style="text-align: right;">
-				<?= Loc::getMessage('DISK_INTERFACE_TOOLBAR_LABEL_FOR_DROPDOWN_FILTERS') ?>:
-											<span id="<?= $toolbarId.'_dropdown_filter' ?>" class="popup-control">
+				<span id="<?= htmlspecialcharsbx($toolbarId) ?>_dropdown_filter_label"><?=
+					Loc::getMessage('DISK_INTERFACE_TOOLBAR_LABEL_FOR_DROPDOWN_FILTERS')
+				?>:</span>
+											<button
+												type="button"
+												id="<?= htmlspecialcharsbx($toolbarId) ?>_dropdown_filter"
+												class="popup-control"
+												aria-haspopup="menu"
+												aria-expanded="false"
+												aria-labelledby="<?= htmlspecialcharsbx($toolbarId) ?>_dropdown_filter_label <?=
+													htmlspecialcharsbx($toolbarId)
+												?>_dropdown_filter"
+											>
 												<span class="popup-current">
 													<span class="popup-current-text">
 														<?= $arResult['DROPDOWN_FILTER_CURRENT_LABEL'] ?>
 														<span class="icon-arrow"></span>
 													</span>
 												</span>
-											</span>
+											</button>
 			</td>
 			<? } ?>
 		</tr>
@@ -90,12 +101,18 @@ $toolbarId = $arParams['TOOLBAR_ID'];
 					<?= $arResult['DROPDOWN_FILTER_JS'] ?>,
 					{
 						autoHide : true,
+						focusTrap: true,
 						offsetTop: 0,
 						offsetLeft:25,
 						angle: { offset: 45 },
 						events:
 						{
-							onPopupClose : function(){}
+							onPopupShow : function(){
+								element.setAttribute('aria-expanded', 'true');
+							},
+							onPopupClose : function(){
+								element.setAttribute('aria-expanded', 'false');
+							}
 						}
 					}
 				);

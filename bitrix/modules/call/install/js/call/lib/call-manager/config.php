@@ -31,6 +31,7 @@ return [
 		'im.v2.const',
 		'im.v2.lib.access',
 		'im.v2.lib.feature',
+		'im.v2.lib.guest',
 		'im.v2.lib.logger',
 		'im.v2.lib.promo',
 		'im.v2.lib.slider',
@@ -43,6 +44,16 @@ return [
 		'ui.notification',
 	],
 	'skip_core' => false,
+	'settings' => [
+		// The period lets a chat of one member start a call that ends by itself when nobody joins.
+		// Only the JWT engines end such a call: a chat call goes to the Bitrix server when it is on,
+		// otherwise it is a plain call. Without the period the solo start stays off.
+		'syncCallInvitePeriod' =>
+			\Bitrix\Call\Settings::isNewCallsEnabled()
+			&& (\Bitrix\Call\Settings::isCallServerEnabled() || \Bitrix\Call\Settings::isPlainCallsUseNewScheme())
+				? \Bitrix\Call\Settings::getSyncCallInvitePeriod()
+				: null,
+	],
 	'oninit' => function ()
 	{
 		return [

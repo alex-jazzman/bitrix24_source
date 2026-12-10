@@ -232,6 +232,17 @@ class StoreCatalogDetailBlockStoreV3 extends \Bitrix\Landing\LandingBlock
 	}
 
 	/**
+	 * Takes what the element component returned and saves it as the current element.
+	 *
+	 * @param mixed $componentResult What bitrix:catalog.element returned.
+	 * @return void
+	 */
+	public function setCurrentElementFromComponent($componentResult): void
+	{
+		$this->setCurrentElement((int)$componentResult);
+	}
+
+	/**
 	 * Saves current element id to storage for carousel filtering.
 	 *
 	 * @param int $elementId

@@ -7,43 +7,42 @@ if (is_array($arResult['VALUE']) && count($arResult['VALUE']) > 0)
 
 	if (array_key_exists("inChain", $arParams) && $arParams["inChain"] == "Y")
 	{
-
-		$bMultiHead = false;
-		$rsSections = CIBlockSection::GetList(
-			array($by=>$order), 
-			array(
-				"IBLOCK_ID" => $arParams["arUserField"]["SETTINGS"]["IBLOCK_ID"],
-				"GLOBAL_ACTIVE" => "Y",
-				"DEPTH_LEVEL" => 1
-			),
-			false,
-			array("ID")
-		);
-		if ($rsSections->Fetch() && $rsSections->Fetch())
-			$bMultiHead = true;
-
+		$heads = array();
 		foreach($arResult['VALUE'] as $sectionID)
 		{
-			$iDepth = 1;
-			$rsPath = GetIBlockSectionPath($arParams["arUserField"]["SETTINGS"]["IBLOCK_ID"], $sectionID);
+			$depth = 1;
+			$rsPath = CIBlockSection::GetNavChain(
+				$arParams["arUserField"]["SETTINGS"]["IBLOCK_ID"],
+				$sectionID,
+				array("ID", "NAME", "DEPTH_LEVEL")
+			);
 			while($arPath = $rsPath->GetNext())
 			{
-				if ($bMultiHead || $iDepth > 1)
-					$arResult["CHAIN"][$sectionID][] = $arPath;
-				$iDepth++;
+				if($depth == 1)
+				{
+					$heads[$arPath["ID"]] = $arPath["ID"];
+					$depth++;
+				}
+				$arResult["CHAIN"][$sectionID][] = $arPath;
 			}
 		}
-
+		$arResult["MULTI_HEAD"] = (count($heads) > 1);
 	}
-
-	$arValue = array();
-	$dbRes = CIBlockSection::GetList(array('left_margin' => 'asc'), array('ID' => $arResult['VALUE']), false);
-	while ($arRes = $dbRes->GetNext())
+	else
 	{
-		$arValue[$arRes['ID']] = $arRes['NAME'];
+		$arValue = array();
+		$dbRes = CIBlockSection::GetList(
+			array('left_margin' => 'asc'),
+			array('ID' => $arResult['VALUE']),
+			false,
+			array("ID", "NAME")
+		);
+		while ($arRes = $dbRes->GetNext())
+		{
+			$arValue[$arRes['ID']] = $arRes['NAME'];
+		}
+		$arResult['VALUE'] = $arValue;
 	}
-	$arResult['VALUE'] = $arValue;
-
 }
 
 ?>

@@ -1,0 +1,153 @@
+.tasks-field-replication-type {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: var(--ui-space-inline-xs);
+}
+
+.tasks-field-replication-type-card {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 6px;
+	border: var(--ui-border-width-thin) solid transparent;
+	border-radius: var(--ui-border-radius-lg);
+	cursor: pointer;
+	transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.tasks-field-replication-type-card.--active {
+	border-color: var(--ui-color-accent-main-primary-alt);
+	background-color: var(--ui-color-blue-06);
+}
+
+.tasks-field-replication-type-card.--disabled {
+	cursor: default;
+	opacity: 0.5;
+}
+
+.tasks-field-replication-type-card:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 1px;
+}
+
+.tasks-field-replication-type-card-media {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 68px;
+	border-radius: 12px;
+	overflow: hidden;
+}
+
+.tasks-field-replication-type-card.--schedule .tasks-field-replication-type-card-media {
+	background-image: linear-gradient(135deg, var(--ui-color-accent-soft-blue-3), var(--ui-color-accent-soft-blue-1));
+}
+
+.tasks-field-replication-type-card.--deadline .tasks-field-replication-type-card-media {
+	background-image: linear-gradient(135deg, var(--ui-color-accent-soft-orange-3), var(--ui-color-accent-soft-orange-1));
+}
+
+.tasks-field-replication-type-card.--after .tasks-field-replication-type-card-media {
+	background-image: linear-gradient(135deg, var(--ui-color-accent-soft-green-3), var(--ui-color-accent-soft-green-1));
+}
+
+/* Illustrations inside the media box */
+.tasks-field-replication-type-viz {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	width: 100%;
+	height: 100%;
+	padding: 0 18px;
+	box-sizing: border-box;
+}
+
+/* Schedule — evenly spaced dots on a line */
+.tasks-field-replication-type-viz.--schedule {
+	justify-content: space-between;
+}
+
+.tasks-field-replication-type-viz.--schedule::before {
+	content: "";
+	position: absolute;
+	left: 22px;
+	right: 22px;
+	top: 50%;
+	height: 2px;
+	margin-top: -1px;
+	border-radius: 2px;
+	background-color: var(--ui-color-accent-soft-element-blue);
+	opacity: 0.25;
+}
+
+.tasks-field-replication-type-viz-dot {
+	position: relative;
+	flex: 0 0 auto;
+	width: 9px;
+	height: 9px;
+	border-radius: 50%;
+	background-color: var(--ui-color-accent-soft-element-blue);
+}
+
+/* Deadline — dot, dashed countdown, flag */
+.tasks-field-replication-type-viz.--deadline .tasks-field-replication-type-viz-dot {
+	background-color: var(--ui-color-accent-soft-element-orange);
+}
+
+.tasks-field-replication-type-viz-dash {
+	flex: 1 1 auto;
+	height: 0;
+	border-top: 2px dashed var(--ui-color-accent-soft-element-orange);
+	opacity: 0.5;
+}
+
+.tasks-field-replication-type-viz-icon {
+	flex: 0 0 auto;
+	--ui-icon-set__icon-color: var(--ui-color-accent-soft-element-orange);
+}
+
+/* After completion — filled check box, arrow, dashed empty box */
+.tasks-field-replication-type-viz-box {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	width: 26px;
+	height: 26px;
+	border-radius: 8px;
+	box-sizing: border-box;
+}
+
+.tasks-field-replication-type-viz-box.--filled {
+	background-color: var(--ui-color-accent-soft-element-green);
+	--ui-icon-set__icon-color: var(--ui-color-base-white-fixed);
+}
+
+.tasks-field-replication-type-viz-box.--dashed {
+	border: 2px dashed var(--ui-color-accent-soft-element-green);
+	opacity: 0.7;
+}
+
+.tasks-field-replication-type-viz-arrow {
+	flex: 0 0 auto;
+	opacity: 0.7;
+	--ui-icon-set__icon-color: var(--ui-color-accent-soft-element-green);
+}
+
+.tasks-field-replication-type-card-text {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 2px 4px 4px;
+}
+
+.tasks-field-replication-type-card-title {
+	color: var(--ui-color-base-1);
+}
+
+.tasks-field-replication-type-card-description {
+	color: var(--ui-color-base-3);
+}

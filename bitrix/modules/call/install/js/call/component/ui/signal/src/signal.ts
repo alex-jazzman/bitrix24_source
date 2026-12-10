@@ -1,1 +1,0 @@
-export { CallSignal } from './component';

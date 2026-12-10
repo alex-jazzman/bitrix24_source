@@ -2,6 +2,7 @@ import { ajax as Ajax, Loc, Tag, Type } from 'main.core';
 import { ApacheSupersetAnalytics } from 'biconnector.apache-superset-analytics';
 import { Dialog, Item } from 'ui.entity-selector';
 import { resolveErrorHtml } from 'biconnector.error-message';
+import { LiveAnnouncer } from 'ui.a11y';
 
 type Props = {
 	targetNode: HTMLElement,
@@ -106,7 +107,10 @@ export class ChatSelector
 					content: Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_SHARE_SUCCESS'),
 					stack: notificationStack,
 					autoHideDelay: 3000,
+					// Heard once, from the announcement below: it also works where the balloons are silent.
+					announce: false,
 				});
+				LiveAnnouncer.announce(Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_SHARE_SUCCESS'));
 				ApacheSupersetAnalytics.sendAnalytics('share', 'dashboard_share', {
 					status: 'success',
 					type: this.#props.dashboardType,
@@ -118,10 +122,13 @@ export class ChatSelector
 			})
 			.catch((response) => {
 				this.#dialog.hideLoader();
+				const errorHtml = resolveErrorHtml(response, Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_SHARE_ERROR'));
 				BX.UI.Notification.Center.notify({
-					content: resolveErrorHtml(response, Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_SHARE_ERROR')),
+					content: errorHtml,
 					stack: notificationStack,
+					announce: false,
 				});
+				LiveAnnouncer.announce(this.#getPlainText(errorHtml));
 				ApacheSupersetAnalytics.sendAnalytics('share', 'dashboard_share', {
 					status: 'error',
 					type: this.#props.dashboardType,
@@ -132,6 +139,14 @@ export class ChatSelector
 				this.#sendInProgress = false;
 			})
 		;
+	}
+
+	#getPlainText(html: string): string
+	{
+		// The parsed document is inert: nothing of the markup runs or loads, only its text is read.
+		const text = new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '';
+
+		return text.trim();
 	}
 
 	#getHeader(): HTMLElement
@@ -147,13 +162,17 @@ export class ChatSelector
 	{
 		return [
 			Tag.render`
-				<div class="biconnector-send-to-chat-footer" onclick="${this.#handleOnFooterLinkClick.bind(this)}">
-					<span class="ui-icon-set --send" style="--ui-icon-set__icon-size: 32px; --ui-icon-set__icon-color: #2FC6F6; margin-right: 10px;">
+				<button
+					type="button"
+					class="biconnector-send-to-chat-footer"
+					onclick="${this.#handleOnFooterLinkClick.bind(this)}"
+				>
+					<span class="ui-icon-set --send" aria-hidden="true" style="--ui-icon-set__icon-size: 32px; --ui-icon-set__icon-color: #2FC6F6; margin-right: 10px;">
 					</span>
 					<span class="biconnector-send-to-chat-footer-text">
 						${Loc.getMessage('SUPERSET_DASHBOARD_DETAIL_SHARE_SEND')}
 					</span>
-				</div>
+				</button>
 			`,
 		];
 	}

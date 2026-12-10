@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
-(function (exports, main_core, main_core_events, im_v2_const, ui_notification, im_public, im_v2_lib_analytics, im_v2_lib_channel, im_v2_lib_feature, im_v2_lib_folder, im_v2_lib_layout, im_v2_lib_logger, im_v2_lib_promo, im_v2_lib_utils, im_v2_provider_service_chat, im_v2_component_content_elements, im_v2_component_textarea, ui_iconSet_api_core, ui_system_chip_vue, aiassistant_mcpSelector, im_v2_lib_rest, im_v2_component_dialog_chat, im_v2_provider_service_comments, ui_vue3_components_button, ui_iconSet_api_vue, ui_iconSet_outline, im_v2_lib_permission, im_v2_lib_notifier, im_v2_component_elements_pulseAnimation, im_v2_component_entitySelector, main_popup, ui_dialogs_tooltip, im_v2_component_elements_loader, im_v2_component_elements_chatTitle, im_v2_component_animation, im_v2_lib_counter, im_v2_component_elements_avatar, im_v2_lib_copilot, im_v2_component_elements_popup, ui_vue3_directives_hint, ui_system_menu, ai_rolesDialog, im_v2_lib_menu, ui_a11y, im_v2_provider_service_copilot, main_sidepanel, tasks_v2_lib_resultMessageMenu, im_v2_lib_localStorage, im_v2_lib_taskResultButton, im_v2_application_core, tasks_v2_application_taskCard, im_v2_lib_a11y, main_loader, im_v2_lib_invite, im_v2_component_elements_button, im_v2_lib_createChat, im_v2_lib_theme, im_v2_lib_collab, im_v2_lib_draft, im_v2_provider_service_sending, ui_vue3_components_switcher, im_v2_component_elements_toggle, im_v2_component_messageList, im_v2_lib_messageComponent) {
+(function (exports, main_core, main_core_events, im_v2_const, ui_notification, im_public, im_v2_lib_analytics, im_v2_lib_channel, im_v2_lib_feature, im_v2_lib_folder, im_v2_lib_layout, im_v2_lib_logger, im_v2_lib_promo, im_v2_lib_utils, im_v2_provider_service_chat, im_v2_provider_service_message, im_v2_component_content_elements, im_v2_component_textarea, ui_iconSet_api_core, ui_system_chip_vue, aiassistant_mcpSelector, im_v2_lib_rest, im_v2_component_dialog_chat, im_v2_provider_service_comments, ui_vue3_components_button, ui_iconSet_api_vue, ui_iconSet_outline, im_v2_lib_permission, im_v2_lib_notifier, im_v2_component_elements_pulseAnimation, im_v2_component_entitySelector, main_popup, ui_dialogs_tooltip, im_v2_component_elements_loader, im_v2_component_elements_chatTitle, im_v2_component_animation, im_v2_lib_counter, im_v2_component_elements_avatar, im_v2_lib_copilot, im_v2_component_elements_popup, ui_vue3_directives_hint, im_v2_application_core, ui_system_menu, ai_rolesDialog, im_v2_lib_menu, ui_a11y, im_v2_provider_service_copilot, im_v2_provider_service_sending, main_sidepanel, tasks_v2_lib_resultMessageMenu, im_v2_lib_localStorage, im_v2_lib_taskResultButton, tasks_v2_application_taskCard, im_v2_lib_a11y, main_loader, im_v2_lib_invite, im_v2_component_elements_button, im_v2_lib_createChat, im_v2_lib_theme, im_v2_lib_collab, im_v2_lib_draft, ui_vue3_components_switcher, im_v2_component_elements_toggle, im_v2_component_messageList, im_v2_lib_messageComponent) {
 	'use strict';
 
 	class McpHintService {
@@ -237,18 +237,29 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				return {
 					icon: im_v2_component_dialog_chat.FloatButtonIcon.comment,
 					color: im_v2_component_dialog_chat.FloatButtonColor.success,
-					counter: this.counter
+					counter: this.counter,
+					// In these sections the button is the only way into the comments of the channel, so it has
+					// to be a real one: the name is what the phrase of the surface it opens already says.
+					ariaLabel: this.loc('IM_CONTENT_COMMENTS_HEADER_TITLE')
 				};
 			}
 		},
+		methods: {
+			loc(phraseCode) {
+				return this.$Bitrix.Loc.getMessage(phraseCode);
+			}
+		},
+		// The anchor falls through onto the button FloatButton renders: the consumers with no name of their
+		// own keep the plain node, so the one here is what an end-to-end test of the entry clicks.
 		template: `
-		<FloatButton v-bind="floatButtonProps" />
+		<FloatButton v-bind="floatButtonProps" data-testid="im-channel-comments-button" />
 	`
 	};
 
-	// Deliberately not LayoutManager.isChatLayout(): that set also holds the channels section, where
-	// comments open as a nested list and a floating button would be a second way into the same place.
-	const REGULAR_CHATS_LAYOUTS = new Set([im_v2_const.Layout.chat, im_v2_const.Layout.folderAll]);
+	// The sections where the button is the only way into the comments of a channel. Deliberately not
+	// LayoutManager.isChatLayout(): that set also holds the channels section, where comments open as a
+	// nested list and a floating button would be a second way into the same place.
+	const SECTIONS_WITHOUT_NESTED_COMMENTS = new Set([im_v2_const.Layout.chat, im_v2_const.Layout.folderAll, im_v2_const.Layout.folder, im_v2_const.Layout.taskComments, im_v2_const.Layout.collab]);
 
 	// @vue/component
 	const ChannelDialog = {
@@ -278,8 +289,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			isGuest() {
 				return this.dialog.role === im_v2_const.UserRole.guest;
 			},
-			isInRegularChatsSection() {
-				return REGULAR_CHATS_LAYOUTS.has(this.layout.name);
+			isInSectionWithoutNestedComments() {
+				return SECTIONS_WITHOUT_NESTED_COMMENTS.has(this.layout.name);
 			},
 			commentIdsWithCounter() {
 				return this.$store.getters['counters/getChildrenIdsWithCounter'](this.dialog.chatId);
@@ -288,7 +299,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				return this.$store.getters['counters/getChildrenTotalCounter'](this.dialog.chatId);
 			},
 			showCommentsButton() {
-				return this.isInRegularChatsSection && this.totalChannelCommentsCounter > 0;
+				return this.isInSectionWithoutNestedComments && this.totalChannelCommentsCounter > 0;
 			}
 		},
 		beforeUnmount() {
@@ -699,6 +710,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			:placeholder="this.loc('IM_CONTENT_CHANNEL_TEXTAREA_PLACEHOLDER')"
 			:withMarket="false"
 			:withKeyboardNavigation="true"
+			:withScheduledMessages="true"
 			class="bx-im-channel-send-panel__container"
 		/>
 	`
@@ -1787,8 +1799,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 
 	class ModeMenu extends im_v2_lib_menu.BaseMenu {
 		#rolesDialog = null;
-		#hintPopup = null;
-		#reasoningContext = null;
+		#researchContext = null;
 		constructor() {
 			super();
 			this.id = 'im-copilot-mode-menu';
@@ -1808,47 +1819,38 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			};
 		}
 		getMenuItems() {
-			return [this.getReasoningItem(), this.getRoleItem()];
+			return [this.getResearchItem(), this.getRoleItem()];
 		}
-		getReasoningItem() {
+		getResearchItem() {
+			if (!im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isBitrixGptResearchAvailable)) {
+				return null;
+			}
 			const context = this.context;
 			const {
 				dialogId
 			} = context;
-			this.#reasoningContext = context;
+			this.#researchContext = context;
 			const isTempChat = this.store.getters['copilot/chats/isTempChat'](dialogId);
-			const isAvailableInModel = this.#isReasoningAvailable(dialogId);
-			const isReasoningEnabled = this.store.getters['copilot/chats/isReasoningEnabled'](dialogId);
+			const isResearchEnabled = this.store.getters['copilot/chats/isResearchEnabled'](dialogId);
 			return {
-				title: main_core.Loc.getMessage('IM_CONTENT_COPILOT_MODE_MENU_REASONING'),
-				icon: isReasoningEnabled ? ui_iconSet_api_core.Outline.CIRCLE_CHECK : ui_iconSet_api_core.Outline.AI_STARS,
-				design: this.#getReasoningDesign(!isTempChat && isAvailableInModel, isReasoningEnabled),
+				title: main_core.Loc.getMessage('IM_CONTENT_COPILOT_MODE_MENU_RESEARCH'),
+				icon: isResearchEnabled ? ui_iconSet_api_core.Outline.CIRCLE_CHECK : ui_iconSet_api_core.Outline.AI_STARS,
+				design: this.#getResearchDesign(!isTempChat, isResearchEnabled),
 				onClick: () => {
-					if (this.#reasoningContext !== context || this.context !== context || this.context.dialogId !== dialogId) {
+					if (this.#researchContext !== context || this.context !== context || this.context.dialogId !== dialogId) {
 						return;
 					}
-					if (this.store.getters['copilot/chats/isTempChat'](dialogId)) {
+					if (this.store.getters['copilot/chats/isTempChat'](dialogId) || !im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isBitrixGptResearchAvailable)) {
 						return;
 					}
-					if (!this.#isReasoningAvailable(dialogId)) {
-						this.#showHint(main_core.Loc.getMessage('IM_CONTENT_COPILOT_TEXTAREA_REASONING_BUTTON_HINT_NOT_AVAILABLE'));
-						return;
-					}
-					this.store.dispatch('copilot/chats/toggleReasoning', dialogId);
-					im_v2_lib_analytics.Analytics.getInstance().copilot.onToggleReasoning(dialogId);
-					im_v2_lib_analytics.Analytics.getInstance().copilot.onChangeReasoning(dialogId);
+					this.store.dispatch('copilot/chats/toggleResearch', dialogId);
 					this.close();
 				}
 			};
 		}
 		close() {
-			this.#reasoningContext = null;
-			this.#hideHint();
+			this.#researchContext = null;
 			super.close();
-		}
-		#isReasoningAvailable(dialogId) {
-			const modelCode = this.store.getters['copilot/chats/getAIModel'](dialogId)?.code;
-			return this.store.getters['copilot/isReasoningAvailableInModel'](modelCode);
 		}
 		getRoleItem() {
 			return {
@@ -1868,45 +1870,12 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			this.#rolesDialog.hide();
 			this.#rolesDialog = null;
 		}
-		#showHint(text) {
-			this.#hideHint();
-			const menuContainer = this.menuInstance?.getPopupContainer();
-			if (!menuContainer) {
-				return;
-			}
-			this.#hintPopup = new main_popup.Popup({
-				content: text,
-				bindElement: menuContainer,
-				className: 'ui-dialog-tooltip',
-				darkMode: false,
-				autoHide: true,
-				maxWidth: 250,
-				closeByEsc: true,
-				offsetLeft: 50,
-				bindOptions: {
-					position: 'top'
-				},
-				angle: true,
-				animation: 'fading-slide',
-				events: {
-					onAfterShow: event => {
-						const popup = event.getTarget();
-						main_core.Event.bindOnce(popup.getPopupContainer(), 'click', () => this.#hideHint());
-					}
-				}
-			});
-			this.#hintPopup.show();
-		}
-		#hideHint() {
-			this.#hintPopup?.close();
-			this.#hintPopup = null;
-		}
-		#getReasoningDesign(isAvailableInModel, isReasoningEnabled) {
+		#getResearchDesign(isAvailable, isResearchEnabled) {
 			const hasUpdatedDesign = im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isBitrixGptV2Available);
-			if (!isAvailableInModel) {
+			if (!isAvailable) {
 				return ui_system_menu.MenuItemDesign.Disabled;
 			}
-			if (isReasoningEnabled) {
+			if (isResearchEnabled) {
 				return hasUpdatedDesign ? ui_system_menu.MenuItemDesign.Accent2 : ui_system_menu.MenuItemDesign.Copilot;
 			}
 			return ui_system_menu.MenuItemDesign.Default;
@@ -2054,7 +2023,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			ChipSize: () => ui_system_chip_vue.ChipSize,
 			chipText() {
 				if (this.isActive) {
-					return this.loc('IM_CONTENT_COPILOT_MODE_MENU_REASONING');
+					return this.loc('IM_CONTENT_COPILOT_MODE_MENU_RESEARCH');
 				}
 				return this.loc('IM_CONTENT_COPILOT_MODE_BUTTON_HINT');
 			},
@@ -2537,6 +2506,139 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	`
 	};
 
+	const LIBRARY_EXTENSION = 'aiassistant.request-template-library';
+
+	// @vue/component
+	const RequestTemplateButton = {
+		name: 'RequestTemplateButton',
+		components: {
+			Chip: ui_system_chip_vue.Chip,
+			ToolbarHint
+		},
+		inject: {
+			// the sidebar widget provides its surface; the main messenger provides nothing
+			[im_v2_const.CHAT_SURFACE]: {
+				from: im_v2_const.CHAT_SURFACE,
+				default: im_v2_const.ChatSurface.main
+			}
+		},
+		props: {
+			dialogId: {
+				type: String,
+				required: true
+			},
+			isExpanded: {
+				type: Boolean,
+				default: true
+			}
+		},
+		data() {
+			return {
+				isOpening: false
+			};
+		},
+		computed: {
+			OutlineIcons: () => ui_iconSet_api_core.Outline,
+			ChipDesign: () => ui_system_chip_vue.ChipDesign,
+			ChipSize: () => ui_system_chip_vue.ChipSize,
+			chipText() {
+				return this.loc('IM_CONTENT_COPILOT_REQUEST_TEMPLATE_BUTTON');
+			},
+			hintText() {
+				return this.loc('IM_CONTENT_COPILOT_REQUEST_TEMPLATE_HINT');
+			},
+			isHintEnabled() {
+				return !this.isExpanded;
+			},
+			// the start screen has no chat yet: the send has nowhere to go until the first message makes one
+			isTempChat() {
+				return this.$store.getters['copilot/chats/isTempChat'](this.dialogId);
+			},
+			isLaunchAllowed() {
+				return !this.isTempChat;
+			}
+		},
+		// the library lives in popups outside the chat, so a chat that goes away must take its own away too
+		beforeUnmount() {
+			this.library?.closeFor(this);
+		},
+		methods: {
+			// The chip stays in place on the start screen - the toolbar must not jump under the hand - but
+			// the tap does nothing there. The library is opened once per tap: a second tap while the
+			// extension is still loading is ignored, and the library itself keeps a single window.
+			onClick() {
+				if (!this.isLaunchAllowed || this.isOpening) {
+					return;
+				}
+				void this.openRequestTemplateLibrary();
+			},
+			// single entry point of the library: the library itself lives in the aiassistant module
+			openRequestTemplateLibrary() {
+				this.isOpening = true;
+				return main_core.Runtime.loadExtension(LIBRARY_EXTENSION).then(({
+					RequestTemplateLibrary
+				}) => {
+					this.isOpening = false;
+					this.library = RequestTemplateLibrary;
+					RequestTemplateLibrary.open({
+						source: this.chatSurface,
+						targetNode: this.$refs.chip?.$el,
+						owner: this,
+						onLaunch: record => this.launchRequestTemplate(record)
+					});
+				}).catch(error => {
+					this.isOpening = false;
+					im_v2_lib_logger.Logger.error('RequestTemplateButton: error loading request template library', error);
+				});
+			},
+			// Launching is an ordinary message: the instruction is visible in the chat while the key, type
+			// and version travel in the parameters, so the assistant knows where the request came from.
+			launchRequestTemplate(record) {
+				// the library could have been opened before the chat of the start screen was made
+				if (!this.isLaunchAllowed) {
+					return;
+				}
+
+				// the section travels within the same mark; an unknown one leaves the mark without the field
+				const template = {
+					id: record.id,
+					type: record.type,
+					version: record.version
+				};
+				if (record.section) {
+					template.section = record.section;
+				}
+				void im_v2_provider_service_sending.SendingService.getInstance().sendAiRequestTemplate({
+					dialogId: this.dialogId,
+					text: record.instruction,
+					template
+				});
+			},
+			loc(phraseCode) {
+				return this.$Bitrix.Loc.getMessage(phraseCode);
+			}
+		},
+		template: `
+		<ToolbarHint
+			:text="hintText"
+			:hintEnabled="isHintEnabled"
+		>
+			<Chip
+				ref="chip"
+				data-testid="copilot-request-template-chip"
+				:text="chipText"
+				:collapsed="!isExpanded"
+				:icon="OutlineIcons.BOOK_OPEN"
+				:rounded="true"
+				:size="ChipSize.Sm"
+				:design="ChipDesign.Outline"
+				:trimmable="true"
+				@click="onClick"
+			/>
+		</ToolbarHint>
+	`
+	};
+
 	// @vue/component
 	const AgentModeButton = {
 		name: 'AgentModeButton',
@@ -2581,6 +2683,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	`
 	};
 
+	const CATALOG_DISABLED_EVENT = 'AiAssistant.RequestTemplateLibrary:catalogDisabled';
 	const COMPACT_MODE_BREAKPOINT = 400;
 	const ButtonKey = {
 		mode: 'mode',
@@ -2595,7 +2698,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			ModeButton,
 			CopilotMcpIntegration,
 			SearchButton,
-			AgentModeButton
+			AgentModeButton,
+			RequestTemplateButton
 		},
 		props: {
 			dialogId: {
@@ -2605,7 +2709,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		},
 		data() {
 			return {
-				isCompact: false
+				isCompact: false,
+				isRequestTemplateAvailable: im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isAiRequestTemplatesAvailable)
 			};
 		},
 		computed: {
@@ -2616,7 +2721,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				if (!this.isCompact) {
 					return null;
 				}
-				if (this.isReasoningEnabled) {
+				if (this.isResearchEnabled) {
 					return ButtonKey.mode;
 				}
 				return DEFAULT_EXPANDED;
@@ -2630,23 +2735,37 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			isMcpExpanded() {
 				return !this.isCompact;
 			},
+			isRequestTemplateExpanded() {
+				return !this.isCompact;
+			},
 			isSearchAvailable() {
 				return im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isCopilotForceSearchAvailable);
 			},
 			isAgentModeAvailable() {
 				return im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isAiAssistantAgentModeAvailable);
 			},
-			isReasoningEnabled() {
-				return this.$store.getters['copilot/chats/isReasoningEnabled'](this.dialogId);
+			isResearchEnabled() {
+				return im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isBitrixGptResearchAvailable) && this.$store.getters['copilot/chats/isResearchEnabled'](this.dialogId);
 			}
 		},
 		mounted() {
+			main_core_events.EventEmitter.subscribe(CATALOG_DISABLED_EVENT, this.onCatalogDisabled);
 			this.initResizeObserver();
 		},
 		beforeUnmount() {
+			main_core_events.EventEmitter.unsubscribe(CATALOG_DISABLED_EVENT, this.onCatalogDisabled);
 			this.getResizeObserver().disconnect();
 		},
 		methods: {
+			onCatalogDisabled() {
+				this.isRequestTemplateAvailable = false;
+				im_v2_application_core.Core.setApplicationData({
+					featureOptions: {
+						...im_v2_application_core.Core.getApplicationData().featureOptions,
+						isAiRequestTemplatesAvailable: false
+					}
+				});
+			},
 			initResizeObserver() {
 				this.resizeObserver = new ResizeObserver(([entry]) => {
 					this.onResize(entry.contentRect.width);
@@ -2660,9 +2779,9 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				if (this.isTempChat) {
 					return;
 				}
-				this.$store.dispatch('copilot/chats/toggleReasoning', this.dialogId);
-				im_v2_lib_analytics.Analytics.getInstance().copilot.onToggleReasoning(this.dialogId);
-				im_v2_lib_analytics.Analytics.getInstance().copilot.onChangeReasoning(this.dialogId);
+				if (this.isResearchEnabled) {
+					this.$store.dispatch('copilot/chats/toggleResearch', this.dialogId);
+				}
 			},
 			getResizeObserver() {
 				return this.resizeObserver;
@@ -2673,7 +2792,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		>
 			<ModeButton
 				:dialogId="dialogId"
-				:isActive="isReasoningEnabled"
+				:isActive="isResearchEnabled"
 				:isExpanded="isModeExpanded"
 				@clearMode="onClearMode"
 			/>
@@ -2685,6 +2804,11 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				v-if="isSearchAvailable"
 				:dialogId="dialogId"
 				:isExpanded="isSearchExpanded"
+			/>
+			<RequestTemplateButton
+				v-if="isRequestTemplateAvailable"
+				:dialogId="dialogId"
+				:isExpanded="isRequestTemplateExpanded"
 			/>
 			<AgentModeButton
 				v-if="isAgentModeAvailable"
@@ -3846,6 +3970,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				<ChatTextarea
 					:dialogId="dialogId"
 					:withKeyboardNavigation="true"
+					:withScheduledMessages="true"
 					:key="dialogId"
 					ref="chatTextarea"
 					@mounted="() => { captureTextareaElement(); }"
@@ -4879,6 +5004,11 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			isChannel() {
 				return im_v2_lib_channel.ChannelManager.isChannel(this.dialogId);
 			},
+			// plates under the messages live on comment metadata, and a chat opened a second time keeps the
+			// messages it already has - without this refresh they would stay empty
+			hasDiscussions() {
+				return im_v2_lib_channel.ThreadManager.hasDiscussions(this.dialogId);
+			},
 			isCollab() {
 				return this.dialog.type === im_v2_const.ChatType.collab;
 			},
@@ -5003,11 +5133,12 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				}
 				if (this.dialog.inited) {
 					im_v2_lib_logger.Logger.warn(`ChatContent: chat ${this.dialogId} is already loaded`);
+					this.resumeReadingPins();
 					if (this.isUser) {
 						const userId = parseInt(this.dialog.dialogId, 10);
 						this.getUserService().updateLastActivityDate(userId);
-					} else if (this.isChannel && !this.isGuest) {
-						im_v2_lib_logger.Logger.warn(`ChatContent: channel ${this.dialogId} is loaded, loading comments metadata`);
+					} else if (this.hasDiscussions && !this.isGuest) {
+						im_v2_lib_logger.Logger.warn(`ChatContent: chat ${this.dialogId} is loaded, loading comments metadata`);
 						void this.getChatService().loadCommentInfo(this.dialogId);
 					}
 					im_v2_lib_analytics.Analytics.getInstance().onOpenChat(this.dialog);
@@ -5039,6 +5170,21 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					im_public.Messenger.openChat();
 				});
 				im_v2_lib_logger.Logger.warn(`ChatContent: chat ${this.dialogId} is loaded`);
+			},
+			/**
+			 * A chat loaded while another one was on screen keeps its first block of pins and no more: the
+			 * reading of the rest belongs to the chat the user is looking at. A chat that is loaded is never
+			 * loaded again, so this is where the rest of its set is read - how far the reading got and
+			 * whether one is already running is decided by the reading itself.
+			 */
+			resumeReadingPins() {
+				void this.getPinService().resumePinsTail(this.dialog.chatId, this.dialogId);
+			},
+			getPinService() {
+				if (!this.pinService) {
+					this.pinService = new im_v2_provider_service_message.PinService();
+				}
+				return this.pinService;
 			},
 			sendAnalytics(error) {
 				if (error.code !== im_v2_const.ErrorCode.message.notFound) {
@@ -5733,5 +5879,5 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	exports.CopilotContent = CopilotContent;
 	exports.CopilotTextarea = CopilotTextarea;
 
-})(this.BX.Messenger.v2.Component.Content = this.BX.Messenger.v2.Component.Content || {}, BX, BX.Event, BX.Messenger.v2.Const, BX.UI.Notification, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Component.Content, BX.Messenger.v2.Component, BX.UI.IconSet, BX.UI.System.Chip.Vue, BX.AiAssistant, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Dialog, BX.Messenger.v2.Service, BX.Vue3.Components, BX.UI.IconSet, window, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.EntitySelector, BX.Main, BX.UI.Dialogs, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.Animation, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Elements, BX.Vue3.Directives, BX.UI.System, BX.AI, BX.Messenger.v2.Lib, BX.UI.Accessibility, BX.Messenger.v2.Service, BX.SidePanel, BX.Tasks.V2.Lib, BX.Messenger.v2.Lib, BX.IM.V2.Lib, BX.Messenger.v2.Application, BX.Tasks.V2.Application, BX.Messenger.v2.Lib, BX, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.UI.Vue3.Components, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component, BX.Messenger.v2.Lib);
+})(this.BX.Messenger.v2.Component.Content = this.BX.Messenger.v2.Component.Content || {}, BX, BX.Event, BX.Messenger.v2.Const, BX.UI.Notification, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Service, BX.Messenger.v2.Component.Content, BX.Messenger.v2.Component, BX.UI.IconSet, BX.UI.System.Chip.Vue, BX.AiAssistant, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Dialog, BX.Messenger.v2.Service, BX.Vue3.Components, BX.UI.IconSet, window, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.EntitySelector, BX.Main, BX.UI.Dialogs, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.Animation, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Elements, BX.Vue3.Directives, BX.Messenger.v2.Application, BX.UI.System, BX.AI, BX.Messenger.v2.Lib, BX.UI.Accessibility, BX.Messenger.v2.Service, BX.Messenger.v2.Service, BX.SidePanel, BX.Tasks.V2.Lib, BX.Messenger.v2.Lib, BX.IM.V2.Lib, BX.Tasks.V2.Application, BX.Messenger.v2.Lib, BX, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.UI.Vue3.Components, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component, BX.Messenger.v2.Lib);
 //# sourceMappingURL=chat-content.bundle.js.map

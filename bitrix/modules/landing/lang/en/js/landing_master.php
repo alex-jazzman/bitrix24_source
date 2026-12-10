@@ -63,6 +63,7 @@ $MESS["LANDING_ACTION_BUTTON_PUBLISH"] = "Publish";
 $MESS["LANDING_ACTION_ERROR__ADD_BLOCK"] = "<strong>Cannot&nbsp;add a block</strong> because an internal error occurred. Try refreshing the page and&nbsp;add a block again. If the problem persists,&nbsp;please contact the Helpdesk.";
 $MESS["LANDING_ACTION_ERROR__BAD_IMAGE"] = "<strong>Cannot upload image.</strong><br>It can be currently unavailable. Please try another image.";
 $MESS["LANDING_ACTION_ERROR__BLOCK_GET_LIST"] = "<strong>Cannot&nbsp;get the blocks list</strong> because an internal error occurred. Please refresh the page and&nbsp;try again. If the problem persists,&nbsp;please contact the Helpdesk.";
+$MESS["LANDING_ACTION_ERROR__BLOCK_INCOMPATIBLE_SITE_TYPE"] = "This block cannot be pasted onto the page";
 $MESS["LANDING_ACTION_ERROR__CLONE_CARD"] = "<strong>Cannot&nbsp;add a block element</strong> because an internal error occurred. Try refreshing the page and&nbsp;add a block again. If the problem persists,&nbsp;please contact the Helpdesk.";
 $MESS["LANDING_ACTION_ERROR__DELETE_BLOCK"] = "<strong>Cannot&nbsp;delete the block</strong> because an internal error occurred. Try refreshing the page and&nbsp;delete the block again. If the problem persists,&nbsp;please contact the Helpdesk.";
 $MESS["LANDING_ACTION_ERROR__DELETE_CARD"] = "<strong>Cannot&nbsp;delete the block element</strong> because an internal error occurred. Try refreshing the page and&nbsp;delete the block again. If the problem persists,&nbsp;please contact the Helpdesk.";

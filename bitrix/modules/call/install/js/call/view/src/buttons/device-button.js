@@ -3,6 +3,7 @@ import { Dom, Type } from 'main.core';
 import { createSVG } from '../svg';
 import { createCssTooltip } from './helpers/create-css-tooltip';
 import { guardedClick } from './helpers/guarded-click';
+import { releasePointerFocus } from './helpers/release-pointer-focus';
 import { panelTestId } from './helpers/test-id';
 
 export class DeviceButton
@@ -107,7 +108,7 @@ export class DeviceButton
 				}),
 			],
 			events: {
-				click: this.callbacks.onClick,
+				click: (event) => this.#handleClick(event),
 			},
 		});
 
@@ -168,6 +169,14 @@ export class DeviceButton
 		}
 
 		return this.elements.root;
+	}
+
+	// the focus goes back before the toggle acts, and it goes back from a blocked toggle as well:
+	// the click such a toggle swallows is still a press of a pointer
+	#handleClick(event)
+	{
+		releasePointerFocus(event, this.elements.button);
+		this.callbacks.onClick(event);
 	}
 
 	buildArrow()

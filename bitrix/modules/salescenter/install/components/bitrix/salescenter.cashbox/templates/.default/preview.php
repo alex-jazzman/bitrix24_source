@@ -6,7 +6,18 @@ use Bitrix\Main\Localization\Loc,
 
 Loc::loadMessages(__DIR__.'/template.php');
 
-Extension::load(['ui.buttons', 'ui.icons', 'ui.common', 'ui.alerts', 'ui.sidepanel-content', 'salescenter.manager']);
+Extension::load([
+	'ui.buttons',
+	'ui.icons',
+	'ui.common',
+	'ui.alerts',
+	'ui.sidepanel-content',
+	'salescenter.manager',
+	'salescenter.a11y',
+]);
+
+$addUrlJs = CUtil::JSEscape((string)($arResult['addUrl'] ?? ''));
+$connectionInfoUrlJs = CUtil::JSEscape((string)($arResult['connectionInfoUrl'] ?? ''));
 ?>
 
 <div id="salescenter-wrapper" class="salescenter-wrapper">
@@ -32,17 +43,37 @@ Extension::load(['ui.buttons', 'ui.icons', 'ui.common', 'ui.alerts', 'ui.sidepan
 				<p class="ui-slider-paragraph"><?=Loc::getMessage($arResult['handlerDescription']['description'])?></p>
 				<div class="salescenter-button-container">
 					<?php if (mb_strtolower($arResult['handler']) === mb_strtolower('\Bitrix\Sale\Cashbox\CashboxCheckbox')): ?>
-					<a class="ui-link ui-link-dashed" onclick="BX.Salescenter.Manager.openHowToConfigCheckboxCashBox(event);"><?=Loc::getMessage('SC_CASHBOX_CHECKBOX_LINK_CONNECT')?></a>
+					<button
+						type="button"
+						class="ui-link ui-link-dashed salescenter-cashbox-link-button salescenter-a11y-focusable"
+						onclick="BX.Salescenter.Manager.openHowToConfigCheckboxCashBox(event);"
+					><?=Loc::getMessage('SC_CASHBOX_CHECKBOX_LINK_CONNECT')?></button>
 					<?php elseif (mb_strtolower($arResult['handler']) === mb_strtolower('\Bitrix\Sale\Cashbox\CashboxBusinessRu')): ?>
-					<a class="ui-link ui-link-dashed" onclick="BX.Salescenter.Manager.openHowToConfigBusinessRuCashBox(event);"><?=Loc::getMessage('SC_CASHBOX_BUSINESSRU_LINK_CONNECT')?></a>
+					<button
+						type="button"
+						class="ui-link ui-link-dashed salescenter-cashbox-link-button salescenter-a11y-focusable"
+						onclick="BX.Salescenter.Manager.openHowToConfigBusinessRuCashBox(event);"
+					><?=Loc::getMessage('SC_CASHBOX_BUSINESSRU_LINK_CONNECT')?></button>
 					<?php else:?>
-					<a class="ui-link ui-link-dashed" onclick="BX.Salescenter.Manager.openHowToConfigCashBox(event);"><?=Loc::getMessage('SC_CASHBOX_LINK_CONNECT')?></a>
+					<button
+						type="button"
+						class="ui-link ui-link-dashed salescenter-cashbox-link-button salescenter-a11y-focusable"
+						onclick="BX.Salescenter.Manager.openHowToConfigCashBox(event);"
+					><?=Loc::getMessage('SC_CASHBOX_LINK_CONNECT')?></button>
 					<?php endif; ?>
 				</div>
 				<div style="padding-top: 20px;padding-bottom: 20px;" class="salescenter-button-container">
-					<button class="ui-btn ui-btn-md ui-btn-primary" onclick="location.href='<?=$arResult['addUrl'];?>';"><?=Loc::getMessage("SC_ADD_CASHBOX_BUTTOM")?></button>
+					<button
+						type="button"
+						class="ui-btn ui-btn-md ui-btn-primary"
+						onclick="location.href='<?= htmlspecialcharsbx($addUrlJs) ?>';"
+					><?=Loc::getMessage("SC_ADD_CASHBOX_BUTTOM")?></button>
 					<?php if (isset($arResult['connectionInfoUrl'])): ?>
-					<button class="ui-btn ui-btn-md ui-btn-light-border" onclick="window.open('<?= $arResult['connectionInfoUrl'] ?>');"><?=Loc::getMessage("SC_CASHBOX_CONNECTION_INFORMATION")?></button>
+					<button
+						type="button"
+						class="ui-btn ui-btn-md ui-btn-light-border"
+						onclick="window.open('<?= htmlspecialcharsbx($connectionInfoUrlJs) ?>');"
+					><?=Loc::getMessage("SC_CASHBOX_CONNECTION_INFORMATION")?></button>
 					<?php endif; ?>
 				</div>
 			</div>
@@ -67,7 +98,13 @@ Extension::load(['ui.buttons', 'ui.icons', 'ui.common', 'ui.alerts', 'ui.sidepan
 				<hr class="ui-hr">
 					<ul class="ui-list ui-color-medium ui-list-icon">
 						<li><?=Loc::getMessage("SC_CASHBOX_CHECKBOX_INSTRUCTION_ITEM1")?></li>
-						<li><?=Loc::getMessage("SC_CASHBOX_CHECKBOX_INSTRUCTION_ITEM2")?> <a href="" onclick="BX.Salescenter.Manager.openHowToSetupCheckboxCashBoxAndKeys(event);"><?=Loc::getMessage('SC_CASHBOX_CHECKBOX_INSTRUCTION_METHODS')?></a></li>
+						<li><?=Loc::getMessage("SC_CASHBOX_CHECKBOX_INSTRUCTION_ITEM2")?>
+							<button
+								type="button"
+								class="salescenter-cashbox-link-button salescenter-cashbox-link-button--inline salescenter-a11y-focusable"
+								onclick="BX.Salescenter.Manager.openHowToSetupCheckboxCashBoxAndKeys(event);"
+							><?=Loc::getMessage('SC_CASHBOX_CHECKBOX_INSTRUCTION_METHODS')?></button>
+						</li>
 						<li><?=Loc::getMessage("SC_CASHBOX_CHECKBOX_INSTRUCTION_ITEM3")?></li>
 					</ul>
 					<p class="ui-color-medium"><?=Loc::getMessage("SC_CASHBOX_CHECKBOX_UKTZED_WARNING")?></p>

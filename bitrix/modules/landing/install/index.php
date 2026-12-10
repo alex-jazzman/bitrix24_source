@@ -115,6 +115,21 @@ class Landing extends \CModule
 	{
 		global $APPLICATION;
 
+		try
+		{
+			if (!class_exists(\Bitrix\Landing\Mobile\LegacyKnowledgeComposite::class))
+			{
+				require_once dirname(__DIR__) . '/lib/mobile/legacyknowledgecomposite.php';
+			}
+			\Bitrix\Landing\Mobile\LegacyKnowledgeComposite::configure();
+		}
+		catch (\Throwable $exception)
+		{
+			$APPLICATION->throwException($exception->getMessage());
+
+			return false;
+		}
+
 		// module
 		registerModule($this->MODULE_ID);
 
@@ -130,10 +145,20 @@ class Landing extends \CModule
 		$this->InstallTasks();
 
 		// templates
-		if (\Bitrix\Main\Loader::includeModule($this->MODULE_ID))
+		try
 		{
+			if (!\Bitrix\Main\Loader::includeModule($this->MODULE_ID))
+			{
+				throw new \RuntimeException('Cannot load landing to configure legacy knowledge composite exclusions.');
+			}
 			$this->installTemplates();
 			$this->setOptions();
+		}
+		catch (\Throwable $exception)
+		{
+			$APPLICATION->throwException($exception->getMessage());
+
+			return false;
 		}
 		$this->setSiteTemplates();
 
@@ -383,7 +408,38 @@ class Landing extends \CModule
 		$GLOBALS['CACHE_MANAGER']->clearByTag('landing_blocks');
 		$GLOBALS['CACHE_MANAGER']->clearByTag('landing_demo');
 
+		$this->installMarkupUploadDenyRule();
+
 		return true;
+	}
+
+	/**
+	 * Markup package files are served by the landing.markupfile.get controller only: a box gets a rule
+	 * denying direct access to their directory (Apache; the nginx rule is in the rollout instruction),
+	 * the cloud closes the directory on its side. An existing rule is left as it is.
+	 * @return void
+	 */
+	public function installMarkupUploadDenyRule(): void
+	{
+		if (ModuleManager::isModuleInstalled('bitrix24'))
+		{
+			return;
+		}
+
+		$dir = rtrim($this->docRoot, '/')
+			. '/' . Option::get('main', 'upload_dir', 'upload')
+			. '/landing_markup';
+		if (file_exists($dir . '/.htaccess'))
+		{
+			return;
+		}
+
+		CheckDirPath($dir . '/');
+		file_put_contents(
+			$dir . '/.htaccess',
+			"<IfModule mod_authz_core.c>\n\tRequire all denied\n</IfModule>\n"
+			. "<IfModule !mod_authz_core.c>\n\tOrder allow,deny\n\tDeny from all\n</IfModule>\n"
+		);
 	}
 
 	/**

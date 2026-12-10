@@ -17,14 +17,14 @@ export class SidePanel extends EventEmitter
 
 	bindEvents()
 	{
-		EventEmitter.subscribe('SidePanel.Slider:onLoad', (event: BaseEvent) => {
+		top.BX.Event.EventEmitter.subscribe('SidePanel.Slider:onLoad', (event: BaseEvent) => {
 			const [sliderEvent] = event.getCompatData();
 			const sidePanel = sliderEvent.getSlider();
 			sidePanel.setCacheable(false);
 			this.emit('onLoadSidePanel', sidePanel);
 		});
 
-		EventEmitter.subscribe('SidePanel.Slider:onClose', (event: BaseEvent) => {
+		top.BX.Event.EventEmitter.subscribe('SidePanel.Slider:onCloseStart', (event: BaseEvent) => {
 			const [sliderEvent] = event.getCompatData();
 			const sidePanel = sliderEvent.getSlider();
 			this.emit('onCloseSidePanel', sidePanel);

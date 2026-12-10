@@ -1,0 +1,45 @@
+/* Field, operator and value in one line; the narrow slider wraps them instead of squeezing. */
+.bizproc-approval-rules-condition {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-2xs);
+}
+
+.bizproc-approval-rules-condition__field {
+	flex: 1 1 160px;
+	min-width: 0;
+}
+
+.bizproc-approval-rules-condition__operator {
+	flex: 1 1 140px;
+	min-width: 0;
+}
+
+.bizproc-approval-rules-condition__value {
+	flex: 1 1 160px;
+	min-width: 0;
+}
+
+.bizproc-approval-rules-condition__error {
+	flex: 1 1 100%;
+	color: var(--ui-color-accent-main-alert);
+}
+
+.bizproc-approval-rules-condition__remove {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--ui-space-inset-3xs);
+	border: none;
+	border-radius: var(--ui-border-radius-2xs);
+	background: none;
+	color: var(--ui-color-base-3);
+	cursor: pointer;
+	transition: background-color 200ms ease, color 200ms ease;
+}
+
+.bizproc-approval-rules-condition__remove:hover {
+	background: var(--ui-color-bg-state-hover-default);
+	color: var(--ui-color-base-1);
+}

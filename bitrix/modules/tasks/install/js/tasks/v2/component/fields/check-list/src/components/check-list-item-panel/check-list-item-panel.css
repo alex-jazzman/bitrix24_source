@@ -1,4 +1,8 @@
+/* The panel paints a fixed white plate, so its context is content-light under any theme of the page. The flame role
+   is declared again here, because a value inherited from the wrapper is resolved in the context of the wrapper. */
 .check-list-widget-item-panel {
+	--tasks-check-list-important-icon-color: radial-gradient(100.66% 100.66% at 50% 100.66%, var(--ui-color-accent-soft-element-orange) 0%, var(--ui-color-accent-main-alert) 67.91%);
+
 	display: flex;
 	position: absolute;
 	left: 10px;
@@ -105,6 +109,20 @@
 .check-list-widget-item-panel-section-item.--active {
 	background-color: var(--ui-color-palette-blue-25, #d3f1fb);
 	opacity: 1;
+}
+
+/* The importance toggle is never pale: its contour flame (importance off) is drawn in the text colour, and the button
+   keeps full opacity unless it is disabled. */
+.check-list-widget-item-panel-section-item.--important {
+	--tasks-check-list-panel-icon-color: var(--ui-color-base-1);
+}
+
+.check-list-widget-item-panel-section-item.--important:not(.--disabled) {
+	opacity: 1;
+}
+
+.check-list-widget-item-panel-section-item.--important:hover {
+	--tasks-check-list-panel-icon-color: var(--ui-color-base-0);
 }
 
 /* The solid fire icon already reads as on, so it needs no plate under it. */

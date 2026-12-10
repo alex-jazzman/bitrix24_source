@@ -1,0 +1,21 @@
+<?php
+$MESS['DISK_MARKDOWN_PAGE_DOCUMENT_REGION_ARIA'] = 'Документ';
+$MESS['DISK_MARKDOWN_PAGE_DOWNLOAD'] = 'Скачать';
+$MESS['DISK_MARKDOWN_PAGE_ERROR_GENERIC'] = 'Не удалось показать документ. Скачайте файл, чтобы открыть его';
+$MESS['DISK_MARKDOWN_PAGE_ERROR_SIZE_LIMIT'] = 'Файл слишком большой для просмотра. Скачайте его, чтобы открыть';
+$MESS['DISK_MARKDOWN_PAGE_ERROR_UNAVAILABLE'] = 'Просмотр Markdown-файлов сейчас недоступен. Скачайте файл, чтобы открыть его';
+$MESS['DISK_MARKDOWN_PAGE_LOADING_ARIA'] = 'Документ загружается';
+$MESS['DISK_MARKDOWN_PAGE_EDIT_FAILED'] = 'Не удалось открыть редактор. Обновите страницу и попробуйте снова';
+$MESS['DISK_MARKDOWN_PAGE_EDITOR_LOADING_ARIA'] = 'Редактор загружается';
+$MESS['DISK_MARKDOWN_PAGE_LEAVE_DISCARD'] = 'Отказаться от изменений';
+$MESS['DISK_MARKDOWN_PAGE_LEAVE_STAY'] = 'Остаться';
+$MESS['DISK_MARKDOWN_PAGE_LEAVE_TEXT'] = 'Если перейти к просмотру, несохранённые изменения пропадут';
+$MESS['DISK_MARKDOWN_PAGE_LEAVE_TITLE'] = 'Изменения не сохранены';
+$MESS['DISK_MARKDOWN_PAGE_NEW_VERSION'] = 'Появилась новая версия файла';
+$MESS['DISK_MARKDOWN_PAGE_NEW_VERSION_RELOAD'] = 'Обновить';
+$MESS['DISK_MARKDOWN_PAGE_SAVE_NETWORK_ERROR'] = 'Нет связи с сервером. Изменения не сохранены';
+$MESS['DISK_MARKDOWN_PAGE_PREVIEW_ERROR'] = 'Не удалось показать предпросмотр. На сохранение изменений это не влияет';
+$MESS['DISK_MARKDOWN_PAGE_PREVIEW_LOADING_ARIA'] = 'Предпросмотр загружается';
+$MESS['DISK_MARKDOWN_PAGE_PREVIEW_REGION_ARIA'] = 'Предпросмотр документа';
+$MESS['DISK_MARKDOWN_PAGE_PREVIEW_SIZE_LIMIT'] = 'Документ слишком большой для предпросмотра';
+$MESS['DISK_MARKDOWN_PAGE_PREVIEW_TOO_LARGE'] = 'Документ слишком большой для предпросмотра при правке';

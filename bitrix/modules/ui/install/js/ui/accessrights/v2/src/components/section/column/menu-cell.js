@@ -59,6 +59,9 @@ export const MenuCell = {
 		isReadOnly(): boolean {
 			return this.userGroup.isReadOnly === true;
 		},
+		isSectionReadOnly(): boolean {
+			return this.section.isReadOnly === true;
+		},
 	},
 	methods: {
 		toggleMenu(): void
@@ -112,7 +115,8 @@ export const MenuCell = {
 		},
 	},
 	template: `
-		<CellLayout class="ui-access-rights-v2-menu-cell" style="cursor: pointer" @click="toggleMenu">
+		<CellLayout v-if="isSectionReadOnly" class="ui-access-rights-v2-menu-cell"/>
+		<CellLayout v-else class="ui-access-rights-v2-menu-cell" style="cursor: pointer" @click="toggleMenu">
 			<div
 				ref="icon"
 				class="ui-icon-set --more-l ui-access-rights-v2-icon-more"

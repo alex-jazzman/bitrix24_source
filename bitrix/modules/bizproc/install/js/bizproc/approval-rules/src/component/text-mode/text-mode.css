@@ -1,0 +1,43 @@
+.bizproc-approval-rules-text-mode {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	padding: var(--ui-space-inset-sm);
+	border-radius: var(--ui-border-radius-md);
+	background: var(--ui-color-bg-content-primary);
+}
+
+.bizproc-approval-rules-text-mode__header {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	color: var(--ui-color-base-1);
+}
+
+.bizproc-approval-rules-text-mode__hint {
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-approval-rules-text-mode__too-long,
+.bizproc-approval-rules-text-mode__error {
+	color: var(--ui-color-accent-main-alert);
+}
+
+.bizproc-approval-rules-text-mode__confirm-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	padding-top: var(--ui-space-stack-2xs);
+}
+
+/* The button and the waiting beside it stand in the same row, so the mode does not jump on a build. */
+.bizproc-approval-rules-text-mode__actions {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	min-height: var(--ui-size-4xl);
+}
+
+.bizproc-approval-rules-text-mode__waiting {
+	color: var(--ui-color-base-2);
+}

@@ -36,61 +36,66 @@ export default class Validation
 		const local: string = email.slice(0, atPos);
 		const domain: string = email.slice(atPos + 1);
 
-		if (!Validation.LOCAL_ALLOWED_CHARS.test(local))
-		{
-			return false;
-		}
-
-		if (
-			local.startsWith('.')
-			|| local.endsWith('.')
-			|| local.startsWith('-')
-			|| local.endsWith('-')
-			|| local.includes('..')
-			|| local.length > Validation.MAX_LOCAL_LENGTH
-		)
-		{
-			return false;
-		}
-
-		if (!Validation.DOMAIN_LABEL_CHARS.test(domain))
-		{
-			return false;
-		}
-
-		if (domain.startsWith('.') || domain.endsWith('.') || domain.includes('..'))
-		{
-			return false;
-		}
-
-		const labels: Array<string> = domain.split('.');
-		if (labels.length < 2)
-		{
-			return false;
-		}
-
-		const tld = labels[labels.length - 1];
-		if (tld.length < 2 || tld.length > 24)
-		{
-			return false;
-		}
-
-		for (const label of labels)
-		{
-			if (label.startsWith('-') || label.endsWith('-'))
-			{
-				return false;
-			}
-
-			const startsWithLetterOrDigit = /^[\dA-Za-zЁА-яё]/.test(label);
-			const endsWithLetterOrDigit = /[\dA-Za-zЁА-яё]$/.test(label);
-
-			if (!startsWithLetterOrDigit || !endsWithLetterOrDigit)
-			{
-				return false;
-			}
-		}
-
-		return true;
+		return isValidLocalPart(local) && isValidDomain(domain);
 	}
+}
+
+function isValidLocalPart(local: string): boolean
+{
+	if (!Validation.LOCAL_ALLOWED_CHARS.test(local))
+	{
+		return false;
+	}
+
+	return !(
+		local.startsWith('.')
+		|| local.endsWith('.')
+		|| local.startsWith('-')
+		|| local.endsWith('-')
+		|| local.includes('..')
+		|| local.length > Validation.MAX_LOCAL_LENGTH
+	);
+}
+
+function isValidDomain(domain: string): boolean
+{
+	if (!Validation.DOMAIN_LABEL_CHARS.test(domain))
+	{
+		return false;
+	}
+
+	if (domain.startsWith('.') || domain.endsWith('.') || domain.includes('..'))
+	{
+		return false;
+	}
+
+	const labels: Array<string> = domain.split('.');
+	if (labels.length < 2)
+	{
+		return false;
+	}
+
+	const tld = labels[labels.length - 1];
+	if (tld.length < 2 || tld.length > 24)
+	{
+		return false;
+	}
+
+	for (const label of labels)
+	{
+		if (label.startsWith('-') || label.endsWith('-'))
+		{
+			return false;
+		}
+
+		const startsWithLetterOrDigit = /^[\dA-Za-zЁА-яё]/.test(label);
+		const endsWithLetterOrDigit = /[\dA-Za-zЁА-яё]$/.test(label);
+
+		if (!startsWithLetterOrDigit || !endsWithLetterOrDigit)
+		{
+			return false;
+		}
+	}
+
+	return true;
 }

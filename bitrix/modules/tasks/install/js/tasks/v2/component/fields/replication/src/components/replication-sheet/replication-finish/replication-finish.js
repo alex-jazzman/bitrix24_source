@@ -1,60 +1,56 @@
-import { Type } from 'main.core';
+import { Dom, Type } from 'main.core';
 import { DateTimeFormat } from 'main.date';
 
-import { RichLoc } from 'ui.vue3.components.rich-loc';
-import { Button as UiButton, AirButtonStyle, ButtonSize } from 'ui.vue3.components.button';
+import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import { BInput, InputDesign, InputSize } from 'ui.system.input.vue';
-import { TextMd, TextSm, TextXs } from 'ui.system.typography.vue';
+import { TextMd } from 'ui.system.typography.vue';
+import { BMenu, type MenuOptions, type MenuItemOptions } from 'ui.system.menu.vue';
+import { RichLoc } from 'ui.vue3.components.rich-loc';
 
 import { ReplicationRepeatTill } from 'tasks.v2.const';
 import { calendar } from 'tasks.v2.lib.calendar';
-import { HoverPill } from 'tasks.v2.component.elements.hover-pill';
-import { UiRadio } from 'tasks.v2.component.elements.radio';
-import type { TaskReplicateParams } from 'tasks.v2.model.tasks';
 
 import { ReplicationDatepicker } from '../replication-datepicker/replication-datepicker';
 import './replication-finish.css';
 
-type RepeatTill = $Values<typeof ReplicationRepeatTill>;
+type RepeatTill = 'endless' | 'times' | 'date';
+type ReplicateParamsPatch = {
+	repeatTill?: RepeatTill,
+	times?: ?number,
+	endless?: ?boolean,
+	endDate?: ?string,
+	endTs?: number,
+};
 
 // @vue/component
 export const ReplicationFinish = {
 	name: 'ReplicationFinish',
 	components: {
-		HoverPill,
-		ReplicationDatepicker,
-		TextMd,
-		TextSm,
-		TextXs,
-		UiButton,
+		BIcon,
 		BInput,
-		UiRadio,
+		BMenu,
+		ReplicationDatepicker,
 		RichLoc,
+		TextMd,
 	},
 	inject: {
 		replicateParams: {},
 	},
 	emits: ['update'],
-	setup(): {
-		AirButtonStyle: typeof AirButtonStyle,
-		ButtonSize: typeof ButtonSize,
-		InputDesign: typeof InputDesign,
-		InputSize: typeof InputSize,
-		ReplicationRepeatTill: typeof ReplicationRepeatTill,
-	}
+	setup(): Object
 	{
 		return {
-			AirButtonStyle,
-			ButtonSize,
+			Outline,
 			InputDesign,
 			InputSize,
 			ReplicationRepeatTill,
 		};
 	},
-	data(): { prevTimes: number, isDatepickerOpened: boolean }
+	data(): { prevTimes: number, isDatepickerOpened: boolean, isMenuShown: boolean }
 	{
 		return {
 			isDatepickerOpened: false,
+			isMenuShown: false,
 			prevTimes: this.replicateParams.times || 1,
 		};
 	},
@@ -76,6 +72,47 @@ export const ReplicationFinish = {
 				}
 			},
 		},
+		finishItems(): MenuItemOptions[]
+		{
+			const items = [
+				{
+					id: ReplicationRepeatTill.Endless,
+					value: this.loc('TASKS_V2_REPLICATION_FINISH_HAND'),
+				},
+				{
+					id: ReplicationRepeatTill.Times,
+					value: this.loc('TASKS_V2_REPLICATION_FINISH_TIMES'),
+				},
+				{
+					id: ReplicationRepeatTill.Date,
+					value: this.loc('TASKS_V2_REPLICATION_FINISH_DATE'),
+				},
+			];
+
+			return items.map((option) => ({
+				id: option.id,
+				title: option.value,
+				isSelected: option.id === this.repeatTill,
+				onClick: (): void => {
+					this.repeatTill = option.id;
+					this.isMenuShown = false;
+				},
+			}));
+		},
+		currentFinishItem(): ?MenuItemOptions
+		{
+			return this.finishItems.find((item) => item.id === this.repeatTill);
+		},
+		options(): MenuOptions
+		{
+			return {
+				id: 'replication-finish-type-popup',
+				bindElement: this.$refs.finishType.$el,
+				items: this.finishItems,
+				offsetTop: 5,
+				targetContainer: document.body,
+			};
+		},
 		endDateTs(): number
 		{
 			return Type.isNil(this.replicateParams.endTs)
@@ -89,8 +126,67 @@ export const ReplicationFinish = {
 				: this.loc('TASKS_V2_REPLICATION_FINISH_DATE_UNSET');
 		},
 	},
+	watch: {
+		isMenuShown(): void
+		{
+			void this.$nextTick(this.syncFinishTypeAria);
+		},
+		isDatepickerOpened(): void
+		{
+			void this.$nextTick(this.syncEndDateAria);
+		},
+	},
+	mounted(): void
+	{
+		this.syncFinishTypeAria();
+		this.syncEndDateAria();
+	},
 	methods: {
-		update(params: Partial<TaskReplicateParams>): void
+		syncTriggerAria(refName: string, role: string, hasPopup: string, expanded: boolean): void
+		{
+			const trigger = this.$refs[refName]?.$el;
+			const input = trigger?.querySelector('input');
+			if (!trigger || !input)
+			{
+				return;
+			}
+
+			Dom.attr(trigger, 'role', role);
+			Dom.attr(trigger, 'aria-label', this.loc('TASKS_V2_REPLICATION_ROW_FINISH'));
+			Dom.attr(trigger, 'aria-haspopup', hasPopup);
+			Dom.attr(trigger, 'aria-expanded', String(expanded));
+			Dom.attr(trigger, 'tabindex', '0');
+			Dom.attr(input, 'tabindex', '-1');
+		},
+		syncFinishTypeAria(): void
+		{
+			this.syncTriggerAria('finishType', 'combobox', 'menu', this.isMenuShown);
+		},
+		syncEndDateAria(): void
+		{
+			this.syncTriggerAria('datepickerFinishOpener', 'button', 'dialog', this.isDatepickerOpened);
+		},
+		handleFinishTypeKeydown(event: KeyboardEvent): void
+		{
+			if (!['Enter', ' ', 'ArrowDown'].includes(event.key))
+			{
+				return;
+			}
+
+			event.preventDefault();
+			this.isMenuShown = !this.isMenuShown;
+		},
+		handleEndDateKeydown(event: KeyboardEvent): void
+		{
+			if (!['Enter', ' '].includes(event.key))
+			{
+				return;
+			}
+
+			event.preventDefault();
+			this.togglePopup();
+		},
+		update(params: ReplicateParamsPatch): void
 		{
 			this.$emit('update', params);
 		},
@@ -145,126 +241,80 @@ export const ReplicationFinish = {
 		{
 			return repeatTill === this.repeatTill;
 		},
-		handleClickDatepickerFinishOpener(event): void
-		{
-			if (!this.isRowActive(ReplicationRepeatTill.Date))
-			{
-				return;
-			}
-
-			const target = event.currentTarget;
-			const disabled = target.getAttribute('disabled');
-			if (!(disabled === 'true'))
-			{
-				this.togglePopup();
-			}
-		},
 	},
 	template: `
-		<div class="tasks-field-replication-settings">
-			<div class="tasks-field-replication-section">
-				<TextMd tag="div" className="tasks-field-replication-row" style="margin-bottom: 14px;">
-					<span class="tasks-field-replication-secondary">
-						{{ loc('TASKS_V2_REPLICATION_FINISH_MSGVER_1') }}
-					</span>
+		<div class="tasks-field-replication-setting-row">
+			<div class="tasks-field-replication-setting-row-label">
+				<BIcon
+					class="tasks-field-replication-setting-row-icon"
+					:name="Outline.HOURGLASS"
+					:size="20"
+					aria-hidden="true"
+				/>
+				<TextMd tag="span" className="tasks-field-replication-setting-row-label-text">
+					{{ loc('TASKS_V2_REPLICATION_ROW_FINISH') }}
 				</TextMd>
-				<div>
-					<div
-						class="tasks-field-replication-sheet__stack"
-						role="radiogroup"
-						:aria-label="loc('TASKS_V2_REPLICATION_FINISH_MSGVER_1')"
-					>
-						<div
-							class="tasks-replication-sheet-action-row --selectable"
-							:class="{'--active': isRowActive(ReplicationRepeatTill.Endless)}"
-							@click.self="repeatTill = ReplicationRepeatTill.Endless"
-						>
-							<UiRadio
-								tag="label"
-								class="tasks-replication-sheet-action-row__option"
-								v-model="repeatTill"
-								:value="ReplicationRepeatTill.Endless"
-								inputName="tasks-replication-sheet-finish-type"
-								data-testid="tasks-replication-finish-endless-radio"
-							>
-								<TextXs className="tasks-replication-sheet-action-row__text">
-									{{ loc('TASKS_V2_REPLICATION_FINISH_HAND') }}
-								</TextXs>
-							</UiRadio>
-						</div>
-						<div
-							class="tasks-replication-sheet-action-row --selectable"
-							:class="{'--active': isRowActive(ReplicationRepeatTill.Times)}"
-							@click.self="repeatTill = ReplicationRepeatTill.Times"
-						>
-							<UiRadio
-								tag="label"
-								class="tasks-replication-sheet-action-row__option"
-								v-model="repeatTill"
-								:value="ReplicationRepeatTill.Times"
-								inputName="tasks-replication-sheet-finish-type"
-								data-testid="tasks-replication-finish-times-radio"
-							>
-								<RichLoc
-									class="tasks-field-replication-row"
-									:text="loc('TASKS_V2_REPLICATION_AFTER_COUNT_REPETITIONS')"
-									placeholder="[count/]"
-								>
-									<template #count>
-										<BInput
-											:modelValue="String(replicateParams.times ?? '')"
-											:size="InputSize.Sm"
-											:design="isRowActive(ReplicationRepeatTill.Times) ? InputDesign.Grey : InputDesign.Disabled"
-											:disabled="!isRowActive(ReplicationRepeatTill.Times)"
-											:ariaLabel="loc('TASKS_V2_REPLICATION_TIMES_ARIA_LABEL')"
-											data-testid="tasks-replication-times-input"
-											style="max-width: 4em; padding-bottom: 0;"
-											@blur="updateTimes($event.target.value)"
-										/>
-									</template>
-								</RichLoc>
-							</UiRadio>
-						</div>
-						<div
-							class="tasks-replication-sheet-action-row --selectable"
-							:class="{'--active': isRowActive(ReplicationRepeatTill.Date)}"
-							@click.self="repeatTill = ReplicationRepeatTill.Date"
-						>
-							<UiRadio
-								tag="label"
-								class="tasks-replication-sheet-action-row__option"
-								v-model="repeatTill"
-								:value="ReplicationRepeatTill.Date"
-								inputName="tasks-replication-sheet-finish-type"
-								data-testid="tasks-replication-finish-date-radio"
-							>
-								<TextXs className="tasks-replication-sheet-action-row__text">
-									{{ loc('TASKS_V2_REPLICATION_FINISH_DATE') }}
-								</TextXs>
-							</UiRadio>
-							<HoverPill
-								:readonly="!isRowActive(ReplicationRepeatTill.Date)"
-								textOnly
-								noOffset
-								:ariaLabel="isRowActive(ReplicationRepeatTill.Date) ? loc('TASKS_V2_REPLICATION_FINISH_DATE_ARIA_LABEL') : ''"
-								:ariaHaspopup="isRowActive(ReplicationRepeatTill.Date) ? 'dialog' : ''"
-								:ariaExpanded="isRowActive(ReplicationRepeatTill.Date) ? isDatepickerOpened : null"
-								data-testid="tasks-replication-finish-date-btn"
-								ref="datepickerFinishOpener"
-								@click="handleClickDatepickerFinishOpener"
-							>
-								<span class="tasks-field-replication-link">{{ endDateLabel }}</span>
-							</HoverPill>
-							<ReplicationDatepicker
-								v-if="isDatepickerOpened"
-								:dateTs="endDateTs"
-								:bindElement="$refs.datepickerFinishOpener.$el"
-								@update:dateTs="updateEndDate"
-								@close="isDatepickerOpened = false"
-							/>
-						</div>
-					</div>
-				</div>
+			</div>
+			<div class="tasks-field-replication-setting-row-value">
+				<BInput
+					ref="finishType"
+					class="tasks-field-replication-value-select"
+					:modelValue="currentFinishItem?.title || ''"
+					:design="InputDesign.Naked"
+					:size="InputSize.Md"
+					readonly
+					clickable
+					dropdown
+					:active="isMenuShown"
+					:ariaLabel="loc('TASKS_V2_REPLICATION_ROW_FINISH')"
+					data-testid="tasks-replication-finish-type-select"
+					@click="isMenuShown = true"
+					@keydown="handleFinishTypeKeydown"
+				/>
+				<BMenu v-if="isMenuShown" :options @vue:mounted="syncFinishTypeAria" @close="isMenuShown = false"/>
+				<RichLoc
+					v-if="isRowActive(ReplicationRepeatTill.Times)"
+					class="tasks-field-replication-rich-value"
+					:text="loc('TASKS_V2_REPLICATION_FINISH_TIMES_UNIT')"
+					placeholder="[count/]"
+				>
+					<template #count>
+						<BInput
+							:modelValue="String(replicateParams.times ?? '')"
+							:ariaLabel="loc('TASKS_V2_REPLICATION_FINISH_TIMES_ARIA')"
+							:size="InputSize.Md"
+							:design="InputDesign.Grey"
+							data-testid="tasks-replication-times-input"
+							style="max-width: 4em; padding-bottom: 0;"
+							@blur="updateTimes($event.target.value)"
+						/>
+					</template>
+				</RichLoc>
+				<template v-if="isRowActive(ReplicationRepeatTill.Date)">
+					<BInput
+						ref="datepickerFinishOpener"
+						class="tasks-field-replication-value-select"
+						:modelValue="endDateLabel"
+						:design="InputDesign.Naked"
+						:size="InputSize.Md"
+						readonly
+						clickable
+						dropdown
+						:active="isDatepickerOpened"
+						:ariaLabel="loc('TASKS_V2_REPLICATION_ROW_FINISH')"
+						data-testid="tasks-replication-finish-date-btn"
+						@click="togglePopup"
+						@keydown="handleEndDateKeydown"
+					/>
+					<ReplicationDatepicker
+						v-if="isDatepickerOpened"
+						class="tasks-field-replication-value-picker"
+						:dateTs="endDateTs"
+						:bindElement="$refs.datepickerFinishOpener.$el"
+						@update:dateTs="updateEndDate"
+						@close="isDatepickerOpened = false"
+					/>
+				</template>
 			</div>
 		</div>
 	`,

@@ -1,0 +1,27 @@
+/* A field of a new row fills its cell, inside its paddings (composer-row.css). */
+.ui-data-grid-composer-field {
+	position: relative;
+	display: flex;
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.ui-data-grid-composer-field__choice {
+	display: flex;
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+/* The currency stands inside the field at its end and opens the menu of currencies; the amount stops short
+   of it. */
+.ui-data-grid-composer-field__currency {
+	position: absolute;
+	top: 50%;
+	right: var(--ui-space-inline-2xs);
+	display: inline-flex;
+	transform: translateY(-50%);
+}
+
+.ui-data-grid-composer-field.--money .ui-system-input-value {
+	padding-right: calc(var(--ui-data-grid-composer-currency-width, 0px) + var(--ui-space-inline-2xs));
+}

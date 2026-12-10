@@ -179,77 +179,18 @@ $menuStructure = array(
 if (CModule::IncludeModule("rest"))
 {
 	$arMenuApps = array();
-	$arUserGroupCode = $USER->GetAccessCodes();
-	$numLocalApps = 0;
-
-	$dbApps = \Bitrix\Rest\AppTable::getList(array(
-		'order' => array("ID" => "ASC"),
-		'filter' => array(
-			"=ACTIVE" => \Bitrix\Rest\AppTable::ACTIVE,
-			"=MOBILE" => \Bitrix\Rest\AppTable::ACTIVE
-		),
-		'select' => array(
-			'ID', 'STATUS', 'ACCESS', 'MENU_NAME' => 'LANG.MENU_NAME', 'MENU_NAME_DEFAULT' => 'LANG_DEFAULT.MENU_NAME', 'MENU_NAME_LICENSE' => 'LANG_LICENSE.MENU_NAME'
-		)
-	));
-
-	while ($arApp = $dbApps->fetch())
+	foreach ((new \Bitrix\Rest\Public\Provider\MenuApplicationProvider())->getForMobile((int)$USER->GetID()) as $app)
 	{
-		if ($arApp["STATUS"] == \Bitrix\Rest\AppTable::STATUS_LOCAL)
-		{
-			$numLocalApps++;
-		}
-
-		$lang = in_array(LANGUAGE_ID, array("ru", "en", "de")) ? LANGUAGE_ID : LangSubst(LANGUAGE_ID);
-		if ($arApp["MENU_NAME"] <> '' || $arApp['MENU_NAME_DEFAULT'] <> '' || $arApp['MENU_NAME_LICENSE'] <> '')
-		{
-			$appRightAvailable = false;
-			if (\CRestUtil::isAdmin())
-			{
-				$appRightAvailable = true;
-			}
-			elseif (!empty($arApp["ACCESS"]))
-			{
-				$rights = explode(",", $arApp["ACCESS"]);
-				foreach ($rights as $rightID)
-				{
-					if (in_array($rightID, $arUserGroupCode))
-					{
-						$appRightAvailable = true;
-						break;
-					}
-				}
-			}
-			else
-			{
-				$appRightAvailable = true;
-			}
-
-			if ($appRightAvailable)
-			{
-				$appName = $arApp["MENU_NAME"];
-
-				if ($appName == '')
-				{
-					$appName = $arApp['MENU_NAME_DEFAULT'];
-				}
-				if ($appName == '')
-				{
-					$appName = $arApp['MENU_NAME_LICENSE'];
-				}
-
-				$arMenuApps[] = Array(
-					"name" => htmlspecialcharsbx($appName),
-					"attrs"=>array(
-						"id" => $arApp["ID"],
-						"data-mp-app-id"=>$arApp["ID"],
-						"data-mp-app"=>"Y",
-						"data-mp-app-name"=>htmlspecialcharsbx($appName),
-						"data-url" => "/mobile/marketplace/?id=" . $arApp["ID"],
-					)
-				);
-			}
-		}
+		$arMenuApps[] = [
+			'name' => htmlspecialcharsbx($app->menuName),
+			'attrs' => [
+				'id' => $app->id,
+				'data-mp-app-id' => $app->id,
+				'data-mp-app' => 'Y',
+				'data-mp-app-name' => htmlspecialcharsbx($app->menuName),
+				'data-url' => '/mobile/marketplace/?id=' . $app->id,
+			],
+		];
 	}
 
 	if(count($arMenuApps) > 0)
@@ -293,30 +234,6 @@ if (
 				"css_class"=> "menu-icon-mybusiness",
 			),
 			array(
-				"name"=>Loc::getMessage("MB_CRM_CONTACT"),
-				"hidden"=>$userPerms->HavePerm('CONTACT', BX_CRM_PERM_NONE, 'READ'),
-				"attrs"=>array(
-					"data-url"=> "/mobile/crm/contact/",
-					"data-modern-style"=>"Y",
-					"data-name"=>Loc::getMessage("MB_CRM_CONTACT"),
-					"data-page-id"=>"crm_contact_list",
-					"id"=>"crm_contact_list",
-				),
-				"css_class"=> "menu-icon-contacts",
-			),
-			array(
-				"name"=>Loc::getMessage("MB_CRM_COMPANY"),
-				"hidden"=>$userPerms->HavePerm('COMPANY', BX_CRM_PERM_NONE, 'READ'),
-				"attrs"=>array(
-					"data-url"=> "/mobile/crm/company/",
-					"data-modern-style"=>"Y",
-					"data-name"=>Loc::getMessage("MB_CRM_COMPANY"),
-					"data-page-id"=>"crm_company_list",
-					"id"=>"crm_company_list",
-				),
-				"css_class"=> "menu-icon-company",
-			),
-			array(
 				"name"=>Loc::getMessage("MB_CRM_DEAL"),
 				"hidden"=>$userPerms->HavePerm('DEAL', BX_CRM_PERM_NONE, 'READ'),
 				"attrs"=>array(
@@ -327,18 +244,6 @@ if (
 					"id"=>"crm_deal_list",
 				),
 				"css_class"=> "menu-icon-deals",
-			),
-			array(
-				"name"=>Loc::getMessage("MB_CRM_LEAD"),
-				"hidden"=>$userPerms->HavePerm('LEAD', BX_CRM_PERM_NONE, 'READ'),
-				"attrs"=>array(
-					"data-url"=> "/mobile/crm/lead/",
-					"data-modern-style"=>"Y",
-					"data-name"=>Loc::getMessage("MB_CRM_LEAD"),
-					"data-page-id"=>"crm_lead_list",
-					"id"=>"crm_lead_list",
-				),
-				"css_class"=> "menu-icon-leads",
 			),
 			array(
 				"name"=>Loc::getMessage("MB_CRM_PRODUCT"),

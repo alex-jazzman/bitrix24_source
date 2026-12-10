@@ -1,4 +1,5 @@
 <?php
+$MESS['LANDING_TABLE_ERROR_FOLDER_ACCESS_DENIED'] = 'Insufficient permissions to move the folder to another site.';
 $MESS["LANDING_TABLE_ERROR_FOLDER_INDEX_OUT_OF_SITE"] = "Index page does not belong to this folder's site";
 $MESS["LANDING_TABLE_ERROR_FOLDER_IS_NOT_UNIQUE"] = "Folder with this name already exists";
 $MESS["LANDING_TABLE_ERROR_FOLDER_SLASH_IS_NOT_ALLOWED"] = "Folder address cannot include slash characters.";

@@ -1,9 +1,5 @@
 import { type JsonObject } from 'main.core';
 
-import { Core } from 'im.v2.application.core';
-import { RecentType } from 'im.v2.const';
-import { type RawLegacyRecentItem } from 'im.v2.provider.service.types';
-
 import { LegacyRecentService } from '../legacy-recent';
 
 export class UnreadRecentService extends LegacyRecentService
@@ -28,11 +24,8 @@ export class UnreadRecentService extends LegacyRecentService
 		};
 	}
 
-	saveRecentItems(recentItems: RawLegacyRecentItem[]): Promise
+	getUnreadMode(): boolean
 	{
-		return Core.getStore().dispatch('recent/setUnreadCollection', {
-			type: RecentType.default,
-			items: recentItems,
-		});
+		return true;
 	}
 }

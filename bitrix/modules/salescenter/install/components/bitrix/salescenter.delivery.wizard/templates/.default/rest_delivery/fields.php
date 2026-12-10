@@ -24,7 +24,12 @@ if(!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) die();
 						<?php if(isset($params['HIDDEN']) && $params['HIDDEN'] === true):?>
 							<?=\Bitrix\Sale\Internals\Input\Manager::getEditHtml("CONFIG[".$sectionKey."][".$name."]", $params)?>
 						<?php else:?>
-							<label class="ui-ctl-label-text">
+							<?php
+							$fieldId = 'salescenter-delivery-wizard-'
+								. preg_replace('/[^0-9a-zA-Z_-]+/', '-', $sectionKey . '-' . $name);
+							$params['ID'] = $fieldId;
+							?>
+							<label for="<?=htmlspecialcharsbx($fieldId)?>" class="ui-ctl-label-text">
 								<?=htmlspecialcharsbx($params["NAME"])?>
 							</label>
 							<div class="ui-ctl ui-ctl-textbox ui-ctl-w75 ui-ctl-element salescenter-delivery-install-input" style="margin-bottom: 17px;">

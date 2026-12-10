@@ -9,15 +9,23 @@
 
 .tasks-scrum__item--nav-linked-close {
 	display: block;
+	/* the control used to be a div: the native box model would shrink it by its own border */
+	box-sizing: content-box;
 	width: 16px;
 	height: 16px;
 	position: relative;
 	border-radius: var(--ui-border-radius-circle, 50%);
 	border: 1px solid var(--tasks_scrum-white_alpha_80);
-	transition: .2s;
+	appearance: none;
+	padding: 0;
+	margin: 0 0 5px;
+	font: inherit;
+	color: inherit;
+	background: none;
+	/* a blanket transition would animate the focus ring in instead of showing it at once */
+	transition: opacity .2s;
 	opacity: 0.7;
 	cursor: pointer;
-	margin-bottom: 5px;
 }
 
 .tasks-scrum__item--nav-linked-close::before {
@@ -36,7 +44,8 @@
 	pointer-events: none;
 }
 
-.tasks-scrum__item--nav-linked-close:hover {
+.tasks-scrum__item--nav-linked-close:hover,
+.tasks-scrum__item--nav-linked-close:focus-visible {
 	opacity: 1;
 }
 
@@ -96,18 +105,29 @@
 .tasks-scrum__item--nav-linked-prev,
 .tasks-scrum__item--nav-linked-next {
 	display: block;
+	/* the controls used to be divs: the native box model would eat their vertical padding */
+	box-sizing: content-box;
 	min-width: 22px;
 	width: 100%;
 	height: 10px;
 	position: relative;
+	appearance: none;
 	padding: 7px 0;
-	transition: .2s;
+	margin: 0;
+	font: inherit;
+	color: inherit;
+	background: none;
+	border: none;
+	/* a blanket transition would animate the focus ring in instead of showing it at once */
+	transition: opacity .2s;
 	opacity: 0.9;
 	cursor: pointer;
 }
 
 .tasks-scrum__item--nav-linked-prev:hover,
-.tasks-scrum__item--nav-linked-next:hover {
+.tasks-scrum__item--nav-linked-next:hover,
+.tasks-scrum__item--nav-linked-prev:focus-visible,
+.tasks-scrum__item--nav-linked-next:focus-visible {
 	opacity: 1;
 }
 
@@ -128,4 +148,11 @@
 
 .tasks-scrum__item--nav-linked-next::before {
 	transform: translate(-50%, -50%) rotate(180deg);
+}
+
+.tasks-scrum__item--nav-linked-close:focus-visible,
+.tasks-scrum__item--nav-linked-prev:focus-visible,
+.tasks-scrum__item--nav-linked-next:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-primary, var(--tasks_scrum-blue-4));
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 }

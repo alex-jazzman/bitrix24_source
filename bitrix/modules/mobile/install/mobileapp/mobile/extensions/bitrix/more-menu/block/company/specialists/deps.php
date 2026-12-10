@@ -25,6 +25,7 @@ return [
 		'layout/pure-component',
 
 		'more-menu/block/company/card-border',
+		'more-menu/block/company/card-highlight',
 
 		'utils/email',
 		'utils/validation',

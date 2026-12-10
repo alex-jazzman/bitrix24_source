@@ -43,6 +43,7 @@ export const Note = {
 			note: this.text,
 			oldNote: this.text,
 			isEdit: false,
+			isPointerFocus: false,
 			isExist: !!this.id,
 			isSaving: false,
 			isDeleting: false,
@@ -169,6 +170,11 @@ export const Note = {
 		}
 	},
 	methods: {
+		handleTextFocus(): void
+		{
+			this.isPointerFocus = document.documentElement.getAttribute('data-input-modality') === 'pointer';
+		},
+
 		toggleNoteLength() {
 			this.isCollapsed = !this.isCollapsed;
 		},
@@ -392,6 +398,7 @@ export const Note = {
 		<div
 			v-show="isNoteVisible"
 			class="crm-timeline__card-note"
+			data-testid="crm-timeline-note"
 		>
 			<div class="crm-timeline__card-note_user">
 				<User v-bind="user"></User>
@@ -403,15 +410,20 @@ export const Note = {
 							v-model="note"
 							@keydown.esc.stop="cancelEditing"
 							@keydown.enter="onEnterHandle"
+							@focus="handleTextFocus"
+							@pointerdown="isPointerFocus = true"
+							@blur="isPointerFocus = false"
 							:disabled="!isEdit || isSaving"
 							:placeholder="$Bitrix.Loc.getMessage('CRM_TIMELINE_USER_NOTE_PLACEHOLDER')"
 							ref="noteText"
 							class="crm-timeline__card-note_text"
+							:class="{ '--pointer-focused': isPointerFocus }"
 						></textarea>
 						<span
 							v-else
 							ref="noteText"
 							class="crm-timeline__card-note_text"
+							data-testid="crm-timeline-note-text"
 						>
 							{{noteText}}
 						</span>

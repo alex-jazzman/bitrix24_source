@@ -1,13 +1,15 @@
-import { Runtime, Event, Dom } from 'main.core';
+import { Event, Loc, Runtime } from 'main.core';
 import { EventEmitter, type BaseEvent } from 'main.core.events';
 import { PopupManager } from 'main.popup';
+import { LiveAnnouncer } from 'ui.a11y';
+import { defineAsyncComponent } from 'ui.vue3';
 
 import { PullStatus } from 'pull.vue3.status';
 
 import { Core } from 'im.v2.application.core';
 import { GuestNamePopup } from 'im.v2.component.elements.guest-name-popup';
 import { ForwardPopup } from 'im.v2.component.entity-selector';
-import { MessageList } from 'im.v2.component.message-list';
+import { getDateGroupTitleElement, MessageList } from 'im.v2.component.message-list';
 import {
 	DialogBlockType as BlockType,
 	EventType,
@@ -15,23 +17,26 @@ import {
 	DialogScrollThreshold,
 	UserRole,
 	ActionByRole,
-	ErrorCode,
 	AnchorType,
 	type ScrollToBottomEvent,
 } from 'im.v2.const';
 import { GuestManager } from 'im.v2.lib.guest';
-import { MessageAccessManager } from 'im.v2.lib.access';
-import { Analytics } from 'im.v2.lib.analytics';
+import { Analytics, MessagePinType } from 'im.v2.lib.analytics';
 import { CallManager } from 'im.v2.lib.call';
-import { TariffManager } from 'im.v2.lib.feature';
+import { ThreadManager } from 'im.v2.lib.channel';
 import { LayoutManager } from 'im.v2.lib.layout';
 import { Logger } from 'im.v2.lib.logger';
+import { MessageMenuManager } from 'im.v2.lib.menu';
+import { Notifier } from 'im.v2.lib.notifier';
 import { PermissionManager } from 'im.v2.lib.permission';
-import { type ImModelMessage, type ImModelChat, type ImModelLayout } from 'im.v2.model';
+import { type ImModelMessage, type ImModelChat, type ImModelLayout, type ImModelPersonalPin } from 'im.v2.model';
 import { ChatService } from 'im.v2.provider.service.chat';
 import { MessageService } from 'im.v2.provider.service.message';
+import type { CalendarDay } from 'im.v2.provider.service.date-navigation';
 
 import { AnchorService } from './classes/anchor-service';
+import { DateNavigationManager } from './classes/date-navigation-manager';
+import { HighlightManager } from './classes/highlight-manager';
 import { PullWatchManager } from './classes/pull-watch-manager';
 import { ScrollManager } from './classes/scroll-manager';
 import { ScrollPinController, ScrollPinRegion, consumePendingAnchor } from './classes/scroll-pin-controller';
@@ -46,19 +51,19 @@ import { sequentialize } from './helpers/sequentialize';
 import './css/chat-dialog.css';
 import './css/float-button.css';
 
+const MessageAudiencePopup = defineAsyncComponent(() => {
+	return Runtime.loadExtension('im.v2.component.elements.message-audience-popup')
+		.then(({ MessageAudiencePopup: PopupComponent }) => PopupComponent);
+});
+
 export { ScrollManager } from './classes/scroll-manager';
 export { PinnedMessages } from './components/pinned/pinned-messages';
 export { FloatButton, FloatButtonIcon, FloatButtonColor } from './components/float-button';
 
 type GoToMessageContextParams = {
 	position?: string,
-	// off for a jump by date: there the message list lights the divider of the day up, and the day
-	// and the message lit up at once read as two jumps instead of one
-	withMessageHighlight?: boolean,
-	// the two fields of a jump by date, filled in together: the day the jump is answered by and the
-	// identifier every report about it is addressed with. An ordinary jump carries neither
-	date?: string,
-	jumpId?: number,
+	// lights up the group of the day instead of the message: two lights read as two jumps
+	highlightDate?: boolean,
 };
 
 // @vue/component
@@ -72,6 +77,7 @@ export const ChatDialog = {
 		PullStatus,
 		ForwardPopup,
 		GuestNamePopup,
+		MessageAudiencePopup,
 	},
 	props: {
 		dialogId: {
@@ -102,11 +108,17 @@ export const ChatDialog = {
 				show: false,
 				messagesIds: [],
 			},
+			messageAudiencePopup: {
+				show: false,
+				messageId: 0,
+				bindElement: null,
+			},
 			contextMode: {
 				active: false,
 				messageIsLoaded: false,
 			},
 			isScrolledUp: false,
+			lastScrollContentHeight: 0,
 			windowFocused: false,
 			showQuoteButton: false,
 			isJumpingToAnchor: false,
@@ -146,9 +158,30 @@ export const ChatDialog = {
 		{
 			return this.$store.getters['messages/getByChatId'](this.dialog.chatId);
 		},
+		scrollPinMessageCollection(): ImModelMessage[]
+		{
+			if (!this.scrollPinEnabled)
+			{
+				return [];
+			}
+
+			return this.$store.getters['messages/getByChatId'](this.dialog.chatId);
+		},
 		pinnedMessages(): ImModelMessage[]
 		{
 			return this.$store.getters['messages/pin/getPinned'](this.dialog.chatId);
+		},
+		personalPinnedMessages(): ImModelMessage[]
+		{
+			const personalPins: ImModelPersonalPin[] = this.$store.getters['messages/pin/getPersonalPinned'](
+				this.dialog.chatId,
+			);
+
+			return personalPins.map((pin: ImModelPersonalPin) => this.$store.getters['messages/getById'](pin.messageId));
+		},
+		hasPinnedMessages(): boolean
+		{
+			return this.pinnedMessages.length > 0 || this.personalPinnedMessages.length > 0;
 		},
 		chatCounter(): number
 		{
@@ -211,6 +244,16 @@ export const ChatDialog = {
 				}
 			});
 		},
+		scrollPinMessageCollection(messages: ImModelMessage[])
+		{
+			const pending = consumePendingAnchor(this.dialogId, messages);
+			if (!pending)
+			{
+				return;
+			}
+
+			this.getScrollPinController().pinFromStart(pending.messageId);
+		},
 		dialogInited(newValue: boolean, oldValue: boolean)
 		{
 			if (!newValue || oldValue)
@@ -238,12 +281,11 @@ export const ChatDialog = {
 	created()
 	{
 		Logger.warn('Dialog: Chat created', this.dialogId);
-		// the jumps to a message context of this chat: the one asked for last wins, so they are
-		// numbered and the number decides wherever a jump would touch the list - see
-		// goToMessageContext()
-		this.messageContextGeneration = 0;
-		// how many of them are loading right now: the loading bar belongs to all of them at once
-		this.messageContextLoads = 0;
+		// kept out of the reactive state: nothing renders from it
+		this.highlightManager = new HighlightManager();
+		this.dateNavigationManager = new DateNavigationManager((messageId) => {
+			return this.goToMessageContext(messageId, { highlightDate: true });
+		});
 		this.initContextMode();
 	},
 	async mounted()
@@ -282,6 +324,7 @@ export const ChatDialog = {
 	},
 	beforeUnmount()
 	{
+		this.highlightManager.clear();
 		this.unsubscribeFromEvents();
 		this.getScrollManager().destroy();
 		if (this.dialogInited)
@@ -295,6 +338,7 @@ export const ChatDialog = {
 		this.getPullWatchManager().unsubscribe();
 		this.closeDialogPopups();
 		this.forwardPopup.show = false;
+		this.onCloseMessageAudiencePopup();
 		this.readAllAnchors();
 
 		this.getEmitter().emit(EventType.dialog.onCloseChat, { dialogId: this.dialogId });
@@ -313,11 +357,13 @@ export const ChatDialog = {
 		},
 		applyStartScroll(): void
 		{
-			// a question sent from the draft empty state before this feed mounted (AC-005/006):
-			// it takes priority over the whole start-scroll chain and pins instantly
+			// A question sent before the draft empty state mounted starts the spacer-rise animation.
 			if (this.scrollPinEnabled)
 			{
-				const pending = consumePendingAnchor(this.dialogId);
+				const pending = consumePendingAnchor(
+					this.dialogId,
+					this.messageCollection,
+				);
 				if (pending)
 				{
 					this.getScrollPinController().pinFromStart(pending.messageId);
@@ -394,72 +440,16 @@ export const ChatDialog = {
 		{
 			this.getEmitter().emit(EventType.dialog.hideLoadingBar, { dialogId: this.dialogId });
 		},
-		/**
-		 * Loading a context replaces the whole message collection, and the request behind it cannot
-		 * be called back: two jumps at once would leave the list on whichever answer came back last,
-		 * which is not the message asked for last. So the jumps are numbered, and the number is asked
-		 * at every point where a jump would touch the list - the collection included, through the
-		 * `isActual` of the load.
-		 *
-		 * The number and not a queue: a jump made to wait out the request of the one before it makes
-		 * the last thing the user did the slowest thing on screen, for as long as a request nobody
-		 * wants any more takes to time out. They run side by side instead, and only the current one
-		 * is allowed to move anything.
-		 *
-		 * Everything a jump is announced by is announced from HERE and not from the handler of the
-		 * event that asks for one: the event is one way of asking among several - the comments button
-		 * of a channel and a chat opened on a message context call this method by ref, the pinned bar
-		 * and the context mode of the layout from inside the chat - and a side that heard only about
-		 * the jumps asked for by event would keep waiting for something the user has already replaced.
-		 */
-		goToMessageContext(messageId: number, params: GoToMessageContextParams = {}): Promise
+		async goToMessageContext(messageId: number, params: GoToMessageContextParams = {}): Promise
 		{
 			// an explicit navigation cancels the pin before its own scroll; the spacer stays
-			// frozen so the content bottom holds until the next send (AC-008)
+			// frozen so the content bottom holds until the next send
 			this.scrollPinController?.freeze();
 
-			this.messageContextGeneration += 1;
-			// the generation alone stops the jump before this one only where it asks - and an animated
-			// scroll asks nothing until it lands, so it would go on moving the list all the while this
-			// jump loads its context. Cut short here, it leaves the list where the user replaced it
+			// a running animated scroll would keep carrying the list to the target of the previous jump
 			this.getScrollManager().cancelAnimatedScroll();
 
-			const { date = '', jumpId = 0 } = params;
-			const jump = { dialogId: this.dialogId, messageId, date, jumpId };
-			this.getEmitter().emit(EventType.dialog.messageContextJumpStarted, jump);
-			if (date)
-			{
-				// after the jump itself and before the loading: the sides waiting for this jump learn
-				// of it from the announcement above, and what they are told here is that its bounds
-				// can come off - so the two are sent in this order and from the same place, instead
-				// of depending on who subscribed to what first
-				this.getEmitter().emit(EventType.dialog.dateNavigationContextApplying, {
-					dialogId: this.dialogId,
-					jumpId,
-				});
-			}
-
-			const applying = this.applyMessageContext(messageId, params, this.messageContextGeneration);
-			// most callers start a jump and walk away from the promise; a rejection with nobody
-			// listening is an unhandled rejection in the console and nothing more useful than that
-			applying.catch(() => {});
-
-			if (date)
-			{
-				void this.reportDateNavigationContextApplied(applying, jump);
-			}
-
-			return applying;
-		},
-		async applyMessageContext(messageId: number, params: GoToMessageContextParams, generation: number): void
-		{
-			const {
-				position = ScrollManager.scrollPosition.messageTop,
-				withMessageHighlight = true,
-			} = params;
-			// asked back after every wait: a jump the user has replaced must move nothing, neither
-			// the collection nor the scroll of a list that belongs to the jump after it now
-			const isActual = () => generation === this.messageContextGeneration;
+			const { position = ScrollManager.scrollPosition.messageTop, highlightDate } = params;
 			const hasMessage = this.$store.getters['messages/hasMessage']({
 				chatId: this.dialog.chatId,
 				messageId,
@@ -469,92 +459,58 @@ export const ChatDialog = {
 				Logger.warn('Dialog: we have this message, scrolling to it', messageId);
 
 				await this.getScrollManager().animatedScrollToMessage(messageId, { position });
-				if (withMessageHighlight && isActual())
-				{
-					this.highlightMessage(messageId);
-				}
+				this.applyHighlight(messageId, highlightDate);
 
 				return;
 			}
 
-			const { hasAccess, errorCode } = await MessageAccessManager.checkMessageAccess(messageId);
-			if (!isActual())
-			{
-				Logger.warn('Dialog: the jump to', messageId, 'is superseded by a later one');
-
-				return;
-			}
-
-			if (!hasAccess && errorCode === ErrorCode.message.accessDeniedByTariff)
-			{
-				Analytics.getInstance().historyLimit.onGoToContextLimitExceeded({ dialogId: this.dialogId });
-				TariffManager.chatHistory.openFeatureSlider();
-
-				return;
-			}
-
-			this.showContextLoadingBar();
+			this.showLoadingBar();
 			try
 			{
-				await this.getMessageService().loadContext(messageId, { isActual });
+				await this.getMessageService().loadContext(messageId);
 				await this.$nextTick();
 			}
 			finally
 			{
-				this.hideContextLoadingBar();
-			}
-
-			if (!isActual())
-			{
-				Logger.warn('Dialog: the jump to', messageId, 'is superseded by a later one');
-
-				return;
+				this.hideLoadingBar();
 			}
 
 			this.getScrollManager().scrollToMessage(messageId, { position });
 			await this.$nextTick();
-			if (withMessageHighlight)
-			{
-				this.highlightMessage(messageId);
-			}
+			this.applyHighlight(messageId, highlightDate);
 		},
-		/**
-		 * The bar of a context load, raised by the first jump loading one and lowered by the last:
-		 * several of them run side by side, and a jump superseded on the way must not take down the
-		 * bar of the jump that replaced it - nor leave one standing when it is the last to finish.
-		 * Kept in balance by the caller pairing the two around a `finally`.
-		 */
-		showContextLoadingBar(): void
+		applyHighlight(messageId: number, highlightDate: ?boolean): void
 		{
-			this.messageContextLoads += 1;
-			if (this.messageContextLoads === 1)
+			if (highlightDate)
 			{
-				this.showLoadingBar();
-			}
-		},
-		hideContextLoadingBar(): void
-		{
-			this.messageContextLoads -= 1;
-			if (this.messageContextLoads === 0)
-			{
-				this.hideLoadingBar();
-			}
-		},
-		highlightMessage(messageId: number)
-		{
-			const HIGHLIGHT_CLASS = 'bx-im-dialog-chat__highlighted-message';
-			const HIGHLIGHT_DURATION = 2000;
+				this.highlightDay(messageId);
 
-			const message = this.getScrollManager().getDomElementById(messageId);
-			if (!message)
+				return;
+			}
+
+			this.highlightMessage(messageId);
+		},
+		highlightMessage(messageId: number): void
+		{
+			this.highlightManager.show(this.getScrollManager().getDomElementById(messageId));
+		},
+		// Lights the divider of the day and says that day to a screen reader. No guard for a chat
+		// already left: its list is off the page, so nothing lights up and nothing is said.
+		highlightDay(messageId: number): void
+		{
+			const message: ?ImModelMessage = this.$store.getters['messages/getById'](messageId);
+			const container = this.getContainer();
+			const dateTitle = (message && container) ? getDateGroupTitleElement(container, message.date) : null;
+			if (!this.highlightManager.show(dateTitle))
 			{
 				return;
 			}
 
-			Dom.addClass(message, HIGHLIGHT_CLASS);
-			setTimeout(() => {
-				Dom.removeClass(message, HIGHLIGHT_CLASS);
-			}, HIGHLIGHT_DURATION);
+			LiveAnnouncer.announce(
+				Loc.getMessage('IM_DIALOG_CHAT_DATE_NAVIGATION_JUMP_ANNOUNCEMENT', {
+					'#DATE#': dateTitle.textContent.trim(),
+				}),
+			);
 		},
 		saveScrollPosition()
 		{
@@ -564,7 +520,7 @@ export const ChatDialog = {
 			}
 			let savedPositionMessageId = this.getVisibleMessagesManager().getFirstMessageId();
 			// an active pin sits at the content bottom; record "was at the bottom" so the chat
-			// reopens by the usual rules, not glued to a stale pinned message (AC-016)
+			// reopens by the usual rules, not glued to a stale pinned message
 			if (this.getScrollManager().isAtBottomUnlessUserLeft() || this.isScrollPinActive())
 			{
 				savedPositionMessageId = 0;
@@ -616,7 +572,7 @@ export const ChatDialog = {
 			const visibleMessages = this.getVisibleMessagesManager().getVisibleMessages();
 			visibleMessages.forEach((messageId) => {
 				const message: ImModelMessage = this.$store.getters['messages/getById'](messageId);
-				if (!message || message.viewed)
+				if (!message || !this.messageNeedsReading(message))
 				{
 					return;
 				}
@@ -630,6 +586,19 @@ export const ChatDialog = {
 			{
 				this.getAnchorService().readChatAnchors(this.dialog.chatId);
 			}
+		},
+		// "View later" in a thread turns a read reply back into an unread one while `viewed` stays true:
+		// the server keeps the view, only the read border moves back. Filtering by `viewed` alone would
+		// never send that read again, so the counter and the plate of the thread would outlive the reply
+		// being read (task 256909). Threads only - the comments of a channel keep their own rules.
+		messageNeedsReading(message: ImModelMessage): boolean
+		{
+			if (!message.viewed)
+			{
+				return true;
+			}
+
+			return Boolean(message.unread) && ThreadManager.isThread(this.dialogId);
 		},
 		messagesCanBeRead(): boolean
 		{
@@ -646,6 +615,13 @@ export const ChatDialog = {
 		/* region Event handlers */
 		onChatInited()
 		{
+			// before the feed is read: the plate of the mark is drawn from the chat, and the read that
+			// follows takes the counter down without taking the plate away for this look at the feed
+			if (ThreadManager.isThread(this.dialogId))
+			{
+				ThreadManager.restoreLocalMark(this.dialogId);
+			}
+
 			this.scrollOnStart();
 			this.readVisibleMessages();
 
@@ -728,6 +704,16 @@ export const ChatDialog = {
 				this.getScrollManager().checkIfChatIsScrolledUp();
 			}
 		},
+		onHistoryCleared(event: BaseEvent<{ chatId: number, lastId?: number }>)
+		{
+			const { chatId, lastId } = event.getData();
+			if (this.dialog.chatId !== chatId)
+			{
+				return;
+			}
+
+			this.getMessageService().clearPreparedMessages(lastId);
+		},
 		async onScrollToBottom(event: BaseEvent<ScrollToBottomEvent>)
 		{
 			const { chatId, threshold = DialogScrollThreshold.halfScreenUp, animation = true } = event.getData();
@@ -776,48 +762,110 @@ export const ChatDialog = {
 
 			this.getScrollManager().scrollToBottom();
 		},
-		onGoToMessageContext(event: BaseEvent)
+		onGoToMessageContext(event: BaseEvent<{ dialogId: string, messageId: number, highlightDate?: boolean }>)
 		{
-			const { dialogId, messageId, date, jumpId, withMessageHighlight } = event.getData();
+			const { dialogId, messageId, highlightDate } = event.getData();
 			if (this.dialog.dialogId !== dialogId)
 			{
 				return;
 			}
 
-			// the fields of a jump by date travel on into the jump instead of being acted upon here:
-			// what is said about a jump is said by the jump itself, so that a jump started by a
-			// direct call is announced the same way as one asked for by this event
-			this.goToMessageContext(messageId, { withMessageHighlight, date, jumpId });
+			this.goToMessageContext(messageId, { highlightDate });
 		},
-		/**
-		 * Settled and not succeeded: a context that failed to load and a jump whose answer was refused
-		 * as superseded both leave the list where it is, which is exactly what the message list has
-		 * to tell from an anchor still on its way. The report is carried back under the identifier the
-		 * jump arrived with and nothing of it is reinterpreted here - the side that started the jump
-		 * is the one that names it, and the message list answers only for the jump it is waiting for.
-		 */
-		async reportDateNavigationContextApplied(applying: Promise, jump: Object): Promise<void>
+		onGoToMessageByDate(event: BaseEvent<{ dialogId: string, date: CalendarDay }>): Promise<void>
 		{
-			await applying.catch(() => {});
+			const { dialogId, date } = event.getData();
+			if (this.dialog.dialogId !== dialogId)
+			{
+				return Promise.resolve();
+			}
 
-			this.getEmitter().emit(EventType.dialog.dateNavigationContextApplied, jump);
+			return this.dateNavigationManager.goToDate(dialogId, date);
 		},
 		onPinnedMessageClick(messageId: number)
 		{
 			this.goToMessageContext(messageId);
 		},
-		onPinnedMessageUnpin(messageId: number)
+		// The notification waits for the answer: a way back offered over a mark that did not come off
+		// would put on what never left. Analytics counts the press and so stays ahead of the waiting.
+		async onPinnedMessageUnpin(payload: { messageId: number, isPersonal: boolean })
 		{
-			this.getMessageService().unpinMessage(this.dialog.chatId, messageId);
+			const { messageId, isPersonal } = payload;
+			if (isPersonal)
+			{
+				Analytics.getInstance().messagePins.onUnpin({
+					dialogId: this.dialogId,
+					pinType: MessagePinType.personal,
+				});
+
+				if (await this.getMessageService().unpinMessagePersonally(this.dialog.chatId, messageId))
+				{
+					this.notifyAboutUnpin(messageId, true);
+				}
+
+				return;
+			}
+
 			Analytics.getInstance().messagePins.onUnpin({ dialogId: this.dialogId });
+
+			if (await this.getMessageService().unpinMessage(this.dialog.chatId, messageId))
+			{
+				this.notifyAboutUnpin(messageId, false);
+			}
+		},
+
+		/**
+		 * The record leaves the list and the bar at once, so the way back is offered by the notification
+		 * and nowhere else. The chat sorts both lists itself, so the record returns where it stood.
+		 */
+		notifyAboutUnpin(messageId: number, isPersonal: boolean): void
+		{
+			Notifier.chat.onMessageUnpinned(isPersonal, () => {
+				this.restorePin(messageId, isPersonal);
+			});
+		},
+
+		// Nothing is sent to analytics: `messagePins` counts marks taken off, and putting one back is
+		// the undo of that and not a new pin. The answer is not waited for - there is nothing to say.
+		restorePin(messageId: number, isPersonal: boolean): void
+		{
+			if (isPersonal)
+			{
+				void this.getMessageService().pinMessagePersonally(this.dialog.chatId, messageId);
+
+				return;
+			}
+
+			void this.getMessageService().pinMessage(this.dialog.chatId, messageId);
 		},
 		onScroll(event: Event)
 		{
-			this.closeDialogPopups();
+			if (this.isUserScroll(event))
+			{
+				this.closeDialogPopups();
+			}
+
 			// the gesture is classified here, not in the debounced handler: 100ms later the
 			// programmatic-scroll flag is already cleared and the pin's own moves read as manual
 			this.getScrollManager().onRawScroll();
 			this.debouncedScrollHandler(event);
+		},
+		// The list also scrolls without the user: the browser re-clamps scrollTop when the content
+		// resizes under a standing viewport - a removed reaction shrinks its message and everything
+		// below slides by that height. What the user opened over the list must survive that, so only
+		// a scroll of their own closes it. The programmatic flag covers the scrolls we make ourselves.
+		isUserScroll(event: Event): boolean
+		{
+			const contentHeight = event.target?.scrollHeight ?? 0;
+			const previousHeight = this.lastScrollContentHeight;
+			this.lastScrollContentHeight = contentHeight;
+
+			if (previousHeight !== 0 && contentHeight !== previousHeight)
+			{
+				return false;
+			}
+
+			return !this.getScrollManager().isProgrammaticScroll();
 		},
 		async onScrollButtonClick()
 		{
@@ -962,6 +1010,47 @@ export const ChatDialog = {
 			this.forwardPopup.messagesIds = [];
 			this.forwardPopup.show = false;
 		},
+		onShowMessageAudiencePopup(event: BaseEvent<{ messageId: number, dialogId: string, bindElement: Object }>)
+		{
+			const { messageId, dialogId, bindElement } = event.getData();
+			if (dialogId !== this.dialogId)
+			{
+				return;
+			}
+
+			this.messageAudiencePopup.messageId = messageId;
+			this.messageAudiencePopup.bindElement = bindElement;
+			this.messageAudiencePopup.show = true;
+		},
+		onHideMessageAudiencePopup(event: BaseEvent<{ messageId: number }>)
+		{
+			const { messageId } = event.getData();
+			if (this.messageAudiencePopup.show && this.messageAudiencePopup.messageId === messageId)
+			{
+				this.onCloseMessageAudiencePopup();
+			}
+		},
+		onCloseMessageAudiencePopup()
+		{
+			if (!this.messageAudiencePopup.show)
+			{
+				return;
+			}
+
+			const { messageId } = this.messageAudiencePopup;
+			this.messageAudiencePopup.show = false;
+			this.messageAudiencePopup.messageId = 0;
+			this.messageAudiencePopup.bindElement = null;
+
+			// The popover keeps its own shown flag and would refuse to reopen the popup it thinks is
+			// still on screen. State is reset before the event, so the round trip stops right here.
+			this.getEmitter().emit(EventType.dialog.hideMessageAudiencePopup, { messageId });
+		},
+		onMessageAudienceUserSelect()
+		{
+			this.onCloseMessageAudiencePopup();
+			MessageMenuManager.getInstance().destroyMenuInstance();
+		},
 		onMessageIsVisible(event: BaseEvent<{ messageId: number, dialogId: string }>)
 		{
 			const { messageId, dialogId } = event.getData();
@@ -983,7 +1072,7 @@ export const ChatDialog = {
 			}
 
 			const message: ImModelMessage = this.$store.getters['messages/getById'](messageId);
-			if (!message.viewed)
+			if (message && this.messageNeedsReading(message))
 			{
 				this.messagesToRead.add(messageId);
 				this.debouncedReadHandler();
@@ -1175,12 +1264,16 @@ export const ChatDialog = {
 		subscribeToEvents()
 		{
 			EventEmitter.subscribe(EventType.dialog.scrollToBottom, this.onScrollToBottom);
+			EventEmitter.subscribe(EventType.dialog.onHistoryCleared, this.onHistoryCleared);
 			EventEmitter.subscribe(EventType.call.onFold, this.onCallFold);
 
 			this.getEmitter().subscribe(EventType.dialog.onMessageIsVisible, this.onMessageIsVisible);
 			this.getEmitter().subscribe(EventType.dialog.onMessageIsNotVisible, this.onMessageIsNotVisible);
 			this.getEmitter().subscribe(EventType.dialog.goToMessageContext, this.onGoToMessageContext);
+			this.getEmitter().subscribe(EventType.dialog.goToMessageByDate, this.onGoToMessageByDate);
 			this.getEmitter().subscribe(EventType.dialog.showForwardPopup, this.onShowForwardPopup);
+			this.getEmitter().subscribe(EventType.dialog.showMessageAudiencePopup, this.onShowMessageAudiencePopup);
+			this.getEmitter().subscribe(EventType.dialog.hideMessageAudiencePopup, this.onHideMessageAudiencePopup);
 			this.getEmitter().subscribe(EventType.dialog.showQuoteButton, this.onShowQuoteButton);
 
 			Event.bind(window, 'focus', this.onWindowFocus);
@@ -1189,12 +1282,16 @@ export const ChatDialog = {
 		unsubscribeFromEvents()
 		{
 			EventEmitter.unsubscribe(EventType.dialog.scrollToBottom, this.onScrollToBottom);
+			EventEmitter.unsubscribe(EventType.dialog.onHistoryCleared, this.onHistoryCleared);
 			EventEmitter.unsubscribe(EventType.call.onFold, this.onCallFold);
 
 			this.getEmitter().unsubscribe(EventType.dialog.onMessageIsVisible, this.onMessageIsVisible);
 			this.getEmitter().unsubscribe(EventType.dialog.onMessageIsNotVisible, this.onMessageIsNotVisible);
 			this.getEmitter().unsubscribe(EventType.dialog.goToMessageContext, this.onGoToMessageContext);
+			this.getEmitter().unsubscribe(EventType.dialog.goToMessageByDate, this.onGoToMessageByDate);
 			this.getEmitter().unsubscribe(EventType.dialog.showForwardPopup, this.onShowForwardPopup);
+			this.getEmitter().unsubscribe(EventType.dialog.showMessageAudiencePopup, this.onShowMessageAudiencePopup);
+			this.getEmitter().unsubscribe(EventType.dialog.hideMessageAudiencePopup, this.onHideMessageAudiencePopup);
 			this.getEmitter().unsubscribe(EventType.dialog.showQuoteButton, this.onShowQuoteButton);
 
 			Event.unbind(window, 'focus', this.onWindowFocus);
@@ -1218,13 +1315,17 @@ export const ChatDialog = {
 		<div class="bx-im-dialog-chat__block bx-im-dialog-chat__scope">
 			<!-- Top -->
 			<slot name="pinned-panel">
-				<PinnedMessages
-					v-if="pinnedMessages.length > 0"
-					:dialogId="dialogId"
-					:messages="pinnedMessages"
-					@messageClick="onPinnedMessageClick"
-					@messageUnpin="onPinnedMessageUnpin"
-				/>
+				<!-- the bar unfolds with the first pin and folds with the last -->
+				<transition name="pinned-slot">
+					<PinnedMessages
+						v-if="hasPinnedMessages"
+						:dialogId="dialogId"
+						:messages="pinnedMessages"
+						:personalMessages="personalPinnedMessages"
+						@messageClick="onPinnedMessageClick"
+						@messageUnpin="onPinnedMessageUnpin"
+					/>
+				</transition>
 			</slot>
 			<PullStatus/>
 			<!-- Message list -->
@@ -1257,6 +1358,14 @@ export const ChatDialog = {
 				:dialogId="dialogId"
 				:directForward="shouldForwardDirectly"
 				@close="onCloseForwardPopup"
+			/>
+			<MessageAudiencePopup
+				v-if="messageAudiencePopup.show"
+				:dialogId="dialogId"
+				:messageId="messageAudiencePopup.messageId"
+				:bindElement="messageAudiencePopup.bindElement"
+				@close="onCloseMessageAudiencePopup"
+				@userSelect="onMessageAudienceUserSelect"
 			/>
 			<GuestNamePopup 
 				v-if="dialogInited && shouldShowGuestNamePopup" 

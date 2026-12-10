@@ -1,5 +1,7 @@
 // @vue/component
 import { Headline } from 'ui.system.typography.vue';
+import { AirButtonStyle, Button as UiButton, ButtonSize } from 'ui.vue3.components.button';
+import { sendOtpAnalytics } from '../analytics';
 import { useOtpCaptchaFlow } from '../composables/use-otp-captcha-flow';
 import { Captcha } from './captcha';
 
@@ -7,6 +9,7 @@ export const LegacyOtp = {
 	components: {
 		Headline,
 		Captcha,
+		UiButton,
 	},
 	props: {
 		authUrl: {
@@ -18,6 +21,10 @@ export const LegacyOtp = {
 			default: '',
 		},
 		accountChangeUrl: {
+			type: String,
+			default: '',
+		},
+		backButtonLabel: {
 			type: String,
 			default: '',
 		},
@@ -37,6 +44,17 @@ export const LegacyOtp = {
 			type: String,
 			default: null,
 		},
+		canUseMessengerConfirm: {
+			type: Boolean,
+			default: false,
+		},
+	},
+	setup(): Object
+	{
+		return {
+			AirButtonStyle,
+			ButtonSize,
+		};
 	},
 	data()
 	{
@@ -67,6 +85,18 @@ export const LegacyOtp = {
 		onSubmitForm() {
 			this.handleFormSubmit(event);
 		},
+		showMessengerConfirm(): void
+		{
+			this.$emit('show-messenger-confirm');
+			sendOtpAnalytics({
+				event: 'choose_auth_type',
+				type: 'messenger',
+			});
+		},
+		focusMessengerConfirmEntry(): void
+		{
+			this.$refs.messengerConfirmEntry?.querySelector('button')?.focus();
+		},
 	},
 	template: `
 		<form ref="authForm" name="form_auth" method="post" target="_top" :action="authUrl">
@@ -76,8 +106,13 @@ export const LegacyOtp = {
 			<input type="hidden" name="sessid" :value="this.$Bitrix.Loc.getMessage('bitrix_sessid')" />
 
 			<div v-show="isOtpBlockVisible">
-				<a v-if="accountChangeUrl" :href="accountChangeUrl" class="intranet-back-button">
-					<i class="ui-icon-set --arrow-left-l intranet-back-button__arrow"></i>
+				<a
+					v-if="accountChangeUrl"
+					:href="accountChangeUrl"
+					:aria-label="backButtonLabel"
+					class="intranet-back-button"
+				>
+					<i aria-hidden="true" class="ui-icon-set --arrow-left-l intranet-back-button__arrow"></i>
 				</a>
 				<div class="intranet-island-otp-push-legacy-otp__wrapper">
 					<Headline size='lg' class="intranet-form-title">
@@ -85,7 +120,7 @@ export const LegacyOtp = {
 					</Headline>
 					<div class="intranet-login-enter-form intranet-logging-in__login-form">
 						<div v-if="errorMessage" class="intranet-login-error-block" v-html="errorMessage"></div>
-						
+
 						<div v-if="userData" class="intranet-account-card">
 							<div class="intranet-account-card__user-wrapper">
 								<div class="intranet-account-card__user">
@@ -99,11 +134,11 @@ export const LegacyOtp = {
 								</div>
 							</div>
 						</div>
-	
+
 						<h4 class="intranet-form-add-block__title --margin">
 							{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_PLACEHOLDER') }}
 						</h4>
-						
+
 						<div class="intranet-login-enter-form__login-wrapper">
 							<div class="intranet-text-input intranet-login-enter-form__login">
 								<input
@@ -133,10 +168,23 @@ export const LegacyOtp = {
 								{{ this.$Bitrix.Loc.getMessage("INTRANET_AUTH_OTP_REMEMBER_ME") }}
 							</label>
 						</div>
+						<div
+							v-if="canUseMessengerConfirm"
+							ref="messengerConfirmEntry"
+							class="intranet-island-otp-legacy-otp__messenger-confirm"
+						>
+							<UiButton
+								:text="this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_MESSENGER_CONFIRM_ENTRY')"
+								:style="AirButtonStyle.PLAIN_ACCENT"
+								:size="ButtonSize.MEDIUM"
+								:dataset="{ testid: 'bx-intranet-2fa-legacy-otp-messenger-confirm' }"
+								@click="showMessengerConfirm"
+							/>
+						</div>
 					</div>
 				</div>
 			</div>	
-			
+
 			<template v-if="captchaCode">
 				<captcha
 					v-show="isCaptchaBlockVisible"

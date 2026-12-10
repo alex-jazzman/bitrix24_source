@@ -10,10 +10,10 @@ return [
 	'js' => 'dist/dashboard-related-items-list.bundle.js',
 	'rel' => [
 		'main.core',
-		'ui.icon-set.outline',
-		'ui.design-tokens.air',
-		'ui.system.typography',
 		'ui.buttons',
+		'ui.design-tokens.air',
+		'ui.icon-set.outline',
+		'ui.system.typography',
 	],
 	'skip_core' => false,
 ];

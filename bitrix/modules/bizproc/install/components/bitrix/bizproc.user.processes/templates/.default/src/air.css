@@ -1,0 +1,106 @@
+/* «Название»: the title, the type and the description in the typography of ui */
+.bp-user-processes-grid.--air .bp-user-processes.--air {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--ui-space-stack-3xs);
+	color: var(--ui-color-base-2);
+}
+
+.bp-user-processes-grid.--air .bp-user-processes.--air .bp-user-processes__title-link {
+	color: var(--ui-color-accent-main-link);
+	text-decoration: none;
+}
+
+.bp-user-processes-grid.--air .bp-user-processes.--air .bp-user-processes__title-link:hover {
+	text-decoration: underline;
+}
+
+.bp-user-processes-grid.--air .bp-user-processes.--air .bp-user-processes__type {
+	color: var(--ui-color-base-3);
+}
+
+.bp-user-processes-grid.--air .bp-user-processes__auto-label {
+	flex-shrink: 0;
+}
+
+.bp-user-processes-grid.--air .bp-user-processes__desc {
+	margin-top: var(--ui-space-stack-2xs);
+	color: var(--ui-color-base-3);
+	overflow-wrap: anywhere;
+}
+
+/* the description of the server keeps its line breaks, as in the legacy view */
+.bp-user-processes-grid.--air .bp-user-processes__desc .bp-user-processes__desc-full {
+	display: none;
+	white-space: break-spaces;
+}
+
+.bp-user-processes-grid.--air .bp-user-processes__desc.--expanded .bp-user-processes__desc-short {
+	display: none;
+}
+
+.bp-user-processes-grid.--air .bp-user-processes__desc.--expanded .bp-user-processes__desc-full {
+	display: inline;
+}
+
+.bp-user-processes-grid.--air .bp-user-processes__desc-more {
+	color: var(--ui-color-accent-main-link);
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.bp-user-processes-grid.--air .bp-user-processes__desc-more:hover {
+	text-decoration: underline;
+}
+
+/*
+	«Статус»: the status and the column of buttons start from one left edge of the cell, the Air content keeps
+	the legacy width of the column: no minimal width of the legacy panels, a long status wraps
+*/
+.bp-user-processes-grid.--air .bp-status-panel.--air,
+.bp-user-processes-grid.--air .bp-btn-panel-block.--air {
+	min-width: 0;
+}
+
+.bp-user-processes-grid.--air .bp-btn-panel-block.--air {
+	padding-left: var(--ui-space-inset-sm);
+}
+
+.bp-user-processes-grid.--air .bp-btn-panel-block.--air .ui-btn-text {
+	min-width: 0;
+}
+
+.bp-user-processes-grid.--air .bp-status-panel.--air .bp-status-item {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--ui-space-stack-xs);
+	padding: 0 var(--ui-space-inset-sm);
+}
+
+/* a running process: a text without a background, in the case the server gave */
+.bp-user-processes-grid.--air .bp-status-panel.--air .bp-status-text {
+	max-width: 100%;
+	color: var(--ui-color-base-2);
+}
+
+/*
+	a finished process: a label of ui, in capitals as in the design system; the label is moved back by its inner
+	padding, so that its text starts from the edge of the running status and of the buttons. The cell of a finished
+	process is already green: the label keeps its green text without the green background. A long state is cut at
+	the width of a decision button instead of widening the column, the label keeps the whole one in its title
+*/
+.bp-user-processes-grid.--air .bp-status-panel.--air .bp-status-label {
+	--ui-system-label-bg-color: transparent;
+
+	max-width: 160px;
+	margin-left: var(--ui-space-inline-2xs2-neg);
+	text-transform: uppercase;
+}
+
+.bp-user-processes-grid.--air .bp-status-panel.--air .bp-status-label .ui-system-label__value {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}

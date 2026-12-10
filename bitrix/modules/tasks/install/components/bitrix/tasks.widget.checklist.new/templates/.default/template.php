@@ -84,10 +84,12 @@ $arParams =& $helper->getComponent()->arParams; // make $arParams the same varia
 	<div id="<?=$helper->getScopeId()?>" class="tasks">
 		<?php $helper->displayWarnings();?>
 
-		<div id="checklistArea_<?=$suffixDomId?>"></div>
+		<div id="checklistArea_<?=$suffixDomId?>" data-testid="tasks-checklist-area"></div>
 		<?php if ($arResult['COMMON_ACTION']['CAN_ADD']):?>
 			<div class="tasks-checklist-list-actions">
-				<a id="addCheckList_<?=$suffixDomId?>" class="tasks-checklist-item-add-btn"><?=Loc::getMessage('TASKS_CHECKLIST_TEMPLATE_ADD_CHECKLIST')?></a>
+				<a id="addCheckList_<?=$suffixDomId?>"
+				   class="tasks-checklist-item-add-btn"
+				   data-testid="tasks-checklist-add"><?=Loc::getMessage('TASKS_CHECKLIST_TEMPLATE_ADD_CHECKLIST')?></a>
 			</div>
 		<?php endif?>
 	</div>
@@ -95,21 +97,12 @@ $arParams =& $helper->getComponent()->arParams; // make $arParams the same varia
 	<script>
 		BX.ready(function()
 		{
-			BX.addCustomEvent(window, 'onBXMessageNotFound', function(message) {
-				if (message === 'DISK_TMPLT_THUMB' || message === 'DISK_TMPLT_THUMB2')
-				{
-					var obj = {};
-					obj[message] = '';
-
-					BX.message(obj);
-				}
-			});
-
 			var checklistNode = document.getElementById('checklistArea_' + '<?=$suffixDomId?>');
 			if (!checklistNode)
 			{
 				checklistNode = top.document.getElementById('checklistArea_' + '<?=$suffixDomId?>');
 			}
+			BX.Tasks.CheckList.registerMessageFallback(window);
 
 			var renderTo = {
 				renderTo: checklistNode
@@ -142,7 +135,8 @@ $arParams =& $helper->getComponent()->arParams; // make $arParams the same varia
 				'suffixDomId' => $suffixDomId,
 			])?>);
 
-			BX.Tasks.CheckListInstance = new BX.Tasks.CheckList(data);
+			var checklistInstance = new BX.Tasks.CheckList(data);
+			BX.Tasks.CheckListInstance = checklistInstance;
 		});
 	</script>
 

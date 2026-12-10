@@ -3,6 +3,7 @@ $MESS["BPBDC_DESCR_DESCR"] = 'Проверяет, можно ли отправи
 $MESS["BPBDC_DESCR_NAME"] = 'Подготовка контекста отчёта из BI Конструктора';
 
 $MESS["BPBDC_DESCR_RESULT_FILE"] = "BI отчёт";
+$MESS['BPBDC_DESCR_RESULT_PERIOD_TEXT'] = 'Период сводки';
 $MESS['BPBDC_DESCR_RESULT_PINNED_CONTEXT'] = 'Данные отчёта для сводки';
 $MESS['BPBDC_DESCR_RESULT_READY'] = 'Получатель готов';
 $MESS['BPBDC_DESCR_RESULT_REASON'] = 'Причина отказа';

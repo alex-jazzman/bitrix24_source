@@ -1,14 +1,15 @@
-import { Runtime, Text, Type, ajax, Event } from 'main.core';
+import { Runtime, Text, Type, ajax, Event, Loc } from 'main.core';
 import { FeaturePromotersRegistry } from 'ui.info-helper';
 import { Uploader } from 'ui.uploader.core';
 
 import { DocumentService } from '../const';
 import { userFieldSettings } from '../user-field-settings';
 import { loadDiskFileDialog } from './load-disk-file-dialog';
-import CloudLoadController from './cloud-load-controller';
-import CloudUploadController from './cloud-upload-controller';
+import { openDiskFileDialog } from './open-disk-file-dialog';
+import { addCloudFiles } from './cloud-import';
 
 const loadingDialogs: Set<string> = new Set();
+let notificationExtensionPromise: ?Promise = null;
 
 export const openCloudFileDialog = (options): void => {
 	if (!userFieldSettings.canUseImportService())
@@ -26,6 +27,13 @@ export const openCloudFileDialog = (options): void => {
 	const onClose: ?Function = Type.isFunction(options.onClose) ? options.onClose : null;
 	const uploader: ?Uploader = options.uploader instanceof Uploader ? options.uploader : null;
 
+	if (serviceId !== DocumentService.Google && userFieldSettings.isPickerCloudSourcesEnabled())
+	{
+		openDiskFileDialog({ ...options, cloudServiceId: serviceId });
+
+		return;
+	}
+
 	if (loadingDialogs.has(dialogId))
 	{
 		return;
@@ -42,27 +50,17 @@ export const openCloudFileDialog = (options): void => {
 
 		BX.DiskFileDialog.obCallback[dialogId] = {
 			saveButton: (tab, path, selectedItems): void => {
-				Runtime.loadExtension('disk.legacy.external-loader').then((): void => {
-					Object.values(selectedItems).forEach((item) => {
-						if (item.type === 'file' && uploader !== null)
-						{
-							uploader.addFile({
-								id: item.id,
-								serverFileId: item.id,
-								name: item.name,
-								size: Text.toNumber(item.sizeInt),
-								loadController: new CloudLoadController(
-									uploader.getServer(),
-									{ fileId: item.id, serviceId: item.provider },
-								),
-								uploadController: new CloudUploadController(
-									uploader.getServer(),
-									{ fileId: item.id, serviceId: item.provider },
-								),
-							});
-						}
-					});
+				const files = Object.values(selectedItems)
+					.filter((item): boolean => item.type === 'file')
+					.map((item): Object => ({
+						serviceId: item.provider,
+						id: item.id,
+						name: item.name,
+						size: Text.toNumber(item.sizeInt),
+					}))
+				;
 
+				addCloudFiles(uploader, files).then((): void => {
 					if (onSelect !== null)
 					{
 						onSelect(tab, path, selectedItems);
@@ -85,22 +83,11 @@ export const openCloudFileDialog = (options): void => {
 				dataType: 'json',
 				onsuccess(data)
 				{
-					if (data.authUrl)
-					{
-						openAuthPopup(data.authUrl, options);
-
-						return;
-					}
-
-					initGooglePicker(data, dialogId).then((picker) => {
-						picker.loadAndShowPicker();
-					}).catch((error) => {
-						console.error(error);
-					});
+					handleGoogleAppDataResponse(data, options, dialogId);
 				},
-				onfailure(data)
+				onfailure()
 				{
-					BX.DiskFileDialog.sendRequest = false;
+					handleGoogleAppDataFailure();
 				},
 			});
 
@@ -111,6 +98,45 @@ export const openCloudFileDialog = (options): void => {
 		{
 			BX.DiskFileDialog.openDialog(dialogId);
 		}
+	});
+};
+
+export const handleGoogleAppDataResponse = (data: Object, options: Object, dialogId: string): Promise<void> => {
+	if (Type.isPlainObject(data) && Type.isStringFilled(data.authUrl))
+	{
+		openAuthPopup(data.authUrl, options);
+
+		return Promise.resolve();
+	}
+
+	if (Type.isPlainObject(data) && data.status === 'success')
+	{
+		return initGooglePicker(data, dialogId).then((picker) => {
+			picker.loadAndShowPicker();
+		}).catch((error) => {
+			console.error(error);
+		});
+	}
+
+	return handleGoogleAppDataFailure();
+};
+
+export const handleGoogleAppDataFailure = (): Promise<void> => {
+	BX.DiskFileDialog.sendRequest = false;
+
+	if (notificationExtensionPromise === null)
+	{
+		notificationExtensionPromise = Runtime.loadExtension('ui.notification').catch((error) => {
+			notificationExtensionPromise = null;
+			throw error;
+		});
+	}
+
+	return notificationExtensionPromise.then(({ Center }) => {
+		Center.notify({
+			content: Loc.getMessage('DISK_UF_WIDGET_GOOGLE_PICKER_LOAD_ERROR'),
+			autoHideDelay: 8000,
+		});
 	});
 };
 

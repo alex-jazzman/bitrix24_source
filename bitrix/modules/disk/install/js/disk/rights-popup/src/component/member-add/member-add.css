@@ -1,0 +1,17 @@
+/* the row heads the card the way the adding row of disk.sharing-access-popup does */
+.disk-rights-popup-add {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-md);
+	padding: var(--ui-space-inset-md2);
+}
+
+.disk-rights-popup-add__description {
+	flex: 1 1 auto;
+	min-width: 0;
+	color: var(--ui-color-base-2);
+}
+
+.disk-rights-popup-add__actions {
+	flex: none;
+}

@@ -3,6 +3,7 @@
  */
 jn.define('im/messenger/lib/element/recent/item/chat', (require, exports, module) => {
 	const { Type } = require('type');
+	const { Theme } = require('im/lib/theme');
 	const { Loc } = require('im/messenger/loc');
 
 	const { RecentItem } = require('im/messenger/lib/element/recent/item/base');
@@ -21,6 +22,81 @@ jn.define('im/messenger/lib/element/recent/item/chat', (require, exports, module
 		constructor(modelItem = {}, options = {})
 		{
 			super(modelItem, options);
+		}
+
+		/**
+		 * @param {RecentModelState} modelItem
+		 * @param {object} options
+		 * @return RecentItem
+		 */
+		initParams(modelItem, options)
+		{
+			super.initParams(modelItem, options);
+
+			this.params.model = {
+				...this.params.model,
+				threadsCounter: this.resolveThreadsCounter(),
+			};
+
+			return this;
+		}
+
+		/**
+		 * A thread keeps no row of its own in the recent list, so its unread belongs to the row of the
+		 * parent chat and is aggregated by parentChatId (CONTRACT-UNREAD-01). Channels aggregate the
+		 * counters of their comments in ChannelItem, and hostsThreads leaves them out of this one.
+		 * @return {number}
+		 */
+		resolveThreadsCounter()
+		{
+			if (this.getDialogHelper()?.hostsThreads !== true)
+			{
+				return 0;
+			}
+
+			const store = serviceLocator.get('core').getStore();
+
+			return store.getters['counterModel/getNumberChildCounters'](this.getDialogItem()?.chatId);
+		}
+
+		/**
+		 * @return {number}
+		 */
+		getThreadsCounter()
+		{
+			return this.params.model.threadsCounter ?? 0;
+		}
+
+		createMessageCount()
+		{
+			const threadsCounter = this.getThreadsCounter();
+			if (threadsCounter === 0)
+			{
+				return super.createMessageCount();
+			}
+
+			const totalCounter = this.getCounter() + threadsCounter;
+			this.messageCount = (totalCounter === 1 && this.hasMention()) ? 0 : totalCounter;
+
+			return this;
+		}
+
+		createCounterStyle()
+		{
+			super.createCounterStyle();
+
+			const hasThreadsUnreadOnly = this.getCounter() === 0 && this.getThreadsCounter() > 0;
+			if (hasThreadsUnreadOnly && !this.isMute)
+			{
+				this.styles.counter.backgroundColor = Theme.colors.accentMainSuccess;
+			}
+
+			return this;
+		}
+
+		getReadActionChildrenCounter()
+		{
+			return this.getThreadsCounter();
 		}
 
 		createSubtitle()

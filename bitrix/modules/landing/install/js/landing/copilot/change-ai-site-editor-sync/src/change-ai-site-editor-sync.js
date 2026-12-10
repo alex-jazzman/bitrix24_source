@@ -7,19 +7,13 @@ import {
 	GenerationObserver
 } from 'landing.copilot.generation-observer';
 import {isTailwindRuntimeEnabled} from './tailwind-runtime-capability';
+import { reloadCurrentWindow } from './reload-current-window';
+
+export { ChangeMarkupSiteEditorSync } from './change-markup-site-editor-sync';
 
 const TAILWIND_PENDING_ATTRIBUTE = 'data-change-ai-tailwind-pending';
 const TAILWIND_PENDING_VISIBILITY_ATTRIBUTE = 'data-change-ai-tailwind-pending-visibility';
 const TAILWIND_PENDING_STYLE_ID = 'change-ai-tailwind-pending-style';
-const reloadCurrentWindow = () => {
-	if (TailwindRuntimeSync && typeof TailwindRuntimeSync.reloadWindow === 'function') {
-		TailwindRuntimeSync.reloadWindow(window);
-
-		return;
-	}
-
-	window?.location?.reload?.();
-};
 let reloadEditorWindowHandler = reloadCurrentWindow;
 
 export class ChangeAiSiteEditorSync {

@@ -2,6 +2,9 @@
 (function (exports, main_core, main_core_events, ui_buttons, mail_avatar, mail_migrationState, mail_messagegrid, mail_directorymenu, ui_a11y, mail_favoritesFilterState) {
 	'use strict';
 
+	function getCountersContextKey(name, selectedDirectory, activeSection) {
+		return `${name}:${selectedDirectory ?? ''}:${activeSection ?? ''}`;
+	}
 	class Counters {
 		cachedCounters = [];
 		counters = [];
@@ -71,6 +74,9 @@
 		getName() {
 			return this.#name;
 		}
+		getContextKey() {
+			return getCountersContextKey(this.getName(), this.selectedDirectory, this.activeSection);
+		}
 		setHiddenCountersForTotalCounter(counterNames) {
 			for (let counter of counterNames) {
 				this.hiddenCountersForTotalCounter[counter] = 'disabled';
@@ -102,7 +108,7 @@
 			this.counters[name] = Number(count);
 			return this.counters[name];
 		}
-		addCounters(counters) {
+		addCounters(counters, options = {}) {
 			this.cacheCounters();
 			let resultCounters = {};
 			for (let i = 0; i < counters.length; i++) {
@@ -116,12 +122,12 @@
 					resultCounters[path] = counter['count'];
 				}
 			}
-			this.sendCounterUpdateEvent(resultCounters);
+			this.sendCounterUpdateEvent(resultCounters, options);
 		}
 
 		/*Set counters as when adding. Old counters with different names are retained*/
-		setCounters(counters) {
-			this.addCounters(counters);
+		setCounters(counters, options = {}) {
+			this.addCounters(counters, options);
 		}
 		isExists(name) {
 			return this.counters[name] !== undefined;
@@ -194,7 +200,7 @@
 			}
 			this.sendCounterUpdateEvent(resultCounters);
 		}
-		sendCounterUpdateEvent(counters) {
+		sendCounterUpdateEvent(counters, options = {}) {
 			if (counters === undefined) {
 				counters = this.counters;
 			}
@@ -210,7 +216,9 @@
 					total: this.getTotalCounter(),
 					// read here rather than at the call, so every update carries the current section state
 					sections: this.sectionCounters,
-					activeSection: this.activeSection
+					activeSection: this.activeSection,
+					source: options.source,
+					contextKey: this.getContextKey()
 				}
 			});
 			main_core_events.EventEmitter.emit('BX.Mail.Home:updatingCounters', event);
@@ -473,8 +481,115 @@
 		}
 	}
 
+	function requestCountersSnapshot({
+		request,
+		isCurrent,
+		apply
+	}) {
+		return Promise.resolve(request()).then(response => {
+			if (isCurrent()) {
+				apply(response.data || {});
+			}
+		});
+	}
+
+	function destroyOwnedMailer(owner) {
+		const mailer = owner.mailer;
+		if (!mailer) {
+			return;
+		}
+		owner.mailer = null;
+		mailer.destroy();
+	}
+
+	function createPullRefreshBuffer() {
+		return {
+			mailboxes: new Map(),
+			counters: false,
+			grid: false,
+			readyCounters: null
+		};
+	}
+	function bufferPullRefresh(buffer, command, params, isMailboxAvailable) {
+		const state = buffer;
+		if (command === 'counters_updated') {
+			state.counters = true;
+			return;
+		}
+		const mailboxId = Number(params.mailboxId);
+		if (!isMailboxAvailable(mailboxId)) {
+			return;
+		}
+		const directories = state.mailboxes.get(mailboxId) || new Set();
+		if (main_core.Type.isString(params.dir)) {
+			directories.add(params.dir);
+		}
+		state.mailboxes.set(mailboxId, directories);
+		state.counters = true;
+	}
+	function bufferSyncUiRefresh(buffer, mailboxId, isMailboxAvailable) {
+		const state = buffer;
+		if (!isMailboxAvailable(mailboxId)) {
+			return false;
+		}
+		state.counters = true;
+		state.grid = true;
+		return true;
+	}
+	function applyReadyCounters(buffer, canApply, apply) {
+		const state = buffer;
+		if (state.readyCounters === null || !canApply()) {
+			return false;
+		}
+		try {
+			apply(state.readyCounters);
+			state.readyCounters = null;
+			return true;
+		} catch {
+			return false;
+		}
+	}
+	function shouldSchedulePullRefreshFallback(buffer, pendingSince) {
+		return pendingSince !== null && (buffer.mailboxes.size > 0 || buffer.counters || buffer.grid || buffer.readyCounters !== null);
+	}
+	function getPullRefreshScope({
+		scheduled,
+		allMail,
+		favorites,
+		filtered
+	}) {
+		if (scheduled) {
+			return 'scheduled';
+		}
+		return allMail || favorites || filtered ? 'aggregate' : 'physical';
+	}
+	function getPullRefreshContextKey(mailboxIds, folder, scope) {
+		return `${[...mailboxIds].join(',')}:${folder}:${scope}`;
+	}
+	function hasPullRefreshListInvalidation(buffer) {
+		return buffer.grid || buffer.mailboxes.size > 0;
+	}
+	function markPullRefreshContextChanged(buffer, hasInFlightListInvalidation) {
+		const state = buffer;
+		state.counters = true;
+		state.grid ||= hasPullRefreshListInvalidation(state) || hasInFlightListInvalidation;
+	}
+	function shouldReloadPullRefreshGrid(buffer, context) {
+		if (buffer.grid) {
+			return true;
+		}
+		if (context.scope === 'scheduled') {
+			return false;
+		}
+		if (context.scope === 'aggregate') {
+			return buffer.mailboxes.size > 0;
+		}
+		return [...buffer.mailboxes.values()].some(directories => directories.has(context.folder));
+	}
+
 	const DRAFTS_SECTION = 'drafts';
 	const FAVORITES_COUNTERS_REFRESH_DELAY = 300;
+	const PULL_REFRESH_WINDOW = 5000;
 	const LABEL_SCOPE_ALL_MAILBOXES = 0;
 	const LABELS_SLIDER_URL = '/mail/labels';
 	const LABEL_ITEM_ID_PREFIX = 'mail-label-';
@@ -549,6 +664,7 @@
 			// draws its item as server markup and hands nothing
 			this.directoryMenu = options.directoryMenu || null;
 			this.mailboxId = options.mailboxId;
+			this.mailer = options.mailer ?? null;
 			this.canMarkSpam = options.canMarkSpam;
 			this.canDelete = options.canDelete;
 			this.mailboxCanDelete = options.mailboxCanDelete ?? {};
@@ -567,6 +683,17 @@
 			this.migrationActionPreviousState = new WeakMap();
 			this.modifiedDraftSliders = new Set();
 			this.closedDraftSliders = new Map();
+			this.pullRefreshCoordinator = null;
+			this.pullRefreshBuffer = this.createPullRefreshBuffer();
+			this.pullRefreshFallbackTimer = null;
+			this.pullRefreshFallbackBusy = false;
+			this.pullRefreshFallbackInFlightListInvalidation = false;
+			this.pullRefreshPendingSince = null;
+			this.pullRefreshCycleStartedAt = null;
+			this.pullRefreshRevision = 0;
+			this.pullRefreshContextKey = '';
+			this.pullRefreshDisposed = false;
+			this.pendingCountersUntil = 0;
 			this.userInterfaceManager = new BX.Mail.Client.Message.List.UserInterfaceManager(options);
 			this.userInterfaceManager.resetGridSelection = this.resetGridSelection.bind(this);
 			this.userInterfaceManager.isSelectedRowsHaveClass = this.isSelectedRowsHaveClass.bind(this);
@@ -971,7 +1098,7 @@
 			const scheduledGrid = this.getScheduledGridInstance();
 			if (scheduledGrid && this.scheduledPath) {
 				scheduledGrid.baseUrl = this.scheduledPath;
-				scheduledGrid.reloadTable('POST', {}, () => this.updateCountersFromBackend(), this.scheduledPath);
+				scheduledGrid.reloadTable('POST', {}, () => this.refreshCountersWithoutWaiting(), this.scheduledPath);
 			}
 			if (updateHistory) {
 				window.history.pushState({
@@ -1329,7 +1456,7 @@
 					// the number of the section comes back with its rows; a section standing hidden behind another
 					// list has no rows to reread, so there the number is asked for on its own
 					if (scheduledId <= 0 || !this.rereadScheduledRows([scheduledId])) {
-						this.updateCountersFromBackend();
+						this.refreshCountersWithoutWaiting();
 					}
 
 					// the letter is not lost by calling off its send, it goes back to the drafts: the rows of the
@@ -1342,7 +1469,7 @@
 				// of its own: the rows behind the slider were drawn before the letter was put on the schedule
 				if (event.getEventId() === SCHEDULED_SAVED_MESSAGE) {
 					if (!this.reloadScheduledGrid()) {
-						this.updateCountersFromBackend();
+						this.refreshCountersWithoutWaiting();
 					}
 					return;
 				}
@@ -1403,7 +1530,7 @@
 			// the star of any grid changes what the favorites section holds, and the number of it
 			// always comes from the server - the screen just asks for it again. A series of stars
 			// asks once: the counters request is the heaviest one of the screen
-			main_core_events.EventEmitter.subscribe('BX.Mail.Favorites:onChange', main_core.Runtime.debounce(() => this.updateCountersFromBackend(), FAVORITES_COUNTERS_REFRESH_DELAY));
+			main_core_events.EventEmitter.subscribe('BX.Mail.Favorites:onChange', main_core.Runtime.debounce(() => this.refreshCountersWithoutWaiting(), FAVORITES_COUNTERS_REFRESH_DELAY));
 			main_core_events.EventEmitter.subscribe('BX.Mail.Home:updatingCounters', event => {
 				if (event['data']['name'] !== 'mailboxCounters') {
 					const counters = event['data']['counters'];
@@ -1815,7 +1942,7 @@
 			}
 			const focusedBeforeReload = document.activeElement;
 			this.getScheduledGridInstance()?.reloadTable('POST', {}, () => {
-				this.updateCountersFromBackend();
+				this.refreshCountersWithoutWaiting();
 				this.restoreScheduledFocus(messageId, focusedBeforeReload);
 			}, this.scheduledPath);
 			return true;
@@ -2291,6 +2418,8 @@
 			this.labelsEventTargets.forEach(target => target.addCustomEvent('SidePanel.Slider:onCloseComplete', this.labelsSliderCloseHandler));
 		}
 		destroy() {
+			this.destroyPullRefresh();
+			destroyOwnedMailer(this);
 			this.destroyMigrationStates();
 			if (this.undoSendRefreshTimer !== null) {
 				clearTimeout(this.undoSendRefreshTimer);
@@ -2719,9 +2848,11 @@
 		}
 		suppressNextCountersPull() {
 			this.pendingCountersAction = true;
+			this.pendingCountersUntil = Date.now() + PULL_REFRESH_WINDOW;
 			clearTimeout(this.pendingCountersTimeout);
 			this.pendingCountersTimeout = setTimeout(() => {
 				this.pendingCountersAction = false;
+				this.pendingCountersUntil = 0;
 			}, 5000);
 		}
 		onSpamClick(id) {
@@ -2881,43 +3012,396 @@
 				content: text ? text : main_core.Loc.getMessage('MAIL_MESSAGE_LIST_NOTIFY_SUCCESS')
 			});
 		}
-		updateCountersFromBackend() {
-			const selector = BX.Mail.Home.MailboxSelector;
-			const isAllMailMode = !!(selector && selector.isAllMailMode);
-			BX.ajax.runComponentAction('bitrix:mail.client.message.list', 'getMailCounters', {
-				mode: 'class',
-				data: isAllMailMode ? {} : {
-					mailboxId: this.mailboxId
-				}
-			}).then(function (response) {
-				const result = response.data || {};
-				const total = Number(result.total || 0);
-				this.setScheduledSectionCount(Number(result.scheduled || 0));
-				if (selector) {
-					selector.updateAllMailBadge(total);
-					if (result.mailboxes) {
-						selector.updatePerMailboxBadges(result.mailboxes);
+		initializePullRefresh({
+			mailboxId,
+			allMailboxIds,
+			allMailMode
+		}) {
+			if (this.isDraftMode || this.pullRefreshHandler) {
+				return;
+			}
+			this.pullRefreshMailboxId = Number(mailboxId);
+			this.pullRefreshMailboxIds = new Set((allMailMode ? allMailboxIds : [mailboxId]).map(id => Number(id)).filter(id => Number.isInteger(id) && id > 0));
+			this.pullRefreshAllMailMode = allMailMode === true;
+			this.pullRefreshContextKey = this.getPullRefreshContextKey();
+			this.pullRefreshHandler = event => {
+				const [command, params = {}] = event.getCompatData();
+				this.handlePullRefreshEvent(command, params);
+			};
+			this.pullRefreshVisibilityHandler = () => this.handlePullRefreshVisibilityChange();
+			this.pullRefreshContextHandler = () => this.handlePullRefreshContextChange();
+			main_core_events.EventEmitter.subscribe('onPullEvent-mail', this.pullRefreshHandler);
+			main_core.Event.bind(document, 'visibilitychange', this.pullRefreshVisibilityHandler);
+			main_core.Event.bind(window, 'popstate', this.pullRefreshContextHandler);
+			main_core_events.EventEmitter.subscribe('BX.Main.Filter:apply', this.pullRefreshContextHandler);
+			main_core.Runtime.loadExtension('mail.client.pull-refresh').then(exports => this.activatePullRefreshCoordinator(exports)).catch(() => this.activatePullRefreshFallback());
+		}
+		activatePullRefreshCoordinator(exports) {
+			if (this.pullRefreshDisposed) {
+				return;
+			}
+			const Coordinator = exports?.PullRefreshCoordinator;
+			if (!main_core.Type.isFunction(Coordinator)) {
+				this.activatePullRefreshFallback();
+				return;
+			}
+			try {
+				this.pullRefreshCoordinator = new Coordinator({
+					isVisible: () => !document.hidden,
+					getContext: () => this.getPullRefreshContext(),
+					syncCountersMailbox: id => Promise.resolve(BX.ajax.runComponentAction('bitrix:mail.client.message.list', 'syncMailCounters', {
+						mode: 'class',
+						data: {
+							mailboxId: id
+						}
+					})).then(() => {}),
+					refreshCounters: revision => this.updateCountersFromBackend({
+						source: 'background',
+						revision,
+						contextKey: this.getCountersContextKey()
+					}),
+					reloadGrid: () => BX.Mail.Home.Grid.reloadTable(),
+					getSuppressedUntil: () => this.pendingCountersUntil
+				});
+				this.replayPullRefreshBuffer();
+			} catch {
+				this.activatePullRefreshFallback();
+			}
+		}
+		activatePullRefreshFallback() {
+			if (this.pullRefreshDisposed) {
+				return;
+			}
+			this.pullRefreshCoordinator = {
+				enqueue: (command, params) => {
+					this.bufferPullRefresh(command, params);
+					this.markPullRefreshFallbackPending();
+				},
+				invalidateSyncUi: mailboxId => {
+					this.bufferPullRefreshSyncUi(mailboxId);
+					this.markPullRefreshFallbackPending();
+				},
+				onVisibilityChange: () => this.schedulePullRefreshFallback(),
+				contextChanged: () => {
+					markPullRefreshContextChanged(this.pullRefreshBuffer, this.pullRefreshFallbackInFlightListInvalidation);
+					this.markPullRefreshFallbackPending();
+				},
+				destroy: () => this.clearPullRefreshFallbackTimer()
+			};
+			this.replayPullRefreshBuffer();
+		}
+		handlePullRefreshEvent(command, params) {
+			if (this.pullRefreshDisposed || !this.isPullRefreshMailboxAvailable(params.mailboxId)) {
+				return;
+			}
+			if (command === 'counters_is_synchronized') {
+				if (!this.pullRefreshAllMailMode) {
+					if (document.hidden) {
+						this.pullRefreshBuffer.readyCounters = params.dirs || {};
+					} else {
+						BX.Mail.Home.Counters.setCounters(params.dirs || {}, {
+							source: 'background',
+							contextKey: this.getCountersContextKey()
+						});
 					}
 				}
+				return;
+			}
+			if (!['new_message_is_synchronized', 'recovered_message_is_synchronized', 'counters_updated'].includes(command)) {
+				return;
+			}
+			this.syncPullRefreshContext();
+			if (this.pullRefreshCoordinator) {
+				this.pullRefreshCoordinator.enqueue(command, params);
+			} else {
+				this.bufferPullRefresh(command, params);
+			}
+		}
+		requestSyncUiRefresh(mailboxId) {
+			const targetMailboxId = Number(mailboxId || this.pullRefreshMailboxId);
+			if (this.pullRefreshDisposed || !this.isPullRefreshMailboxAvailable(targetMailboxId)) {
+				return false;
+			}
+			this.syncPullRefreshContext();
+			if (this.pullRefreshCoordinator) {
+				this.pullRefreshCoordinator.invalidateSyncUi(targetMailboxId);
+			} else {
+				this.bufferPullRefreshSyncUi(targetMailboxId);
+			}
+			return true;
+		}
+		handlePullRefreshVisibilityChange() {
+			if (!document.hidden) {
+				this.replayPullRefreshBuffer();
+			}
+			this.pullRefreshCoordinator?.onVisibilityChange();
+		}
+		handlePullRefreshContextChange() {
+			if (this.pullRefreshDisposed) {
+				return;
+			}
+			const contextKey = this.getPullRefreshContextKey();
+			if (contextKey === this.pullRefreshContextKey) {
+				return;
+			}
+			this.pullRefreshContextKey = contextKey;
+			this.pullRefreshRevision++;
+			this.pullRefreshCoordinator?.contextChanged();
+		}
+		syncPullRefreshContext() {
+			this.handlePullRefreshContextChange();
+		}
+		getPullRefreshContext() {
+			return {
+				revision: this.pullRefreshRevision,
+				mailboxIds: [...this.pullRefreshMailboxIds],
+				folder: this.getCurrentFolder(),
+				scope: this.getPullRefreshScope()
+			};
+		}
+		getPullRefreshContextKey() {
+			return getPullRefreshContextKey(this.pullRefreshMailboxIds, this.getCurrentFolder(), this.getPullRefreshScope());
+		}
+		getCountersContextKey() {
+			return BX.Mail.Home.Counters?.getContextKey?.() ?? this.getPullRefreshContextKey();
+		}
+		getPullRefreshScope() {
+			return getPullRefreshScope({
+				scheduled: this.isScheduledMode,
+				allMail: this.pullRefreshAllMailMode,
+				favorites: this.favoritesSectionActive,
+				filtered: this.hasActivePullRefreshFilter()
+			});
+		}
+		hasActivePullRefreshFilter() {
+			const filter = BX.Main.filterManager.getById(this.filterId);
+			const values = filter?.getFilterFieldsValues?.() || {};
+			return Object.entries(values).some(([name, value]) => {
+				if (name === 'DIR') {
+					return false;
+				}
+				return main_core.Type.isArray(value) ? value.length > 0 : value !== '' && value !== null && value !== undefined && value !== false && value !== 0;
+			});
+		}
+		isPullRefreshMailboxAvailable(mailboxId) {
+			return this.pullRefreshMailboxIds?.has(Number(mailboxId)) === true;
+		}
+		createPullRefreshBuffer() {
+			return createPullRefreshBuffer();
+		}
+		bufferPullRefresh(command, params) {
+			bufferPullRefresh(this.pullRefreshBuffer, command, params, mailboxId => this.isPullRefreshMailboxAvailable(mailboxId));
+		}
+		bufferPullRefreshSyncUi(mailboxId) {
+			bufferSyncUiRefresh(this.pullRefreshBuffer, mailboxId, id => this.isPullRefreshMailboxAvailable(id));
+		}
+		replayPullRefreshBuffer() {
+			if (!this.pullRefreshCoordinator || document.hidden) {
+				return;
+			}
+			const buffer = this.pullRefreshBuffer;
+			this.pullRefreshBuffer = this.createPullRefreshBuffer();
+			const readyCountersApplied = applyReadyCounters(buffer, () => !this.pullRefreshDisposed && !document.hidden, counters => BX.Mail.Home.Counters.setCounters(counters, {
+				source: 'background',
+				contextKey: this.getCountersContextKey()
+			}));
+			if (!readyCountersApplied && buffer.readyCounters !== null) {
+				this.pullRefreshBuffer.readyCounters = buffer.readyCounters;
+			}
+			buffer.mailboxes.forEach((directories, mailboxId) => {
+				if (directories.size === 0) {
+					this.pullRefreshCoordinator.enqueue('new_message_is_synchronized', {
+						mailboxId
+					});
+				} else {
+					directories.forEach(dir => {
+						this.pullRefreshCoordinator.enqueue('new_message_is_synchronized', {
+							mailboxId,
+							dir
+						});
+					});
+				}
+			});
+			if (buffer.counters && buffer.mailboxes.size === 0 && !buffer.grid) {
+				this.pullRefreshCoordinator.enqueue('counters_updated', {
+					mailboxId: this.pullRefreshMailboxId
+				});
+			}
+			if (buffer.grid) {
+				this.pullRefreshCoordinator.invalidateSyncUi(this.pullRefreshMailboxId);
+			}
+		}
+		markPullRefreshFallbackPending() {
+			this.pullRefreshPendingSince ??= Date.now();
+			this.schedulePullRefreshFallback();
+		}
+		schedulePullRefreshFallback() {
+			if (this.pullRefreshDisposed || document.hidden || this.pullRefreshFallbackBusy || this.pullRefreshFallbackTimer !== null || !this.hasPullRefreshBuffer()) {
+				return;
+			}
+			this.pullRefreshPendingSince ??= Date.now();
+			const runAt = Math.max(this.pullRefreshPendingSince + PULL_REFRESH_WINDOW, (this.pullRefreshCycleStartedAt ?? -PULL_REFRESH_WINDOW) + PULL_REFRESH_WINDOW, this.pendingCountersUntil);
+			const delay = Math.max(0, runAt - Date.now());
+			this.pullRefreshFallbackTimer = setTimeout(() => {
+				this.pullRefreshFallbackTimer = null;
+				void this.flushPullRefreshFallback();
+			}, delay);
+		}
+		applyBufferedPullRefreshReadyCounters(buffer) {
+			const applied = applyReadyCounters(buffer, () => !this.pullRefreshDisposed && !document.hidden, counters => BX.Mail.Home.Counters.setCounters(counters, {
+				source: 'background',
+				contextKey: this.getCountersContextKey()
+			}));
+			if (!applied && buffer.readyCounters !== null) {
+				this.pullRefreshBuffer.readyCounters = buffer.readyCounters;
+			}
+		}
+		async syncPullRefreshFallbackMailboxes(buffer) {
+			const mailboxIds = [...buffer.mailboxes.keys()];
+			const results = await Promise.allSettled(mailboxIds.map(mailboxId => {
+				return BX.ajax.runComponentAction('bitrix:mail.client.message.list', 'syncMailCounters', {
+					mode: 'class',
+					data: {
+						mailboxId
+					}
+				});
+			}));
+			results.forEach((result, index) => {
+				if (result.status === 'rejected') {
+					const mailboxId = mailboxIds[index];
+					this.pullRefreshBuffer.mailboxes.set(mailboxId, buffer.mailboxes.get(mailboxId));
+				}
+			});
+		}
+		async refreshPullRefreshFallbackCounters(buffer) {
+			if (this.pullRefreshDisposed || document.hidden || !buffer.counters) {
+				if (buffer.counters) {
+					this.pullRefreshBuffer.counters = true;
+				}
+				return false;
+			}
+			try {
+				await this.updateCountersFromBackend({
+					source: 'background',
+					revision: this.pullRefreshRevision,
+					contextKey: this.getCountersContextKey()
+				});
+				if (!document.hidden) {
+					return true;
+				}
+			} catch {
+				// The failed snapshot stays pending until a new event or visibility return.
+			}
+			this.pullRefreshBuffer.counters = true;
+			return false;
+		}
+		async flushPullRefreshFallback() {
+			if (this.pullRefreshDisposed || document.hidden || this.pullRefreshFallbackBusy) {
+				return;
+			}
+			const buffer = this.pullRefreshBuffer;
+			this.pullRefreshBuffer = this.createPullRefreshBuffer();
+			this.pullRefreshPendingSince = null;
+			this.pullRefreshCycleStartedAt = Date.now();
+			this.pullRefreshFallbackBusy = true;
+			this.pullRefreshFallbackInFlightListInvalidation = hasPullRefreshListInvalidation(buffer);
+			this.applyBufferedPullRefreshReadyCounters(buffer);
+			await this.syncPullRefreshFallbackMailboxes(buffer);
+			const countersUpdated = await this.refreshPullRefreshFallbackCounters(buffer);
+			this.pullRefreshFallbackBusy = false;
+			this.pullRefreshFallbackInFlightListInvalidation = false;
+			if (!this.pullRefreshDisposed && !document.hidden && countersUpdated && this.shouldReloadPullRefreshGrid(buffer)) {
+				try {
+					BX.Mail.Home.Grid.reloadTable();
+				} catch {
+					this.pullRefreshBuffer.grid = true;
+				}
+			} else if (this.shouldReloadPullRefreshGrid(buffer)) {
+				this.pullRefreshBuffer.grid = true;
+			}
+			if (shouldSchedulePullRefreshFallback(this.pullRefreshBuffer, this.pullRefreshPendingSince)) {
+				this.schedulePullRefreshFallback();
+			}
+		}
+		shouldReloadPullRefreshGrid(buffer) {
+			return shouldReloadPullRefreshGrid(buffer, this.getPullRefreshContext());
+		}
+		hasPullRefreshBuffer() {
+			return this.pullRefreshBuffer.mailboxes.size > 0 || this.pullRefreshBuffer.counters || this.pullRefreshBuffer.grid || this.pullRefreshBuffer.readyCounters !== null;
+		}
+		clearPullRefreshFallbackTimer() {
+			if (this.pullRefreshFallbackTimer !== null) {
+				clearTimeout(this.pullRefreshFallbackTimer);
+				this.pullRefreshFallbackTimer = null;
+			}
+		}
+		destroyPullRefresh() {
+			if (this.pullRefreshDisposed) {
+				return;
+			}
+			this.pullRefreshDisposed = true;
+			this.pullRefreshCoordinator?.destroy();
+			this.clearPullRefreshFallbackTimer();
+			if (this.pullRefreshHandler) {
+				main_core_events.EventEmitter.unsubscribe('onPullEvent-mail', this.pullRefreshHandler);
+				this.pullRefreshHandler = null;
+			}
+			if (this.pullRefreshVisibilityHandler) {
+				main_core.Event.unbind(document, 'visibilitychange', this.pullRefreshVisibilityHandler);
+				this.pullRefreshVisibilityHandler = null;
+			}
+			if (this.pullRefreshContextHandler) {
+				main_core.Event.unbind(window, 'popstate', this.pullRefreshContextHandler);
+				main_core_events.EventEmitter.unsubscribe('BX.Main.Filter:apply', this.pullRefreshContextHandler);
+				this.pullRefreshContextHandler = null;
+			}
+			if (BX.Mail.Home.MessageList === this) {
+				BX.Mail.Home.MessageList = null;
+			}
+		}
+		refreshCountersWithoutWaiting(options = {}) {
+			void this.updateCountersFromBackend(options).catch(() => {});
+		}
+		updateCountersFromBackend(options = {}) {
+			const selector = BX.Mail.Home.MailboxSelector;
+			const isAllMailMode = Boolean(selector && selector.isAllMailMode);
+			return requestCountersSnapshot({
+				request: () => BX.ajax.runComponentAction('bitrix:mail.client.message.list', 'getMailCounters', {
+					mode: 'class',
+					data: isAllMailMode ? {} : {
+						mailboxId: this.mailboxId
+					}
+				}),
+				isCurrent: () => !this.pullRefreshDisposed && (!Number.isInteger(options.revision) || options.revision === this.pullRefreshRevision),
+				apply: result => {
+					const total = Number(result.total || 0);
+					this.setScheduledSectionCount(Number(result.scheduled || 0));
+					if (selector) {
+						selector.updateAllMailBadge(total);
+						if (result.mailboxes) {
+							selector.updatePerMailboxBadges(result.mailboxes);
+						}
+					}
 
-				// the section number comes with every update, so entering the section shows it at once
-				this.publishFavoritesUnread(result.favoritesUnread);
-				if (isAllMailMode) {
-					BX.Mail.Home.Counters.setCounters([{
-						path: main_core.Loc.getMessage('MAIL_VIRTUAL_FOLDER_KEY'),
-						count: total
-					}]);
-					BX.Mail.Home.mailboxCounters.setCounters([{
-						path: 'unseenCountInAllMailboxes',
-						count: total
-					}]);
+					// the section number comes with every update, so entering the section shows it at once
+					this.publishFavoritesUnread(result.favoritesUnread);
+					if (isAllMailMode) {
+						BX.Mail.Home.Counters.setCounters([{
+							path: main_core.Loc.getMessage('MAIL_VIRTUAL_FOLDER_KEY'),
+							count: total
+						}], options);
+						BX.Mail.Home.mailboxCounters.setCounters([{
+							path: 'unseenCountInAllMailboxes',
+							count: total
+						}], options);
+					}
+					// the folders are counted by the page that carries the filter of the message list; the page of
+					// the section alone has none, and its folder counters are not this call's business
+					else if (!this.isScheduledMode && result.folders && this.getCurrentFolder() === '') {
+						BX.Mail.Home.Counters.setCounters(result.folders, options);
+					}
 				}
-				// the folders are counted by the page that carries the filter of the message list; the page of
-				// the section alone has none, and its folder counters are not this call's business
-				else if (!this.isScheduledMode && result.folders && this.getCurrentFolder() === '') {
-					BX.Mail.Home.Counters.setCounters(result.folders);
-				}
-			}.bind(this));
+			});
 		}
 
 		/**
@@ -2973,7 +3457,7 @@
 				if (options.onSuccess === false) {
 					return;
 				}
-				this.updateCountersFromBackend();
+				this.refreshCountersWithoutWaiting();
 				if (options.onSuccess && typeof options.onSuccess === "function") {
 					options.onSuccess.bind(this, selectedIds, options.successParams)();
 					return;
@@ -2984,7 +3468,7 @@
 			}.bind(this), function (response) {
 				BX.Mail.Home.Counters.restoreFromCache();
 				BX.Mail.Home.Grid.reloadTable();
-				this.updateCountersFromBackend();
+				this.refreshCountersWithoutWaiting();
 				options.onError && typeof options.onError === "function" ? options.onError().bind(this, response) : this.onErrorRequest(response);
 			}.bind(this));
 		}
@@ -3191,6 +3675,60 @@
 		}
 	}
 
+	const namespaceMailHome$1 = main_core.Reflection.namespace('BX.Mail.Home');
+	function requestUiRefresh(mailboxId) {
+		try {
+			if (main_core.Type.isFunction(window.BXMailMailbox?.requestUiRefresh)) {
+				window.BXMailMailbox.requestUiRefresh(mailboxId);
+				return;
+			}
+			if (namespaceMailHome$1.MessageList?.requestSyncUiRefresh(mailboxId)) {
+				return;
+			}
+			namespaceMailHome$1.Grid?.reloadTable();
+		} catch {
+			// UI refresh must not interrupt mailbox synchronization.
+		}
+	}
+
+	const MIGRATION_BLOCKED_ERROR_CODE = 'MAILBOX_MIGRATION_ACTION_BLOCKED';
+	function hasErrorCode(error, code) {
+		const errors = Array.isArray(error?.errors) ? error.errors : [error];
+		return errors.some(item => item?.code === code);
+	}
+	function changeFolderSortMode$1({
+		mailboxId,
+		mode,
+		getCurrentMode,
+		applyMode,
+		closeMenu,
+		request,
+		notify,
+		isMigrationActive,
+		unavailableMessage,
+		saveErrorMessage
+	}) {
+		const previousMode = getCurrentMode();
+		closeMenu();
+		if (mailboxId > 0 && isMigrationActive(mailboxId)) {
+			notify(unavailableMessage);
+			return Promise.resolve(false);
+		}
+		applyMode(mode);
+		return request('mail.mailboxsettings.saveFolderSortMode', {
+			data: {
+				mailboxId,
+				mode
+			}
+		}).then(() => true).catch(error => {
+			notify(hasErrorCode(error, MIGRATION_BLOCKED_ERROR_CODE) ? unavailableMessage : saveErrorMessage);
+			if (getCurrentMode() === mode) {
+				applyMode(previousMode);
+			}
+			return false;
+		});
+	}
+
 	const namespaceMailHome = main_core.Reflection.namespace('BX.Mail.Home');
 
 	/**
@@ -3215,11 +3753,6 @@
 	let syncButtonWrapper;
 	let sortButtonWrapper;
 	let currentFolderSortMode = 'default';
-	const MIGRATION_BLOCKED_ERROR_CODE = 'MAILBOX_MIGRATION_ACTION_BLOCKED';
-	function hasErrorCode(error, code) {
-		const errors = main_core.Type.isArray(error?.errors) ? error.errors : [error];
-		return errors.some(item => item?.code === code);
-	}
 	function changeFolderSortMode({
 		mailboxId,
 		mode,
@@ -3229,27 +3762,17 @@
 		request,
 		notify
 	}) {
-		const previousMode = getCurrentMode();
-		closeMenu();
-		if (mailboxId > 0 && mail_migrationState.getMigrationState(mailboxId).isActive()) {
-			notify(main_core.Loc.getMessage('MAIL_MIGRATION_ACTION_UNAVAILABLE'));
-			return Promise.resolve(false);
-		}
-		applyMode(mode);
-		return request('mail.mailboxsettings.saveFolderSortMode', {
-			data: {
-				mailboxId,
-				mode
-			}
-		}).then(() => true).catch(error => {
-			notify(main_core.Loc.getMessage(hasErrorCode(error, MIGRATION_BLOCKED_ERROR_CODE) ? 'MAIL_MIGRATION_ACTION_UNAVAILABLE' : 'MAIL_FOLDER_SORT_MODE_SAVE_ERROR'));
-
-			// A later switch to another mode superseded this request: keep the
-			// newer choice instead of rolling back to the stale mode.
-			if (getCurrentMode() === mode) {
-				applyMode(previousMode);
-			}
-			return false;
+		return changeFolderSortMode$1({
+			mailboxId,
+			mode,
+			getCurrentMode,
+			applyMode,
+			closeMenu,
+			request,
+			notify,
+			isMigrationActive: id => mail_migrationState.getMigrationState(id).isActive(),
+			unavailableMessage: main_core.Loc.getMessage('MAIL_MIGRATION_ACTION_UNAVAILABLE'),
+			saveErrorMessage: main_core.Loc.getMessage('MAIL_FOLDER_SORT_MODE_SAVE_ERROR')
 		});
 	}
 	let selectedIdsForRecovery = {};
@@ -3299,7 +3822,7 @@
 					namespaceMailHome.ProgressBar.show();
 					BX.ajax.runAction('mail.mailboxconnecting.syncAllUserMailboxes', {}).finally(() => {
 						namespaceMailHome.ProgressBar.hide();
-						namespaceMailHome.Grid.reloadTable();
+						requestUiRefresh(Number(main_core.Loc.getMessage('MAIL_MAILBOX_ID')));
 					});
 					return;
 				}
@@ -3456,6 +3979,7 @@
 	namespaceClientMessage.LimitHelpers = LimitHelpers;
 
 	exports.changeFolderSortMode = changeFolderSortMode;
+	exports.requestUiRefresh = requestUiRefresh;
 
 })(this.window = this.window || {}, BX, BX.Event, BX.UI, BX.Mail, BX.Mail, BX.Mail, BX.Mail, BX.UI.Accessibility, BX.Mail);
 //# sourceMappingURL=script.js.map

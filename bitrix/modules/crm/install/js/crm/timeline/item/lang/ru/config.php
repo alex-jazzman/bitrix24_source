@@ -110,3 +110,5 @@ $MESS["CRM_TIMELINE_ITEM_ACTIVITY_SYNC_CALLS_MENU_CALL_NO_DATE"] = 'Звонок
 $MESS["CRM_TIMELINE_ITEM_ACTIVITY_SYNC_CALLS_MENU_NO_FOLLOWUP"] = "Фолоуап не готов";
 $MESS["CRM_TIMELINE_ITEM_ACTIVITY_SYNC_CALLS_MENU_EMPTY"] = "Завершённых звонков пока нет";
 $MESS["CRM_TIMELINE_ITEM_ACTIVITY_SYNC_CALLS_MENU_OLDER_IN_CHAT"] = "Более ранние звонки — в чате";
+$MESS['CRM_TIMELINE_ITEM_COMMENT_EDIT_FILES_UNAVAILABLE'] = 'Комментарий нельзя изменить: некоторые файлы недоступны';
+$MESS['CRM_TIMELINE_ITEM_COMMENT_EDIT_LOAD_ERROR'] = 'Не удалось открыть редактор комментария. Попробуйте ещё раз';

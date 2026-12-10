@@ -21,27 +21,51 @@ export type LegacySelectorConfig = {
 	[key: string]: unknown,
 };
 
-/** One entity of the selection, as the widget parses it out of the value string. */
+/**
+ * One entity of the selection, as the widget parses it out of the value string. The colours are
+ * spelled out rather than left to the index signature below: they are the one part of a tag the
+ * caller assembles instead of reading off the parse (see UserField tag options). `null` is a value
+ * of its own here - the tag setters take it and the getters then fall back to the options of the
+ * entity (tag-item.ts:202-246), which leaves resolving the colour to the widget.
+ */
 export type LegacySelectorItem = {
 	id: string | number,
 	entityId: string,
 	title?: string,
+	textColor?: string | null,
+	bgColor?: string | null,
 	[key: string]: unknown,
+};
+
+/** The entity of a selection dialog, as far as the colours of its tags go. */
+export type LegacyEntity = {
+	getTagOption: (option: string) => string | null,
 };
 
 /**
  * The selection dialog the widget builds along with the tag selector. Destroying it is the
- * only way out of the module-level registry of ui.entity-selector (dialog.ts:266,292).
+ * only way out of the module-level registry of ui.entity-selector (dialog.ts:266,292); the
+ * entities it was built with are where the tag colours of the widget are declared.
  */
 export type LegacyDialog = {
 	destroy: () => void,
+	getEntity: (id: string) => LegacyEntity | null,
+};
+
+/** A tag of the tag selector, as far as the look of its chip goes. */
+export type LegacyTag = {
+	getEntityId: () => string,
+	getEntityType: () => string,
+	getContainer: () => HTMLElement,
 };
 
 /** The part of the entity selector component inside the widget the field type talks to. */
 export type LegacyTagSelector = {
 	addTag: (item: LegacySelectorItem) => unknown,
+	getTags: () => LegacyTag[],
 	removeTags: () => void,
 	setReadonly: (flag: boolean) => void,
+	setAddButtonCaptionMore: (caption: string | undefined) => void,
 	hideAddButton: () => void,
 	// Null until the widget hands over dialog options; the legacy one always does
 	// (user_selector.js:71-82), so in practice the dialog is there from the first render.

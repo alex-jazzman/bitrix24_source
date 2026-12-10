@@ -9,7 +9,7 @@ import './css/empty-avatar.css';
 
 import type { JsonObject } from 'main.core';
 
-const COLLAB_EMPTY_AVATAR_URL = '/bitrix/js/im/v2/component/elements/avatar/src/components/base/css/images/camera.png';
+const COLLAB_EMPTY_AVATAR_URL = '/bitrix/js/im/v2/component/elements/avatar/src/components/base/css/images/camera.webp';
 
 // @vue/component
 export const EmptyAvatar = {

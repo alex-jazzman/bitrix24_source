@@ -1,5 +1,6 @@
 <?php
 
+use Bitrix\BIConnector\Access\Service\SourceAccessService;
 use Bitrix\BIConnector\Access\Table\TableVisibilityService;
 use Bitrix\BIConnector\ExternalSource\SourceManager;
 use Bitrix\BIConnector\Internal\Grid\FilterPresetSynchronizer;
@@ -119,11 +120,7 @@ class ApacheSupersetExternalDatasetListComponent extends CBitrixComponent
 	{
 		$ormParams = $this->grid->getOrmParams();
 
-		if (
-			!empty($this->arResult['IS_TABLE_PERMISSIONS_ENABLED'])
-			&& !empty($ormParams['filter'])
-			&& is_array($ormParams['filter'])
-		)
+		if (!empty($ormParams['filter']) && is_array($ormParams['filter']))
 		{
 			$ormParams['filter'] = $this->resolveStaleConditions($ormParams['filter']);
 		}
@@ -153,11 +150,6 @@ class ApacheSupersetExternalDatasetListComponent extends CBitrixComponent
 	 */
 	private function dropStaleGroupsFromSavedFilter(): void
 	{
-		if (empty($this->arResult['IS_TABLE_PERMISSIONS_ENABLED']))
-		{
-			return;
-		}
-
 		$options = new FilterOptions(self::GRID_ID, ExternalDatasetGrid::getFilterPresets());
 		$presetId = (string)$options->getCurrentFilterId();
 		$fields = $options->getFilterSettings($presetId)['fields'] ?? null;
@@ -221,9 +213,32 @@ class ApacheSupersetExternalDatasetListComponent extends CBitrixComponent
 
 	private function initCreateButton(): void
 	{
-		$menuItems = $this->getCreateMenuItems();
+		// both the CSV upload and a new connection need the right to add external data (AC-002)
+		$canAddExternalData = SourceAccessService::getInstance()->canAddExternalData();
+		$menuItems = $this->getCreateMenuItems($canAddExternalData);
 		$this->arResult['CREATE_MENU_ITEMS'] = $menuItems;
 		$this->arResult['IS_GROUP_LEVEL_SELECTED'] = $this->repository->isGroupLevelSelected();
+
+		if (!$canAddExternalData)
+		{
+			if ($menuItems === [])
+			{
+				return;
+			}
+
+			// the menu keeps only the creation of a group, so the button opens the menu and uploads nothing
+			$button = new Buttons\CreateButton([
+				'dataset' => [
+					'toolbar-collapsed-icon' => Buttons\Icon::ADD,
+				],
+			]);
+			$button->getAttributeCollection()['onclick'] =
+				'BX.BIConnector.ExternalDatasetManager.Instance.showCreationMenu(event)'
+			;
+			Toolbar::addButton($button, ButtonLocation::AFTER_TITLE);
+
+			return;
+		}
 
 		if ($menuItems === [])
 		{
@@ -251,6 +266,12 @@ class ApacheSupersetExternalDatasetListComponent extends CBitrixComponent
 			$button->getMenuButton()->getAttributeCollection()['onclick'] =
 				'BX.BIConnector.ExternalDatasetManager.Instance.showCreationMenu(event)'
 			;
+			$button->getMenuButton()->addAttribute(
+				'aria-label',
+				Loc::getMessage('BICONNECTOR_APACHE_SUPERSET_DATASET_GRID_CREATE_MENU_ARIA'),
+			);
+			$button->getMenuButton()->addAttribute('aria-haspopup', 'menu');
+			$button->getMenuButton()->addAttribute('aria-expanded', 'false');
 
 			$button->getAttributeCollection()->addJsonOption(
 				'menuTarget',
@@ -271,14 +292,16 @@ class ApacheSupersetExternalDatasetListComponent extends CBitrixComponent
 	 * Only the id and the caption travel to the page: what an item does is known to the section, and
 	 * the phrases stay in the language file of the component.
 	 *
+	 * @param bool $canAddExternalData Without the right the items of the upload and the connection are left out.
+	 *
 	 * @return array<int, array{id: string, text: string}> An empty list leaves the create button
 	 *                                                     without a menu at all.
 	 */
-	private function getCreateMenuItems(): array
+	private function getCreateMenuItems(bool $canAddExternalData): array
 	{
 		$items = [];
 
-		if (SourceManager::isExternalConnectionsAvailable())
+		if ($canAddExternalData && SourceManager::isExternalConnectionsAvailable())
 		{
 			$items[] = [
 				'id' => self::CREATE_MENU_ITEM_IMPORT_CSV,
@@ -290,10 +313,7 @@ class ApacheSupersetExternalDatasetListComponent extends CBitrixComponent
 			];
 		}
 
-		if (
-			!empty($this->arResult['IS_TABLE_PERMISSIONS_ENABLED'])
-			&& !empty($this->arResult['IS_AVAILABLE_GROUP_MANAGEMENT'])
-		)
+		if (!empty($this->arResult['IS_AVAILABLE_GROUP_MANAGEMENT']))
 		{
 			$items[] = [
 				'id' => self::CREATE_MENU_ITEM_NEW_GROUP,

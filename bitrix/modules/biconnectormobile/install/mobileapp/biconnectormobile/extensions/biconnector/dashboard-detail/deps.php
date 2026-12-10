@@ -21,6 +21,7 @@ return [
 		'pull/client/events', // @keep
 		'debug/prism',
 		'alert',
+		'utils/prop', // @keep
 		'toast',
 		'device/connection',
 	],

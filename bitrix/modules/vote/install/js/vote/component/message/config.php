@@ -11,8 +11,8 @@ return [
 		'main.polyfill.core',
 		'im.v2.component.message.base',
 		'im.v2.component.message.elements',
-		'vote.component.vote',
 		'vote.analytics',
+		'vote.component.vote',
 	],
 	'skip_core' => true,
 ];

@@ -19,7 +19,7 @@ jn.define('im/messenger/controller/dialog/lib/message-sender', (require, exports
 	const { DialogHelper, MessageHelper } = require('im/messenger/lib/helper');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { Feature } = require('im/messenger/lib/feature');
-	const { Notification } = require('im/messenger/lib/ui/notification');
+	const { Notification, ErrorToastType } = require('im/messenger/lib/ui/notification');
 	const { getSendBlockedText } = require('im/messenger/lib/copilot/file-validator');
 
 	const { MessageRest, CopilotRest } = require('im/messenger/provider/rest');
@@ -36,6 +36,29 @@ jn.define('im/messenger/controller/dialog/lib/message-sender', (require, exports
 	const { OutgoingMessageBuilder } = require('im/messenger/controller/dialog/lib/message-sender/src/outgoing-message-builder');
 	const { ForwardingMessageBuilder } = require('im/messenger/controller/dialog/lib/message-sender/src/forwarding-message-builder');
 	const { RecentMessageUpdater } = require('im/messenger/controller/dialog/lib/message-sender/src/recent-message-updater');
+	const { isManualSendError } = require('im/messenger/controller/dialog/lib/message-sender/src/manual-send');
+
+	/**
+	 * @desc Copilot fields out of the mark of a record launch. The section among them is optional: it
+	 *       has no default, and an unknown one leaves no field at all. Both branches - the send and the
+	 *       resend - collect these fields here, so that the resend never drifts from the send.
+	 * @param {{id: string, type: string, version: number, section?: string}} aiRequestTemplate
+	 * @return {Object}
+	 */
+	const toRequestTemplateParams = (aiRequestTemplate) => {
+		const params = {
+			aiRequestTemplateId: aiRequestTemplate.id,
+			aiRequestTemplateType: aiRequestTemplate.type,
+			aiRequestTemplateVersion: aiRequestTemplate.version,
+		};
+
+		if (aiRequestTemplate.section)
+		{
+			params.aiRequestTemplateSection = aiRequestTemplate.section;
+		}
+
+		return params;
+	};
 
 	const createMessageMetadataForLog = (message = {}) => ({
 		id: message?.id ?? null,
@@ -92,6 +115,7 @@ jn.define('im/messenger/controller/dialog/lib/message-sender', (require, exports
 		 * @type {boolean}
 		 */
 		#isDispatchingAttachSend = false;
+		static #stopRequests = new WeakMap();
 
 		/**
 		 * @param {DialogLocator} dialogLocator
@@ -304,32 +328,47 @@ jn.define('im/messenger/controller/dialog/lib/message-sender', (require, exports
 		}
 
 		/**
-		 * @desc Requests the stop of the active BitrixGPT generation. On a server error the local
-		 * state is silently reset — chat-load and pull will restore the truth.
+		 * @desc Requests cancellation; only pull and chat-load confirm the generation state.
 		 * @return {Promise<void>}
 		 */
-		async stopGeneration()
+		stopGeneration()
 		{
-			logger.log(`${this.constructor.name}.stopGeneration`, this.dialogId);
-
-			try
+			const dialogId = this.dialogId;
+			const generation = this.dialog?.copilotGenerationState;
+			if (generation?.status !== CopilotGenerationStatus.generating)
 			{
-				const { status, initiatorId } = await CopilotRest.stopGeneration({ dialogId: this.dialogId });
-
-				await this.store.dispatch('dialoguesModel/setCopilotGenerationState', {
-					dialogId: this.dialogId,
-					status,
-					initiatorId,
-				});
+				return Promise.resolve();
 			}
-			catch (error)
+
+			const messageId = generation.messageId;
+			const store = this.store;
+			if (!MessageSender.#stopRequests.has(store))
 			{
-				logger.error(`${this.constructor.name}.stopGeneration error`, error);
-
-				await this.store.dispatch('dialoguesModel/clearCopilotGenerationState', {
-					dialogId: this.dialogId,
-				});
+				MessageSender.#stopRequests.set(store, new Map());
 			}
+			const requests = MessageSender.#stopRequests.get(store);
+			const pending = requests.get(dialogId);
+			if (pending && pending.messageId === messageId)
+			{
+				return pending.promise;
+			}
+
+			logger.log(`${this.constructor.name}.stopGeneration`, dialogId);
+			const request = { messageId, promise: null };
+			requests.set(dialogId, request);
+			request.promise = Promise.resolve()
+				.then(() => CopilotRest.stopGeneration({ dialogId, messageId }))
+				.catch((error) => {
+					logger.error(`${this.constructor.name}.stopGeneration error`, error);
+				})
+				.finally(() => {
+					if (requests.get(dialogId) === request)
+					{
+						requests.delete(dialogId);
+					}
+				});
+
+			return request.promise;
 		}
 
 		tryResendMessages()
@@ -342,12 +381,22 @@ jn.define('im/messenger/controller/dialog/lib/message-sender', (require, exports
 		}
 
 		/**
+		 * The mark of the record of the scenario library the request came from is optional: without it
+		 * this is an ordinary send. The full text of the instruction travels as the text of the message
+		 * and not inside the mark, and the mode of the input field stays a separate parameter.
+		 *
 		 * @param {string} text
 		 * @param {string} [promptCode]
 		 * @param {boolean} [shouldFinishTextFieldActions]
+		 * @param {?{id: string, type: string, version: number, section?: string}} [aiRequestTemplate]
 		 * @return {Promise<void>}
 		 */
-		async sendTextMessage(text, promptCode = null, shouldFinishTextFieldActions = true)
+		async sendTextMessage(
+			text,
+			promptCode = null,
+			shouldFinishTextFieldActions = true,
+			aiRequestTemplate = null,
+		)
 		{
 			// Drop a repeated submit while a media-with-text send is still dispatching.
 			// Its first tap reset isAttachInProcess synchronously, so without this guard the
@@ -357,12 +406,33 @@ jn.define('im/messenger/controller/dialog/lib/message-sender', (require, exports
 				return;
 			}
 
-			if (this.replyManager.isAttachInProcess)
+			// A launch of a library record never goes down the file path: that one sends the attachment
+			// with the text as its caption, clears the input and the draft, and carries no mark at all.
+			// The attachment keeps waiting for its own send, the instruction leaves as its own message.
+			if (this.replyManager.isAttachInProcess && !Type.isPlainObject(aiRequestTemplate))
 			{
 				this.#isDispatchingAttachSend = true;
 				this.sendFilesWithText(text).finally(() => {
 					this.#isDispatchingAttachSend = false;
 				});
+
+				return;
+			}
+
+			// Checked before the input reset below: an aborted forward must keep the typed comment.
+			// finishForwardingMessage() clears the input and the draft by default, so the cancel runs
+			// with that reset disabled and only the forward quote is dropped.
+			if (this.replyManager.isForwardInProcess && !this.#hasForwardMessagesInStore())
+			{
+				const forwardMessageIds = this.replyManager.getForwardMessageIds();
+				this.replyManager.finishForwardingMessage(false);
+				void this.view.removeInputQuote();
+
+				const errorType = forwardMessageIds.length > 1
+					? ErrorToastType.forwardMessages
+					: ErrorToastType.forwardMessage
+				;
+				Notification.showErrorToast(errorType);
 
 				return;
 			}
@@ -396,6 +466,7 @@ jn.define('im/messenger/controller/dialog/lib/message-sender', (require, exports
 			const sendMessageParams = this.#prepareMessageToSend({
 				text,
 				promptCode,
+				aiRequestTemplate,
 			});
 
 			await this.#sendMessage(sendMessageParams, {
@@ -812,7 +883,7 @@ jn.define('im/messenger/controller/dialog/lib/message-sender', (require, exports
 
 			const recentMessageUpdater = new RecentMessageUpdater({
 				dialogId: this.dialogId,
-				recentItem: recentModel,
+				recentModel,
 			});
 
 			return recentMessageUpdater.updateByMessageId(messageId, this.#isManualSend);
@@ -939,6 +1010,7 @@ jn.define('im/messenger/controller/dialog/lib/message-sender', (require, exports
 			text = '',
 			stickerParams = null,
 			promptCode = null,
+			aiRequestTemplate = null,
 			contact = null,
 			dialogId = this.dialogId,
 		})
@@ -957,6 +1029,19 @@ jn.define('im/messenger/controller/dialog/lib/message-sender', (require, exports
 			if (promptCode)
 			{
 				requestParams.copilot = { promptCode };
+			}
+
+			// The mark of the origin of the request: which record of the scenario library produced it. It
+			// goes as the initial set — the state of the buttons is mixed on top and does not erase it.
+			const isRecordLaunch = Type.isPlainObject(aiRequestTemplate);
+			if (isRecordLaunch)
+			{
+				requestParams.copilot = {
+					...requestParams.copilot,
+					...toRequestTemplateParams(aiRequestTemplate),
+				};
+				// a resend collects the parameters anew, so the mark lives in the message itself as well
+				messageBuilder.addParam('aiRequestTemplate', { ...aiRequestTemplate });
 			}
 
 			const copilotParams = this.#buildCopilotParams(requestParams.copilot);
@@ -985,7 +1070,10 @@ jn.define('im/messenger/controller/dialog/lib/message-sender', (require, exports
 				requestParams.contact = messageBuilder.addContact(contact);
 			}
 
-			if (this.replyManager.isQuoteInProcess)
+			// A launch of a record takes neither the quote nor the forwarding of the person: it is not an
+			// answer to the message they picked. Both stay in the panel and leave with their own send;
+			// otherwise the instruction would silently become a reply and the panel would keep standing.
+			if (this.replyManager.isQuoteInProcess && !isRecordLaunch)
 			{
 				const quoteMessage = this.replyManager.getQuoteMessage();
 				const quoteMessageId = Number(quoteMessage.id);
@@ -993,7 +1081,7 @@ jn.define('im/messenger/controller/dialog/lib/message-sender', (require, exports
 				messageBuilder.addParam('replyId', quoteMessageId);
 			}
 
-			if (this.replyManager.isForwardInProcess)
+			if (this.replyManager.isForwardInProcess && !isRecordLaunch)
 			{
 				const forwardMessageIds = this.replyManager.getForwardMessageIds(); // need to forward message to the same chat
 				if (Type.isArrayFilled(forwardMessageIds))
@@ -1038,8 +1126,17 @@ jn.define('im/messenger/controller/dialog/lib/message-sender', (require, exports
 			}
 
 			const copilot = { ...(currentCopilot ?? {}) };
+			delete copilot.research;
 
-			if (manager.isReasoningActive)
+			if (Feature.isBitrixGptV2Available)
+			{
+				delete copilot.reasoning;
+				if (Feature.isBitrixGptResearchAvailable && manager.isResearchActive)
+				{
+					copilot.research = 'Y';
+				}
+			}
+			else if (manager.isReasoningActive)
 			{
 				copilot.reasoning = 'Y';
 			}
@@ -1305,7 +1402,14 @@ jn.define('im/messenger/controller/dialog/lib/message-sender', (require, exports
 				messageToSend.replyId = replyId;
 			}
 
-			const copilotParams = this.#buildCopilotParams();
+			// пометка запуска берётся из самого сообщения: собранная заново из состояния кнопок она
+			// потерялась бы, и повтор приехал бы к помощнику неразмеченным
+			const storedTemplate = modelMessage.params?.aiRequestTemplate ?? null;
+			const restoredCopilot = Type.isPlainObject(storedTemplate)
+				? toRequestTemplateParams(storedTemplate)
+				: null;
+
+			const copilotParams = this.#buildCopilotParams(restoredCopilot);
 			if (copilotParams)
 			{
 				messageToSend.copilot = copilotParams;
@@ -1539,10 +1643,19 @@ jn.define('im/messenger/controller/dialog/lib/message-sender', (require, exports
 			});
 		}
 
+		/**
+		 * @return {boolean}
+		 */
+		#hasForwardMessagesInStore()
+		{
+			const forwardMessageIds = this.replyManager.getForwardMessageIds();
+
+			return forwardMessageIds.every((id) => this.store.getters['messagesModel/getById'](id).id);
+		}
+
 		#isManualSend = (message) => {
 			return this.#isWaitSendExpired(message.date)
-				|| message.errorReason === 0
-				|| message.errorReason === ErrorCode.INTERNAL_SERVER_ERROR
+				|| isManualSendError(message.errorReason)
 			;
 		};
 

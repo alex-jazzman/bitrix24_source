@@ -2,16 +2,21 @@
  * @module im/messenger/assets/icon/src/messenger-icon-loader
  */
 jn.define('im/messenger/assets/icon/src/messenger-icon-loader', (require, exports, module) => {
-	const { backgroundCache } = require('im/messenger/lib/background-cache');
-	const { MessengerIcon, IconType } = require('im/messenger/assets/icon/src/messenger-icon');
+	const { IconType, MessengerIconRegistry } = require('im/messenger/assets/icon/src/messenger-icon-registry');
 
 	class MessengerIconLoader
 	{
-		static preload()
+		static getImages()
 		{
-			const urls = Object.values(IconType).map((type) => MessengerIcon.getByType(type));
+			return Object.values(IconType).map((type) => {
+				const webpUri = MessengerIconRegistry.getWebpUri(type);
+				const pngUri = MessengerIconRegistry.getFallbackUri(type);
 
-			return backgroundCache.downloadImages(urls);
+				return {
+					uri: webpUri ?? pngUri,
+					fallbackUri: webpUri ? pngUri : undefined,
+				};
+			});
 		}
 	}
 

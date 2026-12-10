@@ -11,6 +11,7 @@ export class SidebarRouteSyncService
 	#emitAction: (action: string, payload?: Object) => void;
 	#getRouteDocumentContext: () => Object | null;
 	#hydrateFromInitialContext: (context: Object) => boolean;
+	#rememberPath: (collectionId: number, documentIds: number[]) => void;
 	#documentRouteName: string;
 	#homeRouteName: string;
 	#sharedRouteName: string;
@@ -18,6 +19,12 @@ export class SidebarRouteSyncService
 	#recycleBinRouteName: string;
 	#workspaceRouteName: string;
 	#searchRouteName: string;
+	#treeRouteName: string;
+	// The layer of the search is put by this service only; the panel leaving takes it off only if it is there.
+	#publicMode: boolean;
+	#api: { getDocumentPath(id: number): Promise<Object | null> } | null;
+	#revealRow: (docId: number) => mixed;
+	#openSection: (section: 'collections' | 'shared') => mixed;
 
 	constructor({
 		store,
@@ -27,7 +34,12 @@ export class SidebarRouteSyncService
 		emitAction,
 		getRouteDocumentContext = () => null,
 		hydrateFromInitialContext = null,
+		rememberPath = () => {},
 		routeNames = {},
+		publicMode = false,
+		api = null,
+		revealRow = () => {},
+		openSection = () => {},
 	}: {
 		store: Object,
 		router: Object,
@@ -36,7 +48,22 @@ export class SidebarRouteSyncService
 		emitAction: (action: string, payload?: Object) => void,
 		getRouteDocumentContext?: () => Object | null,
 		hydrateFromInitialContext?: ((context: Object) => boolean) | null,
-		routeNames?: { document?: string, home?: string, shared?: string, archive?: string, recyclebin?: string, workspace?: string, search?: string },
+		rememberPath?: (collectionId: number, documentIds: number[]) => void,
+		routeNames?: {
+			document?: string,
+			home?: string,
+			shared?: string,
+			archive?: string,
+			recyclebin?: string,
+			workspace?: string,
+			search?: string,
+			tree?: string,
+		},
+		publicMode?: boolean,
+		api?: { getDocumentPath(id: number): Promise<Object | null> } | null,
+		revealRow?: (docId: number) => mixed,
+		// Opens a folded section the way a press on its header does.
+		openSection?: (section: 'collections' | 'shared') => mixed,
 	})
 	{
 		this.#store = store;
@@ -47,6 +74,7 @@ export class SidebarRouteSyncService
 		this.#getRouteDocumentContext = getRouteDocumentContext;
 		this.#hydrateFromInitialContext = hydrateFromInitialContext
 			?? ((context) => store.actions.hydrateFromInitialContext(context));
+		this.#rememberPath = rememberPath;
 		this.#documentRouteName = routeNames.document || 'document';
 		this.#homeRouteName = routeNames.home || 'home';
 		this.#sharedRouteName = routeNames.shared || 'shared';
@@ -54,6 +82,11 @@ export class SidebarRouteSyncService
 		this.#recycleBinRouteName = routeNames.recyclebin || 'recyclebin';
 		this.#workspaceRouteName = routeNames.workspace || 'workspace';
 		this.#searchRouteName = routeNames.search || 'search';
+		this.#treeRouteName = routeNames.tree || 'tree';
+		this.#publicMode = Boolean(publicMode);
+		this.#api = api;
+		this.#revealRow = revealRow;
+		this.#openSection = openSection;
 	}
 
 	async bootstrap({ skipInitialCollectionsLoad = false }: { skipInitialCollectionsLoad?: boolean } = {}): Promise<void>
@@ -166,9 +199,13 @@ export class SidebarRouteSyncService
 			return;
 		}
 
-		if (currentRouteName === this.#workspaceRouteName)
+		const syncOwnRoute = {
+			[this.#workspaceRouteName]: () => this.#syncWorkspaceRoute(),
+			[this.#treeRouteName]: () => this.#syncTreeRoute(),
+		}[currentRouteName];
+		if (syncOwnRoute)
 		{
-			await this.#syncWorkspaceRoute();
+			await syncOwnRoute();
 
 			return;
 		}
@@ -186,7 +223,7 @@ export class SidebarRouteSyncService
 
 		if (status === 'not_found' || status === 'error')
 		{
-			await this.#handleInvalidDocumentRoute();
+			await this.#handleInvalidDocumentRoute(status);
 
 			return;
 		}
@@ -198,6 +235,267 @@ export class SidebarRouteSyncService
 
 		await this.#ensureHomeCollectionSelected(withCollectionFallback, previousRouteName, currentRouteName);
 		this.#store.actions.clearDocumentSelection();
+	}
+
+	// The bare tree screen is the way back from an article: the selected row and the open branches stay as
+	// they were. With `doc` the chain of the article is opened and its row selected and brought into sight.
+	async #syncTreeRoute(): Promise<void>
+	{
+		const docId = this.#treeRouteDocId();
+		if (docId === 0)
+		{
+			return;
+		}
+
+		let path = null;
+		try
+		{
+			path = await this.#api?.getDocumentPath(docId) ?? null;
+		}
+		catch
+		{
+			// A refusal is handled as a missing document: the screen stays, without the parameter.
+		}
+
+		if (this.#treeRouteDocId() !== docId)
+		{
+			return;
+		}
+
+		const sharedCollectionId = this.#toNullableInt(path?.sharedCollectionId);
+		if (sharedCollectionId !== null && sharedCollectionId > 0)
+		{
+			// Its base is not in the tree, so the row is the one of the shared section. The row is selected
+			// even when its chain cannot be read: the article itself is there.
+			await this.#revealSharedDocument(docId, sharedCollectionId, path);
+			if (this.#treeRouteDocId() !== docId)
+			{
+				return;
+			}
+
+			this.#selectTreeRow(docId, 'shared');
+
+			return;
+		}
+
+		const collectionId = this.#toNullableInt(path?.collectionId) ?? this.#publicCollectionId();
+		const revealed = path !== null && collectionId !== null && collectionId > 0
+			&& await this.#revealTreeDocument(docId, collectionId, path);
+		if (this.#treeRouteDocId() !== docId)
+		{
+			return;
+		}
+
+		if (!revealed)
+		{
+			await this.#dropTreeRouteDoc();
+
+			return;
+		}
+
+		this.#selectTreeRow(docId, 'collections');
+	}
+
+	#treeRouteDocId(): number
+	{
+		const route = this.#router?.currentRoute?.value;
+		if (!route || route.name !== this.#treeRouteName)
+		{
+			return 0;
+		}
+
+		const docId = Number(route.query?.doc);
+
+		return Number.isInteger(docId) && docId > 0 ? docId : 0;
+	}
+
+	// The link names exactly one base, and a path climbed in its tree may not know it yet.
+	#publicCollectionId(): number | null
+	{
+		if (!this.#publicMode)
+		{
+			return null;
+		}
+
+		return this.#toNullableInt(this.#store.state.collections.value[0]?.id);
+	}
+
+	// Every level of the chain is read the way the panel reads it, page after page, until its row stands in it;
+	// the branches are opened only when the article itself was reached.
+	async #revealTreeDocument(docId: number, collectionId: number, path: Object): Promise<boolean>
+	{
+		const chain = (Array.isArray(path.ancestors) ? path.ancestors : [])
+			.map((ancestor) => this.#toNullableInt(ancestor?.id))
+			.filter((id) => id !== null && id > 0)
+		;
+		const parentId = this.#toNullableInt(path.parentId);
+		if ((chain.length > 0 ? chain[chain.length - 1] : null) !== parentId)
+		{
+			return false;
+		}
+
+		await this.#reachCollection(collectionId);
+		await this.#store.actions.selectCollection(collectionId, { preserveDocumentSelection: true });
+		const levels = [null, ...chain];
+		const rows = [...chain, docId];
+		for (const [index, levelId] of levels.entries())
+		{
+			// eslint-disable-next-line no-await-in-loop
+			await this.#ensureDocumentLoaded(collectionId, levelId, rows[index], 0);
+			const present = this.#store.queries.getChildren(collectionId, levelId)
+				.some((item) => Number(item.id) === rows[index])
+			;
+			if (!present)
+			{
+				return false;
+			}
+		}
+
+		await this.#openCollectionsSection();
+		this.#uiState.expandedCollections[collectionId] = true;
+		this.#expandAncestorDocs(collectionId, parentId);
+
+		return true;
+	}
+
+	async #openCollectionsSection(): Promise<void>
+	{
+		if (!this.#uiState.collectionsSectionExpanded)
+		{
+			await this.#openSection('collections');
+		}
+	}
+
+	// The row of a base stands in the list only once the page of bases holding it is read. The page is asked to
+	// go on until the base, so a base far down the list takes one read and not one per page before it.
+	async #reachCollection(collectionId: number): Promise<void>
+	{
+		const isListed = () => this.#store.state.collections.value
+			.some((item) => Number(item?.id) === collectionId)
+		;
+		for (let page = 0; page < MAX_BRANCH_LOAD_ITERATIONS && !isListed(); page++)
+		{
+			if (!this.#store.state.collectionsHasNextPage?.value)
+			{
+				return;
+			}
+
+			// eslint-disable-next-line no-await-in-loop
+			if (!await this.#store.actions.loadCollections(true, { throughId: collectionId }))
+			{
+				return;
+			}
+		}
+	}
+
+	// The section draws the granted roots of a base and the branches under them: the chain of the answer is
+	// cut at the first ancestor the reader may not see, so its first node is a root of the section.
+	async #revealSharedDocument(docId: number, collectionId: number, path: Object): Promise<boolean>
+	{
+		const chain = (Array.isArray(path.ancestors) ? path.ancestors : [])
+			.map((ancestor) => this.#toNullableInt(ancestor?.id))
+			.filter((id) => id !== null && id > 0)
+		;
+		if (
+			!this.#uiState.sharedTreeEnabled
+			|| (chain.length > 0 && chain[chain.length - 1] !== this.#toNullableInt(path.parentId))
+		)
+		{
+			return false;
+		}
+
+		if (!this.#store.state.sharedSectionExpanded?.value)
+		{
+			await this.#openSection('shared');
+		}
+
+		const rows = [...chain, docId];
+		if (!await this.#reachSharedRoot(rows[0]))
+		{
+			return false;
+		}
+
+		for (const [index, levelId] of chain.entries())
+		{
+			// eslint-disable-next-line no-await-in-loop
+			if (!await this.#reachSharedRow(collectionId, levelId, rows[index + 1]))
+			{
+				return false;
+			}
+		}
+
+		for (const ancestorId of chain)
+		{
+			this.#store.state.expandedDocs[ancestorId] = true;
+		}
+
+		return true;
+	}
+
+	async #reachSharedRoot(rowId: number): Promise<boolean>
+	{
+		await this.#store.actions.ensureSharedLoaded();
+		const isPresent = () => this.#store.state.sharedRootDocs.value.some((item) => Number(item?.id) === rowId);
+		for (let page = 0; page < MAX_BRANCH_LOAD_ITERATIONS; page++)
+		{
+			const cursor = this.#store.state.sharedCursor.value;
+			if (isPresent() || !this.#store.state.sharedHasNextPage.value)
+			{
+				break;
+			}
+
+			// eslint-disable-next-line no-await-in-loop
+			await this.#store.actions.loadMoreSharedTree();
+			if (this.#store.state.sharedCursor.value === cursor)
+			{
+				break;
+			}
+		}
+
+		return isPresent();
+	}
+
+	async #reachSharedRow(collectionId: number, parentId: number, rowId: number): Promise<boolean>
+	{
+		const parent = { collectionId, id: parentId };
+		await this.#store.actions.prefetchSharedChildren(parent);
+		const isPresent = () => this.#store.queries.getSharedChildren(collectionId, parentId)
+			.some((item) => Number(item?.id) === rowId)
+		;
+		const readCount = () => this.#store.queries.getSharedChildren(collectionId, parentId).length;
+		for (let page = 0; page < MAX_BRANCH_LOAD_ITERATIONS; page++)
+		{
+			if (isPresent() || !this.#store.queries.hasNextSharedChildren(collectionId, parentId))
+			{
+				break;
+			}
+
+			// A failed read leaves the branch as it was, and the next turn would ask the same page again.
+			const before = readCount();
+			// eslint-disable-next-line no-await-in-loop
+			await this.#store.actions.loadMoreSharedChildren(parent);
+			if (readCount() === before)
+			{
+				break;
+			}
+		}
+
+		return isPresent();
+	}
+
+	// Brought into sight here and not only by a move of the selection: the row may be the selected one already,
+	// and the branches just opened above it are still growing when the selection moves.
+	#selectTreeRow(docId: number, origin: string): void
+	{
+		this.#store.actions.selectDocument(docId, { origin });
+		this.#revealRow(docId);
+	}
+
+	async #dropTreeRouteDoc(): Promise<void>
+	{
+		const query = { ...this.#router.currentRoute.value.query };
+		delete query.doc;
+		await this.#router.replace({ name: this.#treeRouteName, query });
 	}
 
 	async #syncWorkspaceRoute(): Promise<void>
@@ -219,7 +517,8 @@ export class SidebarRouteSyncService
 			return;
 		}
 
-		this.#uiState.expandedCollections[collectionId] = true;
+		// Selected, not expanded: only the chevron expands a base. Opening a document still expands
+		// its base (see #syncDocumentContext).
 		await this.#store.actions.selectCollection(collectionId);
 	}
 
@@ -236,7 +535,17 @@ export class SidebarRouteSyncService
 
 		if (document?.sharedAccess === true)
 		{
-			this.#store.actions.clearSelection();
+			// Its base is not in the tree, so the document is highlighted in the shared section.
+			this.#store.actions.selectDocument(docId, { fallbackOrigin: 'shared' });
+			this.#emitAction('onOpenDocument', { docId, collectionId: 0 });
+
+			return;
+		}
+
+		if (document?.isTemplate === true)
+		{
+			// A template lives in no base of the tree: nothing there is selected or opened for it.
+			this.#store.actions.clearDocumentSelection();
 			this.#emitAction('onOpenDocument', { docId, collectionId: 0 });
 
 			return;
@@ -268,11 +577,27 @@ export class SidebarRouteSyncService
 		const shouldExpandSidebarTree = !document?.isArchived && !document?.isTrashed;
 		if (shouldExpandSidebarTree)
 		{
+			// The list of bases is read page by page: a base past the pages read has no row to open the chain in.
+			// Reached and its section opened before the selection, so the row is brought into sight once drawn.
+			await this.#reachCollection(collectionId);
+			await this.#openCollectionsSection();
+			if (Number(this.#getRouteDocumentContext()?.docId) !== docId)
+			{
+				return;
+			}
+
 			this.#uiState.expandedCollections[collectionId] = true;
 		}
 
-		if (Type.isPlainObject(context.openContext)
-			&& this.#hydrateFromInitialContext(context.openContext))
+		// Selected before the open context lands: the context writes the id straight into the state, and
+		// a selection made by it would keep the section of the previous one, where the row is not drawn.
+		const openContext = Type.isPlainObject(context.openContext) ? context.openContext : null;
+		if (openContext && shouldExpandSidebarTree)
+		{
+			this.#store.actions.selectDocument(docId);
+		}
+
+		if (openContext && this.#hydrateFromInitialContext(openContext))
 		{
 			this.#emitAction('onOpenDocument', { docId, collectionId });
 
@@ -290,8 +615,14 @@ export class SidebarRouteSyncService
 		this.#emitAction('onOpenDocument', { docId, collectionId });
 	}
 
-	async #handleInvalidDocumentRoute(): Promise<void>
+	async #handleInvalidDocumentRoute(status?: string): Promise<void>
 	{
+		// On a phone a failed opening stays on the article with its retry: the page owns that screen.
+		if (this.#uiState?.isMobile === true && status === 'error')
+		{
+			return;
+		}
+
 		// Toast + redirect are owned by pages/document-page.js (single source of truth for unavailable docs).
 		// This handler stays as a safety-net to clear sidebar selection and ensure the user leaves the doc route.
 		this.#store.actions.clearDocumentSelection();
@@ -338,8 +669,11 @@ export class SidebarRouteSyncService
 			return;
 		}
 
+		// A failed read leaves the level as it was, and the next turn would ask the same page again.
+		const readCount = () => this.#store.queries.getChildren(collectionId, normalizedParentId).length;
+		const before = readCount();
 		await this.#store.actions.loadDocuments(collectionId, normalizedParentId, true);
-		if (hasTargetLoaded())
+		if (hasTargetLoaded() || readCount() === before)
 		{
 			return;
 		}
@@ -414,14 +748,17 @@ export class SidebarRouteSyncService
 	#expandAncestorDocs(collectionId: number, parentId: number | null): void
 	{
 		const visited = new Set();
+		const path = [];
 		let currentId = parentId;
 		while (currentId !== null && currentId > 0 && !visited.has(currentId))
 		{
 			visited.add(currentId);
 			this.#store.state.expandedDocs[currentId] = true;
+			path.push(currentId);
 			const parentDoc = this.#store.queries.findLoadedDocument(collectionId, currentId);
 			currentId = this.#toNullableInt(parentDoc?.parentId);
 		}
+		this.#rememberPath(collectionId, path.reverse());
 	}
 
 	#toNullableInt(value: mixed): number | null

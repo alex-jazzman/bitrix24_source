@@ -1,6 +1,8 @@
 <?php
 
 $MESS['BI_DASHBOARD_NAME_LOCKED'] = 'Недоступно';
+$MESS['BI_DASHBOARD_PIN_ARIA'] = 'Закрепить: #TITLE#';
+$MESS['BI_DASHBOARD_UNPIN_ARIA'] = 'Открепить: #TITLE#';
 $MESS['BI_GROUP_SUBTITLE_PLURAL_0'] = '#COUNT# отчёт';
 $MESS['BI_GROUP_SUBTITLE_PLURAL_1'] = '#COUNT# отчёта';
 $MESS['BI_GROUP_SUBTITLE_PLURAL_2'] = '#COUNT# отчётов';

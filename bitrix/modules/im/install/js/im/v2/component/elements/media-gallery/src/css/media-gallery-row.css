@@ -2,3 +2,9 @@
 	display: flex;
 	margin-bottom: 1px;
 }
+
+/* The row is laid out for a fixed width, so in a narrower column flex has to shrink its tiles;
+   a standalone tile keeps `flex-shrink: 0`, having nothing else to give the bubble its width. */
+.bx-im-elements-media-gallery__row .bx-im-elements-media-gallery__item.--fluid {
+	flex-shrink: 1;
+}

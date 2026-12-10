@@ -14,13 +14,12 @@ export const EventName = Object.freeze({
 	TaskBeforeUpdate: 'tasks:card:taskBeforeUpdate',
 	TaskAfterUpdate: 'tasks:card:taskAfterUpdate',
 	TaskPullUpdated: 'tasks:card:taskPullUpdated',
-	TaskStageSyncFailed: 'tasks:card:taskStageSyncFailed',
-	TaskStageSyncRestored: 'tasks:card:taskStageSyncRestored',
 	TaskDeleted: 'tasks:card:taskDeleted',
 	TemplateAdded: 'tasks:templateAdded',
 	TemplateBeforeUpdate: 'tasks:templateBeforeUpdate',
 	TemplateDeleted: 'tasks:templateDeleted',
 	ReplicateTemplateAdded: 'tasks:replicateTemplateAdded',
+	ReplicationTaskUpdated: 'tasks:replication:taskUpdated',
 	TagDeleted: 'tasks:card:tagDeleted',
 	UserMenuExternalItems: 'tasks:card:userMenuExternalItems',
 	OpenSliderCard: 'tasks:card:openSliderCard',
@@ -32,6 +31,8 @@ export const EventName = Object.freeze({
 	AddCheckListFromText: 'tasks:card:check-list:addFromText',
 	// Fires when the action finished; not emitted when the picker is cancelled without a choice.
 	CheckListAddFromTextResolved: 'tasks:card:check-list:addFromTextResolved',
+	// Fires after a check list created from text is stored, so the sheet stops counting it as new.
+	CheckListAddFromTextSaved: 'tasks:card:check-list:addFromTextSaved',
 	CloseCheckList: 'tasks:card:check-list:close',
 	OpenDeadlinePicker: 'tasks:deadline:openPicker',
 	OpenResultFromChat: 'task:card:open-result-from-chat',
@@ -48,6 +49,7 @@ export const EventName = Object.freeze({
 	HighlightCheckListItem: 'tasks:card:check-list-item:highlight',
 	ShowCheckList: 'tasks:card:check-list:show',
 	ShowCheckListItems: 'tasks:card:check-list-items:show',
+	RevealCheckListItems: 'tasks:card:check-list-items:reveal',
 	OpenHistory: 'tasks:full-card:openHistory',
 	OpenTemplateHistory: 'tasks:template:openHistory',
 	UpdateReplicateParams: 'tasks:template:update-replicate-params',
@@ -57,6 +59,14 @@ export const EventName = Object.freeze({
 	ToggleReplicate: 'tasks:template:toggle-replicate',
 	OpenTimeTrackingPopup: 'task:card:open-time-tracking-popup',
 	CloseAllBottomSheets: 'tasks:card:close-all-bottom-sheets',
+});
+
+/**
+ * Names of the pull commands the card listens to. The value belongs to the push contract of the server, the client
+ * only spells it out in one place.
+ */
+export const PullCommand = Object.freeze({
+	CheckListLinkUpdated: 'checklist_link_update',
 });
 
 /**

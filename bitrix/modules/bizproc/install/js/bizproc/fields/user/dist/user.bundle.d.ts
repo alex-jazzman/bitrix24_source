@@ -13,12 +13,12 @@ declare namespace BX.Bizproc.Fields.User {
 		 */
 		rendersOwnMultiple(): boolean;
 		/**
-		 * The type declines the insertion decorator instead of leaving it to the caller: the
-		 * decorator would replace the value node with a copy of it, while the widget keeps a
-		 * direct reference to the node it created (user_selector.js:166) and would go on
-		 * writing into the detached one.
+		 * Whether the field draws the pair of insert buttons. Everything insertion stands on is the
+		 * core's to answer, and the live document is this type's own rule on top: legacy printed no
+		 * button there under any AllowSelection - the branch that draws one is cut off by `!$isPublic`
+		 * (basetype/user.php:211) and the public branch returns markup without it.
 		 */
-		decoratesSelection(): boolean;
+		protected showsInsertButtons(): boolean;
 		/**
 		 * The named node is the `group` around the widget, and ARIA 1.2 allows `aria-required` on the
 		 * input family of roles alone - on a group the attribute is dropped and the field would be
@@ -27,6 +27,21 @@ declare namespace BX.Bizproc.Fields.User {
 		 */
 		protected namedNodeCarriesRequired(): boolean;
 		renderControl(value: string | string[] | null): BX.Bizproc.Fields.RenderedControl;
+		/**
+		 * The value the window opens on: one expression already in the field, and nothing otherwise.
+		 * Read off what the field answers with - narrowed to the multiplicity of the field on the way
+		 * in already (#toOwnMultiplicity) - rather than off the node the core would read, which here is
+		 * the hidden input of the widget. A multiple field holds a list the window has no way to open
+		 * on, so it opens blank.
+		 */
+		protected insertionInitialValue(_target: HTMLElement): string;
+		/**
+		 * The expression the person applied, put into the widget as one tag. The type writes nothing
+		 * into the value node itself - which is why it answers this instead of letting the core write:
+		 * the value gets there through the widget, and that is what keeps the competition rules its own
+		 * - a single selection is replaced (tag-selector.ts:297-300), a multiple one appended to.
+		 */
+		protected applyInsertedValue(_target: HTMLElement, expression: string): void;
 		/**
 		 * What a screen reader calls this field. The requirement is part of the name (WCAG H90)
 		 * because no ARIA state can carry it here - see namedNodeCarriesRequired - and the asterisk

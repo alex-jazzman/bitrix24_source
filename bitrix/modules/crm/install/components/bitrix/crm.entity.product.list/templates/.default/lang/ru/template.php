@@ -62,3 +62,4 @@ $MESS["CRM_ENTITY_PL_ROW_UPDATE_STORE_RESTRICTED_BY_STORE"] = "Недостат�
 $MESS['CRM_ENTITY_PL_IS_NEGATIVE_INPUT_RESERVE'] = "Нельзя резервировать отрицательное количество товара";
 $MESS["CRM_ENTITY_PL_STORE_AVAILABLE_ARIA"] = "Остаток на складе: #VALUE#";
 $MESS["CRM_ENTITY_PL_SETTINGS_BUTTON_ARIA"] = "Настройки списка товаров";
+$MESS["CRM_ENTITY_PL_STORE_NOT_EXISTS_PLACEHOLDER"] = "Выберите склад";

@@ -7,6 +7,15 @@ type TaskFileConfig = {
 	hiddenFieldName: string;
 	multiple: boolean;
 	required: boolean;
+	/** The files are shown and not edited: no drop area, no removal, and the value is not submitted. */
+	readonly?: boolean;
+	/** The prefix of `data-testid` of the values, `task-file-field` where it is left out. */
+	testId?: string;
+	/**
+	 * The visible label of the field, without the mark of the requirement, that the file panel is named
+	 * after. Kept out of `controllerOptions`: the salt of the token is counted over those (see above).
+	 */
+	label?: string;
 	files: BX.UI.Uploader.UploaderFileOptions[];
 };
 
@@ -24,16 +33,26 @@ type TaskFileControlOptions = {
 	onChange?: () => void;
 	/** An upload started or ended. While it is on, the task has no value to decide on yet. */
 	onUploadingChange?: (uploading: boolean) => void;
+	/**
+	 * Set as the custom validity of the dropzone input while an upload runs, so that the form the field
+	 * stands in refuses a submit - `requestSubmit()` included - until the value is there to be sent.
+	 */
+	busyValidityMessage?: string;
 };
 
 /**
  * Widget options this control is responsible for. The declared type calls `hideDropArea` and `readonly`
- * required too, while the constructor defaults its options to `{}` - so they are left out here.
+ * required too, while the constructor defaults its options to `{}` - so they are optional here and set
+ * only for a field shown read-only.
  */
 type TaskFileWidgetOptions = {
 	autoCollapse: boolean;
 	compact: boolean;
 	removeFromServer: boolean;
+	readonly?: boolean;
+	hideDropArea?: boolean;
+	enableDropzone?: boolean;
+	fieldLabel?: string;
 };
 
 /** The mounted widget: no instance type is exported, so it is spelled through the class. */

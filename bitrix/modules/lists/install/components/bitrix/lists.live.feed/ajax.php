@@ -6,6 +6,7 @@ use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Loader;
 use Bitrix\Lists\Internals\Controller;
 use Bitrix\Lists\Internal\Sanitizer\ElementFieldSanitizer;
+use Bitrix\Lists\Security\FullAccessUserProvider;
 use Bitrix\Main\Text\HtmlFilter;
 
 define('STOP_STATISTICS', true);
@@ -650,33 +651,11 @@ class LiveFeedAjaxController extends Controller
 		$rights = $rightObject->getRights();
 		$rightsList = $rightObject->getRightsList(false);
 		$idRight = array_search('iblock_full', $rightsList);
-		$listUser = array();
-		$nameTemplate = CSite::GetNameFormat(false);
-		$count = 0;
-		foreach($rights as $right)
-		{
-			$res = mb_strpos($right['GROUP_CODE'], 'U');
-			if($right['TASK_ID'] == $idRight && $res === 0)
-			{
-				$userId = mb_substr($right['GROUP_CODE'], 1);
-				$userGroups = CUser::getUserGroup($userId);
-				if(!in_array(1, $userGroups))
-				{
-					$userQuery = CUser::getList(
-						'ID', 'ASC',
-						array('ID' => $userId, 'ACTIVE' => 'Y'),
-						array('FIELDS' => array('ID' ,'LOGIN', 'NAME', 'LAST_NAME', 'SECOND_NAME', 'TITLE', 'EMAIL')
-						)
-					);
-					if ($user = $userQuery->fetch())
-					{
-						$listUser[$count]['id'] = $right['GROUP_CODE'];
-						$listUser[$count]['name'] = CUser::formatName($nameTemplate, $user, false);
-					}
-				}
-			}
-			$count++;
-		}
+		$listUser = (new FullAccessUserProvider())->getUsers(
+			$rights,
+			(int)$idRight,
+			CSite::GetNameFormat(false)
+		);
 
 		$this->sendJsonSuccessResponse(array(
 			'listUser' => $listUser
@@ -1219,7 +1198,7 @@ class LiveFeedAjaxController extends Controller
 			{
 				$field['VALUE'] = $this->lists['FORM_DATA'][$fieldId] ?? null;
 				$preparedField = \Bitrix\Lists\Field::prepareFieldDataForEditForm($field);
-				if ($field['TYPE'] === 'S:DateTime')
+				if (in_array($field['TYPE'], ['S:DateTime', 'S:Date', 'S:employee', 'N'], true))
 				{
 					$preparedField['value'] .= $preparedField['customHtml'] ?? '';
 				}

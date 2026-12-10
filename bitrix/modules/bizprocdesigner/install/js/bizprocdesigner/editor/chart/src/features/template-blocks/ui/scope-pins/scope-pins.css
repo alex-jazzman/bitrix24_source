@@ -1,0 +1,29 @@
+.bizprocdesigner-scope-pins {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+}
+
+.bizprocdesigner-scope-pins__connections {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+	pointer-events: none;
+}
+
+.bizprocdesigner-scope-pins__connection {
+	fill: none;
+	stroke: var(--bizprocdesigner-template-block-accent);
+	stroke-width: 1.5;
+	stroke-dasharray: 5 4;
+}
+
+.bizprocdesigner-scope-pins__arrow {
+	fill: var(--bizprocdesigner-template-block-accent);
+}

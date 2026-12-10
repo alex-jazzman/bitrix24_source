@@ -53,6 +53,13 @@ export const MediaGalleryItem = {
 			type: Boolean,
 			default: false,
 		},
+		// Opt-out for a tile whose row lays its children out in the declared pixels. By default the
+		// box keeps the declared proportions instead, so a column narrower than `size.width` shrinks
+		// it in both dimensions at once.
+		hasFixedSize: {
+			type: Boolean,
+			default: false,
+		},
 		// Opt-in id of the hint the consumer keeps for the Delete shortcut. Announced together with the
 		// shortcut itself, so a consumer that mounts the gallery without grid navigation gets neither.
 		describedById: {
@@ -157,11 +164,23 @@ export const MediaGalleryItem = {
 		{
 			return !Type.isStringFilled(this.previewSourceLink);
 		},
-		containerStyle(): { width: string, height: string }
+		containerStyle(): { [key: string]: string }
 		{
+			const height = Math.min(this.size.height, MAX_HEIGHT);
+
+			if (this.hasFixedSize)
+			{
+				return {
+					width: `${this.size.width}px`,
+					height: `${height}px`,
+				};
+			}
+
 			return {
 				width: `${this.size.width}px`,
-				height: `${Math.min(this.size.height, MAX_HEIGHT)}px`,
+				maxWidth: '100%',
+				aspectRatio: `${this.size.width} / ${height}`,
+				maxHeight: `${height}px`,
 			};
 		},
 		hasImageGap(): boolean
@@ -304,9 +323,8 @@ export const MediaGalleryItem = {
 	},
 	template: `
 		<div
-			v-bind="viewerAttributes"
 			class="bx-im-elements-media-gallery__item"
-			:class="{'--without-preview': withoutPreview, ...this.draggableClasses}"
+			:class="{'--without-preview': withoutPreview, '--fluid': !hasFixedSize, ...this.draggableClasses}"
 			:role="gridNavigation ? 'gridcell' : null"
 			:aria-label="gridNavigation ? file.name : null"
 			:aria-keyshortcuts="gridNavigation ? 'Delete' : null"
@@ -358,6 +376,11 @@ export const MediaGalleryItem = {
 					class="bx-im-elements-media-gallery__item-blur"
 					:style="blurStyle"
 				></div>
+			</div>
+			<div
+				v-bind="viewerAttributes"
+				class="bx-im-elements-media-gallery__item-viewer-clickable-overlay"
+			>
 				<div v-if="isVideo && showPlayIcon" class="bx-im-elements-media-gallery__item-play">
 					<div class="bx-im-elements-media-gallery__item-play-icon"></div>
 				</div>

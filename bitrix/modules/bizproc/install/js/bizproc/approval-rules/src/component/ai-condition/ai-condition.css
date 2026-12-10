@@ -1,0 +1,90 @@
+.bizproc-approval-rules-ai-condition {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	padding: var(--ui-space-inset-xs);
+	border: 1px solid var(--ui-color-divider-less);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-bg-content-primary);
+}
+
+/* The AI flag is off: the condition is kept and read, and the alert above says why it is not edited. */
+.bizproc-approval-rules-ai-condition.--unavailable {
+	border-style: dashed;
+}
+
+.bizproc-approval-rules-ai-condition__header {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	color: var(--ui-color-base-2);
+}
+
+.bizproc-approval-rules-ai-condition__remove {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	margin-left: auto;
+	padding: var(--ui-space-inset-3xs);
+	border: none;
+	border-radius: var(--ui-border-radius-2xs);
+	background: none;
+	color: var(--ui-color-base-3);
+	cursor: pointer;
+	transition: background-color 200ms ease, color 200ms ease;
+}
+
+.bizproc-approval-rules-ai-condition__remove:hover {
+	background: var(--ui-color-bg-state-hover-default);
+	color: var(--ui-color-base-1);
+}
+
+.bizproc-approval-rules-ai-condition__scope {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+}
+
+.bizproc-approval-rules-ai-condition__scope-option {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	color: var(--ui-color-base-1);
+	cursor: pointer;
+}
+
+.bizproc-approval-rules-ai-condition__fields {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	padding: var(--ui-space-inset-2xs);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-bg-content-secondary);
+}
+
+/* The fields the narrow scope sends: a long document must not push the rest of the rule off screen,
+   and the search above the list stays in place while the list itself scrolls. */
+.bizproc-approval-rules-ai-condition__field-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	max-height: 180px;
+	overflow-y: auto;
+}
+
+.bizproc-approval-rules-ai-condition__field {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	color: var(--ui-color-base-1);
+	cursor: pointer;
+}
+
+.bizproc-approval-rules-ai-condition__caption {
+	color: var(--ui-color-base-3);
+}
+
+.bizproc-approval-rules-ai-condition__required {
+	color: var(--ui-color-accent-main-alert);
+}

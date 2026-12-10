@@ -1,3 +1,4 @@
+import { Dom } from 'main.core';
 import { mapGetters } from 'ui.vue3.vuex';
 import { Outline } from 'ui.icon-set.api.vue';
 import 'ui.icon-set.outline';
@@ -190,11 +191,15 @@ export const TaskLineGroup = {
 
 			const wrappers = [];
 			let node = anchor.previousElementSibling;
-			while (node && !node.classList.contains('tasks-task-line-separator'))
+			while (node && !Dom.hasClass(node, 'tasks-task-line-separator'))
 			{
-				if (node.classList.contains('tasks-task-line-title-container-wrapper'))
+				if (Dom.hasClass(node, 'tasks-task-line-row'))
 				{
-					wrappers.unshift(node);
+					const wrapper = node.querySelector('.tasks-task-line-title-container-wrapper');
+					if (wrapper)
+					{
+						wrappers.unshift(wrapper);
+					}
 				}
 
 				node = node.previousElementSibling;

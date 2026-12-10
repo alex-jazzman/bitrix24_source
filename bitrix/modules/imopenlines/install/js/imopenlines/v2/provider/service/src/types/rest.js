@@ -9,6 +9,7 @@ export type RawSession = {
 	queueId: number,
 	pinned: boolean,
 	isClosed: boolean,
+	isClosedForOperator: boolean,
 }
 
 export type RawRecentItem = {
@@ -23,6 +24,11 @@ export type RawQueue = {
 	lineName: string,
 	type: string,
 	isActive: boolean,
+}
+
+export type RawDepartment = {
+	id: number,
+	name: string,
 }
 
 export type RawCrmForm = {
@@ -47,6 +53,7 @@ export type RawOpenLinesMeta = {
 		connector: RawConnector,
 		crm: RawCrm,
 		currentSession: RawCurrentSession,
+		lineSettings: ?RawLineSettings,
 	},
 };
 
@@ -55,6 +62,11 @@ export type RawConnector = {
 	lineId: number,
 	connectorChatId: number,
 	connectorUserId: number,
+}
+
+export type RawLineSettings = {
+	lineId: number,
+	confirmClose: boolean,
 }
 
 export type RawCrm = {

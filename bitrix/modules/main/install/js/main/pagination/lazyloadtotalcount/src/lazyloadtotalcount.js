@@ -50,6 +50,12 @@ export class Lazyloadtotalcount
 
 	handleCounterClick(gridId: string, counter: HTMLElement)
 	{
+		const { width, height } = counter.getBoundingClientRect();
+		Dom.style(counter, {
+			'min-width': `${width}px`,
+			'min-height': `${height}px`,
+		});
+
 		Dom.clean(counter);
 		Dom.append(
 			Tag.render`

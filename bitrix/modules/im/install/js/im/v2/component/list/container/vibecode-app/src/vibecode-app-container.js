@@ -3,6 +3,8 @@ import { EventEmitter } from 'main.core.events';
 import { computed } from 'ui.vue3';
 
 import { FilterRow, FilterMode, type FilterModeItem } from 'im.v2.component.list.container.elements.filter-row';
+import { ReadAllButton } from 'im.v2.component.list.container.elements.read-all-button';
+import { VibeCodeCatalogButton } from 'im.v2.component.list.container.elements.vibe-code-catalog-button';
 import { VibecodeAppList, VibecodeAppUnreadList } from 'im.v2.component.list.items.vibecode-app';
 import { ChatSearchInput, RecentSearch } from 'im.v2.component.search';
 import { EventType, Layout, RecentType, SystemFolderCode, type LayoutType } from 'im.v2.const';
@@ -10,6 +12,8 @@ import { Analytics, AnalyticsSection } from 'im.v2.lib.analytics';
 import { Feature, FeatureManager } from 'im.v2.lib.feature';
 import { Logger } from 'im.v2.lib.logger';
 import { type ImModelFolder, type ImModelLayout } from 'im.v2.model';
+
+import { VibecodeCreateSlot } from './components/create-slot/create-slot';
 
 import './css/vibecode-app-container.css';
 
@@ -27,7 +31,10 @@ export const VibecodeAppListContainer = {
 		VibecodeAppUnreadList,
 		ChatSearchInput,
 		FilterRow,
+		ReadAllButton,
 		RecentSearch,
+		VibeCodeCatalogButton,
+		VibecodeCreateSlot,
 	},
 	provide(): { avatarsOnly: boolean }
 	{
@@ -148,14 +155,16 @@ export const VibecodeAppListContainer = {
 		},
 	},
 	// No folder means the gate is off or the code did not pass validation: nothing to render.
-	// There is no chat creation control on purpose: the composition of the system folder is not
-	// filled by hand, it follows the application chats the user has access to (AC-025).
+	// The create button leads to Vibecode and adds nothing to this folder: the composition of the system
+	// folder is not filled by hand, it follows the application chats the user has access to.
 	template: `
 		<div v-if="folder" class="bx-im-list-container-vibecode-app__container" data-testid="im-list-vibecode-app" ref="vibecode-app-container">
 			<div
 				class="bx-im-list-container-vibecode-app__header_container"
 				:class="{ '--with-filter-row': isShellNavigationAvailable }"
 			>
+				<VibeCodeCatalogButton />
+				<ReadAllButton :folderId="folder.id" />
 				<div class="bx-im-list-container-vibecode-app__search-input_container">
 					<ChatSearchInput
 						data-testid="im-list-vibecode-app-search-input"
@@ -168,12 +177,13 @@ export const VibecodeAppListContainer = {
 						@updateSearch="onUpdateSearch"
 					/>
 				</div>
+				<VibecodeCreateSlot class="bx-im-list-container-vibecode-app__create-slot" />
 			</div>
 			<FilterRow
 				v-if="isShellNavigationAvailable"
 				:mode="filterMode"
 				:counter="unreadCounter"
-				:readAllSection="RecentType.vibecodeApp"
+				:folderId="folder.id"
 				@changeMode="onChangeFilterMode"
 			/>
 			<div class="bx-im-list-container-vibecode-app__elements_container">
@@ -186,6 +196,7 @@ export const VibecodeAppListContainer = {
 						:recentSectionType="RecentType.vibecodeApp"
 						:withKeyboardNavigation="true"
 						:searchAreaId="searchAreaId"
+						:folderId="folder.id"
 						@loading="onSearchLoading"
 						@openItem="onOpenSearchItem"
 						@closeSearch="onCloseSearch"
@@ -199,6 +210,7 @@ export const VibecodeAppListContainer = {
 					<VibecodeAppUnreadList
 						v-if="unreadMode"
 						v-show="!searchMode"
+						:folderId="folder.id"
 						@selectChat="onSelectChat"
 					/>
 				</div>

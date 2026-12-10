@@ -1,0 +1,111 @@
+/* The issues of the draft: the numbers by severity, and the list under them on demand. */
+.bizprocdesigner-template-block-contract-issues
+{
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	gap: var(--ui-space-stack-xs);
+}
+
+.bizprocdesigner-template-block-contract-issues__none
+{
+	color: var(--ui-color-base-3);
+}
+
+.bizprocdesigner-template-block-contract-issues__toggle,
+.bizprocdesigner-template-block-contract-issues__item
+{
+	display: flex;
+	align-items: center;
+	min-width: 0;
+	padding: 0;
+	border: none;
+	background: transparent;
+	color: var(--ui-color-base-1);
+	text-align: left;
+	cursor: pointer;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bizprocdesigner-template-block-contract-issues__toggle
+{
+	flex-wrap: wrap;
+	gap: var(--ui-space-inline-sm);
+}
+
+.bizprocdesigner-template-block-contract-issues__toggle:focus-visible,
+.bizprocdesigner-template-block-contract-issues__item:focus-visible
+{
+	border-radius: var(--ui-border-radius-xs);
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+.bizprocdesigner-template-block-contract-issues__chevron
+{
+	flex-shrink: 0;
+	color: var(--ui-color-base-3);
+}
+
+.bizprocdesigner-template-block-contract-issues__count
+{
+	display: inline-flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+}
+
+.bizprocdesigner-template-block-contract-issues__icon
+{
+	display: inline-flex;
+	flex-shrink: 0;
+}
+
+.bizprocdesigner-template-block-contract-issues__count.--error,
+.bizprocdesigner-template-block-contract-issues__item.--error .bizprocdesigner-template-block-contract-issues__icon
+{
+	color: var(--ui-color-accent-main-alert);
+}
+
+.bizprocdesigner-template-block-contract-issues__count.--warning,
+.bizprocdesigner-template-block-contract-issues__item.--warning .bizprocdesigner-template-block-contract-issues__icon
+{
+	color: var(--ui-color-accent-main-warning);
+}
+
+.bizprocdesigner-template-block-contract-issues__count.--info,
+.bizprocdesigner-template-block-contract-issues__item.--info .bizprocdesigner-template-block-contract-issues__icon
+{
+	color: var(--ui-color-base-3);
+}
+
+/* A long list scrolls by itself and leaves the columns of the window their room. */
+.bizprocdesigner-template-block-contract-issues__list
+{
+	display: flex;
+	flex-direction: column;
+	max-height: 160px;
+	margin: 0;
+	padding: 0;
+	overflow-y: auto;
+	list-style: none;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.bizprocdesigner-template-block-contract-issues__text
+{
+	min-width: 0;
+}
+
+/* Names what the button opens for a screen reader; the numbers beside it are what is seen. */
+.bizprocdesigner-template-block-contract-issues__hidden
+{
+	position: absolute;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	border: 0;
+	white-space: nowrap;
+}

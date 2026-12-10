@@ -6,6 +6,7 @@ return [
 		'ui-system/typography/text',
 		'bottom-sheet',
 		'utils/color',
+		'utils/page-manager',
 		'im:messenger/lib/ui/base/loader',
 		'im:messenger/api/recent-list',
 		'ui-system/blocks/icon',
@@ -18,5 +19,6 @@ return [
 		'call:callList/createGroupCallView',
 		'call:callList/utils',
 		'call:callList/recentSearchController',
+		'call:imageFormat',
 	],
 ];

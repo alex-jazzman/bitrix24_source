@@ -75,3 +75,23 @@ $MESS['DISK_PICKER_RESET_SELECTION'] = 'Сбросить выбор';
 $MESS['DISK_PICKER_RESET_SELECTION_LABEL'] = 'Выбрано #COUNT#, сбросить выбор';
 $MESS['DISK_PICKER_CONFIRM_ATTACH'] = 'Прикрепить';
 $MESS['DISK_PICKER_RESET_SELECTION_DONE'] = 'Выбор сброшен';
+
+$MESS['DISK_PICKER_COLLECTION_SEARCH_RESULTS'] = 'Результаты поиска';
+$MESS['DISK_PICKER_COLLECTION_DEFAULT'] = 'Файлы';
+$MESS['DISK_PICKER_PREVIEW_REGION_EMPTY'] = 'Предпросмотр пуст';
+$MESS['DISK_PICKER_PREVIEW_REGION_FILE'] = 'Предпросмотр: файл #NAME#';
+$MESS['DISK_PICKER_PREVIEW_REGION_MULTI'] = 'Предпросмотр: выбранные файлы (#COUNT#)';
+
+$MESS['DISK_PICKER_SOURCE_GROUP_CLOUD'] = 'Внешние диски';
+$MESS['DISK_PICKER_CLOUD_AUTH_TEXT'] = 'Чтобы выбрать файлы, войдите в #NAME#';
+$MESS['DISK_PICKER_CLOUD_AUTH_BUTTON'] = 'Войти';
+$MESS['DISK_PICKER_CLOUD_AUTH_BUTTON_ARIA'] = 'Войти в #NAME#';
+$MESS['DISK_PICKER_ERROR_CLOUD_SERVICE'] = 'Не удалось загрузить файлы внешнего диска. Повторите попытку';
+$MESS['DISK_PICKER_ERROR_CLOUD_ACCESS_DENIED'] = 'Нет доступа к файлам внешнего диска';
+$MESS['DISK_PICKER_CLOUD_EMPTY'] = 'В этой папке пусто';
+$MESS['DISK_PICKER_CLOUD_LIST_ARIA'] = 'Файлы и папки: #NAME#';
+$MESS['DISK_PICKER_CLOUD_PATH_ARIA'] = 'Путь к папке';
+$MESS['DISK_PICKER_CLOUD_AUTH_ANNOUNCE_ARIA'] = 'Вход в #NAME# не выполнен';
+$MESS['DISK_PICKER_CLOUD_ERROR_ANNOUNCE_ARIA'] = 'Файлы внешнего диска не загрузились';
+$MESS['DISK_PICKER_CLOUD_NOT_CONFIGURED'] = 'Внешний диск #NAME# не подключён в вашем Битрикс24. Обратитесь к администратору';
+$MESS['DISK_PICKER_CLOUD_NOT_CONFIGURED_ANNOUNCE_ARIA'] = 'Внешний диск #NAME# не подключён в вашем Битрикс24';

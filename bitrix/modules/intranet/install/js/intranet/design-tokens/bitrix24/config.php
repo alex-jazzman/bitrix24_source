@@ -2,10 +2,13 @@
 
 use Bitrix\Intranet\Integration\Templates\Air\AirTemplate;
 use Bitrix\Main\Context;
+use Bitrix\Main\Config\Feature;
 use Bitrix\Main\Loader;
 use Bitrix\Main\Page\Asset;
 use Bitrix\Main\Page\AssetLocation;
 use Bitrix\Main\Page\AssetMode;
+use Bitrix\Main\UI\Extension;
+use Bitrix\UI\Config\Feature\NotoColorEmojiFlag;
 
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 {
@@ -23,6 +26,33 @@ if (
 )
 {
 	return [];
+}
+
+if (
+	Loader::includeModule('ui')
+	&& class_exists(NotoColorEmojiFlag::class)
+	&& Feature::isEnabled(NotoColorEmojiFlag::class)
+)
+{
+	Extension::load('main.core');
+	Asset::getInstance()->addString(
+		'<script>(function() {'
+			. 'var ua = navigator.userAgent;'
+			. 'if (/Windows Phone|Android/i.test(ua)'
+			. ' || !(/Windows NT|Win64|Win32|Win x64|Linux/i.test(ua))'
+			. ' || document.documentElement.hasAttribute("data-ui-noto-color-emoji-loading")'
+			. ' || !window.BX || !BX.Runtime) { return; }'
+			. 'document.documentElement.setAttribute("data-ui-noto-color-emoji-loading", "");'
+			. 'BX.Runtime.loadExtension("ui.fonts.noto-color-emoji");'
+			. '})();</script>',
+		false,
+		AssetLocation::AFTER_JS_KERNEL,
+		AssetMode::ALL,
+	);
+	if (!defined('INTRANET_NOTO_COLOR_EMOJI_BOOTSTRAP'))
+	{
+		define('INTRANET_NOTO_COLOR_EMOJI_BOOTSTRAP', true);
+	}
 }
 
 $server = Context::getCurrent()->getServer();

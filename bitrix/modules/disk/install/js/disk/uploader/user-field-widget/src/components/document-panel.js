@@ -51,6 +51,7 @@ export const DocumentPanel: BitrixVueComponentProps = {
 		{
 			createDocumentDialog({
 				uploader: this.uploader,
+				collabId: this.userFieldControl.getCollabId(),
 				documentType,
 				documentHandlers: Object.values(userFieldSettings.getDocumentServices()),
 				onAddFile: () => this.userFieldControl.showUploaderPanel(),

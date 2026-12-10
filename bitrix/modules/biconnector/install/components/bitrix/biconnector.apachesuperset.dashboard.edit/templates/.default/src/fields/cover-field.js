@@ -1,6 +1,8 @@
 import { Dom, Event, Loc, Tag, Text, Type } from 'main.core';
+import type { BaseEvent } from 'main.core.events';
 import { Loader } from 'main.loader';
 import { Uploader } from 'ui.uploader.core';
+import { LiveAnnouncer } from 'ui.a11y';
 
 type DefaultValues = {
 	coverImageId: ?number,
@@ -12,6 +14,7 @@ export class CoverField
 {
 	static MAX_FILE_SIZE = 10_485_760; // 10 * 1024 * 1024;
 	static UPLOADER_CONTROLLER = 'biconnector.integration.ui.fileUploaderController.dashboardInfoUploaderController';
+	static TITLE_ID = 'dashboard-cover-field-title';
 
 	#coverImageId: ?number;
 	#coverImageTempFileId: ?string;
@@ -51,9 +54,14 @@ export class CoverField
 		const safeEmptyIconPath = Text.encode(this.#emptyIconPath);
 
 		return Tag.render`
-			<div class="dashboard-cover-field" id="dashboard-cover-field">
+			<div
+				class="dashboard-cover-field"
+				id="dashboard-cover-field"
+				role="group"
+				aria-labelledby="${CoverField.TITLE_ID}"
+			>
 				<div class="dashboard-params-title-container">
-					<div class="dashboard-params-title">
+					<div class="dashboard-params-title" id="${CoverField.TITLE_ID}">
 						${Loc.getMessage('DASHBOARD_EDIT_COVER')}
 					</div>
 				</div>
@@ -74,7 +82,10 @@ export class CoverField
 								type="button"
 								class="ui-btn ui-btn-md --air ui-btn-no-caps --style-outline-accent-2 --with-left-icon dashboard-cover-change-btn"
 							>
-								<span class="ui-icon-set --o-image dashboard-cover-change-btn-icon"></span>
+								<span
+									class="ui-icon-set --o-image dashboard-cover-change-btn-icon"
+									aria-hidden="true"
+								></span>
 								<span>${Loc.getMessage('DASHBOARD_EDIT_COVER_CHANGE')}</span>
 							</button>
 							<button
@@ -83,7 +94,10 @@ export class CoverField
 								data-role="dashboard-cover-remove-btn"
 								aria-label="${Loc.getMessage('DASHBOARD_EDIT_COVER_REMOVE')}"
 							>
-								<span class="ui-icon-set --o-trashcan dashboard-cover-remove-btn-icon"></span>
+								<span
+									class="ui-icon-set --o-trashcan dashboard-cover-remove-btn-icon"
+									aria-hidden="true"
+								></span>
 							</button>
 						</div>
 						<div class="dashboard-cover-hint">
@@ -151,6 +165,7 @@ export class CoverField
 			acceptOnlyImages: true,
 			maxFileSize: CoverField.MAX_FILE_SIZE,
 			events: {
+				onBeforeBrowse: this.#handleBeforeBrowse.bind(this),
 				onUploadStart: this.#handleUploadStart.bind(this),
 				onUploadComplete: this.#handleUploadComplete.bind(this),
 				onError: this.#handleUploadError.bind(this),
@@ -169,6 +184,15 @@ export class CoverField
 		if (Type.isDomNode(this.#previewWrapperNode))
 		{
 			this.#uploader.assignDropzone(this.#previewWrapperNode);
+		}
+	}
+
+	#handleBeforeBrowse(event: BaseEvent): void
+	{
+		// "Change" stays focusable while a file is uploaded, so its click is turned down here.
+		if (this.#isUploading)
+		{
+			event.preventDefault();
 		}
 	}
 
@@ -199,6 +223,7 @@ export class CoverField
 		this.#coverImageTempFileId = this.#resolveTempFileId(file);
 		this.#coverImageSrc = Type.isStringFilled(file.getPreviewUrl()) ? file.getPreviewUrl() : '';
 		this.#renderState();
+		LiveAnnouncer.announce(Loc.getMessage('DASHBOARD_EDIT_COVER_UPLOADED_ARIA') ?? '');
 	}
 
 	#handleUploadError(event: ?Object): void
@@ -254,8 +279,15 @@ export class CoverField
 
 		if (Type.isDomNode(this.#removeButtonNode))
 		{
-			this.#removeButtonNode.disabled = !hasCover || this.#isUploading;
-			Dom.toggleClass(this.#removeButtonNode, 'ui-btn-disabled', this.#removeButtonNode.disabled);
+			const isRemoveDisabled = !hasCover || this.#isUploading;
+			// A disabled button drops the focus to the page, so the focus goes on to "Change" first.
+			if (isRemoveDisabled && document.activeElement === this.#removeButtonNode)
+			{
+				this.#changeButtonNode?.focus();
+			}
+
+			this.#removeButtonNode.disabled = isRemoveDisabled;
+			Dom.toggleClass(this.#removeButtonNode, 'ui-btn-disabled', isRemoveDisabled);
 		}
 	}
 
@@ -266,11 +298,13 @@ export class CoverField
 		if (Type.isDomNode(this.#fieldNode))
 		{
 			Dom.toggleClass(this.#fieldNode, 'dashboard-cover-field-uploading', isUploading);
+			Dom.attr(this.#fieldNode, 'aria-busy', isUploading ? 'true' : null);
 		}
 
 		if (Type.isDomNode(this.#changeButtonNode))
 		{
-			this.#changeButtonNode.disabled = isUploading;
+			// Not disabled natively: the focus stays on the button while the file is uploaded.
+			Dom.attr(this.#changeButtonNode, 'aria-disabled', isUploading ? 'true' : null);
 			Dom.toggleClass(this.#changeButtonNode, 'ui-btn-disabled', isUploading);
 		}
 

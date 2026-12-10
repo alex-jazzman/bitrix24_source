@@ -1,4 +1,4 @@
-import type { Port, BlockType } from '../../../../shared/types';
+import { type Port, type BlockType } from '../../../../shared/types';
 
 type DefaultSettings = {
 	width: number,
@@ -30,5 +30,5 @@ export type CatalogMenuGroup = {
 	id: CatalogMenuGroupId,
 	title: string,
 	icon: string,
-	items: Array<CatalogItem>,
+	items: Array<CatalogMenuItem>,
 };

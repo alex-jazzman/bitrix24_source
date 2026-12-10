@@ -477,13 +477,7 @@ class WorkgroupForm extends EventEmitter
 					onsuccess: (response) => {
 						if (Type.isStringFilled(response.ERROR))
 						{
-							const warningText = (
-								Type.isStringFilled(response.WARNING)
-									? `${response.WARNING}<br>`
-									: ''
-							);
-
-							this.alertManager.showAlert(`${warningText}${response.ERROR}`);
+							this.showSubmitError(response);
 
 							if (Type.isStringFilled(response.WIZARD_STEP_PROCESSED))
 							{
@@ -667,6 +661,52 @@ class WorkgroupForm extends EventEmitter
 		}
 
 		e.preventDefault();
+	}
+
+	showSubmitError(response)
+	{
+		this.unsubscribeUsersError?.();
+		this.unsubscribeUsersError = null;
+
+		const warningText = Type.isStringFilled(response.WARNING) ? response.WARNING : '';
+		const textAlert = this.alertManager.showAlert(
+			[warningText, response.ERROR].filter((text) => Type.isStringFilled(text)).join('<br>'),
+		);
+		const usersDialog = TeamManager.getInstance()?.usersSelector?.getDialog();
+		if (!usersDialog || !Type.isArray(response.ERROR_DATA))
+		{
+			return;
+		}
+
+		const usersErrors = response.ERROR_DATA
+			.filter((error) => Type.isPlainObject(error) && error.field === 'USERS')
+			.map((error) => error.message)
+			.filter((message) => Type.isStringFilled(message))
+		;
+		if (usersErrors.length === 0)
+		{
+			return;
+		}
+
+		const remainingErrors = response.ERROR.split('<br />')
+			.filter((message) => !usersErrors.includes(message))
+			.join('<br />')
+		;
+		const clearUsersError = () => {
+			if (usersDialog.getSelectedItems().length === 0)
+			{
+				return;
+			}
+
+			this.alertManager.updateAlert(
+				textAlert,
+				[warningText, remainingErrors].filter((text) => Type.isStringFilled(text)).join('<br>'),
+			);
+			this.unsubscribeUsersError();
+			this.unsubscribeUsersError = null;
+		};
+		usersDialog.subscribe('Item:onSelect', clearUsersError);
+		this.unsubscribeUsersError = () => usersDialog.unsubscribe('Item:onSelect', clearUsersError);
 	}
 
 	saveScrumAnalyticData()

@@ -43,6 +43,7 @@ $migration->table('b_im_chat')->create(function (\Bitrix\Main\UpdateSystem\Migra
 	$table->addIndex('IX_IM_CHAT_4', ['TYPE']);
 	$table->addIndex('IX_IM_CHAT_5', ['PARENT_ID', 'PARENT_MID']);
 	$table->addIndex('IX_IM_CHAT_6', ['AVATAR']);
+	$table->addIndex('IX_IM_CHAT_7', ['DISK_FOLDER_ID']);
 });
 
 $migration->table('b_im_chat_index')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
@@ -163,6 +164,7 @@ $migration->table('b_im_relation')->create(function (\Bitrix\Main\UpdateSystem\M
 	$table->addIndex('IX_IM_REL_8', ['STATUS', 'COUNTER']);
 	$table->addIndex('IX_IM_REL_9', ['USER_ID', 'CHAT_ID']);
 	$table->addIndex('IX_IM_REL_10', ['CHAT_ID', 'LAST_SEND_MESSAGE_ID']);
+	$table->addIndex('IX_IM_RELATION_CHAT_START_ID', ['CHAT_ID', 'START_ID', 'USER_ID']);
 });
 
 $migration->table('b_im_recent')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
@@ -533,7 +535,7 @@ $migration->table('b_im_message_viewed')->create(function (\Bitrix\Main\UpdateSy
 	$table->addUniqueIndex('UX_IM_MESS_VIEWED', ['USER_ID', 'CHAT_ID', 'MESSAGE_ID']);
 	$table->addIndex('IX_IM_MESS_VIEWED_1', ['MESSAGE_ID', 'USER_ID', 'DATE_CREATE']);
 	$table->addIndex('IX_IM_MESS_VIEWED_3', ['DATE_CREATE']);
-	$table->addIndex('IX_IM_MESS_VIEWED_4', ['MESSAGE_ID']);
+	$table->addIndex('IX_B_IM_MESSAGE_VIEWED_MESSAGE_ID_ID', ['MESSAGE_ID', 'ID']);
 });
 
 $migration->table('b_im_message_unread')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
@@ -598,6 +600,8 @@ $migration->table('b_im_link_file')->create(function (\Bitrix\Main\UpdateSystem\
 	$table->addIndex('IX_B_IM_LINK_FILE_3', ['MESSAGE_ID', 'ID']);
 	$table->addIndex('IX_B_IM_LINK_FILE_4', ['DISK_FILE_ID']);
 	$table->addIndex('IX_B_IM_LINK_FILE_5', ['CHAT_ID', 'SUBTYPE', 'DATE_CREATE', 'ID']);
+	$table->addIndex('IX_B_IM_LINK_FILE_6', ['DISK_FILE_ID', 'CHAT_ID', 'MESSAGE_ID']);
+	$table->addIndex('IX_B_IM_LINK_FILE_7', ['CHAT_ID', 'MESSAGE_ID', 'DISK_FILE_ID']);
 });
 
 $migration->table('b_im_link_task')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
@@ -636,6 +640,18 @@ $migration->table('b_im_link_pin')->create(function (\Bitrix\Main\UpdateSystem\M
 	$table->addPrimaryKey('ID');
 	$table->addUniqueIndex('UIX_B_IM_LINK_PIN_1', ['MESSAGE_ID', 'CHAT_ID']);
 	$table->addIndex('IX_B_IM_LINK_PIN_1', ['CHAT_ID', 'ID']);
+});
+
+$migration->table('b_im_link_pin_personal')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$columns = $table->addColumn();
+	$columns->int('ID')->autoincrement();
+	$columns->int('MESSAGE_ID')->notNull();
+	$columns->int('CHAT_ID')->notNull();
+	$columns->int('AUTHOR_ID')->notNull();
+	$columns->datetime('DATE_CREATE')->notNull();
+	$table->addPrimaryKey('ID');
+	$table->addUniqueIndex('UIX_B_IM_LINK_PIN_PERSONAL_1', ['MESSAGE_ID', 'AUTHOR_ID']);
+	$table->addIndex('IX_B_IM_LINK_PIN_PERSONAL_1', ['AUTHOR_ID', 'CHAT_ID', 'MESSAGE_ID']);
 });
 
 $migration->table('b_im_link_calendar')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
@@ -705,8 +721,8 @@ $migration->table('b_im_reaction')->create(function (\Bitrix\Main\UpdateSystem\M
 	$table->addUniqueIndex('UIX_B_IM_REACTION_1', ['MESSAGE_ID', 'REACTION', 'USER_ID']);
 	$table->addIndex('IX_B_IM_REACTION_1', ['MESSAGE_ID', 'REACTION', 'ID']);
 	$table->addIndex('IX_B_IM_REACTION_2', ['USER_ID', 'MESSAGE_ID', 'REACTION']);
-	$table->addIndex('IX_B_IM_REACTION_3', ['MESSAGE_ID']);
 	$table->addIndex('IX_B_IM_REACTION_4', ['CHAT_ID']);
+	$table->addIndex('IX_B_IM_REACTION_MESSAGE_ID_ID', ['MESSAGE_ID', 'ID']);
 });
 
 $migration->table('b_im_message_disappearing')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
@@ -729,6 +745,7 @@ $migration->table('b_im_log')->create(function (\Bitrix\Main\UpdateSystem\Migrat
 	$table->addPrimaryKey('ID');
 	$table->addUniqueIndex('UIX_B_IM_LOG_1', ['USER_ID', 'ENTITY_TYPE', 'ENTITY_ID']);
 	$table->addIndex('IX_B_IM_LOG_1', ['USER_ID', 'DATE_CREATE']);
+	$table->addIndex('IX_B_IM_LOG_5', ['DATE_CREATE', 'ID']);
 });
 
 $migration->table('b_im_last_message')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
@@ -805,6 +822,7 @@ $migration->table('b_im_anchor')->create(function (\Bitrix\Main\UpdateSystem\Mig
 	$columns->varchar('SUB_TYPE', 100);
 	$table->addUniqueIndex('IX_B_IM_ANCHOR_1', ['MESSAGE_ID', 'TYPE', 'USER_ID', 'FROM_USER_ID']);
 	$table->addIndex('IX_B_IM_ANCHOR_2', ['USER_ID', 'CHAT_ID']);
+	$table->addIndex('IX_B_IM_ANCHOR_3', ['CHAT_ID']);
 });
 
 $migration->table('b_im_notify_group')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
@@ -962,6 +980,8 @@ $migration->table('b_im_folder')->create(function (\Bitrix\Main\UpdateSystem\Mig
 	$columns->varchar('TITLE', 255);
 	$columns->varchar('DESCRIPTION', 255);
 	$columns->int('SORT')->notNull()->default('0');
+	$columns->char('HIDDEN_BY_USER', 1)->notNull()->default('N');
+	$columns->char('NOTIFY_BLOCK', 1)->notNull()->default('N');
 	$table->addPrimaryKey('ID');
 	$table->addIndex('IX_B_IM_FOLDER_1', ['USER_ID', 'PARENT_CHAT_ID', 'SORT']);
 	$table->addUniqueIndex('UIX_B_IM_FOLDER_2', ['USER_ID', 'PARENT_CHAT_ID', 'CODE']);
@@ -991,6 +1011,37 @@ $migration->table('b_im_folder_pin')->create(function (\Bitrix\Main\UpdateSystem
 	$table->addIndex('IX_B_IM_FOLDER_PIN_3', ['USER_ID', 'FOLDER_PARENT_ID']);
 });
 
+$migration->table('b_im_scheduled_message')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$table->addId();
+	$columns = $table->addColumn();
+	$columns->int('CHAT_ID')->notNull();
+	$columns->int('AUTHOR_ID')->notNull();
+	$columns->varchar('UUID', 36)->notNull();
+	$columns->text('MESSAGE');
+	$columns->datetime('SEND_AT')->notNull();
+	$columns->varchar('STATUS', 20)->notNull()->default('scheduled');
+	$table->addUniqueIndex('UX_B_IM_SCHEDULED_MESSAGE_1', ['UUID', 'AUTHOR_ID']);
+	$table->addIndex('IX_B_IM_SCHEDULED_MESSAGE_1', ['AUTHOR_ID', 'CHAT_ID', 'SEND_AT']);
+	$table->addIndex('IX_B_IM_SCHEDULED_MESSAGE_2', ['CHAT_ID', 'STATUS']);
+	$table->addIndex('IX_B_IM_SCHEDULED_MESSAGE_3', ['STATUS', 'SEND_AT']);
+});
+
+$migration->table('b_im_scheduled_message_queue')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$table->addId();
+	$columns = $table->addColumn();
+	$columns->varchar('QUEUE_ID', 255)->notNull();
+	$columns->varchar('ITEM_ID', 255);
+	$columns->varchar('CLASS', 255)->notNull();
+	$columns->text('PAYLOAD')->notNull();
+	$columns->datetime('CREATED_AT')->notNull();
+	$columns->datetime('UPDATED_AT')->notNull();
+	$columns->int('TTL')->notNull();
+	$columns->datetime('AVAILABLE_AT')->notNull();
+	$columns->varchar('STATUS', 255)->notNull();
+	$table->addIndex('IX_B_IM_SCHEDULED_MESSAGE_QUEUE_1', ['QUEUE_ID', 'AVAILABLE_AT']);
+	$table->addIndex('IX_B_IM_SCHEDULED_MESSAGE_QUEUE_2', ['STATUS', 'UPDATED_AT']);
+});
+
 $migration->table('b_im_folder_source')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
 	$columns = $table->addColumn();
 	$columns->int('ID')->notNull()->autoincrement();
@@ -1001,3 +1052,24 @@ $migration->table('b_im_folder_source')->create(function (\Bitrix\Main\UpdateSys
 	$table->addUniqueIndex('UIX_B_IM_FOLDER_SOURCE_1', ['FOLDER_ID', 'SOURCE_FOLDER_CODE']);
 	$table->addIndex('IX_B_IM_FOLDER_SOURCE_2', ['USER_ID']);
 });
+
+$migration->table('b_im_file_upload_session')->create(
+	function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+		$table->addId();
+		$columns = $table->addColumn();
+		$columns->varchar('GUID', 36)->notNull();
+		$columns->int('CHAT_ID')->notNull();
+		$columns->int('CREATED_BY')->notNull();
+		$columns->varchar('FILE_NAME', 255)->notNull();
+		$columns->bigInt('FILE_SIZE')->notNull();
+		$columns->varchar('MIME_TYPE', 255);
+		$columns->text('UPLOAD_TOKEN');
+		$columns->int('DISK_FILE_ID');
+		$columns->int('MESSAGE_ID');
+		$columns->datetime('CREATED_AT')->notNull();
+		$columns->datetime('EXPIRES_AT')->notNull();
+		$table->addUniqueIndex('UX_B_IM_FILE_UPLOAD_SESSION_1', ['GUID']);
+		$table->addIndex('IX_B_IM_FILE_UPLOAD_SESSION_2', ['EXPIRES_AT']);
+		$table->addIndex('IX_B_IM_FILE_UPLOAD_SESSION_3', ['CREATED_BY', 'MESSAGE_ID', 'DISK_FILE_ID', 'EXPIRES_AT']);
+	}
+);

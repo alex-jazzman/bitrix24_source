@@ -1,8 +1,10 @@
-import { Tag } from 'main.core';
-import './css/style.css';
-import { Loc } from 'main.core';
-import { EventEmitter } from "main.core.events";
+import { Dom, Tag, Loc } from 'main.core';
+import { EventEmitter } from 'main.core.events';
 import 'ui.fonts.opensans';
+
+import { UnreadCounterAnimation } from './unread-counter-animation.ts';
+
+import './css/style.css';
 
 export class FilterToolbar
 {
@@ -15,27 +17,27 @@ export class FilterToolbar
 	#counter;
 	#filterTitle;
 	#staticCounter;
+	#counterAnimation = null;
+	#filterApplyHandler = null;
+	#countersHandler = null;
+	#destroyed = false;
 
-	constructor(config = {
-		wrapper: [],
-		filter: [],
-		staticCounter: null,
-	})
+	constructor(config)
 	{
-		this.#wrapper = config['wrapper'];
-		this.#filter = config['filter'];
-		this.#staticCounter = config['staticCounter'];
+		const options = config ?? {};
+		this.#wrapper = options.wrapper ?? [];
+		this.#filter = options.filter ?? [];
+		this.#staticCounter = options.staticCounter ?? null;
 
 		if (this.#staticCounter)
 		{
 			return;
 		}
 
-		EventEmitter.subscribe('BX.Main.Filter:apply', (event) => {
+		this.#filterApplyHandler = () => {
+			const isSeen = this.#filter.getFilterFieldsValues().IS_SEEN;
 
-			let isSeen = this.#filter.getFilterFieldsValues()['IS_SEEN'];
-
-			if(isSeen === 'N')
+			if (isSeen === 'N')
 			{
 				this.activateBtn();
 			}
@@ -43,34 +45,41 @@ export class FilterToolbar
 			{
 				this.deactivateBtn();
 			}
-		});
+		};
+		EventEmitter.subscribe('BX.Main.Filter:apply', this.#filterApplyHandler);
 
 		this.#filterApi = this.#filter.getApi();
 	}
 
-	setCount(num)
+	setCount(num, options = {})
 	{
 		if (this.#staticCounter)
 		{
 			return;
 		}
 
-		num = Number(num);
-		num = isNaN(num) ? 0 : num;
+		const parsed = Number(num);
+		const value = Number.isNaN(parsed) ? 0 : parsed;
 
-		if(num !== undefined)
+		if (value !== undefined)
 		{
-			this.#counter.textContent = num;
-
-			if(num !== 0)
+			if (this.#counterAnimation)
 			{
-				this.#counter.classList.remove('mail-counter-zero');
+				this.#counterAnimation.update(value, options);
 			}
 			else
 			{
-				this.#counter.classList.add('mail-counter-zero');
+				this.#counter.textContent = value;
 			}
 
+			if (value === 0)
+			{
+				Dom.addClass(this.#counter, 'mail-counter-zero');
+			}
+			else
+			{
+				Dom.removeClass(this.#counter, 'mail-counter-zero');
+			}
 		}
 	}
 
@@ -89,35 +98,35 @@ export class FilterToolbar
 	activateBtn()
 	{
 		this.#statusBtn = true;
-		this.#counterBtn.classList.add('mail-msg-counter-number-selected');
+		Dom.addClass(this.#counterBtn, 'mail-msg-counter-number-selected');
 	}
 
 	deactivateBtn()
 	{
 		this.#statusBtn = false;
-		this.#counterBtn.classList.remove('mail-msg-counter-number-selected');
+		Dom.removeClass(this.#counterBtn, 'mail-msg-counter-number-selected');
 	}
 
 	onClickFilterButton()
 	{
-		if(!this.#statusBtn)
-		{
-			this.activateBtn();
-			this.setUnreadFilter();
-		}
-		else
+		if (this.#statusBtn)
 		{
 			this.deactivateBtn();
 			this.removeUnreadFilter();
+		}
+		else
+		{
+			this.activateBtn();
+			this.setUnreadFilter();
 		}
 	}
 
 	removeUnreadFilter()
 	{
-		if (!!this.#filter && (this.#filter instanceof BX.Main.Filter))
+		if (Boolean(this.#filter) && (this.#filter instanceof BX.Main.Filter))
 		{
 			this.#filterApi.setFields({
-				'DIR': this.#filter.getFilterFieldsValues()['DIR'],
+				DIR: this.#filter.getFilterFieldsValues().DIR,
 			});
 			this.#filterApi.apply();
 		}
@@ -125,59 +134,62 @@ export class FilterToolbar
 
 	hideReadAllBtn()
 	{
-		this.#readAllBtn.classList.add('mail-toolbar-hide-element');
+		Dom.addClass(this.#readAllBtn, 'mail-toolbar-hide-element');
 	}
 
 	showReadAllBtn()
 	{
-		this.#readAllBtn.classList.remove('mail-toolbar-hide-element');
+		Dom.removeClass(this.#readAllBtn, 'mail-toolbar-hide-element');
 	}
 
 	hideCounter()
 	{
-		this.#counterBtn.classList.add('mail-toolbar-hide-element');
-		this.#filterTitle.classList.add('mail-toolbar-hide-element');
+		this.#counterAnimation?.cancel();
+		Dom.addClass(this.#counterBtn, 'mail-toolbar-hide-element');
+		Dom.addClass(this.#filterTitle, 'mail-toolbar-hide-element');
 	}
 
 	showCounter()
 	{
-		this.#counterBtn.classList.remove('mail-toolbar-hide-element');
-		this.#filterTitle.classList.remove('mail-toolbar-hide-element');
+		Dom.removeClass(this.#counterBtn, 'mail-toolbar-hide-element');
+		Dom.removeClass(this.#filterTitle, 'mail-toolbar-hide-element');
 	}
 
 	setUnreadFilter()
 	{
-		if (!!this.#filter && (this.#filter instanceof BX.Main.Filter))
+		if (Boolean(this.#filter) && (this.#filter instanceof BX.Main.Filter))
 		{
 			this.#filterApi.setFields({
-				'DIR': this.#filter.getFilterFieldsValues()['DIR'],
-				'IS_SEEN': 'N'
+				DIR: this.#filter.getFilterFieldsValues().DIR,
+				IS_SEEN: 'N',
 			});
 			this.#filterApi.apply();
 		}
 	}
 
-	build(config ={
-		filterId: '',
-	})
+	build()
 	{
 		const title = this.#staticCounter?.title ?? Loc.getMessage('MAIL_FILTER_TOOLBAR_TITLE');
-		const mailFilterToolbar = Tag.render`<div class="mail-filter-toolbar">
-			<div class="mail-filter-counter" data-role="mail-filter-counter">
-				<div data-role="mail-filter-title">
-					${title}
-				</div>
-			</div>
-		</div>`;
+		const mailFilterToolbar = Tag.render`
+			<div class="mail-filter-toolbar">
+						<div class="mail-filter-counter" data-role="mail-filter-counter">
+							<div data-role="mail-filter-title">
+								${title}
+							</div>
+						</div>
+					</div>
+		`;
 		const mailFilterCounter = mailFilterToolbar.querySelector('[data-role="mail-filter-counter"]');
 
 		if (this.#staticCounter)
 		{
-			const counter = Tag.render`<span class="mail-toolbar-counter mail-toolbar-counter-static">
-				<span class="mail-msg-counter-number" data-role="mail-static-counter-number">
-					${Number(this.#staticCounter.count) || 0}
-				</span>
-			</span>`;
+			const counter = Tag.render`
+				<span class="mail-toolbar-counter mail-toolbar-counter-static">
+								<span class="mail-msg-counter-number" data-role="mail-static-counter-number">
+									${Number(this.#staticCounter.count) || 0}
+								</span>
+							</span>
+			`;
 
 			mailFilterCounter.append(counter);
 			this.#counter = counter.querySelector('[data-role="mail-static-counter-number"]');
@@ -186,54 +198,71 @@ export class FilterToolbar
 			return;
 		}
 
-		const counterBtn = Tag.render`<span class="mail-toolbar-counter">
-			<span class="mail-msg-counter-number" data-role="unread-counter-number" data-testid="mail-filter-toolbar-counter"></span>
-			<span class="mail-msg-counter-text">${Loc.getMessage("MAIL_FILTER_NOT_READ")}</span>
-			<span class="mail-msg-counter-remove"></span>
-		</span>`;
+		const counterBtn = Tag.render`
+			<span class="mail-toolbar-counter">
+						<span class="mail-msg-counter-number" data-role="unread-counter-number" data-testid="mail-filter-toolbar-counter"></span>
+						<span class="mail-msg-counter-text">${Loc.getMessage('MAIL_FILTER_NOT_READ')}</span>
+						<span class="mail-msg-counter-remove"></span>
+					</span>
+		`;
 
-		const readAllBtn = Tag.render`<span class="mail-toolbar-counter">
-			<span class="mail-msg-counter-text">${Loc.getMessage("MAIL_FILTER_READ_ALL")}</span>
-		</span>`;
+		const readAllBtn = Tag.render`
+			<span class="mail-toolbar-counter">
+						<span class="mail-msg-counter-text">${Loc.getMessage('MAIL_FILTER_READ_ALL')}</span>
+					</span>
+		`;
 
 		this.#counter = counterBtn.querySelector('[data-role="unread-counter-number"]');
 		this.#filterTitle = mailFilterToolbar.querySelector('[data-role="mail-filter-title"]');
+		this.#counterAnimation = new UnreadCounterAnimation({
+			getValue: () => Number(this.#counter.textContent) || 0,
+			setValue: (value) => {
+				this.#counter.textContent = String(value);
+			},
+		});
 
 		this.#readAllBtn = readAllBtn;
 		this.#counterBtn = counterBtn;
 
-		counterBtn.onclick = ()=>
-		{
-			this.onClickFilterButton()
-		}
+		counterBtn.onclick = () => {
+			this.onClickFilterButton();
+		};
 
-		readAllBtn.onclick = ()=>
-		{
+		readAllBtn.onclick = () => {
 			BX.Mail.Client.Message.List['mail-client-list-manager'].onReadClick('all');
 			this.removeUnreadFilter();
-		}
+		};
 
 		mailFilterCounter.append(counterBtn);
 		mailFilterCounter.append(readAllBtn);
 		this.#wrapper.append(mailFilterToolbar);
 
-		EventEmitter.subscribe('BX.Mail.Home:updatingCounters', function(event) {
+		this.#subscribeToCounters();
+	}
 
-			if(event['data']['name'] === 'dirs')
+	#subscribeToCounters()
+	{
+		this.#countersHandler = (event) => {
+			if (this.#destroyed)
+			{
+				return;
+			}
+
+			if (event.data.name === 'dirs')
 			{
 				const isAllMailMode = Loc.getMessage('MAIL_IS_ALL_MAIL_MODE') === 'Y';
-				const counters = event['data']['counters'];
-				const hidden = event['data']['hidden'];
-				const currentDir = event['data']['selectedDirectory'];
+				const counters = event.data.counters;
+				const hidden = event.data.hidden;
+				const currentDir = event.data.selectedDirectory;
 				let currentFolderCount = counters[currentDir];
 
-				if(isAllMailMode || currentDir !== '')
+				if (isAllMailMode || currentDir !== '')
 				{
-					this.showReadAllBtn()
+					this.showReadAllBtn();
 				}
 				else
 				{
-					this.hideReadAllBtn()
+					this.hideReadAllBtn();
 				}
 
 				const sectionCount = this.#getActiveSectionCount(event.data);
@@ -241,29 +270,60 @@ export class FilterToolbar
 				if (sectionCount !== null)
 				{
 					// a section spans the whole mailbox, so its own number stands instead of the total
-					this.setCount(sectionCount);
+					this.setCount(sectionCount, this.#getCounterUpdateOptions(event.data));
 					this.showCounter();
 
 					return;
 				}
 
-				if(currentDir === '')
+				if (currentDir === '')
 				{
-					currentFolderCount = event['data']['total'];
+					currentFolderCount = event.data.total;
 				}
 
-				if(!isAllMailMode && hidden[currentDir] && currentDir !== '')
+				if (!isAllMailMode && hidden[currentDir] && currentDir !== '')
 				{
 					this.hideCounter();
 				}
 				else
 				{
-					this.setCount(currentFolderCount);
+					this.setCount(currentFolderCount, this.#getCounterUpdateOptions(event.data));
 					this.showCounter();
 				}
 			}
-		}.bind(this));
+		};
+		EventEmitter.subscribe('BX.Mail.Home:updatingCounters', this.#countersHandler);
+	}
 
+	#getCounterUpdateOptions(data)
+	{
+		return {
+			animate: data.source === 'background',
+			contextKey: data.contextKey ?? '',
+		};
+	}
+
+	destroy()
+	{
+		if (this.#destroyed)
+		{
+			return;
+		}
+
+		this.#destroyed = true;
+		if (this.#filterApplyHandler)
+		{
+			EventEmitter.unsubscribe('BX.Main.Filter:apply', this.#filterApplyHandler);
+			this.#filterApplyHandler = null;
+		}
+
+		if (this.#countersHandler)
+		{
+			EventEmitter.unsubscribe('BX.Mail.Home:updatingCounters', this.#countersHandler);
+			this.#countersHandler = null;
+		}
+		this.#counterAnimation?.destroy();
+		this.#counterAnimation = null;
 	}
 
 	#getActiveSectionCount(data)

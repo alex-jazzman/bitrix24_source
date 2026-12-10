@@ -12,6 +12,7 @@ import type { CheckListModel } from 'tasks.v2.model.check-list';
 
 import { CheckListManager } from '../../lib/check-list-manager';
 import { checkListMeta } from '../../lib/check-list-meta';
+import { CheckListNotifier } from '../../lib/check-list-notifier';
 
 import './check-list-list.css';
 
@@ -106,7 +107,18 @@ export const CheckListList = {
 			});
 		},
 	},
-	async created(): void
+	watch: {
+		containsChecklist: {
+			handler(containsChecklist: boolean): void
+			{
+				if (containsChecklist)
+				{
+					void this.loadDataIfNeeded();
+				}
+			},
+		},
+	},
+	created(): void
 	{
 		this.checkListManager = new CheckListManager({
 			computed: {
@@ -116,22 +128,39 @@ export const CheckListList = {
 		const checkLists = this.checkLists;
 		if (
 			checkLists.length === this.task.checklist.length
-			&& (checkLists.length > 0 || !this.containsChecklist)
+			&& checkLists.length > 0
 		)
 		{
 			checkListService.initializeFromStore(this.taskId, checkLists);
 		}
 
-		if (this.containsChecklist && !checkListService.hasServerTree(this.taskId))
-		{
-			this.isLoading = true;
-
-			await this.loadData();
-
-			this.isLoading = false;
-		}
+		void this.loadDataIfNeeded();
 	},
 	methods: {
+		async loadDataIfNeeded(): Promise<void>
+		{
+			if (!this.containsChecklist || checkListService.hasServerTree(this.taskId))
+			{
+				return;
+			}
+
+			this.isLoading = true;
+			try
+			{
+				await this.loadData();
+			}
+			catch (error)
+			{
+				console.error('tasks: check-list load failed', error);
+				CheckListNotifier.notifyServerError(() => {
+					void this.loadDataIfNeeded();
+				});
+			}
+			finally
+			{
+				this.isLoading = false;
+			}
+		},
 		async loadData(): Promise<void>
 		{
 			await checkListService.load(this.taskId);

@@ -3010,7 +3010,7 @@ this.BX = this.BX || {};
 	const NATURAL_ZOOM = 1;
 
 	// The size the geometry of the group frame gives a node the model says nothing about.
-	const DEFAULT_BLOCK_SIZE$1 = {
+	const DEFAULT_BLOCK_SIZE$2 = {
 		width: 150,
 		height: 100
 	};
@@ -3050,7 +3050,7 @@ this.BX = this.BX || {};
 	 * only. Connections stay out of it - their route is derived from the nodes. A node whose position
 	 * or size is unusable is left out, by the same rules the group frame follows.
 	 */
-	function getDiagramBounds(blocks, blocksRectMap = {}, defaultBlockSize = DEFAULT_BLOCK_SIZE$1) {
+	function getDiagramBounds(blocks, blocksRectMap = {}, defaultBlockSize = DEFAULT_BLOCK_SIZE$2) {
 		const list = ui_vue3.toValue(blocks);
 		if (!main_core.Type.isArray(list)) {
 			return null;
@@ -3488,9 +3488,15 @@ this.BX = this.BX || {};
 	// A block as the map draws it: a snapshot of the few values the drawing path reads, and
 	// nothing else. Keeping the block itself here would subscribe the layout to every property
 	// of every node, and selecting a node or changing its status would rebuild the whole map.
+	// `isBackdrop` is resolved by the layout from the list of backdrop types: the drawing path has
+	// no access to that list.
 
 	const MAP_PADDING = 50;
 	const MAP_FRAME_BLOCK_TYPE = 'frame';
+
+	// Block types the map draws as a background: first, and with the fill of a frame. A consumer
+	// with containers of its own extends the list; without it only the frame is a background.
+	const MAP_DEFAULT_BACKDROP_BLOCK_TYPES = Object.freeze([MAP_FRAME_BLOCK_TYPE]);
 
 	// Extent of an empty map: twice the canvas, so the viewport frame takes a quarter of it and
 	// the camera still has room to move around the origin.
@@ -3514,8 +3520,14 @@ this.BX = this.BX || {};
 		return dimensions;
 	}
 
-	// Bounding box of every block plus a padding, and the drawing order: frames first, because
-	// their fill colors are opaque and a frame is the background under the nodes it groups, the
+	// The list of backdrop types is a list of block type names. An empty list is a valid one: the
+	// map then draws no background at all.
+	function isValidBackdropBlockTypes(value) {
+		return Array.isArray(value) && value.every(type => main_core.Type.isStringFilled(type));
+	}
+
+	// Bounding box of every block plus a padding, and the drawing order: backdrops first, because
+	// their fill colors are opaque and a backdrop is the background under the nodes it groups, the
 	// same way it lies on the canvas.
 	function getMapLayout(blocks, source) {
 		const {
@@ -3523,6 +3535,7 @@ this.BX = this.BX || {};
 			canvasHeight,
 			blocksRectMap
 		} = source;
+		const backdropBlockTypes = Array.isArray(source.backdropBlockTypes) ? source.backdropBlockTypes : MAP_DEFAULT_BACKDROP_BLOCK_TYPES;
 		if (!Array.isArray(blocks) || blocks.length === 0) {
 			return {
 				sortedBlocks: [],
@@ -3536,7 +3549,7 @@ this.BX = this.BX || {};
 		let minY = Infinity;
 		let maxX = -Infinity;
 		let maxY = -Infinity;
-		const frames = [];
+		const backdrops = [];
 		const content = [];
 		blocks.forEach(block => {
 			const {
@@ -3559,21 +3572,22 @@ this.BX = this.BX || {};
 				node: {
 					type: block?.node?.type,
 					colorIndex: block?.node?.colorIndex,
-					frameColorName: block?.node?.frameColorName
+					frameColorName: block?.node?.frameColorName,
+					isBackdrop: backdropBlockTypes.includes(block?.node?.type)
 				},
 				dimensions: {
 					width,
 					height
 				}
 			};
-			if (block?.type === MAP_FRAME_BLOCK_TYPE) {
-				frames.push(renderBlock);
+			if (backdropBlockTypes.includes(block?.type)) {
+				backdrops.push(renderBlock);
 			} else {
 				content.push(renderBlock);
 			}
 		});
 		return {
-			sortedBlocks: [...frames, ...content],
+			sortedBlocks: [...backdrops, ...content],
 			minX: minX - MAP_PADDING,
 			minY: minY - MAP_PADDING,
 			width: maxX + MAP_PADDING - (minX - MAP_PADDING),
@@ -3601,15 +3615,17 @@ this.BX = this.BX || {};
 		return Object.hasOwn(palette, key) ? palette[key] : null;
 	}
 
-	// Color of a block on the map. Note the two different type checks: the drawing order groups
-	// by the block type, while the color is picked by the type of the node behind the block. The
-	// consumer fills both from one value, and the map leans on that: the frame fill is opaque, so a
-	// block whose node is a frame while its block type is not takes the color of a background and is
-	// still drawn among the content, covering the blocks under it instead of lying beneath them.
+	// Color of a block on the map. Note the two different checks against the list of backdrop
+	// types: the drawing order groups by the block type, while the color is picked by the type of
+	// the node behind the block. The consumer fills both from one value, and the map leans on that:
+	// the backdrop fill is opaque, so a block whose node is of a backdrop type while its block type
+	// is not takes the color of a background and is still drawn among the content, covering the
+	// blocks under it instead of lying beneath them. A render block built without the layout carries
+	// no resolved flag and is a backdrop only when its node is a frame.
 	function getMapBlockColor(block, colors) {
-		const blockType = block?.node?.type;
+		const isBackdrop = block?.node?.isBackdrop ?? block?.node?.type === MAP_FRAME_BLOCK_TYPE;
 		const colorIndex = block?.node?.colorIndex;
-		if (blockType === MAP_FRAME_BLOCK_TYPE) {
+		if (isBackdrop) {
 			const framePalette = colors.framePalette ?? {};
 			return getOwnColor(framePalette, block?.node?.frameColorName) || colors.frame;
 		}
@@ -6675,7 +6691,8 @@ this.BX = this.BX || {};
 			}
 			const subscription = {
 				handler,
-				preventDefault: main_core.Type.isBoolean(options?.preventDefault) ? options.preventDefault : true
+				preventDefault: main_core.Type.isBoolean(options?.preventDefault) ? options.preventDefault : true,
+				allowInInputs: main_core.Type.isBoolean(options?.allowInInputs) ? options.allowInInputs : false
 			};
 			this.#addSubscription(this.#comboSubscriptions, key, subscription);
 			return () => {
@@ -6689,7 +6706,7 @@ this.BX = this.BX || {};
 		 * lives. A state with no registry behind it never resolves an action and this channel stays
 		 * silent. The channels are independent - the same press reaches a record of each - and the rules
 		 * of `on()` hold here too: an input field with the focus takes the key, and the browser action is
-		 * suppressed unless the record opts out.
+		 * suppressed unless the record opts out - `allowInInputs` included.
 		 */
 		onAction(actionId, handler, options = {}) {
 			this.#autoAttach();
@@ -6698,7 +6715,8 @@ this.BX = this.BX || {};
 			}
 			const subscription = {
 				handler,
-				preventDefault: main_core.Type.isBoolean(options?.preventDefault) ? options.preventDefault : true
+				preventDefault: main_core.Type.isBoolean(options?.preventDefault) ? options.preventDefault : true,
+				allowInInputs: main_core.Type.isBoolean(options?.allowInInputs) ? options.allowInInputs : false
 			};
 			this.#addSubscription(this.#actionSubscriptions, actionId, subscription);
 			return () => {
@@ -6754,14 +6772,12 @@ this.BX = this.BX || {};
 			this.#applyInputEvent(event, () => {
 				this.#press(token);
 			});
-			if (isInputEventTarget(event)) {
-				return;
-			}
+			const isInputTarget = isInputEventTarget(event);
 			const combo = this.#comboFromEvent(event, token);
 			// The action channel answers first: a record that named what it does must not depend on
 			// whether a neighbour still names the keys.
-			this.#trigger(this.#actionSubscriptions, this.#resolveAction(combo), event);
-			this.#trigger(this.#comboSubscriptions, combo, event);
+			this.#trigger(this.#actionSubscriptions, this.#resolveAction(combo), event, isInputTarget);
+			this.#trigger(this.#comboSubscriptions, combo, event, isInputTarget);
 		};
 
 		// The exclusive channel. It runs before everything above the canvas, so the bookkeeping comes
@@ -6935,12 +6951,15 @@ this.BX = this.BX || {};
 			this.#pointer.x = event.clientX;
 			this.#pointer.y = event.clientY;
 		}
-		#trigger(registry, key, event) {
+		#trigger(registry, key, event, isInputTarget = false) {
 			const subscriptions = main_core.Type.isStringFilled(key) ? registry.get(key) : null;
 			if (main_core.Type.isNil(subscriptions)) {
 				return;
 			}
 			[...subscriptions].forEach(subscription => {
+				if (isInputTarget && subscription.allowInInputs !== true) {
+					return;
+				}
 				if (subscription.preventDefault) {
 					event.preventDefault();
 				}
@@ -7781,20 +7800,45 @@ this.BX = this.BX || {};
 		return DRAG_IMAGE_TARGET_SIDE / maxSide;
 	}
 
-	// The dragged edge is snapped first, the opposite edge keeps its place; the minimum size
-	// wins over the grid node.
-	function getSizeByEndEdge(endEdge, fixedStart, minSize) {
-		return Math.max(endEdge - fixedStart, minSize);
+	// The dragged edge is snapped first, the opposite edge keeps its place; the minimum size wins
+	// over the grid node. An optional bound stops the edge on its way into the block before the
+	// minimum applies, so the stricter of the two wins and the bound wins over the grid node too.
+	function getSizeByEndEdge(endEdge, fixedStart, minSize, minEnd) {
+		const boundedEdge = Number.isFinite(minEnd) ? Math.max(endEdge, minEnd) : endEdge;
+		return Math.max(boundedEdge - fixedStart, minSize);
 	}
-	function getBoundsByStartEdge(startEdge, fixedEnd, minSize) {
-		const size = fixedEnd - startEdge;
+	function getBoundsByStartEdge(startEdge, fixedEnd, minSize, maxStart) {
+		const boundedEdge = Number.isFinite(maxStart) ? Math.min(startEdge, maxStart) : startEdge;
+		const size = fixedEnd - boundedEdge;
 		return size < minSize ? {
 			position: fixedEnd - minSize,
 			size: minSize
 		} : {
-			position: startEdge,
+			position: boundedEdge,
 			size
 		};
+	}
+
+	// A bound lying outside the edge would pull the edge to itself on the first frame, so it is brought
+	// to the edge: the edge can then neither be squeezed past where it stands nor be stopped from growing.
+	function clampEdgeBounds(bounds, rect) {
+		const clamped = {};
+		if (!bounds) {
+			return clamped;
+		}
+		if (Number.isFinite(bounds.left)) {
+			clamped.left = Math.max(bounds.left, rect.x);
+		}
+		if (Number.isFinite(bounds.top)) {
+			clamped.top = Math.max(bounds.top, rect.y);
+		}
+		if (Number.isFinite(bounds.right)) {
+			clamped.right = Math.min(bounds.right, rect.x + rect.width);
+		}
+		if (Number.isFinite(bounds.bottom)) {
+			clamped.bottom = Math.min(bounds.bottom, rect.y + rect.height);
+		}
+		return clamped;
 	}
 
 	function createDiagramBlockId() {
@@ -7871,6 +7915,53 @@ this.BX = this.BX || {};
 		return Object.values(palette).every(color => main_core.Type.isStringFilled(color));
 	}
 
+	function normalizeSelectionPadding(padding) {
+		if (main_core.Type.isNumber(padding)) {
+			return {
+				top: padding,
+				right: padding,
+				bottom: padding,
+				left: padding
+			};
+		}
+		return {
+			top: padding.top,
+			right: padding.right,
+			bottom: padding.bottom,
+			left: padding.left
+		};
+	}
+	function toMinSide(value) {
+		return Number.isFinite(value) && value > 0 ? value : 0;
+	}
+
+	// A side shorter than the minimum grows on both ends, so the selection stays in the middle.
+	function growAroundCenter(start, length, minLength) {
+		if (length >= minLength) {
+			return [start, length];
+		}
+		return [start - (minLength - length) / 2, minLength];
+	}
+	function getSelectionContainerRect(bounds, padding, minSize) {
+		if (bounds === null) {
+			return null;
+		}
+		const {
+			top,
+			right,
+			bottom,
+			left
+		} = normalizeSelectionPadding(padding);
+		const [x, width] = growAroundCenter(bounds.minX - left, bounds.maxX - bounds.minX + left + right, toMinSide(minSize?.width));
+		const [y, height] = growAroundCenter(bounds.minY - top, bounds.maxY - bounds.minY + top + bottom, toMinSide(minSize?.height));
+		return {
+			x,
+			y,
+			width,
+			height
+		};
+	}
+
 	// The single place the shape of "action (shortcut)" is written. A label with nothing in it - an empty
 	// string, or the null of a phrase missing from the portal - is how a caller says there is no caption at
 	// all, and an empty shortcut leaves the action named without an empty pair of brackets.
@@ -7919,6 +8010,729 @@ this.BX = this.BX || {};
 	// cursor instead of flashing on every move across the panel.
 	const TOOLTIP_SHOW_DELAY = 2000;
 
+	/**
+	 * Contract of the generic graph arrangement: its immutable snapshot and result shape.
+	 *
+	 * The epsilon, the coordinate normalization and the numeric bound live here rather than in the
+	 * arrangement passes: every pass has to agree on them, and two copies would silently diverge.
+	 */
+
+	/** Positions closer than this are the same position for the arrangement. */
+	const POSITION_EPSILON = 0.01;
+
+	/**
+	 * Upper bound for every input and derived coordinate, size and sum. A quarter of the safe integer
+	 * range leaves room for adding two rectangles and their gaps without losing precision.
+	 */
+	const MAX_SAFE_ARRANGE_VALUE = Number.MAX_SAFE_INTEGER / 4;
+	const ARRANGE_STATUS = Object.freeze({
+		applied: 'applied',
+		unchanged: 'unchanged',
+		rejected: 'rejected'
+	});
+	const ARRANGE_UNCHANGED_REASON = Object.freeze({
+		degenerateInput: 'degenerate-input',
+		alreadyArranged: 'already-arranged',
+		singleRigidGroup: 'single-rigid-group'
+	});
+	const ARRANGE_REJECTED_REASON = Object.freeze({
+		invalidGraph: 'invalid-graph',
+		unsafeGeometry: 'unsafe-geometry',
+		rigidGroupOverlap: 'rigid-group-overlap',
+		groupOverlap: 'group-overlap'
+	});
+
+	/**
+	 * A set of nodes the arrangement moves as one - a frame with its content for a diagram editor - or
+	 * a single free node. Members keep their relative positions, so one group travels by one delta.
+	 */
+
+	/** A connection reduced to its ends: neither ports nor its own identity mean anything here. */
+
+	function arrangeApplied(positions) {
+		return Object.freeze({
+			status: ARRANGE_STATUS.applied,
+			positions
+		});
+	}
+	function arrangeUnchanged(reason) {
+		return Object.freeze({
+			status: ARRANGE_STATUS.unchanged,
+			reason
+		});
+	}
+	function arrangeRejected(reason) {
+		return Object.freeze({
+			status: ARRANGE_STATUS.rejected,
+			reason
+		});
+	}
+
+	/** Every number the arrangement stores has to pass this, input and derived alike. */
+	function isSafeArrangeValue(value) {
+		return main_core.Type.isNumber(value) && Number.isFinite(value) && Math.abs(value) <= MAX_SAFE_ARRANGE_VALUE;
+	}
+
+	/** Two hundredths of a canvas unit, with `-0` collapsed to `0` so results compare bitwise. */
+	function normalizeCoordinate(value) {
+		const normalized = Math.sign(value) * Math.round(Math.abs(value) * 100) / 100;
+		return normalized === 0 ? 0 : normalized;
+	}
+
+	/**
+	 * Automatic arrangement of a whole graph.
+	 *
+	 * The passes run in a fixed order - collapse, satellites, components, back edges, ranks, ordering,
+	 * placement, packing - the snapshot is never sorted, and every tie falls back to the group index,
+	 * so one snapshot always yields one set of coordinates. Nothing here reads the DOM, the clock or a
+	 * random source, and no identifier from the graph becomes an object key.
+	 */
+
+	/** Gaps of the arrangement: between ranks, between groups of one rank, between components. */
+	const RANK_GAP = 160;
+	const ROW_GAP = 80;
+	const COMPONENT_GAP_X = 160;
+	const COMPONENT_GAP_Y = 120;
+
+	/** Barycentric sweeps per direction: two left to right, then two right to left. */
+	const ORDERING_PASSES = 2;
+
+	/** Width-to-height ratio the shelf packing aims at. */
+	const PACKING_RATIO = 16 / 9;
+
+	/** How far a whole group travels; every member moves by it. */
+
+	/** A laid out component: its extent plus the offset of every member from its top left corner. */
+
+	/** The strip a row of satellites occupies under its host; both sides are zero when there is none. */
+
+	/**
+	 * Nodes bound to their host by an auxiliary edge alone, in both directions of the relation. They
+	 * carry no rank: the ranking passes never see them, and the host takes them along instead.
+	 */
+
+	const DFS_WHITE = 0;
+	const DFS_GREY = 1;
+	const DFS_BLACK = 2;
+
+	/**
+	 * Arranges the whole graph from its snapshot. Only the main flow shapes the result: the snapshot has
+	 * already reduced the edges to `primaryEdges`, so nothing is filtered again here. A node held by an
+	 * auxiliary edge alone carries no main flow of its own and follows its host.
+	 */
+	function runGraphArrange(snapshot) {
+		const groups = snapshot.groups;
+		if (!isIndexedByPosition(groups)) {
+			return arrangeRejected(ARRANGE_REJECTED_REASON.invalidGraph);
+		}
+		if (groups.length === 1 && groups[0].isRigid) {
+			return arrangeUnchanged(ARRANGE_UNCHANGED_REASON.singleRigidGroup);
+		}
+		if (groups.length < 2) {
+			return arrangeUnchanged(ARRANGE_UNCHANGED_REASON.degenerateInput);
+		}
+
+		// Degeneracy is decided on the snapshot edges, not on the collapsed ones: a rigid group with a
+		// chain inside carries a main flow the collapse drops as a loop of one group, and the graph
+		// around it is still worth arranging.
+		if (snapshot.primaryEdges.length === 0) {
+			return arrangeUnchanged(ARRANGE_UNCHANGED_REASON.degenerateInput);
+		}
+		const graph = collapseEdges(snapshot);
+		const satellites = findSatellites(snapshot, graph);
+		const dag = removeBackEdges(graph);
+		const ranks = assignRanks(dag);
+		const components = findComponents(graph, satellites);
+		const boxes = [];
+		for (const members of components) {
+			const box = placeComponent(members, ranks, dag, groups, satellites);
+			if (!box.ok) {
+				return arrangeRejected(box.reason);
+			}
+			boxes.push(box.value);
+		}
+		const deltas = buildDeltas(groups, boxes, satellites);
+		return deltas.ok ? applyGroupDeltas(snapshot, deltas.value) : arrangeRejected(deltas.reason);
+	}
+
+	/**
+	 * Every pass addresses a group by its place in `groups`, so a snapshot whose indexes disagree with
+	 * it would move one group in place of another instead of failing.
+	 */
+	function isIndexedByPosition(groups) {
+		return groups.every((group, index) => group.index === index);
+	}
+
+	/**
+	 * Turns the arrangement deltas into the public result shape.
+	 *
+	 * `positions` carries only the nodes that really moved - the consumer merges it into its model - so
+	 * an empty map is never an applied result but `already-arranged`. A group whose delta stays within
+	 * the epsilon keeps its exact original coordinates instead of a re-rounded copy of them.
+	 */
+	function applyGroupDeltas(snapshot, deltas) {
+		const positions = new Map();
+		const movedGroups = new Set();
+		for (const group of snapshot.groups) {
+			const delta = deltas.get(group.index);
+			if (!delta || Math.abs(delta.dx) <= POSITION_EPSILON && Math.abs(delta.dy) <= POSITION_EPSILON) {
+				continue;
+			}
+			movedGroups.add(group.index);
+			for (const nodeId of group.nodeIds) {
+				const node = snapshot.nodeById.get(nodeId);
+				if (!node) {
+					return arrangeRejected(ARRANGE_REJECTED_REASON.invalidGraph);
+				}
+				const x = normalizeCoordinate(node.position.x + delta.dx);
+				const y = normalizeCoordinate(node.position.y + delta.dy);
+				if (!isSafeArrangeValue(x) || !isSafeArrangeValue(y)) {
+					return arrangeRejected(ARRANGE_REJECTED_REASON.unsafeGeometry);
+				}
+				positions.set(nodeId, {
+					x,
+					y
+				});
+			}
+		}
+		if (positions.size === 0) {
+			return arrangeUnchanged(ARRANGE_UNCHANGED_REASON.alreadyArranged);
+		}
+		const violation = validatePlacement(snapshot.groups, deltas, movedGroups);
+		return violation === null ? arrangeApplied(positions) : arrangeRejected(violation);
+	}
+
+	/** Primary edges between nodes become edges between groups; loops of one group carry no order. */
+	function collapseEdges(snapshot) {
+		const size = snapshot.groups.length;
+		const successors = createLists(size);
+		const predecessors = createLists(size);
+		const neighbours = createLists(size);
+		const seen = new Set();
+		for (const edge of snapshot.primaryEdges) {
+			const source = snapshot.groupByNodeId.get(edge.sourceNodeId);
+			const target = snapshot.groupByNodeId.get(edge.targetNodeId);
+			if (!source || !target || source.index === target.index) {
+				continue;
+			}
+			const identity = `${source.index}>${target.index}`;
+			if (seen.has(identity)) {
+				continue;
+			}
+			seen.add(identity);
+			successors[source.index].push(target.index);
+			predecessors[target.index].push(source.index);
+			neighbours[source.index].push(target.index);
+			neighbours[target.index].push(source.index);
+		}
+		return {
+			successors,
+			predecessors,
+			neighbours
+		};
+	}
+
+	/**
+	 * Nodes the arrangement must not tear away from their host. A group qualifies only when it is a free
+	 * single node without a single main-flow edge: a node that also carries the main flow keeps its own
+	 * rank, and one captured by a rigid group stays part of it.
+	 *
+	 * A satellite hanging off another satellite has no host to follow, so it is left to the ordinary
+	 * component packing rather than chained; when several hosts claim the same node, the smallest group
+	 * index wins, and the satellites of one host are ordered by the same index.
+	 */
+	function findSatellites(snapshot, graph) {
+		const claims = new Map();
+		for (const edge of snapshot.auxEdges) {
+			const host = snapshot.groupByNodeId.get(edge.sourceNodeId);
+			const satellite = snapshot.groupByNodeId.get(edge.targetNodeId);
+			if (!host || !satellite || host.index === satellite.index || !isFreeOfMainFlow(satellite, graph)) {
+				continue;
+			}
+			const hosts = claims.get(satellite.index);
+			if (hosts) {
+				hosts.push(host.index);
+			} else {
+				claims.set(satellite.index, [host.index]);
+			}
+		}
+		const hostByGroup = new Map();
+		const groupsByHost = new Map();
+		for (const [satellite, hosts] of claims) {
+			// Folded in a loop rather than by a spread: one satellite holds as many claims as the graph
+			// has auxiliary edges into it, and `Math.min(...hosts)` would put all of them on the call
+			// stack.
+			let host = Number.POSITIVE_INFINITY;
+			for (const index of hosts) {
+				if (!claims.has(index)) {
+					host = Math.min(host, index);
+				}
+			}
+			if (!Number.isFinite(host)) {
+				continue;
+			}
+			hostByGroup.set(satellite, host);
+			const attached = groupsByHost.get(host);
+			if (attached) {
+				attached.push(satellite);
+			} else {
+				groupsByHost.set(host, [satellite]);
+			}
+		}
+		for (const attached of groupsByHost.values()) {
+			attached.sort(byNumber);
+		}
+		return {
+			hostByGroup,
+			groupsByHost
+		};
+	}
+	function isFreeOfMainFlow(group, graph) {
+		return !group.isRigid && graph.neighbours[group.index].length === 0;
+	}
+
+	/**
+	 * Weak components, isolated groups included, discovered in snapshot order of the groups. Satellites
+	 * are left out: they are placed by their host and would otherwise become components of their own.
+	 */
+	function findComponents(graph, satellites) {
+		const size = graph.neighbours.length;
+		const visited = Array.from({
+			length: size
+		}, () => false);
+		const components = [];
+		for (let start = 0; start < size; start++) {
+			if (visited[start] || satellites.hostByGroup.has(start)) {
+				continue;
+			}
+			const members = [start];
+			visited[start] = true;
+			for (let head = 0; head < members.length; head++) {
+				for (const neighbour of graph.neighbours[members[head]]) {
+					if (!visited[neighbour]) {
+						visited[neighbour] = true;
+						members.push(neighbour);
+					}
+				}
+			}
+			members.sort(byNumber);
+			components.push(members);
+		}
+		return components;
+	}
+
+	/**
+	 * Drops the edges that close a cycle, so ranking works on a DAG. Detection is an iterative depth
+	 * first search over an explicit stack - a graph of hundreds of nodes must not touch the call stack -
+	 * and an edge is a structural back edge when its target is still grey.
+	 */
+	function removeBackEdges(graph) {
+		const size = graph.successors.length;
+		const color = Array.from({
+			length: size
+		}, () => DFS_WHITE);
+		const cursor = Array.from({
+			length: size
+		}, () => 0);
+		const backEdges = new Set();
+		for (let start = 0; start < size; start++) {
+			if (color[start] !== DFS_WHITE) {
+				continue;
+			}
+			color[start] = DFS_GREY;
+			const stack = [start];
+			while (stack.length > 0) {
+				const node = stack[stack.length - 1];
+				const children = graph.successors[node];
+				if (cursor[node] >= children.length) {
+					color[node] = DFS_BLACK;
+					stack.pop();
+					continue;
+				}
+				const child = children[cursor[node]];
+				cursor[node]++;
+				if (color[child] === DFS_GREY) {
+					backEdges.add(`${node}>${child}`);
+				} else if (color[child] === DFS_WHITE) {
+					color[child] = DFS_GREY;
+					stack.push(child);
+				}
+			}
+		}
+		const successors = createLists(size);
+		const predecessors = createLists(size);
+		for (let node = 0; node < size; node++) {
+			for (const child of graph.successors[node]) {
+				if (!backEdges.has(`${node}>${child}`)) {
+					successors[node].push(child);
+					predecessors[child].push(node);
+				}
+			}
+		}
+		return {
+			successors,
+			predecessors
+		};
+	}
+
+	/** Longest path ranking: a node sits one step behind its deepest predecessor. */
+	function assignRanks(dag) {
+		const size = dag.successors.length;
+		const ranks = Array.from({
+			length: size
+		}, () => 0);
+		const pending = dag.predecessors.map(list => list.length);
+		const queue = [];
+		for (let node = 0; node < size; node++) {
+			if (pending[node] === 0) {
+				queue.push(node);
+			}
+		}
+		for (let head = 0; head < queue.length; head++) {
+			const node = queue[head];
+			for (const child of dag.successors[node]) {
+				ranks[child] = Math.max(ranks[child], ranks[node] + 1);
+				pending[child]--;
+				if (pending[child] === 0) {
+					queue.push(child);
+				}
+			}
+		}
+		return ranks;
+	}
+	function placeComponent(members, ranks, dag, groups, satellites) {
+		const rows = buildRows(members, ranks);
+		orderRows(rows, dag);
+		const offsetByGroup = new Map();
+		let x = 0;
+		let width = 0;
+		let height = 0;
+		for (const row of rows) {
+			if (row.length === 0) {
+				continue;
+			}
+			let y = 0;
+			let rowWidth = 0;
+			for (const member of row) {
+				const bounds = groups[member].bounds;
+				offsetByGroup.set(member, {
+					x,
+					y
+				});
+				const band = placeSatellites(member, x, y + bounds.height + ROW_GAP, groups, satellites, offsetByGroup);
+				y += bounds.height + band.height + ROW_GAP;
+				rowWidth = Math.max(rowWidth, bounds.width, band.width);
+			}
+			height = Math.max(height, y - ROW_GAP);
+			width = x + rowWidth;
+			x += rowWidth + RANK_GAP;
+		}
+		if (!isSafeArrangeValue(width) || !isSafeArrangeValue(height)) {
+			return fail(ARRANGE_REJECTED_REASON.unsafeGeometry);
+		}
+		return succeed({
+			width,
+			height,
+			offsetByGroup
+		});
+	}
+
+	/**
+	 * Hangs the satellites of one group in a row right under it, at the vertical gap of a rank and at
+	 * the horizontal gap between ranks, and reports the band they take. The row starts at the left
+	 * border of the host, so every offset stays inside the component box and the packing keeps
+	 * components apart.
+	 */
+	function placeSatellites(host, x, top, groups, satellites, offsetByGroup) {
+		const attached = satellites.groupsByHost.get(host);
+		if (!attached) {
+			return {
+				width: 0,
+				height: 0
+			};
+		}
+		let cursor = x;
+		let height = 0;
+		for (const satellite of attached) {
+			const bounds = groups[satellite].bounds;
+			offsetByGroup.set(satellite, {
+				x: cursor,
+				y: top
+			});
+			cursor += bounds.width + RANK_GAP;
+			height = Math.max(height, bounds.height);
+		}
+		return {
+			width: cursor - x - RANK_GAP,
+			height: height + ROW_GAP
+		};
+	}
+
+	/** One row per rank of the component; every rank between the first and the last one is occupied. */
+	function buildRows(members, ranks) {
+		let minRank = Number.POSITIVE_INFINITY;
+		let maxRank = Number.NEGATIVE_INFINITY;
+		for (const member of members) {
+			minRank = Math.min(minRank, ranks[member]);
+			maxRank = Math.max(maxRank, ranks[member]);
+		}
+		const rows = createLists(maxRank - minRank + 1);
+		for (const member of members) {
+			rows[ranks[member] - minRank].push(member);
+		}
+		return rows;
+	}
+
+	/**
+	 * Fixed-pass barycentric ordering: two sweeps towards the predecessors, then two towards the
+	 * successors. A node without neighbours in the reference direction keeps its slot, and equal
+	 * barycenters are always resolved by the group index.
+	 */
+	function orderRows(rows, dag) {
+		const slots = new Map();
+		for (const row of rows) {
+			row.sort(byNumber);
+			indexSlots(row, slots);
+		}
+		for (let pass = 0; pass < ORDERING_PASSES; pass++) {
+			for (let row = 1; row < rows.length; row++) {
+				sortByBarycenter(rows[row], dag.predecessors, slots);
+			}
+		}
+		for (let pass = 0; pass < ORDERING_PASSES; pass++) {
+			for (let row = rows.length - 2; row >= 0; row--) {
+				sortByBarycenter(rows[row], dag.successors, slots);
+			}
+		}
+	}
+	function sortByBarycenter(row, adjacency, slots) {
+		const barycenters = new Map();
+		for (const node of row) {
+			let sum = 0;
+			let count = 0;
+			for (const neighbour of adjacency[node]) {
+				const slot = slots.get(neighbour);
+				if (slot !== undefined) {
+					sum += slot;
+					count++;
+				}
+			}
+			barycenters.set(node, count === 0 ? slots.get(node) ?? 0 : sum / count);
+		}
+		row.sort((left, right) => {
+			const shift = (barycenters.get(left) ?? 0) - (barycenters.get(right) ?? 0);
+			return shift === 0 ? left - right : shift;
+		});
+		indexSlots(row, slots);
+	}
+	function indexSlots(row, slots) {
+		for (const [slot, node] of row.entries()) {
+			slots.set(node, slot);
+		}
+	}
+
+	/**
+	 * Packs the component boxes into stable shelves and anchors the result at the original visual top
+	 * left corner of the graph, so an arranged graph stays where the author put it.
+	 *
+	 * The anchor reads the ranked groups only. A satellite ends up wherever its host leads it, so
+	 * letting it set the corner would move the whole graph on the first run and again on the second.
+	 */
+	function buildDeltas(groups, boxes, satellites) {
+		const origins = packComponents(boxes);
+		if (!origins.ok) {
+			return origins;
+		}
+		let anchorX = Number.POSITIVE_INFINITY;
+		let anchorY = Number.POSITIVE_INFINITY;
+		for (const group of groups) {
+			if (satellites.hostByGroup.has(group.index)) {
+				continue;
+			}
+			anchorX = Math.min(anchorX, group.bounds.x);
+			anchorY = Math.min(anchorY, group.bounds.y);
+		}
+		const deltas = new Map();
+		for (const [component, box] of boxes.entries()) {
+			const origin = origins.value[component];
+			for (const [member, offset] of box.offsetByGroup) {
+				const dx = anchorX + origin.x + offset.x - groups[member].bounds.x;
+				const dy = anchorY + origin.y + offset.y - groups[member].bounds.y;
+				if (!isSafeArrangeValue(dx) || !isSafeArrangeValue(dy)) {
+					return fail(ARRANGE_REJECTED_REASON.unsafeGeometry);
+				}
+				deltas.set(member, {
+					dx,
+					dy
+				});
+			}
+		}
+		return succeed(deltas);
+	}
+	function packComponents(boxes) {
+		let area = 0;
+		let widest = 0;
+		for (const box of boxes) {
+			area += box.width * box.height;
+			widest = Math.max(widest, box.width);
+		}
+		const shelfWidth = Math.max(widest, Math.sqrt(area * PACKING_RATIO));
+		if (!isSafeArrangeValue(shelfWidth)) {
+			return fail(ARRANGE_REJECTED_REASON.unsafeGeometry);
+		}
+		const origins = [];
+		let x = 0;
+		let y = 0;
+		let shelfHeight = 0;
+		for (const box of boxes) {
+			if (x > 0 && x + box.width > shelfWidth) {
+				y += shelfHeight + COMPONENT_GAP_Y;
+				x = 0;
+				shelfHeight = 0;
+			}
+			if (!isSafeArrangeValue(x) || !isSafeArrangeValue(y)) {
+				return fail(ARRANGE_REJECTED_REASON.unsafeGeometry);
+			}
+			origins.push({
+				x,
+				y
+			});
+			x += box.width + COMPONENT_GAP_X;
+			shelfHeight = Math.max(shelfHeight, box.height);
+		}
+		return succeed(origins);
+	}
+
+	/**
+	 * Rejects the outcome as a whole when the arrangement creates an overlap of independent groups. A
+	 * pair that already overlapped in the input is left alone: a graph may come in with nodes on top of
+	 * each other, and an untouched pair must not fail an arrangement that never moved it.
+	 *
+	 * Any created overlap involving a rigid group is reported as `rigid-group-overlap` - a frame
+	 * capturing a foreign node and two frames crossing are both special cases of it; everything else is
+	 * a plain `group-overlap`.
+	 *
+	 * Candidate pairs come from a sweep line rather than from every pair: the rectangles are ordered by
+	 * their leading border along one axis, and a rectangle leaves the sweep as soon as its trailing
+	 * border is behind the current leading one. The verdict itself is still `overlaps` on the same two
+	 * rectangles, so the sweep only decides what is worth asking about. Of the pairs that do violate,
+	 * the reported one is the smallest by group index - the very pair the plain scan reached first - so
+	 * the reason the consumer sees does not depend on the order of the traversal.
+	 */
+	function validatePlacement(groups, deltas, movedGroups) {
+		const placed = groups.map(group => movedGroups.has(group.index) ? shiftRect(group.bounds, deltas.get(group.index)) : group.bounds);
+		const alongX = spreadsWiderAlongX(placed);
+		const lead = placed.map(rect => alongX ? rect.x : rect.y);
+		const trail = placed.map(rect => alongX ? rect.x + rect.width : rect.y + rect.height);
+		const order = [...placed.keys()].sort((left, right) => lead[left] - lead[right] || left - right);
+		let rejectedFirst = -1;
+		let rejectedSecond = -1;
+		const active = [];
+		for (const current of order) {
+			let kept = 0;
+			for (const other of active) {
+				if (trail[other] - lead[current] <= POSITION_EPSILON) {
+					continue;
+				}
+				active[kept] = other;
+				kept++;
+				const first = other < current ? other : current;
+				const second = other < current ? current : other;
+				if (rejectedFirst !== -1 && !precedes(first, second, rejectedFirst, rejectedSecond)) {
+					continue;
+				}
+				const touched = movedGroups.has(groups[first].index) || movedGroups.has(groups[second].index);
+				if (!touched || !overlaps(placed[first], placed[second])) {
+					continue;
+				}
+				if (overlaps(groups[first].bounds, groups[second].bounds)) {
+					continue;
+				}
+				rejectedFirst = first;
+				rejectedSecond = second;
+			}
+			active.length = kept;
+			active.push(current);
+		}
+		if (rejectedFirst === -1) {
+			return null;
+		}
+		return groups[rejectedFirst].isRigid || groups[rejectedSecond].isRigid ? ARRANGE_REJECTED_REASON.rigidGroupOverlap : ARRANGE_REJECTED_REASON.groupOverlap;
+	}
+
+	/**
+	 * Sweep axis: the one along which the rectangles are spread the widest relative to their own size.
+	 * Along the other one they may all share a coordinate - an alignment leaves them exactly there -
+	 * and every rectangle would then stay on the sweep at once.
+	 */
+	function spreadsWiderAlongX(placed) {
+		let minX = Number.POSITIVE_INFINITY;
+		let maxX = Number.NEGATIVE_INFINITY;
+		let minY = Number.POSITIVE_INFINITY;
+		let maxY = Number.NEGATIVE_INFINITY;
+		let totalWidth = 0;
+		let totalHeight = 0;
+		for (const rect of placed) {
+			minX = Math.min(minX, rect.x);
+			maxX = Math.max(maxX, rect.x + rect.width);
+			minY = Math.min(minY, rect.y);
+			maxY = Math.max(maxY, rect.y + rect.height);
+			totalWidth += rect.width;
+			totalHeight += rect.height;
+		}
+		return occupancy(totalWidth, maxX - minX) <= occupancy(totalHeight, maxY - minY);
+	}
+
+	/** How many times the rectangles cover their own extent along an axis; the lower, the better. */
+	function occupancy(total, span) {
+		return span > 0 ? total / span : Number.POSITIVE_INFINITY;
+	}
+
+	/** Lexicographic order of a reported pair: the plain scan always met the smallest one first. */
+	function precedes(first, second, otherFirst, otherSecond) {
+		return first < otherFirst || first === otherFirst && second < otherSecond;
+	}
+
+	/** Touching along a border is allowed; only an intersection wider than the epsilon counts. */
+	function overlaps(first, second) {
+		const width = Math.min(first.x + first.width, second.x + second.width) - Math.max(first.x, second.x);
+		const height = Math.min(first.y + first.height, second.y + second.height) - Math.max(first.y, second.y);
+		return width > POSITION_EPSILON && height > POSITION_EPSILON;
+	}
+	function shiftRect(rect, delta) {
+		if (!delta) {
+			return rect;
+		}
+		return {
+			x: rect.x + delta.dx,
+			y: rect.y + delta.dy,
+			width: rect.width,
+			height: rect.height
+		};
+	}
+	function createLists(size) {
+		const lists = [];
+		for (let index = 0; index < size; index++) {
+			lists.push([]);
+		}
+		return lists;
+	}
+	function byNumber(left, right) {
+		return left - right;
+	}
+	function succeed(value) {
+		return {
+			ok: true,
+			value
+		};
+	}
+	function fail(reason) {
+		return {
+			ok: false,
+			reason
+		};
+	}
+
 	const isRenderOptimizationAvailable = main_core.Extension.getSettings('ui.block-diagram').get('isRenderOptimizationAvailable');
 	const RENDER_OPTIMIZATION = {
 		enabled: 'Y'
@@ -7939,6 +8753,8 @@ this.BX = this.BX || {};
 			blockDiagramHeight: 0,
 			cursorType: 'default',
 			isDisabled: false,
+			// Mirror of the `handMode` prop: the consumer owns the mode, the canvas only reads it.
+			isHandMode: false,
 			waitAllBlocksMounted: promiseWithResolvers(),
 			waitedBlockIds: new Set(),
 			waitAllPortsMounted: promiseWithResolvers(),
@@ -7968,6 +8784,7 @@ this.BX = this.BX || {};
 			gestureBlockIds: new Set(),
 			isGestureElevated: false,
 			groupableBlockIds: new Set(),
+			groupableMembersResolvers: ui_vue3.markRaw(new Map()),
 			hoveredBlockId: null,
 			resizingBlock: null,
 			canvasRef: null,
@@ -9073,8 +9890,9 @@ this.BX = this.BX || {};
 	// The record of a container lives as long as the block lives in the model, not as long as its
 	// component stays mounted: culling unmounts a block that keeps its record, so a block that left the
 	// model while unmounted has no other way out of the registry. Called from the props watcher, right
-	// where the selection is trimmed against the model by the very same rule.
-	function pruneGroupableBlocks(groupableBlockIds, blockIdsInModel) {
+	// where the selection is trimmed against the model by the very same rule. The members functions
+	// follow the records they stand beside.
+	function pruneGroupableBlocks(groupableBlockIds, blockIdsInModel, membersResolvers = null) {
 		const registered = ui_vue3.toValue(groupableBlockIds) ?? null;
 		const modelIds = ui_vue3.toValue(blockIdsInModel) ?? null;
 		if (registered === null || modelIds === null) {
@@ -9085,20 +9903,97 @@ this.BX = this.BX || {};
 				registered.delete(blockId);
 			}
 		}
+		const resolvers = ui_vue3.toValue(membersResolvers) ?? null;
+		if (resolvers === null) {
+			return;
+		}
+		for (const blockId of resolvers.keys()) {
+			if (!modelIds.has(blockId)) {
+				resolvers.delete(blockId);
+			}
+		}
+	}
+
+	// Written together with the record of a container, so a mount that drops the prop takes back the
+	// function of an earlier one just as it takes back the record.
+	function writeMembersResolver(resolvers, blockId, resolver) {
+		if (resolvers === null) {
+			return;
+		}
+		if (main_core.Type.isFunction(resolver)) {
+			resolvers.set(blockId, resolver);
+		} else {
+			resolvers.delete(blockId);
+		}
+	}
+
+	// The answer of the members function, or null when there is none to take: a failure of the consumer
+	// leaves the geometry alone instead of breaking the gesture. Logged the way the failure of a paste
+	// subscriber is - the error itself, and nothing of the model it was handed.
+	function askMembers(resolver, container, blocks) {
+		let answer = null;
+		try {
+			answer = resolver(container, blocks);
+		} catch (error) {
+			console.error('ui.block-diagram: the members function of a container failed', error);
+			return null;
+		}
+		if (!Array.isArray(answer)) {
+			console.error('ui.block-diagram: the members function of a container has to return an array');
+			return null;
+		}
+		return answer;
+	}
+
+	// The answer filtered by the rules of the geometric capture: blocks of the model only, never the
+	// container itself, never another container, and no node twice.
+	function filterMemberIds(answer, containerId, captured, modelIds, isGroupableBlock) {
+		const takenIds = new Set(captured);
+		const memberIds = [];
+		for (const memberId of answer) {
+			if (memberId === containerId || takenIds.has(memberId) || modelIds?.has(memberId) !== true || isGroupableBlock(memberId)) {
+				continue;
+			}
+			takenIds.add(memberId);
+			memberIds.push(memberId);
+		}
+		return memberIds;
+	}
+
+	// The geometric capture of a container plus the members its function names. The function gets the
+	// block of the live model rather than the object the gesture passed: the input of a component lags
+	// the model by a frame under render optimization, and a culled container has no component at all.
+	// Both the block and the model go unwrapped: the function reads them once per press and writes
+	// nothing, and a deep walk of the reactive model would pay a proxy on every read.
+	function appendMembers(resolver, captured, container, blocks, filter) {
+		const answer = askMembers(resolver, container, blocks);
+		if (answer === null) {
+			return captured;
+		}
+		return [...captured, ...filterMemberIds(answer, filter.containerId, captured, filter.modelIds, filter.isGroupableBlock)];
 	}
 
 	// `enabled` is what the wrapper of a block answers to a consumer flag: while it is false the block
 	// is not written into the registry, so an empty registry keeps the diagram exactly as it was before
 	// this feature.
-	function useGroupable(block = null, enabled = true) {
+	// `resolveMembers` names members of the container on top of its geometric capture. It is read with
+	// `unref`, not `toValue`: the latter would call the function itself instead of handing it over.
+	function useGroupable(block = null, enabled = true, resolveMembers = null) {
 		const {
 			groupableBlockIds,
+			groupableMembersResolvers,
 			blockIntersections,
 			blockIdsInModel,
-			isRenderOptimizationAvailable
+			isRenderOptimizationAvailable,
+			blocks,
+			getBlockById
 		} = useBlockDiagram();
 		function getOwnBlockId() {
 			return ui_vue3.toValue(block)?.id ?? null;
+		}
+		function forgetGroupableBlock(blockId) {
+			ui_vue3.toValue(groupableBlockIds)?.delete(blockId);
+			ui_vue3.toValue(groupableMembersResolvers)?.delete(blockId);
 		}
 
 		// The node gesture asks this on every press, and it also runs over state a consumer raised
@@ -9130,13 +10025,24 @@ this.BX = this.BX || {};
 			// on purpose, and the watcher of the flag goes with that component: a flag switched off
 			// while the block was culled has nothing else to answer it.
 			if (ui_vue3.toValue(enabled) !== true) {
-				ui_vue3.toValue(groupableBlockIds)?.delete(blockId);
+				forgetGroupableBlock(blockId);
 				return;
 			}
 			if (ui_vue3.toValue(blockIdsInModel)?.has(blockId) !== true) {
 				return;
 			}
 			ui_vue3.toValue(groupableBlockIds)?.add(blockId);
+			writeMembersResolver(ui_vue3.toValue(groupableMembersResolvers) ?? null, blockId, ui_vue3.unref(resolveMembers));
+		}
+
+		// The prop may change while the block stays mounted. Only a block that holds a record gets the
+		// new function: one that is not a container right now has nothing to keep it beside.
+		function updateMembersResolver() {
+			const blockId = getOwnBlockId();
+			if (blockId === null || !isGroupableBlock(blockId)) {
+				return;
+			}
+			writeMembersResolver(ui_vue3.toValue(groupableMembersResolvers) ?? null, blockId, ui_vue3.unref(resolveMembers));
 		}
 		function unregisterGroupableBlock() {
 			const blockId = getOwnBlockId();
@@ -9152,7 +10058,7 @@ this.BX = this.BX || {};
 			if (retain) {
 				return;
 			}
-			ui_vue3.toValue(groupableBlockIds)?.delete(blockId);
+			forgetGroupableBlock(blockId);
 		}
 		function searchArea(area) {
 			return blockIntersections.search({
@@ -9171,11 +10077,11 @@ this.BX = this.BX || {};
 				return [];
 			}
 			const area = modelRect(container);
-			if (area === null) {
-				return [];
-			}
 			const captured = [];
-			for (const candidate of searchArea(area)) {
+
+			// A container without an area captures nothing by geometry, and still carries the members it
+			// names itself.
+			for (const candidate of area === null ? [] : searchArea(area)) {
 				if (candidate.id === containerId) {
 					continue;
 				}
@@ -9190,14 +10096,20 @@ this.BX = this.BX || {};
 					captured.push(candidate.id);
 				}
 			}
-			return captured;
+			const resolver = ui_vue3.toValue(groupableMembersResolvers)?.get(containerId) ?? null;
+			return resolver === null ? captured : appendMembers(resolver, captured, ui_vue3.toRaw(getBlockById(containerId)), ui_vue3.toRaw(ui_vue3.toValue(blocks)), {
+				containerId,
+				modelIds: ui_vue3.toValue(blockIdsInModel),
+				isGroupableBlock
+			});
 		}
 		return {
 			isGroupableBlock,
 			hasGroupableBlock,
 			captureContainedBlockIds,
 			registerGroupableBlock,
-			unregisterGroupableBlock
+			unregisterGroupableBlock,
+			updateMembersResolver
 		};
 	}
 
@@ -9222,6 +10134,13 @@ this.BX = this.BX || {};
 			selected.splice(highlitedIndx, 1);
 		}
 	}
+	function toggleSelection(highlitedBlockIds, blockId) {
+		if (ui_vue3.toValue(highlitedBlockIds).includes(blockId)) {
+			removeFromSelection(highlitedBlockIds, blockId);
+			return;
+		}
+		addToSelection(highlitedBlockIds, blockId);
+	}
 	function clearSelection(highlitedBlockIds) {
 		// eslint-disable-next-line no-param-reassign
 		highlitedBlockIds.value = [];
@@ -9239,6 +10158,9 @@ this.BX = this.BX || {};
 		function remove(blockId) {
 			removeFromSelection(highlitedBlockIds, blockId);
 		}
+		function toggle(blockId) {
+			toggleSelection(highlitedBlockIds, blockId);
+		}
 		function clear() {
 			clearSelection(highlitedBlockIds);
 		}
@@ -9247,6 +10169,7 @@ this.BX = this.BX || {};
 			replace,
 			add,
 			remove,
+			toggle,
 			clear
 		};
 	}
@@ -9348,6 +10271,8 @@ this.BX = this.BX || {};
 			snapSize,
 			canvasGridSize,
 			isDisabled,
+			isHandMode,
+			resetHoveredBlock,
 			connectionOffset,
 			connectionBendOffset,
 			connectionBorderRadius,
@@ -9366,6 +10291,7 @@ this.BX = this.BX || {};
 			highlitedBlockIds,
 			blockIdsInModel,
 			groupableBlockIds,
+			groupableMembersResolvers,
 			connectionRouteHitTestEnabled
 		} = useBlockDiagram();
 		const scope = ui_vue3.effectScope(true);
@@ -9401,7 +10327,7 @@ this.BX = this.BX || {};
 					setUnmountedBlocks(newBlocks, oldBlocks);
 					blocks.value = newBlocks;
 					pruneSelection(highlitedBlockIds, blockIdsInModel);
-					pruneGroupableBlocks(groupableBlockIds, blockIdsInModel);
+					pruneGroupableBlocks(groupableBlockIds, blockIdsInModel, groupableMembersResolvers);
 					const optimizationEnabled = ui_vue3.toValue(isRenderOptimizationAvailable);
 					const newBlockModel = optimizationEnabled ? buildBlockModel(newBlocks) : null;
 					if (!ui_vue3.toValue(isRunUpdateBlocksCommand)) {
@@ -9512,6 +10438,17 @@ this.BX = this.BX || {};
 				isDisabled.value = disabled;
 				if (disabled) {
 					clearCurrentConnectionPreview();
+				}
+			}, {
+				immediate: true
+			});
+
+			// The pointer stops reaching the nodes in the mode, so a hover raised before it would stick.
+			// The selection stays: the mode only moves the view.
+			ui_vue3.watch(() => props.handMode, handMode => {
+				isHandMode.value = handMode === true;
+				if (handMode === true) {
+					resetHoveredBlock();
 				}
 			}, {
 				immediate: true
@@ -10235,9 +11172,7 @@ this.BX = this.BX || {};
 			block,
 			port,
 			position,
-			normalyzeConnectionFn = null,
-			isVirtual = false
-		} = options;
+			normalyzeConnectionFn = null} = options;
 		const isSourcePort = ui_vue3.ref(false);
 		// A candidate the rules turned down stays turned down for the whole gesture: the source port
 		// is fixed, so re-running the rules on every pass only rebuilds the same probe connection.
@@ -10442,10 +11377,7 @@ this.BX = this.BX || {};
 		}
 		function onMouseDownPort(event) {
 			event.stopPropagation();
-
-			// Virtual (placeholder) ports are drop-only targets: they never originate
-			// a connection, otherwise a drag would start from a not-yet-created port.
-			if (ui_vue3.toValue(isDisabledBlockDiagram) || isVirtual) {
+			if (ui_vue3.toValue(isDisabledBlockDiagram)) {
 				return;
 			}
 
@@ -10615,14 +11547,34 @@ this.BX = this.BX || {};
 			// as well, and committing it would wire the connection to the placeholder id.
 			const hasResolvableTarget = targetBlockId !== null && targetPortId !== null && getPortRect(targetBlockId, targetPortId) !== null;
 			if (!isSamePort && hasSourceIds && hasResolvableTarget) {
-				const virtualEntry = ui_vue3.toValue(virtualPortsMap).get(targetBlockId)?.get(targetPortId) ?? null;
-				if (virtualEntry) {
+				const sourceVirtualEntry = ui_vue3.toValue(virtualPortsMap).get(sourceBlockId)?.get(sourcePortId) ?? null;
+				const targetVirtualEntry = ui_vue3.toValue(virtualPortsMap).get(targetBlockId)?.get(targetPortId) ?? null;
+				if (targetVirtualEntry) {
 					// Virtual target: hand the drop intent to the consumer BEFORE
 					// resetting the drag state so it materializes the real port and
 					// wires the connection to its real id. A virtual target without a
 					// handler is cancelled — the engine must never commit a connection
 					// to the placeholder id itself.
-					virtualEntry.onDrop?.({
+					const connection = {
+						...ui_vue3.toValue(newConnection)
+					};
+					if (sourceVirtualEntry) {
+						connection.virtualPortMaterialization = {
+							entries: {
+								source: sourceVirtualEntry,
+								target: targetVirtualEntry
+							},
+							materialized: {
+								source: false,
+								target: false
+							}
+						};
+					}
+					targetVirtualEntry.onDrop?.(connection);
+				} else if (sourceVirtualEntry) {
+					// Keep the placeholder mounted until the real target is chosen, then let the owner
+					// materialize it and normalize the connection in one step.
+					sourceVirtualEntry.onDrop?.({
 						...ui_vue3.toValue(newConnection)
 					});
 				} else {
@@ -10995,6 +11947,51 @@ this.BX = this.BX || {};
 		}
 		return {
 			resolvePlacementDelta
+		};
+	}
+
+	// Kept in JS on purpose: chef takes the package language from the entry point (src/index.js), so
+	// every source of this extension is parsed as JavaScript - a .ts one included, type syntax and all.
+	const SELECTION_MODIFIER_TOKEN = 'mod';
+
+	// Collecting a selection by hand asks for the platform modifier - Cmd on macOS, Ctrl elsewhere.
+	// Both mouse and keyboard events carry the flag, so a single predicate answers for a caller holding
+	// an event. The platform is a parameter so that the answer is testable without a browser of that
+	// platform; a caller in the application never passes it.
+	function isSelectionModifier(event, isMac = main_core.Browser.isMac()) {
+		return isMac ? event?.metaKey === true : event?.ctrlKey === true;
+	}
+
+	// The input state refreshes its modifiers on pointer events, which the browser fires ahead of their
+	// mouse counterparts; a synthesized mouse event with no pointer event before it reads a stale one.
+	function useSelectionModifierPress() {
+		const {
+			inputState
+		} = useBlockDiagram();
+		return () => inputState.isPressed(SELECTION_MODIFIER_TOKEN);
+	}
+	function useSelectionModifier() {
+		const {
+			inputState
+		} = useBlockDiagram();
+		const isPressed = useSelectionModifierPress();
+
+		// Seeded from the state: a component may mount under an already held key, and the subscription
+		// alone would report nothing until the next edge.
+		const isHeld = ui_vue3.ref(isPressed());
+		let unsubscribe = null;
+		ui_vue3.onMounted(() => {
+			unsubscribe = inputState.onChange(SELECTION_MODIFIER_TOKEN, isDown => {
+				isHeld.value = isDown;
+			});
+		});
+		ui_vue3.onBeforeUnmount(() => {
+			unsubscribe?.();
+			unsubscribe = null;
+		});
+		return {
+			isPressed,
+			isHeld
 		};
 	}
 
@@ -11375,6 +12372,17 @@ this.BX = this.BX || {};
 		// selection, so the gesture that follows leads a group.
 		function onMouseDown(event) {
 			const blockId = ui_vue3.toValue(block).id;
+
+			// With the modifier the press collects the selection by hand and does nothing else. The
+			// bubbling has to stop here: the gesture is the one that normally stops it, and without it
+			// the press would reach the canvas and draw a frame over the node just taken out of the set.
+			// The right button is left to the context menu: it falls through and is handled like a press
+			// without the modifier.
+			if (event.button === MOUSE_BUTTON.LEFT && isSelectionModifier(event)) {
+				event.stopPropagation();
+				toggleSelection(highlitedBlockIds, blockId);
+				return;
+			}
 			if (!ui_vue3.toValue(highlitedBlockIds).includes(blockId)) {
 				replaceSelection(highlitedBlockIds, [blockId]);
 			}
@@ -12504,6 +13512,7 @@ this.BX = this.BX || {};
 			block,
 			minWidth,
 			minHeight,
+			resolveEdgeBounds,
 			leftSideRef,
 			topSideRef,
 			rightSideRef,
@@ -12519,6 +13528,9 @@ this.BX = this.BX || {};
 		let prevBlockWidth = 0;
 		let prevBlockHeight = 0;
 		let activeResizeHandlers = [];
+		// Asked once when the gesture opens: the consumer may read the model, which does not change
+		// until the gesture commits.
+		let edgeBounds = {};
 		// Whether the edge the commit works with was put on the grid: the rule rounds its own corrections
 		// the same way only when it is told the operation snaps.
 		let isLastFrameSnapped = false;
@@ -12617,24 +13629,24 @@ this.BX = this.BX || {};
 			const {
 				position,
 				size
-			} = getBoundsByStartEdge(edgeY, prevBlockY + prevBlockHeight, ui_vue3.toValue(minHeight));
+			} = getBoundsByStartEdge(edgeY, prevBlockY + prevBlockHeight, ui_vue3.toValue(minHeight), edgeBounds.top);
 			resizingBlock.value.position.y = position;
 			resizingBlock.value.dimensions.height = size;
 		}
 		function resizeRightSide(point, isSnapRequested) {
 			const edgeX = getEdge(point.x, isSnapRequested);
-			resizingBlock.value.dimensions.width = getSizeByEndEdge(edgeX, prevBlockX, ui_vue3.toValue(minWidth));
+			resizingBlock.value.dimensions.width = getSizeByEndEdge(edgeX, prevBlockX, ui_vue3.toValue(minWidth), edgeBounds.right);
 		}
 		function resizeBottomSide(point, isSnapRequested) {
 			const edgeY = getEdge(point.y, isSnapRequested);
-			resizingBlock.value.dimensions.height = getSizeByEndEdge(edgeY, prevBlockY, ui_vue3.toValue(minHeight));
+			resizingBlock.value.dimensions.height = getSizeByEndEdge(edgeY, prevBlockY, ui_vue3.toValue(minHeight), edgeBounds.bottom);
 		}
 		function resizeLeftSide(point, isSnapRequested) {
 			const edgeX = getEdge(point.x, isSnapRequested);
 			const {
 				position,
 				size
-			} = getBoundsByStartEdge(edgeX, prevBlockX + prevBlockWidth, ui_vue3.toValue(minWidth));
+			} = getBoundsByStartEdge(edgeX, prevBlockX + prevBlockWidth, ui_vue3.toValue(minWidth), edgeBounds.left);
 			resizingBlock.value.position.x = position;
 			resizingBlock.value.dimensions.width = size;
 		}
@@ -12781,6 +13793,10 @@ this.BX = this.BX || {};
 			}
 			updateBlockRectById(blockId, rect);
 		}
+		function askEdgeBounds() {
+			const resolve = ui_vue3.toValue(resolveEdgeBounds);
+			return main_core.Type.isFunction(resolve) ? resolve(ui_vue3.toValue(block)) : null;
+		}
 		function onOpen() {
 			cursorType.value = pressedCursorType;
 			// Geometry is staged in its own objects: shared with the model block, every resize step
@@ -12799,6 +13815,12 @@ this.BX = this.BX || {};
 			prevBlockY = ui_vue3.toValue(block).position.y;
 			prevBlockWidth = ui_vue3.toValue(block).dimensions.width;
 			prevBlockHeight = ui_vue3.toValue(block).dimensions.height;
+			edgeBounds = clampEdgeBounds(askEdgeBounds(), {
+				x: prevBlockX,
+				y: prevBlockY,
+				width: prevBlockWidth,
+				height: prevBlockHeight
+			});
 			isResize.value = true;
 			isLastFrameSnapped = false;
 			activeResizeHandlers = pressedResizeHandlers;
@@ -12808,6 +13830,7 @@ this.BX = this.BX || {};
 			isResize.value = false;
 			resizingBlock.value = null;
 			activeResizeHandlers = [];
+			edgeBounds = {};
 		}
 		const gesture = useGestureRunner({
 			// A handle is 4 px wide, so a press on it is unambiguous: there is no click on the
@@ -12825,6 +13848,16 @@ this.BX = this.BX || {};
 			// The press stops here whatever the gesture decides about it: otherwise it would reach the
 			// root of the block, which starts a node drag, and the canvas, which starts a frame.
 			event.stopPropagation();
+
+			// A handle is a part of its node rather than a tool of its own, so the modifier answers over
+			// it exactly as over the body: the node joins or leaves the selection and nothing is resized.
+			// The right button is left to the context menu: it falls through and is handled like a press
+			// without the modifier.
+			if (event.button === MOUSE_BUTTON.LEFT && isSelectionModifier(event)) {
+				toggleSelection(highlitedBlockIds, ui_vue3.toValue(block).id);
+				return;
+			}
+
 			// A handle belongs to one block, so the selection collapses to it whatever the guards of
 			// the gesture say.
 			replaceSelection(highlitedBlockIds, [ui_vue3.toValue(block).id]);
@@ -13371,7 +14404,18 @@ this.BX = this.BX || {};
 			onOpen,
 			onClose
 		});
+
+		// The frame stands over the nodes it surrounds, and the class that lets a press through reaches
+		// the markup a flush later than the browser picks the target of that press. The press itself is
+		// the verdict: with the modifier the frame opens no gesture and leaves the press to bubble.
 		const onGroupMouseDown = event => {
+			if (isSelectionModifier(event)) {
+				return;
+			}
+
+			// A press the frame does take belongs to it alone: the canvas below would otherwise draw a
+			// selection frame over the group.
+			event.stopPropagation();
 			gesture.start(event);
 		};
 		return {
@@ -13498,23 +14542,12 @@ this.BX = this.BX || {};
 			blocksRectMap,
 			defaultBlockSize: options.defaultBlockSize
 		});
-		const getSelectionBoxPadding = () => {
-			const pad = ui_vue3.toValue(options.padding);
-			if (main_core.Type.isNumber(pad)) {
-				return {
-					top: pad,
-					right: pad,
-					bottom: pad,
-					left: pad
-				};
-			}
-			return {
-				top: pad.top,
-				right: pad.right,
-				bottom: pad.bottom,
-				left: pad.left
-			};
-		};
+		const isSelectionModifierPressed = useSelectionModifierPress();
+
+		// What the additive drag started from: those nodes stay selected for the whole gesture, whether
+		// or not the frame still stands over them. A drag without the modifier collects from scratch and
+		// leaves this empty. Filled once per gesture - every frame of the drag only reads it.
+		const selectionBaseIds = new Set();
 
 		// Nodes the rectangle stands over, in the order they have in the model. The spatial index only
 		// narrows the candidates down - the strict rule below decides, and it measures a node by its
@@ -13540,12 +14573,13 @@ this.BX = this.BX || {};
 		};
 		function onCanvasSelect(worldRect) {
 			if (!worldRect) {
+				selectionBaseIds.clear();
 				setSelectionActive(false);
 				return;
 			}
 			const intersectingIds = collectIntersectingIds(worldRect);
 			const currentIds = ui_vue3.toValue(highlitedBlockIds) || [];
-			const nextIds = currentIds.filter(id => intersectingIds.has(id));
+			const nextIds = currentIds.filter(id => intersectingIds.has(id) || selectionBaseIds.has(id));
 			// Membership by set: a linear lookup per node would cost the square of the selection on
 			// every frame.
 			const nextIdSet = new Set(nextIds);
@@ -13565,9 +14599,17 @@ this.BX = this.BX || {};
 			}
 			replaceSelection(highlitedBlockIds, nextIds);
 		}
+
+		// The modifier is read once, at the press: a key released mid-drag does not turn the gesture
+		// back into one that collects from scratch.
 		function onSelectionStart() {
 			setSelectionActive(true);
 			closeContextMenu();
+			selectionBaseIds.clear();
+			if (isSelectionModifierPressed()) {
+				(ui_vue3.toValue(highlitedBlockIds) || []).forEach(id => selectionBaseIds.add(id));
+				return;
+			}
 			clearSelection(highlitedBlockIds);
 		}
 		const groupSelectionStyle = ui_vue3.computed(() => {
@@ -13578,7 +14620,7 @@ this.BX = this.BX || {};
 			if (bounds === null) {
 				return null;
 			}
-			const padding = getSelectionBoxPadding();
+			const padding = normalizeSelectionPadding(ui_vue3.toValue(options.padding));
 			// The model keeps the pre-gesture positions until mouseup, so the box stands on the bounds
 			// above and follows the drag by the shift it has drawn.
 			const {
@@ -13652,19 +14694,22 @@ this.BX = this.BX || {};
 				keys,
 				actionId,
 				handler,
-				preventDefault
+				preventDefault,
+				allowInInputs
 			}) => {
 				const listener = event => handler(event, inputState.pointer);
 				if (main_core.Type.isStringFilled(actionId)) {
 					return inputState.onAction(actionId, listener, {
-						preventDefault
+						preventDefault,
+						allowInInputs
 					});
 				}
 
 				// The record goes as a list, not as a joined string: '+' is a key of its own and a
 				// joined string has no way to tell it from the separator.
 				return inputState.on(keys, listener, {
-					preventDefault
+					preventDefault,
+					allowInInputs
 				});
 			});
 		});
@@ -14200,6 +15245,126 @@ this.BX = this.BX || {};
 		};
 	}
 
+	const SELECTION_CONTAINER_STATUS = Object.freeze({
+		CREATED: 'created',
+		OCCUPIED: 'occupied',
+		UNAVAILABLE: 'unavailable'
+	});
+	const ZERO_MIN_SIZE = Object.freeze({
+		width: 0,
+		height: 0
+	});
+	const DEFAULT_BLOCK_SIZE$1 = Object.freeze({
+		width: 150,
+		height: 100
+	});
+	function blockModelRect(block) {
+		const source = ui_vue3.toValue(block);
+		return modelBlockRect(ui_vue3.toValue(source?.position), ui_vue3.toValue(source?.dimensions));
+	}
+	function isRectInside(inner, outer) {
+		return inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height;
+	}
+
+	/**
+	 * Wraps the current selection into a container block the consumer builds. The rectangle is the
+	 * visible selection frame grown to the minimum size; the consumer decides what a container is,
+	 * since the registry of containers misses blocks that have never been mounted.
+	 */
+	function useSelectionContainer(options = {}) {
+		const {
+			minSize = ZERO_MIN_SIZE,
+			padding = 0,
+			defaultBlockSize = DEFAULT_BLOCK_SIZE$1
+		} = options;
+		const {
+			blocks,
+			blocksRectMap,
+			blockIntersections,
+			highlitedBlockIds,
+			isDisabledBlockDiagram,
+			addBlock
+		} = useBlockDiagram();
+		const {
+			closeContextMenu
+		} = useContextMenu();
+		const highlightedBlocks = useHighlightedBlocks();
+		const {
+			isGroupableBlock
+		} = useGroupable();
+		const isContainerBlock = options.isContainerBlock ?? (block => isGroupableBlock(block.id));
+		const {
+			selectionBounds
+		} = useGroupSelectionBounds({
+			blocks,
+			selectedIds: highlitedBlockIds,
+			blocksRectMap,
+			defaultBlockSize
+		});
+		function getSelectionContainerRect$1() {
+			return getSelectionContainerRect(ui_vue3.toValue(selectionBounds), ui_vue3.toValue(padding), ui_vue3.toValue(minSize));
+		}
+		function searchBlocks(rect) {
+			return blockIntersections.search(toSearchRect(rect)).map(block => ui_vue3.toValue(block));
+		}
+
+		// Strict overlap: a container that only touches the rectangle by an edge leaves it free.
+		function findOverlappingContainerIds(rect) {
+			return searchBlocks(rect).filter(block => {
+				if (!isContainerBlock(block)) {
+					return false;
+				}
+				const blockRect = blockModelRect(block);
+				return blockRect !== null && rectsOverlap(rect, blockRect);
+			}).map(block => block.id);
+		}
+
+		// The capture rule of a container, asked of the rectangle before the container exists.
+		function collectContainedBlockIds(rect, containerId) {
+			return searchBlocks(rect).filter(block => {
+				if (block.id === containerId || isContainerBlock(block)) {
+					return false;
+				}
+				const blockRect = blockModelRect(block);
+				return blockRect !== null && isRectInside(blockRect, rect);
+			}).map(block => block.id);
+		}
+
+		// The history snapshot is taken by the addBlock hook: one creation is one undo step.
+		function createContainerFromSelection(buildBlock) {
+			const rect = ui_vue3.toValue(isDisabledBlockDiagram) ? null : getSelectionContainerRect$1();
+			if (rect === null) {
+				return {
+					status: SELECTION_CONTAINER_STATUS.UNAVAILABLE
+				};
+			}
+			const containerIds = findOverlappingContainerIds(rect);
+			if (containerIds.length > 0) {
+				return {
+					status: SELECTION_CONTAINER_STATUS.OCCUPIED,
+					containerIds
+				};
+			}
+			const block = buildBlock(rect);
+			const containedBlockIds = collectContainedBlockIds(rect, block.id);
+			addBlock(block);
+			closeContextMenu();
+			void ui_vue3.nextTick(() => {
+				highlightedBlocks.replace([block.id]);
+			});
+			return {
+				status: SELECTION_CONTAINER_STATUS.CREATED,
+				block,
+				containedBlockIds
+			};
+		}
+		return {
+			getSelectionContainerRect: getSelectionContainerRect$1,
+			findOverlappingContainerIds,
+			createContainerFromSelection
+		};
+	}
+
 	/**
 	 * The caption of the combo an action runs, spelled for the current platform. The single place where
 	 * "read the combo of an action, format it" lives: a place of display asks by action id and gets a
@@ -14250,7 +15415,9 @@ this.BX = this.BX || {};
 		base: 'ui-block-diagram-canvas-transform',
 		dragging: '--dragging',
 		grabbing: '--grabbing',
-		grab: '--grab'
+		grab: '--grab',
+		hand: '--hand',
+		pointerInert: '--pointer-inert'
 	};
 
 	/**
@@ -14288,7 +15455,7 @@ this.BX = this.BX || {};
 				default: true
 			}
 		},
-		emits: ['openContextMenu'],
+		emits: ['openContextMenu', 'requestHandModeExit'],
 		// eslint-disable-next-line max-lines-per-function
 		setup(props, {
 			emit
@@ -14298,11 +15465,18 @@ this.BX = this.BX || {};
 			const transformLayoutRef = ui_vue3.useTemplateRef('transformLayout');
 			const isSpacePressed = ui_vue3.ref(false);
 			const isPanning = ui_vue3.ref(false);
+			// A drag started in the hand mode and not yet released. It outlives the mode: turned off in the
+			// middle of a drag, the mode would otherwise hand the release to the node under the pointer, and
+			// the node would take it for a click at the coordinates of the press. The mark of the mode
+			// itself follows the consumer, the inertness of the layer follows this.
+			const isHandPanPending = ui_vue3.ref(false);
 			const {
 				inputState,
 				highlitedBlockIds,
-				isOpenContextMenu
+				isOpenContextMenu,
+				isHandMode
 			} = useBlockDiagram();
+			const isHandInert = ui_vue3.computed(() => ui_vue3.toValue(isHandMode) === true || ui_vue3.toValue(isHandPanPending));
 			const {
 				isDragging,
 				onMounted: onMountedCanvasTransform,
@@ -14332,7 +15506,9 @@ this.BX = this.BX || {};
 				[CANVAS_TRANSFORM_CLASS_NAMES.base]: true,
 				[CANVAS_TRANSFORM_CLASS_NAMES.dragging]: ui_vue3.toValue(isDragging),
 				[CANVAS_TRANSFORM_CLASS_NAMES.grabbing]: ui_vue3.toValue(isPanning),
-				[CANVAS_TRANSFORM_CLASS_NAMES.grab]: ui_vue3.toValue(isSpacePressed) && !ui_vue3.toValue(isPanning)
+				[CANVAS_TRANSFORM_CLASS_NAMES.grab]: (ui_vue3.toValue(isSpacePressed) || ui_vue3.toValue(isHandInert)) && !ui_vue3.toValue(isPanning),
+				[CANVAS_TRANSFORM_CLASS_NAMES.hand]: ui_vue3.toValue(isHandMode) === true,
+				[CANVAS_TRANSFORM_CLASS_NAMES.pointerInert]: ui_vue3.toValue(isHandInert)
 			}));
 			let unsubscribeSpaceHold = () => {};
 			let unsubscribeEscape = () => {};
@@ -14368,6 +15544,13 @@ this.BX = this.BX || {};
 					if (ui_vue3.toValue(isOpenContextMenu)) {
 						return;
 					}
+
+					// The mode belongs to the consumer, so the canvas only asks to leave it. The press that
+					// leaves the mode is spent on it: the selection the mode kept stays standing.
+					if (ui_vue3.toValue(isHandMode) === true && !isKeyboardBusyByOverlay() && !isInputEventTarget(event)) {
+						emit('requestHandModeExit');
+						return;
+					}
 					if (ui_vue3.toValue(highlitedBlockIds).length === 0) {
 						return;
 					}
@@ -14376,7 +15559,23 @@ this.BX = this.BX || {};
 					preventDefault: false
 				});
 			});
+
+			// Entering the mode ends a selection box being drawn; leaving it stops the camera at once, while
+			// the drag stays inert until the button is released.
+			ui_vue3.watch(() => ui_vue3.toValue(isHandMode) === true, handMode => {
+				if (handMode) {
+					if (ui_vue3.toValue(isSelecting)) {
+						onSelectionEnd();
+					}
+					return;
+				}
+				if (ui_vue3.toValue(isHandPanPending) && ui_vue3.toValue(isPanning)) {
+					isPanning.value = false;
+					onPanEnd();
+				}
+			});
 			ui_vue3.onUnmounted(() => {
+				main_core.Event.unbind(window, 'blur', onMouseUp);
 				onUnmountedCanvasTransform();
 				main_core.Event.unbind(pressListenerTarget, 'mousedown', clearTextSelectionOnCanvasPress, CAPTURE_LISTENER_OPTIONS);
 				pressListenerTarget = null;
@@ -14390,23 +15589,39 @@ this.BX = this.BX || {};
 				const isMiddleClick = event.button === MOUSE_BUTTON.MIDDLE;
 				const isLeftClick = event.button === MOUSE_BUTTON.LEFT;
 				const isSpace = ui_vue3.toValue(isSpacePressed);
-				const shouldPan = isMiddleClick || isLeftClick && (isSpace || !props.selectionEnabled);
-				const shouldSelect = isLeftClick && !isSpace && props.selectionEnabled;
+				const isHandPress = isLeftClick && ui_vue3.toValue(isHandMode) === true;
+				const shouldPan = isMiddleClick || isLeftClick && (isSpace || isHandPress || !props.selectionEnabled);
+				const shouldSelect = isLeftClick && !isSpace && !isHandPress && props.selectionEnabled;
 				if (shouldPan) {
-					if (ui_vue3.toValue(isSelecting)) {
-						onSelectionEnd();
-					}
-					isPanning.value = true;
-					if (isMiddleClick || isLeftClick && !props.selectionEnabled) {
-						event.preventDefault();
-					}
-					onPanStart(event);
+					startPan(event, {
+						isHandPress,
+						shouldPreventDefault: isMiddleClick || isHandPress || isLeftClick && !props.selectionEnabled
+					});
 				} else if (shouldSelect) {
 					isPanning.value = false;
 					event.preventDefault();
 					onSelectionStart(event);
 				}
 				main_core.Event.bind(document, 'mouseup', onMouseUp);
+			}
+			function startPan(event, {
+				isHandPress,
+				shouldPreventDefault
+			}) {
+				if (ui_vue3.toValue(isSelecting)) {
+					onSelectionEnd();
+				}
+				isPanning.value = true;
+				if (shouldPreventDefault) {
+					event.preventDefault();
+				}
+				if (isHandPress) {
+					isHandPanPending.value = true;
+					// A release the page never sees - the window losing the focus mid-drag - ends the drag as
+					// well, or the view would keep following a pointer with no button held.
+					main_core.Event.bind(window, 'blur', onMouseUp);
+				}
+				onPanStart(event);
 			}
 			function onMouseMove(event) {
 				if (ui_vue3.toValue(isSelecting) && ui_vue3.toValue(isSpacePressed)) {
@@ -14422,6 +15637,8 @@ this.BX = this.BX || {};
 			}
 			function onMouseUp() {
 				main_core.Event.unbind(document, 'mouseup', onMouseUp);
+				main_core.Event.unbind(window, 'blur', onMouseUp);
+				isHandPanPending.value = false;
 				if (ui_vue3.toValue(isSelecting)) {
 					onSelectionEnd();
 				}
@@ -14431,6 +15648,9 @@ this.BX = this.BX || {};
 				}
 			}
 			function openContextMenu(event) {
+				if (ui_vue3.toValue(isHandInert)) {
+					return;
+				}
 				if (event.target === ui_vue3.toValue(canvasRef) || event.target?.parentElement === ui_vue3.toValue(transformLayoutRef)) {
 					emit('openContextMenu', event);
 				}
@@ -14445,6 +15665,7 @@ this.BX = this.BX || {};
 				onMouseUp,
 				onWheel,
 				openContextMenu,
+				isHandInert,
 				isSelecting,
 				selectionRect
 			};
@@ -14462,6 +15683,7 @@ this.BX = this.BX || {};
 			<canvas
 				ref="canvasLayout"
 				class="ui-block-diagram-canvas-transform__canvas"
+				aria-hidden="true"
 			/>
 			<div
 				ref="transformLayout"
@@ -14523,7 +15745,7 @@ this.BX = this.BX || {};
 				connectionPathInfo,
 				isDisabled,
 				isElevatedConnection
-			} = useConnectionState(props.connection);
+			} = useConnectionState(ui_vue3.computed(() => props.connection));
 			const {
 				deleteConnectionById
 			} = useBlockDiagram();
@@ -14946,7 +16168,10 @@ this.BX = this.BX || {};
 			};
 		},
 		template: `
-		<svg :class="newConnectionClassNames">
+		<svg
+			:class="newConnectionClassNames"
+			aria-hidden="true"
+		>
 			<g
 				v-show="hasNewConnection"
 				stroke="none"
@@ -15469,7 +16694,7 @@ this.BX = this.BX || {};
 				type: Boolean,
 				default: false
 			},
-			/** Opt-in: a placeholder port that is a valid drop target but never a source. */
+			/** Opt-in: a placeholder port that can be materialized when a connection starts or ends on it. */
 			isVirtual: {
 				type: Boolean,
 				default: false
@@ -15810,6 +17035,12 @@ this.BX = this.BX || {};
 				type: Boolean,
 				default: false
 			},
+			// The hand mode is owned by the consumer: while it is on, the left button only moves the view.
+			// The canvas never turns it on and asks to turn it off by `update:handMode(false)` on Escape.
+			handMode: {
+				type: Boolean,
+				default: false
+			},
 			connectionRouteHitTestEnabled: {
 				type: Boolean,
 				default: false
@@ -15824,7 +17055,7 @@ this.BX = this.BX || {};
 				default: () => []
 			}
 		},
-		emits: ['update:blocks', 'update:connections', HOOK_NAMES.CHANGED_BLOCKS, HOOK_NAMES.CHANGED_CONNECTIONS, HOOK_NAMES.START_DRAG_BLOCK, HOOK_NAMES.MOVE_DRAG_BLOCK, HOOK_NAMES.END_DRAG_BLOCK, HOOK_NAMES.END_GESTURE, HOOK_NAMES.ADD_BLOCK, HOOK_NAMES.ADD_BLOCKS, HOOK_NAMES.UPDATE_BLOCK, HOOK_NAMES.DELETE_BLOCK, HOOK_NAMES.CREATE_CONNECTION, HOOK_NAMES.ADD_CONNECTIONS, HOOK_NAMES.DELETE_CONNECTION, HOOK_NAMES.BLOCK_TRANSITION_START, HOOK_NAMES.BLOCK_TRANSITION_END, HOOK_NAMES.CONNECTION_TRANSITION_START, HOOK_NAMES.CONNECTION_TRANSITION_END, HOOK_NAMES.DROP_NEW_BLOCK],
+		emits: ['update:blocks', 'update:connections', 'update:handMode', HOOK_NAMES.CHANGED_BLOCKS, HOOK_NAMES.CHANGED_CONNECTIONS, HOOK_NAMES.START_DRAG_BLOCK, HOOK_NAMES.MOVE_DRAG_BLOCK, HOOK_NAMES.END_DRAG_BLOCK, HOOK_NAMES.END_GESTURE, HOOK_NAMES.ADD_BLOCK, HOOK_NAMES.ADD_BLOCKS, HOOK_NAMES.UPDATE_BLOCK, HOOK_NAMES.DELETE_BLOCK, HOOK_NAMES.CREATE_CONNECTION, HOOK_NAMES.ADD_CONNECTIONS, HOOK_NAMES.DELETE_CONNECTION, HOOK_NAMES.BLOCK_TRANSITION_START, HOOK_NAMES.BLOCK_TRANSITION_END, HOOK_NAMES.CONNECTION_TRANSITION_START, HOOK_NAMES.CONNECTION_TRANSITION_END, HOOK_NAMES.DROP_NEW_BLOCK],
 		// eslint-disable-next-line max-lines-per-function
 		setup(props, {
 			emit
@@ -15848,6 +17079,7 @@ this.BX = this.BX || {};
 				return buildCanvasKeyShortcuts(ui_vue3.toValue(fitToViewKeyshortcuts));
 			});
 			const blockDiagramRef = ui_vue3.useTemplateRef('blockDiagram');
+			const canvasTransformRef = ui_vue3.useTemplateRef('canvasTransform');
 			const initAppElements = useInitAppElements({
 				blockDiagramRef
 			});
@@ -16014,6 +17246,9 @@ this.BX = this.BX || {};
 				isGrabbing.value = false;
 				onDrop(event);
 			}
+			function onHandModeExitRequest() {
+				emit('update:handMode', false);
+			}
 
 			// Arrows belong to the canvas only while the focus stands inside it, so a click has to hand the
 			// focus over - otherwise panning would be reachable by Tab alone. A press that lands on
@@ -16030,6 +17265,10 @@ this.BX = this.BX || {};
 				focusCanvas();
 			}
 			function openContextMenu(event) {
+				// The hand mode answers no click of the canvas, the right one included.
+				if (ui_vue3.toValue(canvasTransformRef)?.isHandInert === true) {
+					return;
+				}
 				if (props.contextMenuItems.length > 0) {
 					showMenu({
 						clientX: event.clientX,
@@ -16052,6 +17291,7 @@ this.BX = this.BX || {};
 				onDragLeave,
 				onDragStart,
 				openContextMenu,
+				onHandModeExitRequest,
 				canvasLabel,
 				onCanvasMouseDown,
 				keyShortcuts
@@ -16061,7 +17301,7 @@ this.BX = this.BX || {};
 		<div
 			:class="blockDiagramClassNames"
 			:style="canvasRootStyle"
-			:data-test-id="$blockDiagramTestId('blockDiagram')"
+			:data-testid="$blockDiagramTestId('blockDiagram')"
 			ref="blockDiagram"
 			role="region"
 			:tabindex="disabled ? -1 : 0"
@@ -16075,11 +17315,13 @@ this.BX = this.BX || {};
 			@drop="onDragDrop"
 		>
 			<CanvasTransform
+				ref="canvasTransform"
 				:canvasStyle="canvasStyle"
 				:zoomSensitivity="zoomSensitivity"
 				:zoomSensitivityMouse="zoomSensitivityMouse"
 				:selectionEnabled="enableGrouping"
 				@contextmenu.prevent="openContextMenu"
+				@requestHandModeExit="onHandModeExitRequest"
 			>
 				<slot name="group-selection-box"/>
 				<ContextMenuLayout>
@@ -16412,7 +17654,10 @@ this.BX = this.BX || {};
 	};
 
 	const DEFAULT_BLOCK_COLOR = 'var(--ui-color-palette-gray-15)';
-	const DEFAULT_FRAME_BLOCK_COLOR = 'rgba(0,0,0,0.05)';
+	// The fill of a background block without a color of its own. It is an extension point the same way
+	// the color of the view frame below is, and for the same reason left undeclared: a consumer whose
+	// backdrops have a default fill of their own declares the token on any ancestor.
+	const DEFAULT_FRAME_BLOCK_COLOR = 'var(--ui-block-diagram-map-frame-color, rgba(0,0,0,0.05))';
 	// The frame of the current view is drawn with a graphics context, so a CSS rule of a consumer
 	// never reaches it - the token is the extension point instead, and it is deliberately left
 	// undeclared: a value declared on the container would beat the same token declared by a consumer
@@ -16456,6 +17701,13 @@ this.BX = this.BX || {};
 				validator(value) {
 					return isValidColorPalette(value);
 				}
+			},
+			backdropBlockTypes: {
+				type: Array,
+				default: () => [...MAP_DEFAULT_BACKDROP_BLOCK_TYPES],
+				validator(value) {
+					return isValidBackdropBlockTypes(value);
+				}
 			}
 		},
 		// eslint-disable-next-line max-lines-per-function
@@ -16471,7 +17723,8 @@ this.BX = this.BX || {};
 				transformY,
 				zoom,
 				mapRenderer,
-				canvasMapRef
+				canvasMapRef,
+				inputState
 			} = useBlockDiagram();
 			const {
 				setCamera
@@ -16485,7 +17738,8 @@ this.BX = this.BX || {};
 				mapWidth,
 				mapHeight,
 				blockColors,
-				frameColors
+				frameColors,
+				backdropBlockTypes
 			} = ui_vue3.toRefs(props);
 			const mapEl = ui_vue3.useTemplateRef('map');
 			const mapRootEl = ui_vue3.useTemplateRef('mapRoot');
@@ -16498,8 +17752,14 @@ this.BX = this.BX || {};
 			});
 
 			// Re-measured every frame of the gesture: layout may shift or the page may scroll while it runs.
+			// The map is drawn in the content box, so the frame around it is left out of the measure.
 			const getMapRect = () => {
-				return ui_vue3.toValue(mapEl)?.getBoundingClientRect() ?? null;
+				const element = ui_vue3.toValue(mapEl);
+				if (!element) {
+					return null;
+				}
+				const rect = element.getBoundingClientRect();
+				return new DOMRect(rect.left + element.clientLeft, rect.top + element.clientTop, element.clientWidth, element.clientHeight);
 			};
 
 			// Rectangles of the last drawn frame. The array is handed to the renderer as is, and a
@@ -16515,6 +17775,7 @@ this.BX = this.BX || {};
 			// The element registered as the focus surface. The unregistration names it so that a panel
 			// unmounted after a later one mounted does not drop the registration that later one made.
 			let registeredMapRoot = null;
+			let unbindCancelPaths = null;
 			const canvasMapStyle = ui_vue3.computed(() => ({
 				width: `${ui_vue3.toValue(mapWidth)}px`,
 				height: `${ui_vue3.toValue(mapHeight)}px`
@@ -16522,7 +17783,8 @@ this.BX = this.BX || {};
 			const layout = ui_vue3.computed(() => getMapLayout(ui_vue3.toValue(blocks), {
 				canvasWidth: ui_vue3.toValue(canvasWidth),
 				canvasHeight: ui_vue3.toValue(canvasHeight),
-				blocksRectMap: ui_vue3.toValue(blocksRectMap)
+				blocksRectMap: ui_vue3.toValue(blocksRectMap),
+				backdropBlockTypes: ui_vue3.toValue(backdropBlockTypes)
 			}));
 			const renderScale = ui_vue3.computed(() => getMapScale(ui_vue3.toValue(layout), {
 				width: ui_vue3.toValue(mapWidth),
@@ -16617,6 +17879,7 @@ this.BX = this.BX || {};
 					canvasMapRef.value = null;
 				}
 				registeredMapRoot = null;
+				stopDragging();
 			});
 			function updateCamera(clientX, clientY) {
 				const mapRect = getMapRect();
@@ -16646,12 +17909,19 @@ this.BX = this.BX || {};
 				});
 			}
 			function onMapMouseDown(event) {
+				// A non-primary press opens a gesture whose mouseup the context menu eats.
+				if (event.button !== MOUSE_BUTTON.LEFT) {
+					return;
+				}
 				event.preventDefault();
 				const rect = getMapRect();
 				if (!rect) {
 					return;
 				}
-				interactionState.isDragging = true;
+
+				// The default of the press is prevented, so the browser does not move the focus by itself.
+				focus();
+				startDragging();
 				const mouseRelX = event.clientX - rect.left;
 				const mouseRelY = event.clientY - rect.top;
 				if (isPointInMapRect({
@@ -16673,12 +17943,38 @@ this.BX = this.BX || {};
 				if (!interactionState.isDragging) {
 					return;
 				}
+
+				// The release went somewhere the window never heard of - to a context menu or to
+				// another application - so the gesture is over even though no mouseup came.
+				if ((event.buttons & 1) === 0) {
+					stopDragging();
+					return;
+				}
 				event.preventDefault();
 				updateCamera(event.clientX, event.clientY);
 			}
 			function onMapMouseUp() {
+				stopDragging();
+			}
+
+			// The gesture is followed on the window rather than on the map: the cursor may leave the map
+			// and even the window while the button is held, and the release may happen anywhere.
+			function startDragging() {
+				if (interactionState.isDragging) {
+					return;
+				}
+				interactionState.isDragging = true;
+				main_core.Event.bind(window, 'mousemove', onMapMouseMove);
+				main_core.Event.bind(window, 'mouseup', onMapMouseUp);
+				unbindCancelPaths = bindCancelPaths(inputState, stopDragging);
+			}
+			function stopDragging() {
 				interactionState.isDragging = false;
 				interactionState.mode = null;
+				main_core.Event.unbind(window, 'mousemove', onMapMouseMove);
+				main_core.Event.unbind(window, 'mouseup', onMapMouseUp);
+				unbindCancelPaths?.();
+				unbindCancelPaths = null;
 			}
 			function focus() {
 				ui_vue3.toValue(mapRootEl)?.focus({
@@ -16692,9 +17988,7 @@ this.BX = this.BX || {};
 				canvasMapStyle,
 				mapLabel,
 				keyShortcuts,
-				onMapMouseDown,
-				onMapMouseMove,
-				onMapMouseUp
+				onMapMouseDown
 			};
 		},
 		template: `
@@ -16713,9 +18007,6 @@ this.BX = this.BX || {};
 				class="ui-block-diagram-canvas-map"
 				aria-hidden="true"
 				@mousedown="onMapMouseDown"
-				@mousemove="onMapMouseMove"
-				@mouseup="onMapMouseUp"
-				@mouseleave="onMapMouseUp"
 			></canvas>
 		</div>
 	`
@@ -17070,6 +18361,19 @@ this.BX = this.BX || {};
 				}
 			},
 			/**
+			 * Block types the map draws as a background: before the rest of the blocks, in the order
+			 * of the model, and with the fill of a frame (`frameColors` by `frameColorName`, otherwise
+			 * the neutral one). The order follows the block type, the color - the type of its node.
+			 * Only the frame by default.
+			 */
+			backdropBlockTypes: {
+				type: Array,
+				default: () => [...MAP_DEFAULT_BACKDROP_BLOCK_TYPES],
+				validator(value) {
+					return isValidBackdropBlockTypes(value);
+				}
+			},
+			/**
 			 * Edges of the viewport the panels of the consumer cover: the canvas is drawn under them and
 			 * cannot measure them itself. The fit keeps the scheme out of the covered edges. Reactive: a
 			 * panel that opens or closes changes the value without remounting the bar.
@@ -17091,6 +18395,16 @@ this.BX = this.BX || {};
 			flat: {
 				type: Boolean,
 				default: false
+			},
+			/**
+			 * The editable fields of the consumer the zoom shortcuts answer from, as a CSS selector the
+			 * focused field has to match. Empty by default: every field keeps `Mod +`/`Mod -` to itself
+			 * and to the browser zoom, so a consumer names only the fields where the canvas zoom is what
+			 * the user expects - a search over the canvas content, not a form read at a larger page zoom.
+			 */
+			zoomShortcutFieldSelector: {
+				type: String,
+				default: ''
 			}
 		},
 		emits: ['update:modelValue'],
@@ -17240,18 +18554,25 @@ this.BX = this.BX || {};
 				event.preventDefault();
 				onToggleMap(keyboardFocusTarget());
 			}
+			function isZoomAllowedFromTarget(event) {
+				if (!isInputEventTarget(event)) {
+					return true;
+				}
+				const selector = props.zoomShortcutFieldSelector;
+				return main_core.Type.isStringFilled(selector) && event.target instanceof Element && event.target.matches(selector);
+			}
 
 			// The range is the camera's own business: it clamps on every path, and a second check here
 			// would be a second source of truth about the same limits.
 			function zoomInFromKeyboard(event) {
-				if (!isKeyboardFree()) {
+				if (!isKeyboardFree() || !isZoomAllowedFromTarget(event)) {
 					return;
 				}
 				event.preventDefault();
 				zoomIn(props.stepZoom);
 			}
 			function zoomOutFromKeyboard(event) {
-				if (!isKeyboardFree()) {
+				if (!isKeyboardFree() || !isZoomAllowedFromTarget(event)) {
 					return;
 				}
 				event.preventDefault();
@@ -17277,20 +18598,26 @@ this.BX = this.BX || {};
 				handler: toggleMapFromKeyboard,
 				preventDefault: false
 			}, {
+				// The press reaches the handler from any field, and the handler takes it only from the
+				// fields the consumer named in `zoomShortcutFieldSelector`: any other field keeps the
+				// press and the browser zoom, as it always did.
 				actionId: CANVAS_ACTION_ID.ZOOM_IN,
 				handler: zoomInFromKeyboard,
-				preventDefault: false
+				preventDefault: false,
+				allowInInputs: true
 			}, {
 				// On the layouts where plus is typed with Shift the modifier joins the combo - a second
 				// spelling of the same gesture, not a second action, so it stays a plain record next to
 				// the actionId one instead of living in the registry.
 				keys: ['Mod', 'Shift', 'Equal'],
 				handler: zoomInFromKeyboard,
-				preventDefault: false
+				preventDefault: false,
+				allowInInputs: true
 			}, {
 				actionId: CANVAS_ACTION_ID.ZOOM_OUT,
 				handler: zoomOutFromKeyboard,
-				preventDefault: false
+				preventDefault: false,
+				allowInInputs: true
 			}]);
 
 			// The bar owns the property, the command reads it from the state of the diagram at the moment
@@ -17347,7 +18674,7 @@ this.BX = this.BX || {};
 			class="ui-block-diagram-canvas-zoom-bar"
 			:class="{ '--flat': flat }"
 			:aria-keyshortcuts="fitToViewKeyshortcuts"
-			:data-test-id="$blockDiagramTestId('zoomBar')"
+			:data-testid="$blockDiagramTestId('zoomBar')"
 		>
 			<div class="ui-block-diagram-canvas-zoom-bar__locate">
 				<CanvasMapBtn
@@ -17357,14 +18684,14 @@ this.BX = this.BX || {};
 					:aria-expanded="isShowMap"
 					:aria-controls="canvasMapPanelId"
 					:aria-keyshortcuts="mapKeyshortcuts"
-					:data-test-id="$blockDiagramTestId('zoomOpenMapBtn')"
+					:data-testid="$blockDiagramTestId('zoomOpenMapBtn')"
 					@click="onToggleMap()"
 				/>
 				<transition name="editor-large-map-fade" mode="in-out">
 					<div
 						v-if="isShowMap"
 						:id="canvasMapPanelId"
-						:data-test-id="$blockDiagramTestId('zoomMapPanel')"
+						:data-testid="$blockDiagramTestId('zoomMapPanel')"
 						class="ui-block-diagram-canvas-zoom-bar__map"
 						:class="mapPositionClasses"
 					>
@@ -17373,7 +18700,7 @@ this.BX = this.BX || {};
 								type="button"
 								class="ui-block-diagram-canvas-zoom-bar__map-close-button"
 								:aria-label="closeMapLabel"
-								:data-test-id="$blockDiagramTestId('zoomCloseMapBtn')"
+								:data-testid="$blockDiagramTestId('zoomCloseMapBtn')"
 								@click="onCloseMap"
 							>
 								<BIcon
@@ -17391,6 +18718,7 @@ this.BX = this.BX || {};
 							:mapHeight="183"
 							:blockColors="blockColors"
 							:frameColors="frameColors"
+							:backdropBlockTypes="backdropBlockTypes"
 						/>
 					</div>
 				</transition>
@@ -17453,13 +18781,23 @@ this.BX = this.BX || {};
 			iconName: {
 				type: String,
 				required: true
+			},
+			// Without a name Vue leaves the attribute off rather than naming the button with nothing.
+			label: {
+				type: String,
+				default: ''
 			}
 		},
 		template: `
-		<button class="ui-block-diagram-search-nav-btn">
+		<button
+			type="button"
+			class="ui-block-diagram-search-nav-btn"
+			:aria-label="label || null"
+		>
 			<BIcon
 				:name="iconName"
 				:size="18"
+				aria-hidden="true"
 				class="ui-block-diagram-search-nav-btn__icon"
 			/>
 		</button>
@@ -17600,7 +18938,7 @@ this.BX = this.BX || {};
 				actionRegistry
 			} = useBlockDiagram();
 			const {
-				focusCanvas
+				returnFocusToCanvas
 			} = useCanvasFocus();
 			const isMac = main_core.Browser.isMac();
 			const searchInput = ui_vue3.useTemplateRef('searchInput');
@@ -17620,6 +18958,14 @@ this.BX = this.BX || {};
 					return props.placeholder;
 				}
 				return loc.getMessage('UI_BLOCK_DIAGRAM_SEARCH_BAR_SEARCH_PLACEHOLDER');
+			});
+
+			// Without the phrase Vue leaves the attribute off rather than naming the control with nothing.
+			const inputLabel = ui_vue3.computed(() => {
+				return loc.getMessage('UI_BLOCK_DIAGRAM_SEARCH_BAR_INPUT_LABEL') || null;
+			});
+			const closeLabel = ui_vue3.computed(() => {
+				return loc.getMessage('UI_BLOCK_DIAGRAM_SEARCH_BAR_CLOSE') || null;
 			});
 			const searchInputClassNames = ui_vue3.computed(() => ({
 				[SEARCH_INPUT_CLASS_NAMES.base]: true,
@@ -17671,7 +19017,10 @@ this.BX = this.BX || {};
 				}
 				ui_vue3.nextTick(() => {
 					if (target === SEARCH_FOCUS_TARGET.CANVAS) {
-						focusCanvas();
+						// The target was decided when Escape was pressed, a third of a second before this
+						// runs; a layer above the canvas may have claimed Escape for itself in the
+						// meantime, and the check is redone here, against the claims as they stand now.
+						returnFocusToCanvas();
 						return;
 					}
 					ui_vue3.toValue(openSearchBtn)?.focus();
@@ -17722,6 +19071,8 @@ this.BX = this.BX || {};
 				showSearchBtn,
 				searchPanelId,
 				placeholderOrDefaultValue,
+				inputLabel,
+				closeLabel,
 				searchInputClassNames,
 				onInput,
 				onKeyDownSearchInput,
@@ -17740,7 +19091,7 @@ this.BX = this.BX || {};
 			v-show="showSearchBtn"
 			:aria-expanded="open"
 			:aria-controls="searchPanelId"
-			:data-test-id="$blockDiagramTestId('searchOpenBtn')"
+			:data-testid="$blockDiagramTestId('searchOpenBtn')"
 			ref="openSearchBtn"
 			@click="onOpenSearchBar"
 		/>
@@ -17761,12 +19112,15 @@ this.BX = this.BX || {};
 				<BIcon
 					:name="iconSet.SEARCH"
 					:size="20"
+					aria-hidden="true"
 					class="ui-block-diagram-search-input__icon"
 				/>
 				<input
 					:value="value"
 					:placeholder="placeholderOrDefaultValue"
-					:data-test-id="$blockDiagramTestId('searchInput')"
+					:aria-label="inputLabel"
+					:data-testid="$blockDiagramTestId('searchInput')"
+					data-block-diagram-search-input
 					ref="searchInput"
 					type="text"
 					class="ui-block-diagram-search-input__input"
@@ -17775,13 +19129,16 @@ this.BX = this.BX || {};
 					@blur="onBlurSearchInput"
 				/>
 				<button
+					type="button"
 					class="ui-block-diagram-search-input__clear-btn"
-					:data-test-id="$blockDiagramTestId('searchClearInputBtn')"
+					:aria-label="closeLabel"
+					:data-testid="$blockDiagramTestId('searchClearInputBtn')"
 					@click="onClear"
 				>
 					<BIcon
 						:name="iconSet.CROSS_L"
 						:size="20"
+						aria-hidden="true"
 						class="ui-block-diagram-search-input__clear-btn-icon"
 					/>
 				</button>
@@ -17789,6 +19146,80 @@ this.BX = this.BX || {};
 		</transition>
 	`
 	};
+
+	// Measured from the last keystroke, not from the search: the search has already waited its own
+	// delay, and only the rest of the pause is left to the announcement.
+	const SEARCH_ANNOUNCE_PAUSE_MS = 700;
+
+	// The same threshold as the search of the catalog: a query of one or two characters matches almost
+	// everything, so its count is noise to the listener. Counted without trimming, as the search does.
+	const SEARCH_ANNOUNCE_MIN_QUERY_LENGTH = 3;
+	const SEARCH_FOUND_MESSAGE_ID = 'UI_BLOCK_DIAGRAM_SEARCH_BAR_FOUND';
+	const SEARCH_NOT_FOUND_MESSAGE_ID = 'UI_BLOCK_DIAGRAM_SEARCH_BAR_NOT_FOUND';
+	function announceDelayAfterSearch(searchDelay) {
+		return Math.max(0, SEARCH_ANNOUNCE_PAUSE_MS - searchDelay);
+	}
+	function useSearchResultsAnnouncement({
+		query,
+		results,
+		searchDelay
+	}) {
+		const loc = useLoc();
+		let timerId = null;
+		let lastAnnounced = null;
+		function postpone() {
+			if (timerId !== null) {
+				clearTimeout(timerId);
+				timerId = null;
+			}
+		}
+		function isAnnounced(result) {
+			return lastAnnounced !== null && lastAnnounced.query === result.query && lastAnnounced.count === result.count;
+		}
+		function announce() {
+			timerId = null;
+
+			// The case is dropped the way the default search drops it; nothing else is normalized, since
+			// the extension does not know how a consumer compares the texts.
+			const result = {
+				query: ui_vue3.toValue(query).toLowerCase(),
+				count: ui_vue3.toValue(results).length
+			};
+			if (isAnnounced(result)) {
+				return;
+			}
+			const message = result.count > 0 ? loc.getMessage(SEARCH_FOUND_MESSAGE_ID, {
+				'#COUNT#': result.count
+			}) : loc.getMessage(SEARCH_NOT_FOUND_MESSAGE_ID);
+
+			// An application without the phrase gets no announcement, and the result stays news for the
+			// moment the phrase is there.
+			if (!main_core.Type.isStringFilled(message)) {
+				return;
+			}
+			lastAnnounced = result;
+			ui_a11y.LiveAnnouncer.announce(message, 'polite');
+		}
+
+		// Every pass of the search assigns the results anew, and so does the reset of the panel, so the
+		// watcher needs no depth to see each of them.
+		ui_vue3.watch(results, () => {
+			postpone();
+			const text = ui_vue3.toValue(query);
+
+			// A reset or a query below the threshold says nothing, and whatever comes after it is news
+			// again, even the very result told before.
+			if (text.length < SEARCH_ANNOUNCE_MIN_QUERY_LENGTH || text.trim() === '') {
+				lastAnnounced = null;
+				return;
+			}
+			timerId = setTimeout(announce, announceDelayAfterSearch(ui_vue3.toValue(searchDelay)));
+		});
+		ui_vue3.onUnmounted(postpone);
+		return {
+			postpone
+		};
+	}
 
 	// The diagram as it stood when the panel opened. Only the camera position is kept: a zoom the user
 	// changed by hand while searching is theirs, and the search never touched it.
@@ -17844,6 +19275,13 @@ this.BX = this.BX || {};
 				delay: props.searchDelay
 			});
 			const {
+				postpone
+			} = useSearchResultsAnnouncement({
+				query: seachText,
+				results: foundBlocks,
+				searchDelay: () => props.searchDelay
+			});
+			const {
 				isDisabledBlockDiagram,
 				inputState,
 				transform,
@@ -17884,6 +19322,12 @@ this.BX = this.BX || {};
 					return props.searchResultTitle;
 				}
 				return loc.getMessage('UI_BLOCK_DIAGRAM_SEARCH_BAR_SEARCH_RESULT_TITLE');
+			});
+			const prevResultLabel = ui_vue3.computed(() => {
+				return loc.getMessage('UI_BLOCK_DIAGRAM_SEARCH_BAR_PREV_RESULT');
+			});
+			const nextResultLabel = ui_vue3.computed(() => {
+				return loc.getMessage('UI_BLOCK_DIAGRAM_SEARCH_BAR_NEXT_RESULT');
 			});
 			const searchBarClassNames = ui_vue3.computed(() => ({
 				[SEARCH_BAR_CLASS_NAMES.base]: true,
@@ -17960,6 +19404,13 @@ this.BX = this.BX || {};
 				goToBlockById(ui_vue3.toValue(foundBlocks)[ui_vue3.toValue(currentBlockIndex)].id);
 			}
 
+			// A keystroke puts off the announcement of what the previous pass found: the listener hears
+			// the count once the typing settles, not at every letter.
+			function onSearchInput(text) {
+				postpone();
+				onSearchBlocks(text);
+			}
+
 			// The keyboard reaches the results while the buttons that walk them are not even rendered:
 			// they come with the results, and the field is the one place the search is done from.
 			function onNavigateResults(direction) {
@@ -17984,8 +19435,9 @@ this.BX = this.BX || {};
 				}
 				event.preventDefault();
 				if (ui_vue3.toValue(isOpenedSearchBar)) {
+					const focusTarget = releaseClaimAndResolveFocusTarget();
 					closeSearchPanel({
-						focusTarget: keyboardFocusTarget(),
+						focusTarget,
 						keepHighlight: true
 					});
 					return;
@@ -18033,11 +19485,10 @@ this.BX = this.BX || {};
 			// is open, and the canvas is not the keyboard's owner then. The focus still has to land
 			// somewhere, so it goes to the button the panel opened from. A close made from outside the
 			// panel moves no focus at all: the user stands where they meant to.
-			function keyboardFocusTarget() {
+			// A command, not a query: it gives up the claim before it decides where the focus goes, or the
+			// panel would find its own claim still on the stack and leave the focus to itself.
+			function releaseClaimAndResolveFocusTarget() {
 				const closedFromInsidePanel = isFocusInsidePanel();
-
-				// The key goes back before the stack is asked about the rest, or the panel would find its
-				// own claim on it and leave the focus to itself.
 				releaseSearchClaim();
 				if (!closedFromInsidePanel) {
 					return null;
@@ -18049,8 +19500,9 @@ this.BX = this.BX || {};
 			// canvas, so the field asks for the close itself. It is the same keyboard close as the
 			// shortcut going through the canvas.
 			function onCloseRequest() {
+				const focusTarget = releaseClaimAndResolveFocusTarget();
 				closeSearchPanel({
-					focusTarget: keyboardFocusTarget()
+					focusTarget
 				});
 			}
 
@@ -18097,11 +19549,11 @@ this.BX = this.BX || {};
 			// Escape gives up the search: the panel closes the way it closes on a click past it, and the
 			// diagram goes back to where the search found it.
 			function cancelSearch() {
-				// Read before the close: it gives up the snapshot along with the key, and the deferred
-				// restoration below works off this copy.
+				// Read before releasing the claim below: that release also clears the snapshot.
 				const taken = snapshot;
+				const focusTarget = releaseClaimAndResolveFocusTarget();
 				closeSearchPanel({
-					focusTarget: keyboardFocusTarget()
+					focusTarget
 				});
 				if (taken === null) {
 					return;
@@ -18129,10 +19581,13 @@ this.BX = this.BX || {};
 				isDisabled,
 				placeholderOrDefaultValue,
 				searchResultTitleOrDefaultValue,
+				prevResultLabel,
+				nextResultLabel,
 				seachText,
 				labelResult,
 				foundBlocks,
 				onSearchBlocks,
+				onSearchInput,
 				onClearSearch,
 				closeAndResetSearch,
 				closeSearchPanel,
@@ -18158,7 +19613,7 @@ this.BX = this.BX || {};
 				:disabled="isDisabled"
 				:hasResults="foundBlocks.length > 0"
 				ref="searchInput"
-				@update:value="onSearchBlocks"
+				@update:value="onSearchInput"
 				@navigate="onNavigateResults"
 				@clear="closeAndResetSearch()"
 				@close-request="onCloseRequest"
@@ -18173,12 +19628,14 @@ this.BX = this.BX || {};
 				>
 					<SearchNavBtn
 						:iconName="iconSet.CHEVRON_LEFT_L"
-						:data-test-id="$blockDiagramTestId('searchResultPrevBtn')"
+						:label="prevResultLabel"
+						:data-testid="$blockDiagramTestId('searchResultPrevBtn')"
 						@click="onGoToPrevBlock"
 					/>
 					<SearchNavBtn
 						:iconName="iconSet.CHEVRON_RIGHT_L"
-						:data-test-id="$blockDiagramTestId('searchResultNextBtn')"
+						:label="nextResultLabel"
+						:data-testid="$blockDiagramTestId('searchResultNextBtn')"
 						@click="onGoToNextBlock"
 					/>
 				</SearchResult>
@@ -18214,6 +19671,12 @@ this.BX = this.BX || {};
 			canStartMove: {
 				type: Function,
 				default: null
+			},
+			// (block) => ?{ left?, top?, right?, bottom? } in model coordinates, asked once per resize:
+			// the edge does not cross its bound into the block.
+			resolveEdgeBounds: {
+				type: Function,
+				default: null
 			}
 		},
 		setup(props) {
@@ -18221,7 +19684,8 @@ this.BX = this.BX || {};
 				block,
 				minWidth,
 				minHeight,
-				canStartMove
+				canStartMove,
+				resolveEdgeBounds
 			} = ui_vue3.toRefs(props);
 			const blockRef = ui_vue3.useTemplateRef('blockEl');
 			const {
@@ -18256,6 +19720,7 @@ this.BX = this.BX || {};
 				block,
 				minWidth,
 				minHeight,
+				resolveEdgeBounds,
 				leftSideRef: ui_vue3.useTemplateRef('leftSide'),
 				topSideRef: ui_vue3.useTemplateRef('topSide'),
 				rightSideRef: ui_vue3.useTemplateRef('rightSide'),
@@ -18374,17 +19839,28 @@ this.BX = this.BX || {};
 			enabled: {
 				type: Boolean,
 				default: true
+			},
+			// Members the container names itself, on top of the nodes lying entirely inside its area:
+			// `(container, blocks) => id[]`. Culling keeps the function with the record of the block after
+			// this component unmounts, so it gets the block and the model from the diagram and must not
+			// close over the component.
+			/** @type DiagramContainerMembersResolver | null */
+			resolveMembers: {
+				type: Function,
+				default: null
 			}
 		},
 		setup(props) {
 			const {
 				block,
-				enabled
+				enabled,
+				resolveMembers
 			} = ui_vue3.toRefs(props);
 			const {
 				registerGroupableBlock,
-				unregisterGroupableBlock
-			} = useGroupable(block, enabled);
+				unregisterGroupableBlock,
+				updateMembersResolver
+			} = useGroupable(block, enabled, resolveMembers);
 
 			// The flag may go off without a reload, and a record left behind would keep the block a
 			// container for the rest of the session.
@@ -18395,6 +19871,7 @@ this.BX = this.BX || {};
 					unregisterGroupableBlock();
 				}
 			});
+			ui_vue3.watch(resolveMembers, updateMembersResolver);
 			ui_vue3.onMounted(registerGroupableBlock);
 			ui_vue3.onUnmounted(unregisterGroupableBlock);
 		},
@@ -18453,6 +19930,13 @@ this.BX = this.BX || {};
 			const {
 				onGroupMouseDown
 			} = useGroupDragLogic(closeContextMenu);
+
+			// The frame covers the nodes it surrounds, so while the modifier is held it stops taking
+			// presses and the node under the pointer answers instead. A press that still lands on the
+			// frame - the class reaches the markup a flush later - is refused by `onGroupMouseDown`.
+			const {
+				isHeld: isSelectionModifierHeld
+			} = useSelectionModifier();
 			function onGroupContextMenu(event) {
 				const ids = ui_vue3.toValue(highlightedBlocks.highlitedBlockIds);
 				if (!ids || ids.length === 0 || props.menuItems.length === 0) {
@@ -18467,6 +19951,7 @@ this.BX = this.BX || {};
 			}
 			return {
 				groupSelectionStyle,
+				isSelectionModifierHeld,
 				onGroupMouseDown,
 				onGroupContextMenu
 			};
@@ -18476,8 +19961,9 @@ this.BX = this.BX || {};
 			v-if="groupSelectionStyle"
 			:style="groupSelectionStyle"
 			class="ui-block-diagram-group-box"
+			:class="{ '--pass-through': isSelectionModifierHeld }"
 			data-testid="ui-block-diagram-group-box"
-			@mousedown.stop="onGroupMouseDown"
+			@mousedown="onGroupMouseDown"
 		>
 			<div
 				class="ui-block-diagram-group-box__layout"
@@ -18582,6 +20068,9 @@ this.BX = this.BX || {};
 	};
 
 	exports.ANIMATED_TYPES = ANIMATED_TYPES;
+	exports.ARRANGE_REJECTED_REASON = ARRANGE_REJECTED_REASON;
+	exports.ARRANGE_STATUS = ARRANGE_STATUS;
+	exports.ARRANGE_UNCHANGED_REASON = ARRANGE_UNCHANGED_REASON;
 	exports.ActionRegistry = ActionRegistry;
 	exports.BlockDiagram = BlockDiagram;
 	exports.CANVAS_ACTION_ID = CANVAS_ACTION_ID;
@@ -18594,10 +20083,13 @@ this.BX = this.BX || {};
 	exports.Groupable = Groupable;
 	exports.HistoryBar = HistoryBar;
 	exports.KEY_TOKEN = KEY_TOKEN;
+	exports.MAX_SAFE_ARRANGE_VALUE = MAX_SAFE_ARRANGE_VALUE;
 	exports.MoveableBlock = MoveableBlock;
 	exports.PORT_POSITION = PORT_POSITION;
+	exports.POSITION_EPSILON = POSITION_EPSILON;
 	exports.Port = Port;
 	exports.ResizableBlock = ResizableBlock;
+	exports.SELECTION_CONTAINER_STATUS = SELECTION_CONTAINER_STATUS;
 	exports.SOURCE_PORT_STUB_SLOT_NAME = SOURCE_PORT_STUB_SLOT_NAME;
 	exports.SearchBar = SearchBar;
 	exports.TARGET_PORT_STUB_SLOT_NAME = TARGET_PORT_STUB_SLOT_NAME;
@@ -18608,8 +20100,12 @@ this.BX = this.BX || {};
 	exports.isInputEventTarget = isInputEventTarget;
 	exports.isKeyboardBusyByOverlay = isKeyboardBusyByOverlay;
 	exports.isModifierToken = isModifierToken;
+	exports.isSafeArrangeValue = isSafeArrangeValue;
+	exports.isSelectionModifier = isSelectionModifier;
 	exports.normalizeCombo = normalizeCombo;
+	exports.normalizeCoordinate = normalizeCoordinate;
 	exports.rectsOverlap = rectsOverlap;
+	exports.runGraphArrange = runGraphArrange;
 	exports.transformPoint = transformPoint;
 	exports.useActionShortcut = useActionShortcut;
 	exports.useAnimationQueue = useAnimationQueue;
@@ -18626,6 +20122,8 @@ this.BX = this.BX || {};
 	exports.useNewConnectionState = useNewConnectionState;
 	exports.usePortState = usePortState;
 	exports.useSearchBlocks = useSearchBlocks;
+	exports.useSelectionContainer = useSelectionContainer;
+	exports.useSelectionModifier = useSelectionModifier;
 
 })(this.BX.UI = this.BX.UI || {}, BX.Vue3, BX, BX.Main, BX.UI.Accessibility, BX, BX.UI.IconSet, BX.UI.System.Tooltip.Vue, BX.UI.System.Tooltip);
 //# sourceMappingURL=block-diagram.bundle.js.map

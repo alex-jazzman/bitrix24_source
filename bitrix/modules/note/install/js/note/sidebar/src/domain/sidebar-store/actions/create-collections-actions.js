@@ -1,4 +1,5 @@
-import { PAGE_SIZE, REFRESH_DEBOUNCE_JITTER_MS, REFRESH_DEBOUNCE_MIN_MS } from '../shared/constants';
+import { Type } from 'main.core';
+import { PAGE_SIZE } from '../shared/constants';
 import type { Collection, GlobalPermissions } from '../../../type';
 import type { SidebarApi } from '../../../services/sidebar-api';
 
@@ -6,13 +7,13 @@ export class SidebarCollectionActions
 {
 	#api: SidebarApi;
 	#state;
-	#setError: (message: string) => void;
+	#setError: (message: string, retry?: () => Promise<unknown>, error?: unknown) => void;
 	#setGlobalPermissions: (permissions: GlobalPermissions) => void;
 	#removeBranch: (collectionId: number, parentId: number | null) => void;
 	#refreshCollectionWatches: () => void;
-	#patchFavoriteTitle: (entityType: string, entityId: number, title: mixed) => boolean;
-	#capabilityRefreshTimers: Map<number, TimeoutID>;
-	#listRefetchTimer: TimeoutID | null;
+	#patchFavorite: (entityType: string, entityId: number, fields: { title?: mixed, emoji?: mixed }) => boolean;
+	#markListStale: () => void;
+	#markAccessStale: (collectionId: number) => void;
 
 	constructor({
 		api,
@@ -21,15 +22,19 @@ export class SidebarCollectionActions
 		setGlobalPermissions,
 		removeBranch,
 		refreshCollectionWatches,
-		patchFavoriteTitle = () => false,
+		patchFavorite = () => false,
+		markListStale = null,
+		markAccessStale = null,
 	}: {
 		api: SidebarApi,
 		state: Object,
-		setError: (message: string) => void,
+		setError: (message: string, retry?: () => Promise<unknown>, error?: unknown) => void,
 		setGlobalPermissions: (permissions: GlobalPermissions) => void,
 		removeBranch: (collectionId: number, parentId: number | null) => void,
 		refreshCollectionWatches?: () => void,
-		patchFavoriteTitle?: (entityType: string, entityId: number, title: mixed) => boolean,
+		patchFavorite?: (entityType: string, entityId: number, fields: { title?: mixed, emoji?: mixed }) => boolean,
+		markListStale?: () => void,
+		markAccessStale?: (collectionId: number) => void,
 	})
 	{
 		this.#api = api;
@@ -37,10 +42,21 @@ export class SidebarCollectionActions
 		this.#setError = setError;
 		this.#setGlobalPermissions = setGlobalPermissions;
 		this.#removeBranch = removeBranch;
-		this.#patchFavoriteTitle = patchFavoriteTitle;
+		this.#patchFavorite = patchFavorite;
 		this.#refreshCollectionWatches = typeof refreshCollectionWatches === 'function' ? refreshCollectionWatches : () => {};
-		this.#capabilityRefreshTimers = new Map();
-		this.#listRefetchTimer = null;
+		// Every push that changes which bases the reader has asks for one re-read of the list, through the
+		// refresh coordinator of the store: a base shared with him arrives as its creation and then as the
+		// change of its access, and both are answered by the same read.
+		this.#markListStale = Type.isFunction(markListStale) ? markListStale : () => this.reloadCollectionList();
+		// The rights of a base are read the same way, one key per base.
+		this.#markAccessStale = Type.isFunction(markAccessStale)
+			? markAccessStale
+			: (collectionId) => {
+				this.refreshCollectionAccess(collectionId).catch((error) => {
+					console.error('[NOTE PULL SIDEBAR] capability refresh failed', collectionId, error);
+				});
+			}
+		;
 	}
 
 	insertCollectionLocal(collection: mixed): Collection | null
@@ -118,24 +134,39 @@ export class SidebarCollectionActions
 		}
 
 		const index = this.#state.collections.value.findIndex((item) => Number(item.id) === normalizedId);
-		if (index < 0)
+		if (index >= 0)
 		{
-			return false;
+			const next = [...this.#state.collections.value];
+			next[index] = { ...next[index], ...patch };
+			this.#state.collections.value = next;
 		}
 
-		const next = [...this.#state.collections.value];
-		next[index] = { ...next[index], ...patch };
-		this.#state.collections.value = next;
-		// The row of the favorites block keeps its own copy of the name (see patchFavoriteTitle).
-		this.#patchFavoriteTitle('collection', normalizedId, patch.name);
+		// A favorite base may be absent from the loaded pages. The row of the favorites block keeps its own copy of the name and the emoji (see patchFavorite).
+		const favoriteFields = { title: patch.name };
+		if ('emoji' in patch)
+		{
+			favoriteFields.emoji = patch.emoji;
+		}
+		const patchedFavorite = this.#patchFavorite('collection', normalizedId, favoriteFields);
 
-		return true;
+		return index >= 0 || patchedFavorite;
 	}
 
-	async applyCollectionCreate(): Promise<void>
+	// The global copy flagged granteesNotified has been answered by personalCollectionCreate already, or
+	// the base is not the reader's to see. Without the flag it is the only signal there is.
+	applyCollectionCreate(params: Object): void
 	{
-		await this.loadCollections(false);
-		this.#refreshCollectionWatches();
+		if (params?.granteesNotified === true)
+		{
+			return;
+		}
+
+		this.#markListStale();
+	}
+
+	applyPersonalCollectionCreate(): void
+	{
+		this.#markListStale();
 	}
 
 	applyCollectionDelete(params: Object): boolean
@@ -189,6 +220,7 @@ export class SidebarCollectionActions
 			name: typeof params.name === 'string' ? params.name : '',
 			position: Number.isFinite(Number(params.position)) ? Number(params.position) : 0,
 			policyLevel: Number.isFinite(Number(params.policyLevel)) ? Number(params.policyLevel) : 0,
+			emoji: Type.isStringFilled(params.emoji) ? params.emoji : null,
 		});
 
 		if (inserted)
@@ -199,6 +231,32 @@ export class SidebarCollectionActions
 		return inserted;
 	}
 
+	// The base came back out of the bin. The same command arrives twice: the global payload names the
+	// base, the collection one names the documents that came back with it. Only the first is this
+	// method's business, and it is the only one carrying a name.
+	applyCollectionRestoreFromBin(params: Object): Collection | null
+	{
+		if (!params || !Type.isString(params.name))
+		{
+			return null;
+		}
+
+		if (params.isArchived === true)
+		{
+			// An archived base comes back to /note/archive/, not to the list.
+			return null;
+		}
+
+		return this.applyCollectionRestore(params);
+	}
+
+	// The base is gone for good. It already left the list when it went to the bin, but a client that
+	// was not listening then still shows it, so the removal is repeated rather than assumed.
+	applyCollectionHardDelete(params: Object): boolean
+	{
+		return this.applyCollectionDelete(params);
+	}
+
 	applyCollectionCapabilities(params: Object): void
 	{
 		const collectionId = Number(params?.collectionId);
@@ -207,12 +265,12 @@ export class SidebarCollectionActions
 			return;
 		}
 
-		this.#scheduleCapabilityRefresh(collectionId);
+		this.#markAccessStale(collectionId);
 	}
 
 	applyCollectionListInvalidated(): void
 	{
-		this.#scheduleListRefetch();
+		this.#markListStale();
 	}
 
 	patchCollectionCapabilities(
@@ -248,67 +306,36 @@ export class SidebarCollectionActions
 		return this.updateCollectionLocal(normalizedId, patch);
 	}
 
-	#scheduleCapabilityRefresh(collectionId: number): void
+	// The re-read a push asked for: the rights of the reader on the base as they are now. A failed read
+	// throws, so the push stays unanswered and is read again.
+	async refreshCollectionAccess(collectionId: number): Promise<void>
 	{
-		const existing = this.#capabilityRefreshTimers.get(collectionId);
-		if (existing)
+		const access = await this.#api.getMyCollectionAccess(collectionId);
+		if (!access)
 		{
-			clearTimeout(existing);
+			return;
 		}
 
-		const delay = REFRESH_DEBOUNCE_MIN_MS + Math.floor(Math.random() * REFRESH_DEBOUNCE_JITTER_MS);
-		const timer = setTimeout(() => {
-			this.#capabilityRefreshTimers.delete(collectionId);
-			this.#fetchAndApplyCapabilities(collectionId);
-		}, delay);
-		this.#capabilityRefreshTimers.set(collectionId, timer);
+		if (access.level === 'none')
+		{
+			// Lost-access path: collection drops out of the sidebar; /shared/ takes over via list-invalidation.
+			this.removeCollectionLocal(collectionId);
+
+			return;
+		}
+
+		this.patchCollectionCapabilities(collectionId, {
+			policyLevel: access.policyLevel,
+			canEditCollection: access.canEditCollection,
+			canManagePermissions: access.canManagePermissions,
+		});
 	}
 
-	async #fetchAndApplyCapabilities(collectionId: number): Promise<void>
+	// The re-read a push asked for: the first page again, and the pull tags of what it brought.
+	async reloadCollectionList(): Promise<void>
 	{
-		try
-		{
-			const access = await this.#api.getMyCollectionAccess(collectionId);
-			if (!access)
-			{
-				return;
-			}
-
-			if (access.level === 'none')
-			{
-				// Lost-access path: collection drops out of the sidebar; /shared/ takes over via list-invalidation.
-				this.removeCollectionLocal(collectionId);
-
-				return;
-			}
-
-			this.patchCollectionCapabilities(collectionId, {
-				policyLevel: access.policyLevel,
-				canEditCollection: access.canEditCollection,
-				canManagePermissions: access.canManagePermissions,
-			});
-		}
-		catch (error)
-		{
-			console.warn('[NOTE PULL SIDEBAR] capability refresh failed', collectionId, error);
-		}
-	}
-
-	#scheduleListRefetch(): void
-	{
-		if (this.#listRefetchTimer)
-		{
-			clearTimeout(this.#listRefetchTimer);
-		}
-
-		const delay = REFRESH_DEBOUNCE_MIN_MS + Math.floor(Math.random() * REFRESH_DEBOUNCE_JITTER_MS);
-		this.#listRefetchTimer = setTimeout(() => {
-			this.#listRefetchTimer = null;
-			this.loadCollections(false)
-				.then(() => this.#refreshCollectionWatches())
-				.catch((error) => console.warn('[NOTE PULL SIDEBAR] list refetch failed', error))
-			;
-		}, delay);
+		await this.loadCollections(false);
+		this.#refreshCollectionWatches();
 	}
 
 	applyCollectionUpdate(params: Object): boolean
@@ -324,10 +351,16 @@ export class SidebarCollectionActions
 			return false;
 		}
 
+		// A push names only what changed: a rename carries no emoji, an emoji change carries no name.
 		const patch = {};
 		if (typeof params.name === 'string')
 		{
 			patch.name = params.name;
+		}
+
+		if ('emoji' in params)
+		{
+			patch.emoji = Type.isStringFilled(params.emoji) ? params.emoji : null;
 		}
 
 		if (Object.keys(patch).length === 0)
@@ -497,7 +530,10 @@ export class SidebarCollectionActions
 		}
 	}
 
-	async loadCollections(append: boolean = false): Promise<boolean>
+	async loadCollections(
+		append: boolean = false,
+		{ throughId = null }: { throughId?: number | null } = {},
+	): Promise<boolean>
 	{
 		this.#state.collectionsLoading.value = true;
 
@@ -505,7 +541,7 @@ export class SidebarCollectionActions
 		{
 			const effectiveAppend = append && this.#state.collectionsCursor.value !== null;
 			const cursor = effectiveAppend ? this.#state.collectionsCursor.value : null;
-			const response = await this.#api.listCollections({ limit: PAGE_SIZE, cursor });
+			const response = await this.#api.listCollections({ limit: PAGE_SIZE, cursor, throughId });
 			if (this.#setGlobalPermissions && response?.permissions)
 			{
 				this.#setGlobalPermissions(response.permissions);
@@ -521,7 +557,7 @@ export class SidebarCollectionActions
 		}
 		catch (error)
 		{
-			this.#setError(error?.message || 'Collections loading failed');
+			this.#setError(error?.message || 'Collections loading failed', () => this.loadCollections(append), error);
 
 			return false;
 		}

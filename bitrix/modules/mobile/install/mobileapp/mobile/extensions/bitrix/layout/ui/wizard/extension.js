@@ -6,6 +6,7 @@ jn.define('layout/ui/wizard', (require, exports, module) => {
 	const { StepLayout } = require('layout/ui/wizard/step-layout');
 	const { StepSwitchButtonType } = require('layout/ui/wizard/const');
 	const { Type } = require('type');
+	const { Uuid } = require('utils/uuid');
 
 	/**
 	 * @class Wizard
@@ -312,9 +313,11 @@ jn.define('layout/ui/wizard', (require, exports, module) => {
 		openStepWidget(stepId)
 		{
 			const step = this.steps.get(stepId);
+			const widgetCode = `wizard-step-${Uuid.getV4()}`;
 
 			return this.parentManager
 				.openWidget('layout', {
+					code: widgetCode,
 					titleParams: {
 						text: step.isNeedToSkip() ? null : step.getTitle(),
 						detailText: step.isNeedToSkip() ? null : step.getSubTitle(),
@@ -324,7 +327,7 @@ jn.define('layout/ui/wizard', (require, exports, module) => {
 					backgroundColor: step.getBackgroundColor(),
 				})
 				.then((layoutWidget) => {
-					step.setLayoutWidget(layoutWidget);
+					step.setLayoutWidget(layoutWidget, widgetCode);
 
 					if (!step.isPrevStepEnabled())
 					{

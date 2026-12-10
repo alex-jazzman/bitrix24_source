@@ -1,16 +1,14 @@
-import { ref, toRaw, computed } from 'ui.vue3';
-import { TextEditor, Plugins, TextEditorComponent, BasicEditor } from 'ui.text-editor';
 import { Type } from 'main.core';
 import { EventEmitter, type BaseEvent } from 'main.core.events';
+import { TextEditor, Plugins, BasicEditor } from 'ui.text-editor';
+import { type UploaderFileInfo } from 'ui.uploader.core';
+import { type VueUploaderAdapter } from 'ui.uploader.vue';
+import { ref, toRaw } from 'ui.vue3';
+
 import { FileService, fileServices } from './file-service';
-import { AirButtonStyle, Button } from 'ui.buttons';
-import { Dialog } from 'ui.system.dialog';
 
-import type { UploaderFile, UploaderFileInfo } from 'ui.uploader.core';
-import type { VueUploaderAdapter } from 'ui.uploader.vue';
-
-export class TextEditorService extends EventEmitter {
-	#id: string;
+export class TextEditorService extends EventEmitter
+{
 	#editor: TextEditor | null = null;
 	#isEdit: boolean = ref(false);
 	#isShowSaveConfirm: boolean = ref(false);
@@ -23,13 +21,12 @@ export class TextEditorService extends EventEmitter {
 	{
 		super();
 		this.setEventNamespace('Bizprocdesigner.TextEditor');
-		this.#id = id;
 		this.initFileService(id);
 		this.#initEditor();
 		this.#subscribeToEvents();
 	}
 
-	static get EVENT_NAMES(): Record<string, string>
+	static get EVENT_NAMES(): { [string]: string }
 	{
 		return {
 			ON_SAVE: 'onSave',
@@ -104,7 +101,7 @@ export class TextEditorService extends EventEmitter {
 				'bold', 'italic', 'underline', 'strikethrough', '|',
 				'numbered-list', 'bulleted-list', '|',
 				'link', '|',
-				'quote', 'code', 'image'
+				'quote', 'code', 'image',
 			],
 		});
 	}
@@ -120,7 +117,7 @@ export class TextEditorService extends EventEmitter {
 	#handleEditorBlur(): void
 	{
 		this.emit(
-			TextEditorService.EVENT_NAMES.ON_BLUR_EDITOR
+			TextEditorService.EVENT_NAMES.ON_BLUR_EDITOR,
 		);
 	}
 
@@ -204,23 +201,25 @@ export class TextEditorService extends EventEmitter {
 	{
 		this.#isPendingSaveConfirm = true;
 
-		let resolve = null;
-		let reject = null;
-		let promise = new Promise((res, rej) => {
-			resolve = res;
-			reject = rej;
+		let resolveConfirm = null;
+		let rejectConfirm = null;
+		const promise = new Promise((resolve, reject) => {
+			resolveConfirm = resolve;
+			rejectConfirm = reject;
 		});
 
 		this.#saveConfirmResolvers = {
 			promise,
-			resolve,
-			reject,
+			resolve: resolveConfirm,
+			reject: rejectConfirm,
 		};
 
+		const markSettled = (): void => {
+			this.#isPendingSaveConfirm = false;
+		};
 		this.#saveConfirmResolvers.promise
-			.finally(() => {
-				this.#isPendingSaveConfirm = false;
-			});
+			.then(markSettled)
+			.catch(markSettled);
 	}
 
 	onShowConfirmSave(): Promise<void>

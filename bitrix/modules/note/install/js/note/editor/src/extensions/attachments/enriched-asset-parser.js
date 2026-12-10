@@ -1,6 +1,13 @@
 // @flow
 
 import { isEscapedAt } from './note-asset-parser';
+import {
+	buildLineIndex,
+	createRunIndexCache,
+	findLineStart,
+	type RunIndexCache,
+	scanLines,
+} from '../marked-run-index';
 
 type AssetType = 'image' | 'file' | 'video';
 
@@ -38,9 +45,39 @@ export function parseAttrs(str: string): { [string]: string }
 	return attrs;
 }
 
+// Marks a position skipped as escaped in a closing-positions table: the table cannot tell whether a
+// scan that starts exactly there would see it escaped, so such a position is scanned directly.
+const CLOSING_ESCAPED = -2;
+
+type ClosingLookup = {
+	positions: Int32Array,
+	offset: number,
+};
+
+type ClosingTable = {
+	text: string,
+	positions: Int32Array,
+};
+
+// One table per marked run: inside one blockTokens() run every tokenizer call gets a shrinking suffix
+// of the same text, so the table built on the first call serves the whole run. Without it each failed
+// attempt rescans to the end of the text, which is quadratic on a long run of unclosed `[`.
+const closingRuns: RunIndexCache<ClosingTable> = createRunIndexCache((text: string) => ({
+	text,
+	positions: buildClosingPositions(text),
+}));
+
+function getClosingLookup(src: string, tokens: Object): ?ClosingLookup
+{
+	const table = closingRuns.forTokenize(src, tokens);
+
+	return table ? { positions: table.positions, offset: table.text.length - src.length } : null;
+}
+
 /**
  * Scans `src` from `pos` forward, looking for a balanced pair of the given
  * open/close characters. Handles `\`-escaping and nesting via depth counter.
+ * With `closing`, the match is read from the closing-positions table of the text instead.
  *
  * Returns the index **after** the closing character, or -1 if unmatched.
  * `content` is written into `out.value`.
@@ -51,6 +88,7 @@ function scanBalanced(
 	open: number,
 	close: number,
 	out: { value: string },
+	closing: ?ClosingLookup = null,
 ): number
 {
 	if (pos >= src.length || src.charCodeAt(pos) !== open)
@@ -58,8 +96,22 @@ function scanBalanced(
 		return -1;
 	}
 
-	let depth = 1;
 	const start = pos + 1;
+	const known = closing ? closing.positions[closing.offset + pos] : CLOSING_ESCAPED;
+	if (known === -1)
+	{
+		return -1;
+	}
+
+	if (known >= 0 && src.charCodeAt(known - closing.offset) === close)
+	{
+		const end = known - closing.offset;
+		out.value = src.slice(start, end);
+
+		return end + 1;
+	}
+
+	let depth = 1;
 	let i = start;
 
 	while (i < src.length && depth > 0)
@@ -117,12 +169,15 @@ const CH_NEWLINE = 0x0A;
  *     `[ \t]*(\n|$)`.  `raw` spans from `pos` to end of trailing whitespace/newline.
  *   - `'inline'`: no leading-space limit, no trailing-newline requirement.
  *     `raw` spans exactly the `!?[label](url){attrs}` syntax, without surrounding whitespace.
+ * @param {Object|null} tokens — token list marked passes to the tokenizer; when given, `src` is
+ *   treated as a suffix of the text this list was started on, and bracket matches come from its table.
  * @returns {ParseResult|null}
  */
 export function parseEnrichedAssetSyntax(
 	src: string,
 	pos: number,
 	mode: 'block' | 'inline',
+	tokens: ?Object = null,
 ): ParseResult | null
 {
 	let i = pos;
@@ -157,9 +212,16 @@ export function parseEnrichedAssetSyntax(
 		i++;
 	}
 
+	if (i >= src.length || src.charCodeAt(i) !== CH_OPEN_BRACKET)
+	{
+		return null;
+	}
+
+	const closing = tokens && typeof tokens === 'object' ? getClosingLookup(src, tokens) : null;
+
 	// [label]
 	const labelOut = { value: '' };
-	const afterLabel = scanBalanced(src, i, CH_OPEN_BRACKET, CH_CLOSE_BRACKET, labelOut);
+	const afterLabel = scanBalanced(src, i, CH_OPEN_BRACKET, CH_CLOSE_BRACKET, labelOut, closing);
 	if (afterLabel === -1)
 	{
 		return null;
@@ -167,7 +229,7 @@ export function parseEnrichedAssetSyntax(
 
 	// (url) — must follow immediately
 	const urlOut = { value: '' };
-	const afterUrl = scanBalanced(src, afterLabel, CH_OPEN_PAREN, CH_CLOSE_PAREN, urlOut);
+	const afterUrl = scanBalanced(src, afterLabel, CH_OPEN_PAREN, CH_CLOSE_PAREN, urlOut, closing);
 	if (afterUrl === -1)
 	{
 		return null;
@@ -175,7 +237,7 @@ export function parseEnrichedAssetSyntax(
 
 	// {attrs} — must follow immediately
 	const attrsOut = { value: '' };
-	const afterAttrs = scanBalanced(src, afterUrl, CH_OPEN_BRACE, CH_CLOSE_BRACE, attrsOut);
+	const afterAttrs = scanBalanced(src, afterUrl, CH_OPEN_BRACE, CH_CLOSE_BRACE, attrsOut, closing);
 	if (afterAttrs === -1)
 	{
 		return null;
@@ -221,78 +283,130 @@ export function parseEnrichedAssetSyntax(
 	};
 }
 
+// Bracket of a line that may hold an enriched asset: up to 3 spaces or tabs, an optional `!`, then `[`.
+// Only the first `[` of a line can qualify, every later one has it in its prefix. -1 when none.
+function getCandidateBracket(src: string, lineStart: number): number
+{
+	let pos = lineStart;
+	while (pos < src.length && pos - lineStart <= 3)
+	{
+		const ch = src.charCodeAt(pos);
+		if (ch !== CH_SPACE && ch !== CH_TAB)
+		{
+			break;
+		}
+
+		pos++;
+	}
+
+	if (pos - lineStart > 3)
+	{
+		return -1;
+	}
+
+	if (src.charCodeAt(pos) === CH_EXCL)
+	{
+		pos++;
+	}
+
+	return src.charCodeAt(pos) === CH_OPEN_BRACKET ? pos : -1;
+}
+
+function isCandidateLine(src: string, lineStart: number): boolean
+{
+	return getCandidateBracket(src, lineStart) !== -1;
+}
+
+type EnrichedRunIndex = { text: string, lines: Int32Array, lastParenBraceFromEnd: number };
+
+const enrichedRuns: RunIndexCache<EnrichedRunIndex> = createRunIndexCache((text: string) => {
+	const lastParenBrace = text.lastIndexOf('){');
+
+	return {
+		...buildLineIndex(text, isCandidateLine),
+		lastParenBraceFromEnd: lastParenBrace === -1 ? 0 : text.length - lastParenBrace,
+	};
+});
+
+/**
+ * Remembers the text and token list the block tokenizer is asked on, so the start() of the same step
+ * answers from the index of the run instead of scanning the rest of the text.
+ */
+export function rememberEnrichedAssetRun(src: string, tokens: mixed): void
+{
+	enrichedRuns.remember(src, tokens);
+}
+
 /**
  * Fast candidate finder for `markdownTokenizer.start()`.
  *
  * Scans `src` for positions where an enriched asset *might* begin,
  * without running the full parser. Returns the index of the line start
  * (including leading spaces) for the first viable candidate, or -1.
- *
- * Complexity: O(n) typical. Worst case O(n^2) when many `[` occur without
- * a matching `){` sequence — each `[` triggers a linear look-ahead to find
- * `){`. In practice, markdown documents are compact and this is not an issue,
- * but be aware of this on very large synthetic inputs.
  */
 export function findEnrichedAssetStart(src: string): number
 {
-	let searchFrom = 0;
-
-	while (searchFrom < src.length)
+	const run = enrichedRuns.forStart(src);
+	const lineStart = run ? findLineStart(src, run, isCandidateLine) : null;
+	if (run && lineStart === -1)
 	{
-		const bracketIdx = src.indexOf('[', searchFrom);
-		if (bracketIdx === -1)
-		{
-			return -1;
-		}
-
-		// Walk back to find line start and count leading whitespace
-		let lineStart = bracketIdx;
-		let leadingSpaces = 0;
-		while (lineStart > 0 && src.charCodeAt(lineStart - 1) !== CH_NEWLINE)
-		{
-			lineStart--;
-		}
-
-		// Count spaces/tabs from lineStart to bracketIdx (or bracketIdx-1 if `!` prefix)
-		let prefixEnd = bracketIdx;
-		if (prefixEnd > lineStart && src.charCodeAt(prefixEnd - 1) === CH_EXCL)
-		{
-			prefixEnd--;
-		}
-
-		let valid = true;
-		for (let k = lineStart; k < prefixEnd; k++)
-		{
-			const ch = src.charCodeAt(k);
-			if (ch === CH_SPACE || ch === CH_TAB)
-			{
-				leadingSpaces++;
-			}
-			else
-			{
-				valid = false;
-				break;
-			}
-		}
-
-		if (!valid || leadingSpaces > 3)
-		{
-			searchFrom = bracketIdx + 1;
-			continue;
-		}
-
-		// Quick look-ahead: check that `){` appears somewhere after `[`
-		const closeParen = src.indexOf('){', bracketIdx);
-		if (closeParen === -1)
-		{
-			// No `){` anywhere after this point — no match possible
-			return -1;
-		}
-
-		return lineStart;
+		return -1;
 	}
 
-	return -1;
+	if (run && lineStart !== null && lineStart !== undefined)
+	{
+		// The last `){` of the text: there is one after the bracket only if this one is after it.
+		const parenBrace = src.length - run.lastParenBraceFromEnd;
+		if (run.lastParenBraceFromEnd === 0 || parenBrace < getCandidateBracket(src, lineStart))
+		{
+			return -1;
+		}
+
+		if (src.startsWith('){', parenBrace))
+		{
+			return lineStart;
+		}
+	}
+
+	return scanEnrichedAssetStart(src);
+}
+
+// The plain scan: a line whose prefix rules it out is skipped as a whole, and the `){` look-ahead
+// reuses the position found by the previous call.
+function scanEnrichedAssetStart(src: string): number
+{
+	const lineStart = scanLines(src, 0, isCandidateLine);
+	if (lineStart === -1)
+	{
+		return -1;
+	}
+
+	// Quick look-ahead: no `){` anywhere after the bracket - no match possible
+	return hasParenBraceFrom(src, getCandidateBracket(src, lineStart)) ? lineStart : -1;
+}
+
+// Distance from the end of the text to the `){` found by the last look-ahead. marked calls start()
+// on shrinking suffixes of one text, where this distance points at the same `){`; it is reused only
+// after checking that `){` is really there, so a call on an unrelated text stays correct.
+let lastParenBraceFromEnd = 0;
+
+function hasParenBraceFrom(src: string, from: number): boolean
+{
+	const known = src.length - lastParenBraceFromEnd;
+	if (lastParenBraceFromEnd > 0 && known >= from && src.startsWith('){', known))
+	{
+		return true;
+	}
+
+	const found = src.indexOf('){', from);
+	if (found === -1)
+	{
+		return false;
+	}
+
+	lastParenBraceFromEnd = src.length - found;
+
+	return true;
 }
 
 /**
@@ -370,6 +484,10 @@ function buildClosingPositions(src: string): Int32Array
 		if (character === 0x5C)
 		{
 			index++;
+			if (index < src.length)
+			{
+				closingPositions[index] = CLOSING_ESCAPED;
+			}
 			continue;
 		}
 

@@ -1,9 +1,15 @@
 import { Type } from 'main.core';
 import { markRaw } from 'ui.vue3';
+import { notify } from 'note.ui.notify';
 import { CollaborationStatus } from '../collaboration/collaboration-status';
 import { IdleTracker } from '../collaboration/idle-tracker';
 import { PushPullYjsProvider } from '../collaboration/push-pull-provider';
 import { showErrorToast } from '../utils/show-error-toast';
+
+// Everybody who opened the document together, or came back after the same network blip, would
+// otherwise compact at the same moment: the first compaction is drawn from a window instead.
+const FIRST_COMPACTION_DELAY_MS = 5000;
+const FIRST_COMPACTION_SPREAD_MS = 25000;
 
 export class ProviderLifecycle
 {
@@ -11,14 +17,19 @@ export class ProviderLifecycle
 	#schema: Object;
 	#getEditorMarkdown: () => string | null;
 	#messages: Object;
+	#isPublicMode: boolean;
+	#canEdit: boolean;
 	#onHardDelete: ((params: Object) => void) | null;
 	#onRemoteRename: ((title: string) => void) | null;
 	#onCapabilities: ((params: Object) => void) | null;
 	#onLifecycleChange: ((reason: string) => void) | null;
 	#onRemoteContentOverwritten: ((params: Object) => void) | null;
 	#onGenesisRefused: ((params: Object) => void) | null;
+	#onGenesisFailed: ((documentId: number) => void) | null;
+	#onDocumentCorrupted: ((params: { documentId: number, yjsStateChecksum: string }) => void) | null;
 	#onSaveRefused: ((params: Object) => void) | null;
 	#onConnectionSettled: ((params: Object) => void) | null;
+	#onBeforeTeardown: (() => void) | null;
 	#provider: Object | null;
 	#isReconnecting: boolean;
 	#isEndingConnectionAttempt: boolean;
@@ -38,8 +49,12 @@ export class ProviderLifecycle
 		onLifecycleChange = null,
 		onRemoteContentOverwritten = null,
 		onGenesisRefused = null,
+		onGenesisFailed = null,
+		onDocumentCorrupted = null,
 		onSaveRefused = null,
 		onConnectionSettled = null,
+		publicMode = false,
+		onBeforeTeardown = null,
 	}: {
 		state: Object,
 		schema: Object,
@@ -51,22 +66,31 @@ export class ProviderLifecycle
 		onLifecycleChange?: ((reason: string) => void) | null,
 		onRemoteContentOverwritten?: ((params: Object) => void) | null,
 		onGenesisRefused?: ((params: Object) => void) | null,
+		onGenesisFailed?: ((documentId: number) => void) | null,
+		onDocumentCorrupted?: ((params: { documentId: number, yjsStateChecksum: string }) => void) | null,
 		onSaveRefused?: ((params: Object) => void) | null,
 		onConnectionSettled?: ((params: Object) => void) | null,
+		publicMode?: boolean,
+		onBeforeTeardown?: (() => void) | null,
 	})
 	{
 		this.#state = state;
 		this.#schema = schema;
 		this.#getEditorMarkdown = getEditorMarkdown;
 		this.#messages = messages;
+		this.#isPublicMode = publicMode === true;
+		this.#canEdit = true;
 		this.#onHardDelete = typeof onHardDelete === 'function' ? onHardDelete : null;
 		this.#onRemoteRename = typeof onRemoteRename === 'function' ? onRemoteRename : null;
 		this.#onCapabilities = typeof onCapabilities === 'function' ? onCapabilities : null;
 		this.#onLifecycleChange = typeof onLifecycleChange === 'function' ? onLifecycleChange : null;
 		this.#onRemoteContentOverwritten = typeof onRemoteContentOverwritten === 'function' ? onRemoteContentOverwritten : null;
 		this.#onGenesisRefused = typeof onGenesisRefused === 'function' ? onGenesisRefused : null;
+		this.#onGenesisFailed = Type.isFunction(onGenesisFailed) ? onGenesisFailed : null;
+		this.#onDocumentCorrupted = Type.isFunction(onDocumentCorrupted) ? onDocumentCorrupted : null;
 		this.#onSaveRefused = typeof onSaveRefused === 'function' ? onSaveRefused : null;
 		this.#onConnectionSettled = typeof onConnectionSettled === 'function' ? onConnectionSettled : null;
+		this.#onBeforeTeardown = typeof onBeforeTeardown === 'function' ? onBeforeTeardown : null;
 		this.#provider = null;
 		this.#isReconnecting = false;
 		this.#isEndingConnectionAttempt = false;
@@ -84,6 +108,14 @@ export class ProviderLifecycle
 	setMode(mode: string): void
 	{
 		this.#provider?.setMode?.(mode);
+	}
+
+	// Kept here as well, so a provider created later - a reconnect, a remount after an overwrite - starts
+	// with the right as it is now.
+	setCanEdit(canEdit: boolean): void
+	{
+		this.#canEdit = canEdit !== false;
+		this.#provider?.setCanEdit?.(this.#canEdit);
 	}
 
 	materialize(): void
@@ -118,10 +150,12 @@ export class ProviderLifecycle
 			userColor: String(user.color || '#999999'),
 			userAvatar: (typeof user.avatar === 'string' && user.avatar !== '') ? user.avatar : null,
 			mode: this.#state.mode === 'edit' ? 'edit' : 'view',
+			canEdit: this.#canEdit,
 			schema: this.#schema,
 			// Persisted on the provider so timer/idle/teardown triggers can materialize without an
 			// argument, unlike compact() which still receives it per call.
 			getEditorMarkdown: () => this.#getEditorMarkdown(),
+			publicMode: this.#isPublicMode,
 		}));
 		this.#provider = provider;
 		provider.collectionId = Number(this.#state.collectionId) || 0;
@@ -204,6 +238,10 @@ export class ProviderLifecycle
 			this.handleSaveRefused(params, provider);
 		};
 
+		provider.onDocumentCorrupted = (params) => {
+			this.handleDocumentCorrupted(params, provider);
+		};
+
 		await provider.connect(collaborationData);
 	}
 
@@ -263,13 +301,17 @@ export class ProviderLifecycle
 			return;
 		}
 
+		this.stopCompaction();
+
 		const getMarkdown = () => this.#getEditorMarkdown();
+		const delay = FIRST_COMPACTION_DELAY_MS + Math.floor(Math.random() * (FIRST_COMPACTION_SPREAD_MS + 1));
 
+		// The periodic tick counts from the first compaction, so it starts only when that one is due.
 		this.#compactTimerId = setTimeout(() => {
+			this.#compactTimerId = null;
+			this.#provider?.startCompactInterval(getMarkdown);
 			void this.#provider?.compact(getMarkdown);
-		}, 5000);
-
-		this.#provider.startCompactInterval(getMarkdown);
+		}, delay);
 	}
 
 	stopCompaction(): void
@@ -283,8 +325,19 @@ export class ProviderLifecycle
 		this.#provider?.stopCompactInterval();
 	}
 
+	// Every teardown funnels through here - the feature layer's own calls, the predecessor initialize()
+	// replaces, a hard delete, a connection that ended - so this is the one place that can tell the editor
+	// its transport is about to go. Whatever it has to take out of the collaborative state goes now, ahead
+	// of the disconnect that drains the queue: after that a transaction reaches nobody. Only with a provider
+	// standing, because without one there is nothing to carry the change out and the removal would spend
+	// itself locally - the editor's own teardown remains the backstop for that case.
 	async destroy(options: Object = {}): Promise<void>
 	{
+		if (this.#provider && this.#onBeforeTeardown)
+		{
+			this.#onBeforeTeardown();
+		}
+
 		this.stopCompaction();
 		this.#idleTracker.stop();
 
@@ -451,9 +504,15 @@ export class ProviderLifecycle
 
 		const mode = this.#state.recycleBinId ? 'recyclebin' : (this.#state.isArchived ? 'archive' : 'home');
 
+		// A payload that names a base and no document is the base itself being removed for good.
+		// Saying "the article was deleted" there would send the reader looking for the article.
+		const withCollection = Number(params.documentId) <= 0 && Number(params.collectionId) > 0;
+
 		// Push teardown: the document is already gone remotely — nothing to materialize, and no await.
 		void this.destroy({ materialize: false });
-		this.#notifyLifecycle(this.#messages.hardDeletedRemote);
+		this.#notifyLifecycle(
+			withCollection ? this.#messages.collectionHardDeletedRemote : this.#messages.hardDeletedRemote,
+		);
 
 		if (this.#onHardDelete)
 		{
@@ -490,8 +549,25 @@ export class ProviderLifecycle
 		}
 		this.#state.isTrashed = true;
 
-		this.#notifyLifecycle(this.#messages.trashedRemote);
+		// `restorable` marks the one delete that takes a whole base to the bin, and only that one
+		// carries it. The reader needs both halves: it was the base that was deleted, not this
+		// article, and the base can be brought back.
+		const withCollection = params.restorable === true;
+		this.#state.trashedWithCollection = withCollection;
+
+		this.#notifyLifecycle(this.#trashedMessage(withCollection));
 		this.#emitLifecycleChange('trashed');
+	}
+
+	// A template has no place in the tree to be looked for: the reader is told it is gone (ERR-011).
+	#trashedMessage(withCollection: boolean): string
+	{
+		if (withCollection)
+		{
+			return this.#messages.collectionTrashedRemote;
+		}
+
+		return this.#state.isTemplate ? this.#messages.templateDeletedRemote : this.#messages.trashedRemote;
 	}
 
 	handleRemoteCapabilities(params: Object): void
@@ -532,6 +608,7 @@ export class ProviderLifecycle
 		this.#state.recycleBinId = null;
 		this.#state.trashedAt = null;
 		this.#state.isTrashed = false;
+		this.#state.trashedWithCollection = false;
 
 		this.#notifyLifecycle(this.#messages.restoredRemote);
 		this.#emitLifecycleChange('restored');
@@ -568,15 +645,11 @@ export class ProviderLifecycle
 			return;
 		}
 
-		const center = BX?.UI?.Notification?.Center;
-		if (center && typeof center.notify === 'function')
-		{
-			center.notify({
-				content,
-				position: 'top-right',
-				autoHideDelay: 4000,
-			});
-		}
+		notify({
+			content,
+			position: 'top-right',
+			autoHideDelay: 4000,
+		});
 	}
 
 	// `source` names the provider that lost its connection. The check stands before the teardown rather
@@ -594,14 +667,34 @@ export class ProviderLifecycle
 	// Writing the collaborative baseline failed for a reason the server never named: the text on screen
 	// is the server's own and did not change, so the attempt ends on the indicator alone. The load error
 	// of handleConnectError() would announce a failure to load the document the user is reading.
+	// The caller hears of it after the teardown, by the document it happened to.
 	handleGenesisFailed(source: Object): void
 	{
-		this.#endConnectionAttempt(source);
+		if (this.#endConnectionAttempt(source) && this.#onGenesisFailed)
+		{
+			this.#onGenesisFailed(Number(source?.documentId) || 0);
+		}
+	}
+
+	// The stored state of the document could not be read. Nothing it queued was built on a readable
+	// document, so the queue goes with it; whether to repair the document is the feature layer's call,
+	// and so is settling the attempt: the repair stands up a provider of its own.
+	handleDocumentCorrupted(params: Object, source: Object): void
+	{
+		if (!this.#endConnectionAttempt(source, { materialize: false, discardPending: true }, false))
+		{
+			return;
+		}
+
+		if (this.#onDocumentCorrupted)
+		{
+			this.#onDocumentCorrupted(params || {});
+		}
 	}
 
 	// Ends the connection attempt of `source` and answers whether this call is the one that ended it, so
 	// that a caller which also speaks to the user does so once, and only for the provider it runs.
-	#endConnectionAttempt(source: Object): boolean
+	#endConnectionAttempt(source: Object, teardownOptions: ?Object = null, reportSettled: boolean = true): boolean
 	{
 		if (source !== this.#provider)
 		{
@@ -616,12 +709,12 @@ export class ProviderLifecycle
 		this.#isEndingConnectionAttempt = true;
 		// Push teardown: the connection is broken, materialize has nowhere to go — fire and forget.
 		// State reset runs synchronously inside destroy(), so the DISCONNECTED set below still wins.
-		void this.destroy({ materialize: false });
+		void this.destroy(teardownOptions ?? { materialize: false });
 		this.#setStatus(CollaborationStatus.DISCONNECTED, null);
 		this.#isEndingConnectionAttempt = false;
 		// The attempt is over and no provider is left: the caller decides what that means for editing.
 		// Reported after the teardown so the caller sees the outcome, not the provider on its way out.
-		if (this.#onConnectionSettled)
+		if (reportSettled && this.#onConnectionSettled)
 		{
 			this.#onConnectionSettled({ documentId: Number(source?.documentId) || 0 });
 		}

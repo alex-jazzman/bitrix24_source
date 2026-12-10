@@ -5,6 +5,7 @@ type LinkSelection = {
 	from: number,
 	to: number,
 	href?: string,
+	attrs?: Object,
 };
 
 type ApplyLinkResult = {
@@ -34,9 +35,7 @@ export function findLinkMarkRangeAtPos(editor: Object | null, pos: number): Link
 		return null;
 	}
 
-	// getMarkRange matches by href, so it naturally breaks at the boundary between two
-	// adjacent links with different hrefs instead of gluing them together.
-	const range = getMarkRange($pos, linkMarkType, { href: linkMark.attrs.href });
+	const range = getMarkRange($pos, linkMarkType, linkMark.attrs);
 	if (!range || range.from >= range.to)
 	{
 		return null;
@@ -44,7 +43,12 @@ export function findLinkMarkRangeAtPos(editor: Object | null, pos: number): Link
 
 	// Carry href from the mark itself: right after an input-rule the caret sits on the link's
 	// (non-inclusive) boundary, where getAttributes('link') by selection would read empty.
-	return { from: range.from, to: range.to, href: linkMark.attrs.href ?? '' };
+	return {
+		from: range.from,
+		to: range.to,
+		href: linkMark.attrs.href ?? '',
+		attrs: linkMark.attrs,
+	};
 }
 
 export function captureLinkSelection(editor: Object | null): LinkSelection | null
@@ -130,7 +134,8 @@ export function applyLink(
 
 	if (hasRange || hasLinkMark)
 	{
-		editor.chain().extendMarkRange('link').setLink({ href: safeHref }).run();
+		const linkAttrs = linkSelection?.attrs ?? editor.getAttributes('link') ?? {};
+		editor.chain().extendMarkRange('link').setLink({ ...linkAttrs, href: safeHref }).run();
 	}
 	else
 	{
@@ -187,6 +192,6 @@ export function commitLinkAtRange(editor: Object | null, range: LinkSelection | 
 		return;
 	}
 
-	tr.addMark(range.from, range.to, linkMarkType.create({ href: safeHref }));
+	tr.addMark(range.from, range.to, linkMarkType.create({ ...range.attrs, href: safeHref }));
 	editor.view.dispatch(tr);
 }

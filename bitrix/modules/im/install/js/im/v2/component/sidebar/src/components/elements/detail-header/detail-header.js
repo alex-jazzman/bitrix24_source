@@ -114,6 +114,7 @@ export const DetailHeader = {
 						v-if="withAddButton && !addButtonAsIcon && !isSearchHeaderOpened"
 						class="bx-im-sidebar-detail-header__add-button"
 						ref="add-button"
+						data-testid="im-sidebar-detail-header-add-button"
 					>
 						<ChatButton
 							:text="loc('IM_SIDEBAR_ADD_BUTTON_TEXT')"

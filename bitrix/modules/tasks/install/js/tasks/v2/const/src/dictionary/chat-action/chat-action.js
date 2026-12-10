@@ -5,6 +5,7 @@ export const ChatAction = Object.freeze({
 	OpenResult: 'openResult',
 	ShowCheckList: 'showCheckList',
 	ShowCheckListItems: 'showCheckListItems',
+	HighlightCheckListItem: 'highlightCheckListItem',
 	OpenGroup: 'openGroup',
 	OpenTimeTracking: 'openTimeTracking',
 });

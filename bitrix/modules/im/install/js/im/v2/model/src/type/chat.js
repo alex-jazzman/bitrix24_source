@@ -25,6 +25,9 @@ export type Chat = {
 	guestCount: number,
 	lastReadId: number,
 	markedId: number,
+	// the read-later mark of a chat without a recent row: the server has nowhere to keep one, so for a
+	// discussion this is the only mark there is (CONTRACT-UNREAD-01)
+	localMarkedId: number,
 	lastMessageId: number,
 	lastMessageViews: {
 		countOfViewers: number,
@@ -66,6 +69,8 @@ export type Chat = {
 	parentChatId: number,
 	backgroundId: string,
 	isTextareaEnabled: boolean,
+	canHaveThreads: boolean,
+	threadsEnabled: boolean,
 };
 
 export type CollabInfo = {
@@ -104,7 +109,18 @@ export type Folder = {
 	type: FolderTypeItem,
 	title: string,
 	displaysNestedInRoot: boolean,
-	visible?: boolean,
+	// Visibility of the folder, as the server publishes it: a service section the folder rail never shows
+	// (hiddenBySystem), the decision of the person to hide a folder of their own (hiddenByUser) and the
+	// permission to take that decision now (canHide). All three are optional: a folder normalized from a
+	// snapshot of an older server carries none of them and is read as visible.
+	hiddenBySystem?: boolean,
+	hiddenByUser?: boolean,
+	canHide?: boolean,
+	// Whether the folder can be read as a whole by im.v2.Folder.readAll; a missing field reads as false.
+	canReadAll?: boolean,
+	// The rule of the folder: notifications of its chats are off. Optional, as the fields above are -
+	// a folder normalized from a snapshot of an older server carries none of it and is read as sounding.
+	isMuted?: boolean,
 	description?: string,
 	definition: FolderDefinition,
 	code?: SystemFolderCodeItem,

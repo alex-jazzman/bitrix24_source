@@ -36,3 +36,8 @@ tr[data-id="totalLink"] td {
 	margin: 20px;
 	text-align: center;
 }
+
+.how-it-works-guide-link:focus-visible {
+	outline: var(--catalog-store-a11y-focus-ring-width, 2px) solid var(--catalog-store-a11y-focus-ring-color, #2066b0);
+	outline-offset: var(--catalog-store-a11y-focus-ring-offset, 2px);
+}

@@ -24,9 +24,24 @@ declare type DialogOpenOptions = {
 	 */
 	context: string,
 	onClose?: function,
+	/**
+	 * lets the caller present the refusal to load the chat itself: answering true skips the
+	 * standard toast of the manager for this error. Without the option the manager behaves
+	 * exactly as before
+	 */
+	onOpenError?: (error: DialogOpenError) => boolean,
 	makeTabActive?: boolean,
 	skipNestedStrategy?: boolean,
+	/**
+	 * asked right before the open would reach the screen: answering true drops it. Lets a
+	 * caller that has stopped waiting for the open - the nested strategy past its timeout -
+	 * keep a late one from landing over what the user is looking at by then. Without the
+	 * option the manager behaves exactly as before
+	 */
+	shouldCancelOpen?: () => boolean,
 }
+
+declare type DialogOpenError = Array<{ code: string, message?: string }> | Error
 
 declare type DialogOpenOptimisticOptions = {
 	onClose?: () => void,
@@ -86,6 +101,7 @@ declare type DialogLocatorServices = Partial<{
 	'mention-manager': MentionManager,
 	'message-renderer': MessageRenderer,
 	'message-service': MessageService,
+	'pin-manager': PinManager,
 	'reply-manager': ReplyManager,
 	'select-manager': SelectManager,
 	'draft-manager': DraftManager,

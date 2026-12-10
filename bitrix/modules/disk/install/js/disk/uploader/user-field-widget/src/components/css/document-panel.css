@@ -22,3 +22,36 @@
 .disk-user-field-document-current-service:hover {
 	border-bottom-color: rgba(var(--ui-color-link-primary-base-rgb), var(--ui-opacity-full));;
 }
+
+.disk-user-field-panel-doc-wrap {
+	width: 100%;
+	max-width: 100%;
+	box-sizing: border-box;
+	gap: 16px;
+}
+
+.disk-user-field-panel-doc-wrap .disk-user-field-panel-card-box {
+	flex: 0 1 130px;
+	min-width: 0;
+	margin-right: 0;
+}
+
+.disk-user-field-panel-doc-wrap .disk-user-field-panel-card {
+	width: 100%;
+	background-repeat: no-repeat;
+	background-size: 100% 100%;
+}
+
+.disk-user-field-panel-doc-wrap .disk-user-field-panel-card-name {
+	display: -webkit-box;
+	height: 32px;
+	min-height: 32px;
+	padding: 0;
+	line-height: 16px;
+	white-space: normal;
+	text-overflow: clip;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}

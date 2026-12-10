@@ -40,6 +40,19 @@ jn.define('tasks/checklist/widget/src/more-menu', (require, exports, module) => 
 		}
 
 		/**
+		 * The widget outlives a single filter value: the global hideCompleted can change from a server
+		 * sync or another card while the menu stays created. Re-reading the live filter keeps `checked`
+		 * honest, otherwise the first tap sends back the value that is already in effect.
+		 *
+		 * @param {ChecklistConditions} filter
+		 * @return {void}
+		 */
+		syncState(filter)
+		{
+			this.#initState({ ...this.props, ...filter });
+		}
+
+		/**
 		 * @param {ChecklistMoreMenuState} params
 		 * @return {Promise<ChecklistMoreMenuState>}
 		 */

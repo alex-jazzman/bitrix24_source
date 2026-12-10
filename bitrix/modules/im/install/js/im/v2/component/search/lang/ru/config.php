@@ -29,3 +29,6 @@ $MESS['IM_SEARCH_FORWARD_RESULT_COUNT_ARIA_PLURAL_1'] = "#COUNT# чата";
 $MESS['IM_SEARCH_FORWARD_RESULT_COUNT_ARIA_PLURAL_2'] = "#COUNT# чатов";
 // the same announcement right after a section switch: the section is named, the count stays one phrase
 $MESS['IM_SEARCH_FORWARD_SECTION_RESULT_ARIA_TEMPLATE'] = "#SECTION#: #RESULT#";
+$MESS['IM_SEARCH_ITEM_CALENDAR_TYPE'] = 'Чат встречи';
+$MESS['IM_SEARCH_ITEM_COMMENT_TYPE'] = 'Тред';
+$MESS['IM_SEARCH_ITEM_OPENLINE_TYPE'] = 'Открытая линия';

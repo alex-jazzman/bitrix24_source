@@ -3,6 +3,7 @@ if (!defined("B_PROLOG_INCLUDED") || B_PROLOG_INCLUDED !== true)
 	die();
 
 use Bitrix\Main;
+use Bitrix\Bizproc\Workflow\Template\Entity\WorkflowTemplateTable;
 use Bitrix\Main\Engine\Response\AjaxJson;
 
 class BizprocWorkflowEditAjaxController extends Main\Engine\Controller
@@ -39,15 +40,37 @@ class BizprocWorkflowEditAjaxController extends Main\Engine\Controller
 	public function exportAction($templateId)
 	{
 		$params = $this->getUnsignedParameters();
+		$documentType = [$params['MODULE_ID'], $params['ENTITY'], $params['DOCUMENT_TYPE']];
 		$user = new CBPWorkflowTemplateUser(CBPWorkflowTemplateUser::CurrentUser);
 
 		$canWrite = CBPDocument::CanUserOperateDocumentType(
 			CBPCanUserOperateOperation::CreateWorkflow,
 			$user->getId(),
-			[$params['MODULE_ID'], $params['ENTITY'], $params['DOCUMENT_TYPE']]
+			$documentType
 		);
 
 		if (!$canWrite)
+		{
+			return false;
+		}
+
+		$template = WorkflowTemplateTable::getRow([
+			'select' => ['MODULE_ID', 'ENTITY', 'DOCUMENT_TYPE'],
+			'filter' => ['=ID' => $templateId],
+		]);
+		if (!$template)
+		{
+			$response = new Main\HttpResponse();
+			return $response->setStatus(404);
+		}
+
+		$templateDocumentType = [
+			$template['MODULE_ID'],
+			$template['ENTITY'],
+			$template['DOCUMENT_TYPE'],
+		];
+
+		if (!CBPHelper::isEqualDocument($templateDocumentType, $documentType))
 		{
 			return false;
 		}

@@ -1,4 +1,4 @@
-import type { EditActionParams } from '../types';
+import { type EditActionParams } from '../types';
 import { ACTION_TYPE } from '../constants';
 import { BaseAction } from './base-action';
 

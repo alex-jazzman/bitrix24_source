@@ -447,6 +447,116 @@ if(typeof BX.Crm.EntityEditorUserField === "undefined")
 		return results;
 	};
 	//endregion Context Menu
+	//region Multiple value removing
+	BX.Crm.EntityEditorUserField.prototype.onLayoutSuccess = function()
+	{
+		BX.Crm.EntityEditorUserField.superclass.onLayoutSuccess.apply(this, arguments);
+
+		this.initMultipleValueRemoving();
+	};
+	BX.Crm.EntityEditorUserField.prototype.isMultipleValueRemovable = function()
+	{
+		return (
+			this._mode === BX.UI.EntityEditorMode.edit
+			&& this.isMultiple()
+			&& BX.Crm.EntityEditorUserField.removableMultipleTypes.includes(this.getFieldType())
+		);
+	};
+	BX.Crm.EntityEditorUserField.prototype.initMultipleValueRemoving = function()
+	{
+		if (!this._innerWrapper || !this.isMultipleValueRemovable())
+		{
+			return;
+		}
+
+		// Rows are rendered by the main/currency user field templates: .field-wrap > .field-item
+		var container = this._innerWrapper.querySelector('.field-wrap');
+		if (!container)
+		{
+			return;
+		}
+
+		container.querySelectorAll(':scope > .field-item').forEach(this.appendValueRemoveButton.bind(this));
+
+		if (container.dataset.crmValueRemoveBound !== 'Y')
+		{
+			// Rows added by "Add" button are clones of the last row with the button inside, so delegate the click
+			container.dataset.crmValueRemoveBound = 'Y';
+			BX.bind(container, 'click', this.onValueRemoveButtonClick.bind(this, container));
+		}
+	};
+	BX.Crm.EntityEditorUserField.prototype.appendValueRemoveButton = function(item)
+	{
+		if (item.querySelector(':scope > .crm-entity-editor-uf-value-remove'))
+		{
+			return;
+		}
+
+		// The user field templates lock inputs of a field that is not editable by the user (EDIT_IN_LIST = N)
+		if (item.querySelector('input[readonly], input[disabled], textarea[readonly], textarea[disabled]'))
+		{
+			return;
+		}
+
+		// Not a <span>: BX.Main.UF.BaseType.addRow clones the last <span> of the field
+		var title = BX.Loc.getMessage('UI_ENTITY_EDITOR_DELETE');
+		BX.Dom.addClass(item, 'crm-entity-editor-uf-value-removable');
+		BX.Dom.append(BX.create('button', {
+			props: {
+				className: 'ui-entity-editor-content-remove-block crm-entity-editor-uf-value-remove',
+			},
+			attrs: {
+				type: 'button',
+				title,
+				'aria-label': title,
+			},
+		}), item);
+	};
+	BX.Crm.EntityEditorUserField.prototype.onValueRemoveButtonClick = function(container, event)
+	{
+		var button = event.target.closest('.crm-entity-editor-uf-value-remove');
+		var item = button ? button.parentNode : null;
+		if (!item || item.parentNode !== container)
+		{
+			return;
+		}
+
+		event.preventDefault();
+
+		if (container.querySelectorAll(':scope > .field-item').length > 1)
+		{
+			this.removeValueItem(item);
+		}
+		else
+		{
+			// The form does not send a field without inputs, so the last row is cleared instead of being removed
+			this.clearValueItem(item);
+		}
+
+		this.markAsChanged();
+	};
+	BX.Crm.EntityEditorUserField.prototype.removeValueItem = function(item)
+	{
+		var separator = BX.Dom.hasClass(item.previousElementSibling, 'separator')
+			? item.previousElementSibling
+			: item.nextElementSibling
+		;
+		if (BX.Dom.hasClass(separator, 'separator'))
+		{
+			BX.Dom.remove(separator);
+		}
+
+		BX.Dom.remove(item);
+	};
+	BX.Crm.EntityEditorUserField.prototype.clearValueItem = function(item)
+	{
+		var input = item.querySelector('input[name$="[]"], textarea[name$="[]"]');
+		var fieldName = input ? input.name : `${this.getName()}[]`;
+		var emptyItem = BX.Main.UF.Factory.get(this.getFieldType()).getClone(item, fieldName);
+
+		BX.Dom.replace(item, emptyItem);
+	};
+	//endregion Multiple value removing
 	BX.Crm.EntityEditorUserField.create = function(id, settings)
 	{
 		var self = new BX.Crm.EntityEditorUserField();
@@ -457,6 +567,15 @@ if(typeof BX.Crm.EntityEditorUserField === "undefined")
 	{
 		BX.Crm.EntityEditorUserField.messages = {};
 	}
+	BX.Crm.EntityEditorUserField.removableMultipleTypes = [
+		BX.UI.EntityUserFieldType.string,
+		BX.UI.EntityUserFieldType.integer,
+		BX.UI.EntityUserFieldType.double,
+		BX.UI.EntityUserFieldType.url,
+		BX.UI.EntityUserFieldType.money,
+		BX.UI.EntityUserFieldType.date,
+		BX.UI.EntityUserFieldType.datetime,
+	];
 }
 
 //endregion

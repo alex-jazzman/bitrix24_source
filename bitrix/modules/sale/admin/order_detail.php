@@ -3059,7 +3059,7 @@ else
 					?>
 					<tr>
 						<td><?echo $tabControl->GetCustomLabelHTML()?>:</td>
-						<td><?echo $arOrder["PS_STATUS_CODE"] ;?></td>
+						<td><?echo htmlspecialcharsbx($arOrder["PS_STATUS_CODE"]);?></td>
 					</tr>
 					<?
 					$tabControl->EndCustomField("ORDER_PS_STATUS_CODE", '');
@@ -3068,7 +3068,7 @@ else
 					?>
 					<tr>
 						<td><?echo $tabControl->GetCustomLabelHTML()?>:</td>
-						<td><?echo $arOrder["PS_STATUS_DESCRIPTION"] ;?></td>
+						<td><?echo htmlspecialcharsbx($arOrder["PS_STATUS_DESCRIPTION"]);?></td>
 					</tr>
 					<?
 					$tabControl->EndCustomField("ORDER_PS_STATUS_DESCRIPTION", '');
@@ -3077,7 +3077,7 @@ else
 					?>
 					<tr>
 						<td><?echo $tabControl->GetCustomLabelHTML()?>:</td>
-						<td><?echo $arOrder["PS_STATUS_MESSAGE"] ;?></td>
+						<td><?echo htmlspecialcharsbx($arOrder["PS_STATUS_MESSAGE"]);?></td>
 					</tr>
 					<?
 					$tabControl->EndCustomField("ORDER_PS_STATUS_MESSAGE", '');
@@ -3086,7 +3086,7 @@ else
 					?>
 					<tr>
 						<td><?echo $tabControl->GetCustomLabelHTML()?>:</td>
-						<td><?echo $arOrder["PS_SUM"] ;?></td>
+						<td><?echo htmlspecialcharsbx($arOrder["PS_SUM"]);?></td>
 					</tr>
 					<?
 					$tabControl->EndCustomField("ORDER_PS_SUM", '');
@@ -3095,7 +3095,7 @@ else
 					?>
 					<tr>
 						<td><?echo $tabControl->GetCustomLabelHTML()?>:</td>
-						<td><?echo $arOrder["PS_CURRENCY"] ;?></td>
+						<td><?echo htmlspecialcharsbx($arOrder["PS_CURRENCY"]);?></td>
 					</tr>
 					<?
 					$tabControl->EndCustomField("ORDER_PS_CURRENCY", '');
@@ -3104,7 +3104,7 @@ else
 					?>
 					<tr>
 						<td><?echo $tabControl->GetCustomLabelHTML()?>:</td>
-						<td><?echo $arOrder["PS_RESPONSE_DATE"]; ?></td>
+						<td><?echo htmlspecialcharsbx($arOrder["PS_RESPONSE_DATE"]);?></td>
 					</tr>
 					<?
 					$tabControl->EndCustomField("ORDER_PS_RESPONSE_DATE", '');

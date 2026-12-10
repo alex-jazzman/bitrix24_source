@@ -114,6 +114,10 @@
 	min-height: calc(var(--ui-text-editor-min-height) - var(--ui-text-editor-block-space-stack) * 2);
 }
 
+.ui-text-editor-editable code[data-lexical-text] {
+	font-family: inherit;
+}
+
 .ui-text-editor.--collapsed .ui-text-editor-slot,
 .ui-text-editor.--collapsed .ui-text-editor-toolbar {
 	display: none;

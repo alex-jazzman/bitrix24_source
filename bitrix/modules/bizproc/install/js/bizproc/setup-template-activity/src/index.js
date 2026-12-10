@@ -1,8 +1,10 @@
 import { EventEmitter } from 'main.core.events';
 import { BitrixVue } from 'ui.vue3';
+
 import { BlocksAppComponent } from './component/app/app';
 import { generateConstantId } from './utils';
-import type { ConstantConfiguration } from './types';
+import { SetupTemplateActivityRenderer } from './setup-template-activity-renderer.ts';
+import { type ConstantConfiguration } from './types';
 
 export class SetupTemplateActivity extends EventEmitter
 {
@@ -29,16 +31,18 @@ export class SetupTemplateActivity extends EventEmitter
 	{
 		const blocks = JSON.parse(this.#currentValues?.blocks) ?? [];
 
-		blocks.forEach((block) => {
+		for (const block of blocks)
+		{
 			block.id = generateConstantId();
 
-			block.items.forEach((item) => {
+			for (const item of block.items)
+			{
 				if (!item?.id)
 				{
 					item.id = generateConstantId();
 				}
-			});
-		});
+			}
+		}
 
 		return JSON.stringify(blocks);
 	}
@@ -58,3 +62,7 @@ export class SetupTemplateActivity extends EventEmitter
 		this.#app.mount(this.#blocksElement);
 	}
 }
+
+window.SetupTemplateActivityRenderer = SetupTemplateActivityRenderer;
+
+export { BlocksAppComponent, generateConstantId, SetupTemplateActivityRenderer };

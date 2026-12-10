@@ -5,7 +5,12 @@ jn.define('im/messenger/lib/helper/dialog', (require, exports, module) => {
 	const { Type } = require('type');
 	const { isNil } = require('utils/type');
 	const { Feature } = require('im/messenger/lib/feature');
-	const { DialogType, UserRole, UrlGetParameter } = require('im/messenger/const');
+	const {
+		DialogType,
+		DialogActionType,
+		UserRole,
+		UrlGetParameter,
+	} = require('im/messenger/const');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { getLogger } = require('im/messenger/lib/logger');
 	const { MessagesAutoDeleteDelay, BotCode } = require('im/messenger/const');
@@ -21,6 +26,11 @@ jn.define('im/messenger/lib/helper/dialog', (require, exports, module) => {
 	{
 		/** @type {DialoguesModelState} */
 		dialogModel = null;
+
+		/** @type {DialogHelper|null} */
+		#parentHelper = null;
+
+		#isParentLookedUp = false;
 
 		/**
 		 * @param chatId
@@ -191,6 +201,157 @@ jn.define('im/messenger/lib/helper/dialog', (require, exports, module) => {
 			].includes(this.dialogModel.type);
 		}
 
+		/**
+		 * ALG-04: the chat admits threads. The client keeps no list of thread-capable types:
+		 * the answer is the server field canHaveThreads (DTO-06), so a new type in the server
+		 * registry needs no mobile change.
+		 *
+		 * @return {boolean}
+		 */
+		get isThreadCapableParent()
+		{
+			if (!Feature.isChatThreadsAvailable)
+			{
+				return false;
+			}
+
+			return this.dialogModel?.canHaveThreads === true;
+		}
+
+		/**
+		 * The chat hosts discussions: channel comments or threads. Replaces the plain isChannel
+		 * check in the gates of the comment machinery. The channel family stays in by type alone,
+		 * so its comments work by the former rules at any value of the threads flag.
+		 *
+		 * @return {boolean}
+		 */
+		get hostsDiscussions()
+		{
+			return this.isChannel || this.isThreadCapableParent;
+		}
+
+		/**
+		 * The chat hosts threads rather than channel comments. The channel family is thread capable
+		 * too, so the server field alone does not tell the two apart: channels keep the comment
+		 * wording of today (AC-006).
+		 *
+		 * @return {boolean}
+		 */
+		get hostsThreads()
+		{
+			return this.isThreadCapableParent && !this.isChannel;
+		}
+
+		/**
+		 * Whether a thread can be started on a message of this chat (AC-045).
+		 *
+		 * @return {boolean}
+		 */
+		get canCreateThread()
+		{
+			return this.#canPerformThreadAction(DialogActionType.createThread);
+		}
+
+		/**
+		 * Whether the reader may write into a discussion of this chat. Asked of the chat that keeps
+		 * the thread settings, as the server asks it: a discussion keeps neither switch nor rules of
+		 * its own (CommentChat::getThreadSettingsChat()).
+		 *
+		 * @return {boolean}
+		 */
+		get canPostInThread()
+		{
+			return this.#canPerformThreadAction(DialogActionType.postInThread);
+		}
+
+		/**
+		 * Whether the thread rules leave this dialog writable. Only a thread is weighed, and the
+		 * answer belongs to the chat that carries it; every other chat, the comments of a channel
+		 * included, answers yes - the rule does not reach it.
+		 *
+		 * @return {boolean}
+		 */
+		get allowsThreadPosting()
+		{
+			const settingsOwner = this.threadSettingsOwner;
+
+			return settingsOwner === null || settingsOwner.canPostInThread;
+		}
+
+		/**
+		 * Whether this dialog is a thread left read-only by the switch of its own settings owner, as
+		 * opposed to a role that forbids the reply (ERR-002). The reason is what the surface explains,
+		 * so the two are kept apart here.
+		 *
+		 * @return {boolean}
+		 */
+		get threadsTurnedOff()
+		{
+			const settingsOwner = this.threadSettingsOwner;
+
+			return settingsOwner !== null && !settingsOwner.dialogModel.threadsEnabled;
+		}
+
+		/**
+		 * @return {?DialogHelper} the chat that keeps the thread rules of this dialog, null when the
+		 * dialog is no thread of its own
+		 */
+		get threadSettingsOwner()
+		{
+			if (!this.isComment)
+			{
+				return null;
+			}
+
+			const parent = this.#getParentHelper();
+
+			return parent?.hostsThreads ? parent : null;
+		}
+
+		/**
+		 * The parent is looked up once per helper: a helper lives no longer than one operation, so the
+		 * snapshot of the model it holds does not outlive it.
+		 *
+		 * @return {DialogHelper|null}
+		 */
+		#getParentHelper()
+		{
+			if (!this.#isParentLookedUp)
+			{
+				this.#parentHelper = DialogHelper.createByChatId(this.parentChatId);
+				this.#isParentLookedUp = true;
+			}
+
+			return this.#parentHelper;
+		}
+
+		/**
+		 * Client mirror of Chat::checkThreadActionAccess(): the structural half, then the switch of
+		 * the chat that keeps the thread settings, then the role. The switch is no part of the
+		 * permission block, so a role alone still passes in a chat with threads turned off, where the
+		 * server answers THREADS_DISABLED. Only the actions the server refuses that way go through
+		 * here - reading a thread that already exists stays open at any value of the switch.
+		 *
+		 * @param {string} action
+		 * @return {boolean}
+		 */
+		#canPerformThreadAction(action)
+		{
+			if (!this.hostsThreads)
+			{
+				return false;
+			}
+
+			// absent from the payload of a chat that keeps no thread settings, and then the default of
+			// the model answers - the same answer the server gives for such a chat
+			if (!this.dialogModel.threadsEnabled)
+			{
+				return false;
+			}
+
+			return ChatPermission.canPerformActionByRole(action, this.dialogModel);
+		}
+
 		get isNested()
 		{
 			return this.dialogModel.parentChatId > 0;
@@ -217,6 +378,11 @@ jn.define('im/messenger/lib/helper/dialog', (require, exports, module) => {
 		get isCollab()
 		{
 			return this.dialogModel.type === DialogType.collab;
+		}
+
+		get isVibecodeApp()
+		{
+			return this.dialogModel.type === DialogType.vibecodeApp;
 		}
 
 		get isOpenChannel()
@@ -351,9 +517,14 @@ jn.define('im/messenger/lib/helper/dialog', (require, exports, module) => {
 			return ChatPermission.canDeleteChat(this.dialogModel);
 		}
 
-		get canClearHistory()
+		get canClearHistoryForSelf()
 		{
-			return false; // TODO Back not ready yet
+			return ChatPermission.canClearHistoryForSelf(this.dialogModel);
+		}
+
+		get canClearHistoryForAll()
+		{
+			return ChatPermission.canClearHistoryForAll(this.dialogModel);
 		}
 
 		get canCopyChatLink()
@@ -368,11 +539,28 @@ jn.define('im/messenger/lib/helper/dialog', (require, exports, module) => {
 		}
 
 		/**
+		 * Server rule (Limit::isChatTypeAllowed()): a discussion keeps no history rule of its own and is
+		 * weighed by the rule of the chat it belongs to - one step up and no further. The comments of a
+		 * channel reach the channel this way and keep the exception it has.
+		 *
+		 * A parent the model does not hold answers nothing, and the chat stays exempt: a discussion is
+		 * only ever opened from its parent, so this is the state before the tree is loaded.
+		 *
+		 * @return {boolean}
+		 */
+		get isExemptFromHistoryLimit()
+		{
+			const ruleOwner = this.isComment ? this.#getParentHelper() : this;
+
+			return !ruleOwner || ruleOwner.isChannel;
+		}
+
+		/**
 		 * @return {boolean}
 		 */
 		get isHistoryLimitExceeded()
 		{
-			return !this.isChannelOrComment
+			return !this.isExemptFromHistoryLimit
 				&& !MessengerParams.isFullChatHistoryAvailable()
 				&& this.dialogModel?.tariffRestrictions?.isHistoryLimitExceeded;
 		}

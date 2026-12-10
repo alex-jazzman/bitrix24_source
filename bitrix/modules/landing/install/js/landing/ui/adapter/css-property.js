@@ -1,31 +1,26 @@
-;(function() {
-	"use strict";
+/* eslint-disable */
+this.BX = this.BX || {};
+this.BX.Landing = this.BX.Landing || {};
+this.BX.Landing.UI = this.BX.Landing.UI || {};
+(function (exports) {
+	'use strict';
 
-	BX.namespace("BX.Landing.UI.Adapter");
-
-	BX.Landing.UI.Adapter.CSSProperty = function() {};
-
-	function useFallback()
-	{
+	BX.namespace('BX.Landing.UI.Adapter');
+	const CSSProperty = function () {};
+	function useFallback() {
 		return BX.browser.IsFirefox();
 	}
-
-	/**
-	 * Gets property
-	 * @param {string} property - CSS property
-	 * @return {string}
-	 */
-	BX.Landing.UI.Adapter.CSSProperty.get = function(property)
-	{
-		if (useFallback() && property in BX.Landing.UI.Adapter.CSSProperty.map)
-		{
-			property = BX.Landing.UI.Adapter.CSSProperty.map[property];
+	CSSProperty.get = function (property) {
+		if (useFallback() && property in BX.Landing.UI.Adapter.CSSProperty.map) {
+			return BX.Landing.UI.Adapter.CSSProperty.map[property];
 		}
-
 		return property;
 	};
-
-	BX.Landing.UI.Adapter.CSSProperty.map = {
-		"border-color": useFallback() ? "border-bottom-color" : "border-color"
+	CSSProperty.map = {
+		'border-color': useFallback() ? 'border-bottom-color' : 'border-color'
 	};
-})();
+
+	exports.CSSProperty = CSSProperty;
+
+})(this.BX.Landing.UI.Adapter = this.BX.Landing.UI.Adapter || {});
+//# sourceMappingURL=css-property.js.map

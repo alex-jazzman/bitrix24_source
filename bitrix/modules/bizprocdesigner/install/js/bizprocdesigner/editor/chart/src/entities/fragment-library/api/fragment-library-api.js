@@ -17,6 +17,20 @@ export type FragmentListItem = {
 	canDelete: boolean,
 };
 
+/**
+ * A fragment shipped with the module (DTO-11). It is identified by its code, not by a number, and it is never
+ * changed from the library: the verdicts are fixed by the server.
+ */
+export type StockFragmentListItem = {
+	id: string,
+	name: string,
+	description: string,
+	nodeCount: number,
+	isStock: true,
+	canEdit: false,
+	canDelete: false,
+};
+
 export type FragmentListPage = {
 	items: Array<FragmentListItem>,
 	hasMore: boolean,
@@ -51,11 +65,40 @@ export type SkippedFragmentNode = {
 	reason: FragmentSkipReasonType,
 };
 
+/** The code of a tuning hint; the phrase for it belongs to the editor, not to the server. */
+export type FragmentReviewHint = 'bot_not_configured' | 'knowledge_base_not_selected';
+
 export type FragmentNodeToReview = {
 	nodeName: string,
 	// The places to tune by hand, as AC-015 names them. Nothing reads them yet: the walk over the nodes
 	// is what reaches the screen (decision Q-2).
 	references: Array<string>,
+	title?: string,
+	hint?: FragmentReviewHint,
+};
+
+/** A field of the wizard of the process, in the form the editor itself keeps in `template.CONSTANTS`. */
+export type TemplateConstantDeclaration = {
+	Name: string,
+	Description: string,
+	Type: string,
+	Required: number,
+	Multiple: number,
+	Options: mixed,
+	Default: mixed,
+	Settings: mixed,
+	Source: mixed,
+};
+
+/**
+ * A node that is left to tune unless the scheme already has a node of the given type. It is checked on the
+ * client after the insertion: the server never sees the unsaved draft of the scheme.
+ */
+export type FragmentReviewCondition = {
+	nodeName: string,
+	title: string,
+	nodeType: string,
+	hint: FragmentReviewHint,
 };
 
 /**
@@ -67,6 +110,8 @@ export type PreparedFragment = {
 	connections: Array<Connection>,
 	skipped: Array<SkippedFragmentNode>,
 	needsReview: Array<FragmentNodeToReview>,
+	constants: { [key: string]: TemplateConstantDeclaration },
+	reviewIfMissing: Array<FragmentReviewCondition>,
 };
 
 /**
@@ -111,8 +156,20 @@ export const FRAGMENT_NAME_MAX_LENGTH = 255;
 
 const ACTION_PREFIX = 'FragmentLibrary.';
 
+function readPreparedCollections(data: ?Object): PreparedFragment
+{
+	return {
+		blocks: Type.isArray(data?.blocks) ? data.blocks : [],
+		connections: Type.isArray(data?.connections) ? data.connections : [],
+		skipped: Type.isArray(data?.skipped) ? data.skipped : [],
+		needsReview: Type.isArray(data?.needsReview) ? data.needsReview : [],
+		constants: {},
+		reviewIfMissing: [],
+	};
+}
+
 /**
- * The five actions of the library (API-01 ... API-05), transport only. It is a thin layer over the shared
+ * The actions of the library (API-01 ... API-05, API-11, API-12), transport only. It is a thin layer over the shared
  * post(): a refusal travels on as the typed ApiError, so the reading of errors[] stays in one place.
  */
 export const fragmentLibraryApi = {
@@ -147,11 +204,26 @@ export const fragmentLibraryApi = {
 	): Promise<PreparedFragment> => {
 		const data = await post(`${ACTION_PREFIX}prepareInsert`, { id, templateId, documentTypeSigned });
 
+		// The wizard fields and the conditions to review come with a stock fragment only.
+		return readPreparedCollections(data);
+	},
+	listStock: async (): Promise<Array<StockFragmentListItem>> => {
+		const data = await post(`${ACTION_PREFIX}listStock`);
+
+		return Type.isArray(data?.items) ? data.items : [];
+	},
+	prepareStockInsert: async (
+		code: string,
+		templateId: number,
+		documentTypeSigned: string,
+	): Promise<PreparedFragment> => {
+		const data = await post(`${ACTION_PREFIX}prepareStockInsert`, { code, templateId, documentTypeSigned });
+
 		return {
-			blocks: Type.isArray(data?.blocks) ? data.blocks : [],
-			connections: Type.isArray(data?.connections) ? data.connections : [],
-			skipped: Type.isArray(data?.skipped) ? data.skipped : [],
-			needsReview: Type.isArray(data?.needsReview) ? data.needsReview : [],
+			...readPreparedCollections(data),
+			// An empty map comes from the server as an empty list, so only a plain object is a map of fields.
+			constants: Type.isPlainObject(data?.constants) ? data.constants : {},
+			reviewIfMissing: Type.isArray(data?.reviewIfMissing) ? data.reviewIfMissing : [],
 		};
 	},
 };

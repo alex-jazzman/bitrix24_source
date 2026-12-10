@@ -123,6 +123,7 @@ jn.define('intranet/reinvite', (require, exports, module) => {
 				style: {
 					marginTop: Indent.XS.toNumber(),
 					marginBottom: Indent.XL2.toNumber(),
+					maxWidth: '100%',
 				},
 				rounded: false,
 				mode: ChipButtonMode.OUTLINE,

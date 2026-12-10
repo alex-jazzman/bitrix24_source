@@ -321,7 +321,7 @@ jn.define('tasks/layout/simple-list/items/task-redux/task-content', (require, ex
 		{
 			return Avatar({
 				id: this.task?.responsible,
-				testId: `${this.testId}_RESPONSIBLE`,
+				testId: `${this.props.testId}_RESPONSIBLE`,
 				size: 28,
 				withRedux: true,
 			});
@@ -381,20 +381,10 @@ jn.define('tasks/layout/simple-list/items/task-redux/task-content', (require, ex
 			);
 		}
 
+		// the repeat icon waits for a recurrence flag: the tasks slice has none, unlike the templates one
 		renderRepetition()
 		{
-			// todo: tmp
 			return null;
-
-			return IconView({
-				size: 20,
-				icon: Icon.REPEAT,
-				color: Color.base3,
-				style: {
-					position: 'absolute',
-					right: 0,
-				},
-			});
 		}
 
 		renderCounter()

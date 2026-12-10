@@ -1,4 +1,5 @@
 import { AppearanceSection } from './sections/appearance';
+import { SoundSection } from './sections/sound';
 import { NotificationSection } from './sections/notification';
 import { HotkeySection } from './sections/hotkey';
 import { RecentSection } from './sections/recent';
@@ -11,7 +12,7 @@ import '../css/section-content.css';
 // @vue/component
 export const SectionContent = {
 	name: 'SectionContent',
-	components: { AppearanceSection, NotificationSection, HotkeySection, RecentSection, DesktopSection },
+	components: { AppearanceSection, SoundSection, NotificationSection, HotkeySection, RecentSection, DesktopSection },
 	props:
 	{
 		activeSection: {

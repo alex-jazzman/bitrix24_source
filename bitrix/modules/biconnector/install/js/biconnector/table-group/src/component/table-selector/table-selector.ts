@@ -1,23 +1,31 @@
 import type { BaseEvent } from 'main.core.events';
 import { Dialog, type Item } from 'ui.entity-selector';
-import type { BitrixVueComponentProps, PropType } from 'ui.vue3';
+import type { BitrixVueComponentProps } from 'ui.vue3';
 import { AirButtonStyle, Button as UiButton, ButtonIcon, ButtonSize } from 'ui.vue3.components.button';
-import { getTableIconPath, getTableLabel } from '../../const/table-view';
-import { type Table } from '../../const/type';
 
-// The catalogue reaches the popup whole, so the dialog needs no provider of its own and asks the server nothing.
+// The tables of BI Builder come from the provider the row rules share.
 const TABLE_ENTITY_ID = 'biconnector-table';
+const DIALOG_HEIGHT = 370;
+const ADD_BUTTON_ID = 'biconnector-table-group-add-table';
+// The gap the dialog keeps under its button and above the bottom edge of the screen.
+const SCREEN_MARGIN = 16;
+const MIN_DIALOG_HEIGHT = 120;
+
+/**
+ * The dialog opens under its button and is never moved above it, so on a low or zoomed screen its height is
+ * the room left below the button.
+ */
+export function fitDialogHeight(targetNode: HTMLElement, maxHeight: number): number
+{
+	const room = window.innerHeight - targetNode.getBoundingClientRect().bottom - SCREEN_MARGIN * 2;
+
+	return Math.max(Math.min(maxHeight, Math.floor(room)), Math.min(maxHeight, MIN_DIALOG_HEIGHT));
+}
 
 export const TableSelector: BitrixVueComponentProps = {
 	name: 'BIConnectorTableGroupTableSelector',
 	components: {
 		UiButton,
-	},
-	props: {
-		tables: {
-			type: Array as PropType<Table[]>,
-			required: true,
-		},
 	},
 	emits: [
 		'onTablesChange',
@@ -25,7 +33,7 @@ export const TableSelector: BitrixVueComponentProps = {
 	],
 	setup(): Object
 	{
-		return { AirButtonStyle, ButtonIcon, ButtonSize };
+		return { AirButtonStyle, ButtonIcon, ButtonSize, addButtonId: ADD_BUTTON_ID };
 	},
 	data(): Object
 	{
@@ -45,37 +53,34 @@ export const TableSelector: BitrixVueComponentProps = {
 	beforeUnmount(): void
 	{
 		this.dialog?.destroy();
+		this.dialog = null;
 	},
 	methods: {
 		initDialog(): void
 		{
-			const groupTableCodes: Set<string> = new Set(this.$store.getters.groupTableCodes);
-
 			this.dialog = new Dialog({
 				id: 'biconnector-table-group-selector',
 				targetNode: this.$refs.addTableButton,
 				width: 400,
-				height: 370,
+				height: DIALOG_HEIGHT,
 				dropdownMode: true,
+				popupOptions: {
+					ariaLabelledBy: ADD_BUTTON_ID,
+					className: 'biconnector-table-group-selector-dialog',
+					events: {
+						// Read once the popup is hidden: till then a late focus of its search may still land in it.
+						onAfterClose: (): void => this.returnFocusFromDialog(),
+					},
+				},
 				enableSearch: true,
 				entities: [
 					{
 						id: TABLE_ENTITY_ID,
-						dynamicLoad: false,
-						dynamicSearch: false,
+						dynamicLoad: true,
+						dynamicSearch: true,
 					},
 				],
-				// An item outside a tab lands in the collection of the dialog and in no list: the
-				// dropdown then opens empty and the catalog answers only the search.
-				items: this.tables.map((table: Table) => ({
-					id: table.code,
-					entityId: TABLE_ENTITY_ID,
-					tabs: 'recents',
-					title: getTableLabel(table),
-					avatar: getTableIconPath(table.type),
-					avatarOptions: { bgSize: 'contain' },
-					selected: groupTableCodes.has(table.code),
-				})),
+				preselectedItems: this.$store.getters.groupTableCodes.map((code: string) => [TABLE_ENTITY_ID, code]),
 				events: {
 					'Item:onSelect': (event: BaseEvent): void => {
 						const item: Item = event.getData().item;
@@ -98,7 +103,34 @@ export const TableSelector: BitrixVueComponentProps = {
 		},
 		handleAddClick(): void
 		{
+			void this.dialog.setHeight(fitDialogHeight(this.$refs.addTableButton, DIALOG_HEIGHT));
 			this.dialog.show();
+		},
+		isDialogOpen(): boolean
+		{
+			return this.dialog?.isOpen() ?? false;
+		},
+		/**
+		 * The dialog has no trap of its own: closed by Esc, it leaves the focus in its hidden search, so the focus
+		 * goes back to the button it was opened from. A click outside has put the focus where it landed already.
+		 */
+		returnFocusFromDialog(): void
+		{
+			if (this.dialog === null)
+			{
+				return;
+			}
+
+			const active: Element | null = document.activeElement;
+			const container: HTMLElement = this.dialog.getPopup().getPopupContainer();
+			if (active === null || active === document.body || container.contains(active))
+			{
+				this.focusAddButton();
+			}
+		},
+		focusAddButton(): void
+		{
+			this.$refs.addButton?.button?.getContainer()?.focus({ preventScroll: true });
 		},
 		deselect(tableCode: string): void
 		{
@@ -106,12 +138,22 @@ export const TableSelector: BitrixVueComponentProps = {
 			this.bypassDeselectHandler = true;
 			this.dialog?.getItem({ entityId: TABLE_ENTITY_ID, id: tableCode })?.deselect();
 			this.bypassDeselectHandler = false;
+
+			// Till its first load ends the dialog has no item to drop the mark from: it marks the preselected
+			// items once the load answers, so the table leaves them as well.
+			this.dialog?.setPreselectedItems(
+				this.dialog.getPreselectedItems().filter(([entityId, id]: [string, string | number]): boolean => {
+					return entityId !== TABLE_ENTITY_ID || String(id) !== tableCode;
+				}),
+			);
 		},
 	},
 	// language=Vue
 	template: `
 		<div class="biconnector-table-group__add-table" ref="addTableButton">
 			<UiButton
+				:id="addButtonId"
+				ref="addButton"
 				:text="$Bitrix.Loc.getMessage('BI_TABLE_GROUP_ADD_TABLE')"
 				:size="ButtonSize.MEDIUM"
 				:style="AirButtonStyle.TINTED"

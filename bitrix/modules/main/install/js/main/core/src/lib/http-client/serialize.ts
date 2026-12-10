@@ -1,5 +1,5 @@
 import Type from '../type';
-import type { RequestBody } from './types';
+import { type RequestBody } from './types';
 
 export type PreparedBody = {
 	body: BodyInit | null;

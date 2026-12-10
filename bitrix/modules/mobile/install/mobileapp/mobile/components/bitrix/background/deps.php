@@ -2,6 +2,7 @@
 
 return [
 	'extensions' => [
+		'bitrix-gpt/button',
 		'reload/listeners', // reload vars after reload script
 		'im:chat/uploader', // chat uploader
 		'im:chat/background', // chat background processes (message, reaction, read, .etc)
@@ -36,6 +37,7 @@ return [
 
 		'files/background-manager', // files background processes (upload, .etc)
 		'ava-menu',
+		'tab-presets/assignment-notification',
 
 		'intranet:intranet-background',
 
@@ -52,11 +54,11 @@ return [
 
 		'timeman:background',
 		'stafftrack:check-in-v3/background',
-		// starts nothing by itself: the background of v3 is what hands the session over to it
-		'stafftrack:check-in-v2/background',
 
 		'bitrix-gpt-onboarding/background',
 		'new-projects-promo/background',
 		'tool-usage/background',
+		'note:kb/background', // opens the knowledge base shell by the note:kb:open event
+		'syncconnector:background', // @keep self-starting background part of Sync, dropped without the module
 	],
 ];

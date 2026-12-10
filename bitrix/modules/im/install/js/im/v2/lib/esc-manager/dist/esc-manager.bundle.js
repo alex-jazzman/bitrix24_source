@@ -55,7 +55,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			if (this.#handleActiveInput()) {
 				return;
 			}
-			if (this.#handleChannelComments()) {
+			if (this.#handleOpenedComments()) {
 				return;
 			}
 			if (this.#handleLayoutClear()) {
@@ -151,12 +151,23 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			}
 			return !im_v2_lib_slider.MessengerSlider.getInstance().isFocused();
 		}
-		#handleChannelComments() {
-			const areCommentsOpened = im_v2_application_core.Core.getStore().getters['messages/comments/areOpened'];
-			if (areCommentsOpened) {
+		#handleOpenedComments() {
+			const store = im_v2_application_core.Core.getStore();
+			if (store.getters['messages/comments/areOpened']) {
 				this.#emitter.emit(im_v2_const.EventType.dialog.closeComments);
+				return true;
 			}
-			return areCommentsOpened;
+			if (store.getters['messages/comments/isThreadPanelOpened']) {
+				// the panel of a thread has two widths: Escape gives the wide one back to the feed of the
+				// parent first, and takes the thread away only from the narrow one
+				if (store.getters['messages/comments/isThreadPanelExpanded']) {
+					void store.dispatch('messages/comments/setThreadPanelExpanded', false);
+					return true;
+				}
+				void store.dispatch('messages/comments/setThreadPanelClosed');
+				return true;
+			}
+			return false;
 		}
 		async #handleAdditionalRecentLists() {
 			const eventResult = await main_core_events.EventEmitter.emitAsync(im_v2_const.EventType.recent.closeNestedList);

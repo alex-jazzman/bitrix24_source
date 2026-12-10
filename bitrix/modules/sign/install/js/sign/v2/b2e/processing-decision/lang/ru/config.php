@@ -1,0 +1,11 @@
+<?php
+$MESS['SIGN_B2E_PROCESSING_DECISION_CANCEL_TITLE'] = 'Отменить документ?';
+$MESS['SIGN_B2E_PROCESSING_DECISION_REASON_LABEL'] = 'Причина';
+$MESS['SIGN_B2E_PROCESSING_DECISION_REASON_PLACEHOLDER'] = 'Коротко, понятными словами';
+$MESS['SIGN_B2E_PROCESSING_DECISION_REASON_HINT'] = 'Причину увидит работник — в статусе и в истории документа';
+$MESS['SIGN_B2E_PROCESSING_DECISION_REASON_REQUIRED'] = 'Укажите причину — без неё отменить нельзя';
+$MESS['SIGN_B2E_PROCESSING_DECISION_CANCEL_CONFIRM'] = 'Да, отменить';
+$MESS['SIGN_B2E_PROCESSING_DECISION_CANCEL_DISMISS'] = 'Отмена';
+$MESS['SIGN_B2E_PROCESSING_DECISION_MADE_TITLE'] = 'По документу есть решение';
+$MESS['SIGN_B2E_PROCESSING_DECISION_MADE_TEXT'] = 'Решение вынесено раньше — #NAME#, #DATE#, #TIME#';
+$MESS['SIGN_B2E_PROCESSING_DECISION_MADE_CLOSE'] = 'Закрыть';

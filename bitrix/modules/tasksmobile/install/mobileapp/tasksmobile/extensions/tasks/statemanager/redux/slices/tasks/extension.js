@@ -80,11 +80,6 @@ jn.define('tasks/statemanager/redux/slices/tasks', (require, exports, module) =>
 		updateRelatedTasks,
 	} = require('tasks/statemanager/redux/slices/tasks/thunk');
 	const {
-		fetch: taskResultFetched,
-		create: taskResultCreate,
-		remove: taskResultRemove,
-	} = require('tasks/statemanager/redux/slices/tasks-results/thunk');
-	const {
 		tail: taskResultTailV2,
 		getAll: taskResultGetAllV2,
 		add: taskResultAddV2,
@@ -117,6 +112,7 @@ jn.define('tasks/statemanager/redux/slices/tasks', (require, exports, module) =>
 		pauseFulfilled,
 		completePending,
 		completeFulfilled,
+		completeRejected,
 		renewPending,
 		renewFulfilled,
 		deferPending,
@@ -146,7 +142,6 @@ jn.define('tasks/statemanager/redux/slices/tasks', (require, exports, module) =>
 		readAllForProjectFulfilled,
 		taskResultTailFulfilled,
 		taskResultGetAllFulfilled,
-		taskResultFetchedFulfilled,
 		taskResultCreatedFulfilled,
 		taskResultRemovedFulfilled,
 		updateSubTasksPending,
@@ -257,15 +252,6 @@ jn.define('tasks/statemanager/redux/slices/tasks', (require, exports, module) =>
 					uploadedFiles,
 				});
 			},
-			commentWritten: (state, { payload }) => {
-				const { taskId } = payload;
-				const task = state.entities[taskId];
-
-				tasksAdapter.upsertOne(state, {
-					...task,
-					commentsCount: task.commentsCount + 1,
-				});
-			},
 			updateViewsCount: (state, { payload }) => {
 				const { taskId, totalCounter } = payload;
 				const task = state.entities[taskId];
@@ -333,6 +319,7 @@ jn.define('tasks/statemanager/redux/slices/tasks', (require, exports, module) =>
 				.addCase(pause.fulfilled, pauseFulfilled)
 				.addCase(complete.pending, completePending)
 				.addCase(complete.fulfilled, completeFulfilled)
+				.addCase(complete.rejected, completeRejected)
 				.addCase(renew.pending, renewPending)
 				.addCase(renew.fulfilled, renewFulfilled)
 				.addCase(defer.pending, deferPending)
@@ -360,9 +347,6 @@ jn.define('tasks/statemanager/redux/slices/tasks', (require, exports, module) =>
 				.addCase(readAllForRole.fulfilled, readAllForRoleFulfilled)
 				.addCase(readAllForProject.pending, readAllForProjectPending)
 				.addCase(readAllForProject.fulfilled, readAllForProjectFulfilled)
-				.addCase(taskResultFetched.fulfilled, taskResultFetchedFulfilled)
-				.addCase(taskResultCreate.fulfilled, taskResultCreatedFulfilled)
-				.addCase(taskResultRemove.fulfilled, taskResultRemovedFulfilled)
 				.addCase(taskResultTailV2.fulfilled, taskResultTailFulfilled)
 				.addCase(taskResultGetAllV2.fulfilled, taskResultGetAllFulfilled)
 				.addCase(taskResultAddV2.fulfilled, taskResultCreatedFulfilled)
@@ -389,7 +373,6 @@ jn.define('tasks/statemanager/redux/slices/tasks', (require, exports, module) =>
 		unmarkAsRemoved,
 		updateChecklist,
 		updateUploadingFiles,
-		commentWritten,
 		updateViewsCount,
 		tasksRead,
 		setTimeElapsed,
@@ -412,7 +395,6 @@ jn.define('tasks/statemanager/redux/slices/tasks', (require, exports, module) =>
 		unmarkAsRemoved,
 		updateChecklist,
 		updateUploadingFiles,
-		commentWritten,
 		updateViewsCount,
 		tasksRead,
 		setTimeElapsed,

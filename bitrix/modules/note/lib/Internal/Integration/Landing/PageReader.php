@@ -6,6 +6,7 @@ namespace Bitrix\Note\Internal\Integration\Landing;
 
 use Bitrix\Landing\Internals\FolderTable;
 use Bitrix\Landing\Internals\LandingTable;
+use Bitrix\Landing\Internals\SiteTable;
 use Bitrix\Main\Loader;
 
 /**
@@ -24,36 +25,16 @@ class PageReader
 	public const MAX_PAGE_LIMIT = 100;
 
 	/**
-	 * Non-system-page filter fragment with the site's index (home) page opted back in.
-	 *
-	 * Content pages are SYS='N', but a knowledge base's home page
-	 * (b_landing_site.LANDING_ID_INDEX) is always a SYS='Y' landing page. It carries the
-	 * KB's primary navigation - link lists whose in-body `#landing<id>` hrefs are the
-	 * cross-page links the import rewrites - so it must be enumerated like any other
-	 * document. Every OTHER system page (header/footer/sidebar/search) stays excluded.
-	 * When no index id is supplied the plain SYS='N' filter is used.
-	 *
-	 * @return array ORM filter sub-expression (AND'd into the caller's filter)
-	 */
-	private static function systemPageFilter(?int $indexPageId): array
-	{
-		if ($indexPageId === null || $indexPageId <= 0)
-		{
-			return ['=SYS' => 'N'];
-		}
-
-		return [
-			'LOGIC' => 'OR',
-			['=SYS' => 'N'],
-			['=ID' => $indexPageId],
-		];
-	}
-
-	/**
 	 * Filter of the two reads that enumerate the document pages of a base - the whole listing and the
 	 * paginated ids. One builder, because a page one read hands out and the other skips breaks the
 	 * conversion: the tree of the base is built from the listing, while the content step walks the
 	 * same pages by offset until a batch comes back short.
+	 *
+	 * A service page is told by the part it plays in the site, not by `SYS`: landing.demo sets that flag
+	 * on the inactive positions of a template and copying a page carries it over, so articles of a base
+	 * can be `SYS='Y'`. What is left out is an area of a layout - a page b_landing_template_ref points at,
+	 * the way landing itself filters them out - and the 404/503 page of the site. The home page stays in:
+	 * the caller tells it apart by LANDING_ID_INDEX.
 	 *
 	 * $excludePageIds drops pages that are converted as something other than a document of their
 	 * own: the index page of a section becomes the body of the section document, so a document of
@@ -61,13 +42,13 @@ class PageReader
 	 *
 	 * @param int[] $excludePageIds
 	 */
-	private static function documentPageFilter(int $siteId, ?int $indexPageId, array $excludePageIds = []): array
+	private static function documentPageFilter(int $siteId, array $excludePageIds = []): array
 	{
 		$filter = [
 			'=SITE_ID' => $siteId,
 			'=DELETED' => 'N',
 			'=FOLDER' => 'N',
-			self::systemPageFilter($indexPageId),
+			'==AREAS.ID' => null,
 			// Import is a trusted pipeline: read pages independently of the caller's
 			// landing rights, mirroring SiteReader::countPagesForSitesScoped. Without
 			// this, a knowledge-scope call from a context lacking landing permissions
@@ -75,13 +56,38 @@ class PageReader
 			'CHECK_PERMISSIONS' => 'N',
 		];
 
-		$excluded = self::positiveIds($excludePageIds);
+		$excluded = self::positiveIds(array_merge($excludePageIds, self::errorPageIds($siteId)));
 		if ($excluded !== [])
 		{
 			$filter['!@ID'] = $excluded;
 		}
 
 		return $filter;
+	}
+
+	/**
+	 * The 404 and 503 pages of the site (b_landing_site.LANDING_ID_404/503).
+	 *
+	 * @return int[]
+	 */
+	private static function errorPageIds(int $siteId): array
+	{
+		// Out of the knowledge scope landing reads sites of another type only, and this one would be missed.
+		$row = LandingScope::runInKnowledgeScope(static fn(): array|false => SiteTable::getList([
+			'select' => ['LANDING_ID_404', 'LANDING_ID_503'],
+			'filter' => [
+				'=ID' => $siteId,
+				'CHECK_PERMISSIONS' => 'N',
+			],
+			'limit' => 1,
+		])->fetch());
+
+		if ($row === false)
+		{
+			return [];
+		}
+
+		return self::positiveIds([(int)($row['LANDING_ID_404'] ?? 0), (int)($row['LANDING_ID_503'] ?? 0)]);
 	}
 
 	/**
@@ -97,19 +103,18 @@ class PageReader
 	}
 
 	/**
-	 * Returns non-system document pages of a knowledge-base site, plus the SYS='Y' home
-	 * page when $indexPageId is supplied (see {@see documentPageFilter}).
+	 * Returns the document pages of a knowledge-base site, the home page among them - service pages
+	 * (areas of a layout, 404/503) are left out, see {@see documentPageFilter}.
 	 *
 	 * Landing serves knowledge bases from the *draft* copy (DRAFT_MODE='Y' in
 	 * intranet/.../knowledge/index.php), so ACTIVE/PUBLIC are intentionally NOT
 	 * filtered here - a KB page is visible to readers regardless of publication
-	 * state, gated only by rights. SYS='N' filters out 404/503 system pages,
-	 * FOLDER='N' returns leaf documents only (folders are exposed via
+	 * state, gated only by rights. FOLDER='N' returns leaf documents only (folders are exposed via
 	 * {@see listFoldersForSite}).
 	 *
 	 * @return array<int, array{ID:int, CODE:?string, TITLE:string, FOLDER_ID:?int, SORT:int}>
 	 */
-	public function listForSite(int $siteId, ?int $indexPageId = null): array
+	public function listForSite(int $siteId): array
 	{
 		if ($siteId <= 0 || !Loader::includeModule('landing'))
 		{
@@ -118,7 +123,7 @@ class PageReader
 
 		$rows = LandingScope::runInKnowledgeScope(static fn(): array => LandingTable::getList([
 			'select' => ['ID', 'CODE', 'TITLE', 'FOLDER_ID'],
-			'filter' => self::documentPageFilter($siteId, $indexPageId),
+			'filter' => self::documentPageFilter($siteId),
 			'order' => ['ID' => 'ASC'],
 		])->fetchAll());
 
@@ -138,6 +143,66 @@ class PageReader
 	}
 
 	/**
+	 * The pages among $pageIds that the listing of the site hands out ({@see listForSite}), in one read
+	 * of those ids alone: what the main menu of a base binds is asked about without reading the base
+	 * whole on every step of the conversion.
+	 *
+	 * @param int[] $pageIds
+	 * @return int[]
+	 */
+	public function listedPageIds(int $siteId, array $pageIds): array
+	{
+		$pageIds = self::positiveIds($pageIds);
+		if ($siteId <= 0 || $pageIds === [] || !Loader::includeModule('landing'))
+		{
+			return [];
+		}
+
+		$filter = self::documentPageFilter($siteId);
+		$filter['@ID'] = $pageIds;
+		$rows = LandingScope::runInKnowledgeScope(static fn(): array => LandingTable::getList([
+			'select' => ['ID'],
+			'filter' => $filter,
+			'order' => ['ID' => 'ASC'],
+		])->fetchAll());
+
+		return array_map(static fn(array $row): int => (int)$row['ID'], $rows);
+	}
+
+	/**
+	 * The pages of the listing of the site ({@see listForSite}) inside the given folders of landing's old
+	 * model, in one read of those folders alone.
+	 *
+	 * @param int[] $folderIds b_landing rows of the folders
+	 * @return list<array{ID:int, CODE:?string, FOLDER_ID:int}>
+	 */
+	public function listPagesInFolders(int $siteId, array $folderIds): array
+	{
+		$folderIds = self::positiveIds($folderIds);
+		if ($siteId <= 0 || $folderIds === [] || !Loader::includeModule('landing'))
+		{
+			return [];
+		}
+
+		$filter = self::documentPageFilter($siteId);
+		$filter['@FOLDER_ID'] = $folderIds;
+		$rows = LandingScope::runInKnowledgeScope(static fn(): array => LandingTable::getList([
+			'select' => ['ID', 'CODE', 'FOLDER_ID'],
+			'filter' => $filter,
+			'order' => ['ID' => 'ASC'],
+		])->fetchAll());
+
+		return array_map(
+			static fn(array $row): array => [
+				'ID' => (int)$row['ID'],
+				'CODE' => $row['CODE'] !== null ? (string)$row['CODE'] : null,
+				'FOLDER_ID' => (int)$row['FOLDER_ID'],
+			],
+			$rows,
+		);
+	}
+
+	/**
 	 * Returns the sections of a site - used as tree nodes - in one shape whichever folder model
 	 * landing holds them in: the parent always arrives as `FOLDER_ID`, which is the field the
 	 * pages of {@see listForSite} point at their section with.
@@ -153,9 +218,11 @@ class PageReader
 	 *
 	 * `INDEX_ID` is the page landing shows at the address of the folder, and it is part of the
 	 * answer in both models - see {@see listFoldersFromLandingTable} for what plays that part in
-	 * the old one.
+	 * the old one. `IS_LANDING_ROW` tells a section of the old model: a row of b_landing that holds
+	 * its content itself.
 	 *
-	 * @return array<int, array{ID:int, CODE:?string, TITLE:string, FOLDER_ID:?int, INDEX_ID:?int}>
+	 * @return array<int, array{ID:int, CODE:?string, TITLE:string, FOLDER_ID:?int, INDEX_ID:?int,
+	 *     IS_LANDING_ROW:bool}>
 	 */
 	public function listFoldersForSite(int $siteId): array
 	{
@@ -179,7 +246,8 @@ class PageReader
 	 * its draft copy. The site type lives on the site row rather than on a folder, so the rows
 	 * are constrained by SITE_ID alone and need no landing scope.
 	 *
-	 * @return array<int, array{ID:int, CODE:?string, TITLE:string, FOLDER_ID:?int, INDEX_ID:?int}>
+	 * @return array<int, array{ID:int, CODE:?string, TITLE:string, FOLDER_ID:?int, INDEX_ID:?int,
+	 *     IS_LANDING_ROW:bool}>
 	 */
 	private function listFoldersFromFolderTable(int $siteId): array
 	{
@@ -204,7 +272,8 @@ class PageReader
 	 * turns the row into an ordinary page and registers it as `INDEX_ID` of the new folder - so the
 	 * row answers as its own index page here and needs no guesswork over codes.
 	 *
-	 * @return array<int, array{ID:int, CODE:?string, TITLE:string, FOLDER_ID:?int, INDEX_ID:?int}>
+	 * @return array<int, array{ID:int, CODE:?string, TITLE:string, FOLDER_ID:?int, INDEX_ID:?int,
+	 *     IS_LANDING_ROW:bool}>
 	 */
 	private function listFoldersFromLandingTable(int $siteId): array
 	{
@@ -231,7 +300,8 @@ class PageReader
 	 * @param array<int, array<string, mixed>> $rows
 	 * @param string $parentField parent column of the model these rows came from
 	 * @param string|null $indexField index-page column, null when the row is its own index page
-	 * @return array<int, array{ID:int, CODE:?string, TITLE:string, FOLDER_ID:?int, INDEX_ID:?int}>
+	 * @return array<int, array{ID:int, CODE:?string, TITLE:string, FOLDER_ID:?int, INDEX_ID:?int,
+	 *     IS_LANDING_ROW:bool}>
 	 */
 	private static function folderNodes(array $rows, string $parentField, ?string $indexField): array
 	{
@@ -247,6 +317,7 @@ class PageReader
 				'TITLE' => (string)($row['TITLE'] ?? ''),
 				'FOLDER_ID' => $parentId > 0 ? $parentId : null,
 				'INDEX_ID' => $indexPageId > 0 ? $indexPageId : null,
+				'IS_LANDING_ROW' => $indexField === null,
 			];
 		}
 
@@ -263,7 +334,6 @@ class PageReader
 		int $siteId,
 		int $offset,
 		int $limit,
-		?int $indexPageId = null,
 		array $excludePageIds = [],
 	): array
 	{
@@ -276,7 +346,7 @@ class PageReader
 		$pageLimit = min($limit, self::MAX_PAGE_LIMIT);
 		$rows = LandingScope::runInKnowledgeScope(static fn(): array => LandingTable::getList([
 			'select' => ['ID'],
-			'filter' => self::documentPageFilter($siteId, $indexPageId, $excludePageIds),
+			'filter' => self::documentPageFilter($siteId, $excludePageIds),
 			'order' => ['ID' => 'ASC'],
 			'offset' => $pageOffset,
 			'limit' => $pageLimit,
@@ -332,10 +402,10 @@ class PageReader
 	 * of different folders. The lowest id wins, which keeps the answer the same on every request
 	 * (the ambiguity itself is accepted, BRIEF decision 12) instead of leaving it to row order.
 	 *
-	 * SYS pages are NOT excluded here, unlike in the reads that enumerate the import: the home
-	 * page of a base is always SYS='Y', and its old address has to keep working - the conversion
-	 * maps it onto the description of the base. Every other system page (404/503) simply has no
-	 * mapping, so it resolves to nothing anyway. DELETED='N' and no publication filter, as in
+	 * Service pages are NOT excluded here, unlike in the reads that enumerate the import: an area or
+	 * a 404/503 page has no mapping, so it resolves to nothing anyway, and the old address of the home
+	 * page has to keep working - the conversion maps it onto the description of the base. `SYS` is not
+	 * looked at either, as in {@see documentPageFilter}. DELETED='N' and no publication filter, as in
 	 * {@see listForSite}: landing serves a knowledge base from its draft copy.
 	 */
 	public function findPageIdByCode(int $siteId, string $code): ?int
@@ -370,13 +440,25 @@ class PageReader
 	/**
 	 * The id of the SECTION a code names inside a base, or null when the base has none - the
 	 * folder-model counterpart of {@see findPageIdByCode}, so a caller learns the kind of the
-	 * element from which lookup answered.
+	 * element from which lookup answered. {@see findFolderByCode} tells its index page as well.
+	 */
+	public function findFolderIdByCode(int $siteId, string $code): ?int
+	{
+		return $this->findFolderByCode($siteId, $code)['ID'] ?? null;
+	}
+
+	/**
+	 * The SECTION a code names inside a base with the page landing shows at its address, or null when
+	 * the base has none.
 	 *
 	 * Both folder models are asked, current one first, exactly as {@see listFoldersForSite}
 	 * enumerates them; the id that comes back therefore belongs to the same space the conversion
-	 * of this base wrote its section anchors in.
+	 * of this base wrote its section anchors in, and the index page is the one of that listing - a
+	 * folder of the old model is its own.
+	 *
+	 * @return array{ID:int, INDEX_ID:?int}|null
 	 */
-	public function findFolderIdByCode(int $siteId, string $code): ?int
+	public function findFolderByCode(int $siteId, string $code): ?array
 	{
 		if ($siteId <= 0 || $code === '' || !Loader::includeModule('landing'))
 		{
@@ -386,7 +468,7 @@ class PageReader
 		$codes = self::codeVariants($code);
 
 		$row = FolderTable::getList([
-			'select' => ['ID'],
+			'select' => ['ID', 'INDEX_ID'],
 			'filter' => [
 				'=SITE_ID' => $siteId,
 				'=CODE' => $codes,
@@ -397,7 +479,12 @@ class PageReader
 		])->fetch();
 		if ($row !== false)
 		{
-			return (int)$row['ID'];
+			$indexPageId = (int)($row['INDEX_ID'] ?? 0);
+
+			return [
+				'ID' => (int)$row['ID'],
+				'INDEX_ID' => $indexPageId > 0 ? $indexPageId : null,
+			];
 		}
 
 		$row = LandingScope::runInKnowledgeScope(static fn() => LandingTable::getList([
@@ -414,7 +501,7 @@ class PageReader
 			'limit' => 1,
 		])->fetch());
 
-		return $row !== false ? (int)$row['ID'] : null;
+		return $row !== false ? ['ID' => (int)$row['ID'], 'INDEX_ID' => (int)$row['ID']] : null;
 	}
 
 	/**

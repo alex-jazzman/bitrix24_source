@@ -5,7 +5,9 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 	die();
 }
 
+use Bitrix\Call\Integration\Intranet\SyncMenuCounter;
 use Bitrix\Call\Integration\Intranet\SyncPageRouter;
+use Bitrix\Main\Engine\CurrentUser;
 use Bitrix\Main\Loader;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Intranet\Integration\Templates\Air\ChatMenu;
@@ -39,13 +41,23 @@ if (Loader::includeModule('call'))
 	// The call module may predate the router: then the section keeps only its own tab
 	if (class_exists(SyncPageRouter::class) && SyncPageRouter::isCallsPageAvailable())
 	{
+		$callsItemParams = [
+			'menu_item_id' => 'menu_sync_calls',
+		];
+
+		// Checked apart from the condition above: were it folded in, a portal whose call module lags behind
+		// would lose the whole tab instead of the number on it.
+		if (class_exists(SyncMenuCounter::class))
+		{
+			$callsItemParams['counter_id'] = SyncMenuCounter::getCounterId();
+			$callsItemParams['counter_num'] = SyncMenuCounter::getCounterValue((int)CurrentUser::get()->getId());
+		}
+
 		$aMenuLinks[] = [
 			Loc::getMessage('MENU_SYNC_CALLS'),
 			SyncPageRouter::CALLS_PATH,
 			[],
-			[
-				'menu_item_id' => 'menu_sync_calls',
-			],
+			$callsItemParams,
 			'',
 		];
 	}

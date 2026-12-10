@@ -3,6 +3,7 @@
 */
 jn.define('call/calls/layout/user-video', (require, exports, module) => {
 	const { PureComponent } = require('layout/pure-component');
+	const { ScalingType } = require('call/const');
 
 	const styles = {
 		videoContainer: {
@@ -33,7 +34,7 @@ jn.define('call/calls/layout/user-video', (require, exports, module) => {
 			return false;
 		}
 
-		getStream(stream, isLocal = false, scale = true)
+		getStream(stream, isLocal = false)
 		{
 			const rendererParams = {};
 			if ('getVideoTracks' in stream)
@@ -47,8 +48,9 @@ jn.define('call/calls/layout/user-video', (require, exports, module) => {
 
 			return VideoRenderer({
 				testId: `callsRemoteVideo_${this.props.id}`,
-				resizeMode: 'center', // ? do we need it?
+				resizeMode: 'center',
 				mirror: isLocal,
+				scalingType: ScalingType.fill,
 				style: {
 					backgroundResizeMode: 'cover',
 					position: 'absolute',
@@ -57,7 +59,6 @@ jn.define('call/calls/layout/user-video', (require, exports, module) => {
 					flex: 1,
 				},
 				...rendererParams,
-				local: scale,
 			});
 		}
 

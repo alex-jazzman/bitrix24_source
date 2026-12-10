@@ -17,6 +17,7 @@ return [
 	'bundle' => [
 		'./src/service',
 		'./src/pin',
+		'./src/pin-limit',
 		'./src/hide',
 	],
 ];

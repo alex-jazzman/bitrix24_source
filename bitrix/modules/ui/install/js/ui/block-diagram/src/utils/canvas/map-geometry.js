@@ -1,3 +1,4 @@
+import { Type } from 'main.core';
 import type {
 	DiagramBlock,
 	DiagramBlockDimensions,
@@ -20,9 +21,11 @@ export type MapColors = {
 // A block as the map draws it: a snapshot of the few values the drawing path reads, and
 // nothing else. Keeping the block itself here would subscribe the layout to every property
 // of every node, and selecting a node or changing its status would rebuild the whole map.
+// `isBackdrop` is resolved by the layout from the list of backdrop types: the drawing path has
+// no access to that list.
 export type MapRenderBlock = {
 	position: Point,
-	node: { type: ?string, colorIndex: ?number, frameColorName: ?string },
+	node: { type: ?string, colorIndex: ?number, frameColorName: ?string, isBackdrop?: boolean },
 	dimensions: DiagramBlockDimensions,
 };
 
@@ -51,10 +54,15 @@ export type MapLayoutSource = {
 	canvasWidth: number,
 	canvasHeight: number,
 	blocksRectMap: { [DiagramBlockId]: DiagramBlockDimensions },
+	backdropBlockTypes?: Array<string>,
 };
 
 export const MAP_PADDING: number = 50;
 export const MAP_FRAME_BLOCK_TYPE: string = 'frame';
+
+// Block types the map draws as a background: first, and with the fill of a frame. A consumer
+// with containers of its own extends the list; without it only the frame is a background.
+export const MAP_DEFAULT_BACKDROP_BLOCK_TYPES: Array<string> = Object.freeze([MAP_FRAME_BLOCK_TYPE]);
 
 // Extent of an empty map: twice the canvas, so the viewport frame takes a quarter of it and
 // the camera still has room to move around the origin.
@@ -87,12 +95,22 @@ export function getMapBlockSize(
 	return dimensions;
 }
 
-// Bounding box of every block plus a padding, and the drawing order: frames first, because
-// their fill colors are opaque and a frame is the background under the nodes it groups, the
+// The list of backdrop types is a list of block type names. An empty list is a valid one: the
+// map then draws no background at all.
+export function isValidBackdropBlockTypes(value: mixed): boolean
+{
+	return Array.isArray(value) && value.every((type: mixed) => Type.isStringFilled(type));
+}
+
+// Bounding box of every block plus a padding, and the drawing order: backdrops first, because
+// their fill colors are opaque and a backdrop is the background under the nodes it groups, the
 // same way it lies on the canvas.
 export function getMapLayout(blocks: Array<DiagramBlock>, source: MapLayoutSource): MapLayout
 {
 	const { canvasWidth, canvasHeight, blocksRectMap } = source;
+	const backdropBlockTypes = Array.isArray(source.backdropBlockTypes)
+		? source.backdropBlockTypes
+		: MAP_DEFAULT_BACKDROP_BLOCK_TYPES;
 
 	if (!Array.isArray(blocks) || blocks.length === 0)
 	{
@@ -110,7 +128,7 @@ export function getMapLayout(blocks: Array<DiagramBlock>, source: MapLayoutSourc
 	let maxX = -Infinity;
 	let maxY = -Infinity;
 
-	const frames = [];
+	const backdrops = [];
 	const content = [];
 
 	blocks.forEach((block: DiagramBlock) => {
@@ -128,13 +146,14 @@ export function getMapLayout(blocks: Array<DiagramBlock>, source: MapLayoutSourc
 				type: block?.node?.type,
 				colorIndex: block?.node?.colorIndex,
 				frameColorName: block?.node?.frameColorName,
+				isBackdrop: backdropBlockTypes.includes(block?.node?.type),
 			},
 			dimensions: { width, height },
 		};
 
-		if (block?.type === MAP_FRAME_BLOCK_TYPE)
+		if (backdropBlockTypes.includes(block?.type))
 		{
-			frames.push(renderBlock);
+			backdrops.push(renderBlock);
 		}
 		else
 		{
@@ -144,7 +163,7 @@ export function getMapLayout(blocks: Array<DiagramBlock>, source: MapLayoutSourc
 
 	return {
 		sortedBlocks: [
-			...frames,
+			...backdrops,
 			...content,
 		],
 		minX: minX - MAP_PADDING,
@@ -176,17 +195,19 @@ function getOwnColor(palette: { [string]: MapColor }, key: ?(string | number)): 
 	return Object.hasOwn(palette, key) ? palette[key] : null;
 }
 
-// Color of a block on the map. Note the two different type checks: the drawing order groups
-// by the block type, while the color is picked by the type of the node behind the block. The
-// consumer fills both from one value, and the map leans on that: the frame fill is opaque, so a
-// block whose node is a frame while its block type is not takes the color of a background and is
-// still drawn among the content, covering the blocks under it instead of lying beneath them.
+// Color of a block on the map. Note the two different checks against the list of backdrop
+// types: the drawing order groups by the block type, while the color is picked by the type of
+// the node behind the block. The consumer fills both from one value, and the map leans on that:
+// the backdrop fill is opaque, so a block whose node is of a backdrop type while its block type
+// is not takes the color of a background and is still drawn among the content, covering the
+// blocks under it instead of lying beneath them. A render block built without the layout carries
+// no resolved flag and is a backdrop only when its node is a frame.
 export function getMapBlockColor(block: ?MapRenderBlock, colors: MapColors): MapColor
 {
-	const blockType = block?.node?.type;
+	const isBackdrop = block?.node?.isBackdrop ?? (block?.node?.type === MAP_FRAME_BLOCK_TYPE);
 	const colorIndex = block?.node?.colorIndex;
 
-	if (blockType === MAP_FRAME_BLOCK_TYPE)
+	if (isBackdrop)
 	{
 		const framePalette = colors.framePalette ?? {};
 

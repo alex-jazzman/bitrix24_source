@@ -1,205 +1,153 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Disk = this.BX.Disk || {};
-(function (exports,main_core,ui_uploader_core,main_core_events) {
+(function (exports, main_core, ui_uploader_core, main_core_events) {
 	'use strict';
 
 	const instances = new Map();
-	var _container = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("container");
-	var _eventObject = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("eventObject");
-	var _uploader = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("uploader");
-	var _id = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("id");
-	var _onProgressHandler = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("onProgressHandler");
-	var _handleFileComplete = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("handleFileComplete");
-	var _handleFileAdd = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("handleFileAdd");
-	var _handleFileProgress = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("handleFileProgress");
-	var _handleFileError = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("handleFileError");
-	var _handleMyDriveClick = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("handleMyDriveClick");
-	var _handleCloudDriveClick = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("handleCloudDriveClick");
-	var _createFileInfo = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("createFileInfo");
-	var _createFileResult = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("createFileResult");
 	class UploadMenu {
-	  constructor(options) {
-	    Object.defineProperty(this, _createFileResult, {
-	      value: _createFileResult2
-	    });
-	    Object.defineProperty(this, _createFileInfo, {
-	      value: _createFileInfo2
-	    });
-	    Object.defineProperty(this, _handleCloudDriveClick, {
-	      value: _handleCloudDriveClick2
-	    });
-	    Object.defineProperty(this, _handleMyDriveClick, {
-	      value: _handleMyDriveClick2
-	    });
-	    Object.defineProperty(this, _handleFileError, {
-	      value: _handleFileError2
-	    });
-	    Object.defineProperty(this, _handleFileProgress, {
-	      value: _handleFileProgress2
-	    });
-	    Object.defineProperty(this, _handleFileAdd, {
-	      value: _handleFileAdd2
-	    });
-	    Object.defineProperty(this, _handleFileComplete, {
-	      value: _handleFileComplete2
-	    });
-	    Object.defineProperty(this, _container, {
-	      writable: true,
-	      value: null
-	    });
-	    Object.defineProperty(this, _eventObject, {
-	      writable: true,
-	      value: null
-	    });
-	    Object.defineProperty(this, _uploader, {
-	      writable: true,
-	      value: null
-	    });
-	    Object.defineProperty(this, _id, {
-	      writable: true,
-	      value: `dialog-${main_core.Text.getRandom(5)}`
-	    });
-	    Object.defineProperty(this, _onProgressHandler, {
-	      writable: true,
-	      value: null
-	    });
-	    babelHelpers.classPrivateFieldLooseBase(this, _container)[_container] = options.container;
-	    babelHelpers.classPrivateFieldLooseBase(this, _eventObject)[_eventObject] = options.eventObject;
-	    let browseElement = null;
-	    const input = babelHelpers.classPrivateFieldLooseBase(this, _container)[_container].querySelector('.diskuf-fileUploader');
-	    if (input) {
-	      if (input.tagName.toLowerCase() === 'input') {
-	        browseElement = input.parentNode;
-	        input.disabled = true;
-	      } else {
-	        browseElement = input;
-	      }
-	    }
-	    const openMyDriveLink = babelHelpers.classPrivateFieldLooseBase(this, _container)[_container].querySelector('.diskuf-selector-link');
-	    if (openMyDriveLink) {
-	      main_core.Event.bind(openMyDriveLink.parentNode, 'click', babelHelpers.classPrivateFieldLooseBase(this, _handleMyDriveClick)[_handleMyDriveClick].bind(this));
-	    }
-	    const openCloudDriveLink = babelHelpers.classPrivateFieldLooseBase(this, _container)[_container].querySelector('.diskuf-selector-link-cloud');
-	    if (openCloudDriveLink) {
-	      main_core.Event.bind(openCloudDriveLink.parentNode, 'click', babelHelpers.classPrivateFieldLooseBase(this, _handleCloudDriveClick)[_handleCloudDriveClick].bind(this));
-	    }
-	    const eventData = {
-	      _onUploadProgress: null
-	    };
-	    main_core_events.EventEmitter.emit(babelHelpers.classPrivateFieldLooseBase(this, _eventObject)[_eventObject], 'DiskDLoadFormControllerInit', new main_core_events.BaseEvent({
-	      compatData: [eventData]
-	    }));
-	    if (main_core.Type.isFunction(eventData._onUploadProgress)) {
-	      babelHelpers.classPrivateFieldLooseBase(this, _onProgressHandler)[_onProgressHandler] = eventData._onUploadProgress;
-	    }
-	    babelHelpers.classPrivateFieldLooseBase(this, _uploader)[_uploader] = new ui_uploader_core.Uploader({
-	      id: options.id,
-	      controller: 'disk.uf.integration.diskUploaderController',
-	      browseElement,
-	      multiple: true,
-	      maxFileSize: null,
-	      treatOversizeImageAsFile: true,
-	      ignoreUnknownImageTypes: true,
-	      hiddenFieldName: options.hiddenFieldName,
-	      hiddenFieldsContainer: babelHelpers.classPrivateFieldLooseBase(this, _container)[_container],
-	      events: {
-	        [ui_uploader_core.UploaderEvent.FILE_ADD]: babelHelpers.classPrivateFieldLooseBase(this, _handleFileAdd)[_handleFileAdd].bind(this),
-	        [ui_uploader_core.UploaderEvent.FILE_COMPLETE]: babelHelpers.classPrivateFieldLooseBase(this, _handleFileComplete)[_handleFileComplete].bind(this),
-	        [ui_uploader_core.UploaderEvent.FILE_ERROR]: babelHelpers.classPrivateFieldLooseBase(this, _handleFileError)[_handleFileError].bind(this),
-	        [ui_uploader_core.UploaderEvent.FILE_UPLOAD_PROGRESS]: babelHelpers.classPrivateFieldLooseBase(this, _handleFileProgress)[_handleFileProgress].bind(this)
-	      }
-	    });
-	  }
-	  getUploader() {
-	    return babelHelpers.classPrivateFieldLooseBase(this, _uploader)[_uploader];
-	  }
-	}
-	function _handleFileComplete2(event) {
-	  const file = event.getData().file;
-	  main_core_events.EventEmitter.emit(babelHelpers.classPrivateFieldLooseBase(this, _eventObject)[_eventObject], 'OnFileUploadSuccess', new main_core_events.BaseEvent({
-	    compatData: [babelHelpers.classPrivateFieldLooseBase(this, _createFileResult)[_createFileResult](file), this, file.getBinary(), babelHelpers.classPrivateFieldLooseBase(this, _createFileInfo)[_createFileInfo](file)]
-	  }));
-	}
-	function _handleFileAdd2(event) {
-	  if (babelHelpers.classPrivateFieldLooseBase(this, _onProgressHandler)[_onProgressHandler] !== null) {
-	    const file = event.getData().file;
-	    babelHelpers.classPrivateFieldLooseBase(this, _onProgressHandler)[_onProgressHandler](babelHelpers.classPrivateFieldLooseBase(this, _createFileInfo)[_createFileInfo](file), 5);
-	  }
-	}
-	function _handleFileProgress2(event) {
-	  if (babelHelpers.classPrivateFieldLooseBase(this, _onProgressHandler)[_onProgressHandler] !== null) {
-	    const file = event.getData().file;
-	    const progress = event.getData().progress;
-	    babelHelpers.classPrivateFieldLooseBase(this, _onProgressHandler)[_onProgressHandler](babelHelpers.classPrivateFieldLooseBase(this, _createFileInfo)[_createFileInfo](file), progress);
-	  }
-	}
-	function _handleFileError2(event) {
-	  const file = event.getData().file;
-	  console.log('UploadMenu Error:', file.getError());
-	  main_core_events.EventEmitter.emit(babelHelpers.classPrivateFieldLooseBase(this, _eventObject)[_eventObject], 'OnFileUploadFailed', new main_core_events.BaseEvent({
-	    compatData: [this, file.getBinary(), babelHelpers.classPrivateFieldLooseBase(this, _createFileInfo)[_createFileInfo](file)]
-	  }));
-	}
-	function _handleMyDriveClick2() {
-	  main_core.Runtime.loadExtension('disk.uploader.user-field-widget').then(exports => {
-	    const {
-	      openDiskFileDialog
-	    } = exports;
-	    openDiskFileDialog({
-	      dialogId: `file-${babelHelpers.classPrivateFieldLooseBase(this, _id)[_id]}`,
-	      uploader: babelHelpers.classPrivateFieldLooseBase(this, _uploader)[_uploader]
-	    });
-	  });
-	}
-	function _handleCloudDriveClick2() {
-	  main_core.Runtime.loadExtension('disk.uploader.user-field-widget').then(exports => {
-	    const {
-	      openCloudFileDialog
-	    } = exports;
-	    openCloudFileDialog({
-	      dialogId: `cloud-${babelHelpers.classPrivateFieldLooseBase(this, _id)[_id]}`,
-	      uploader: babelHelpers.classPrivateFieldLooseBase(this, _uploader)[_uploader]
-	    });
-	  });
-	}
-	function _createFileInfo2(file) {
-	  const fileInfo = file.getState();
-	  fileInfo.size = file.getSizeFormatted();
-	  fileInfo.sizeInt = file.getSize();
-	  fileInfo.ext = file.getExtension();
-	  fileInfo.nameWithoutExt = ui_uploader_core.Helpers.getFilenameWithoutExtension(file.getName());
-	  return fileInfo;
-	}
-	function _createFileResult2(file) {
-	  return {
-	    element_id: file.getServerFileId(),
-	    element_name: file.getName(),
-	    element_url: file.getPreviewUrl(),
-	    storage: file.getCustomData('storage') || 'disk'
-	  };
+		#container = null;
+		#eventObject = null;
+		#uploader = null;
+		#id = `dialog-${main_core.Text.getRandom(5)}`;
+		#onProgressHandler = null;
+		constructor(options) {
+			this.#container = options.container;
+			this.#eventObject = options.eventObject;
+			let browseElement = null;
+			const input = this.#container.querySelector('.diskuf-fileUploader');
+			if (input) {
+				if (input.tagName.toLowerCase() === 'input') {
+					browseElement = input.parentNode;
+					input.disabled = true;
+				} else {
+					browseElement = input;
+				}
+			}
+			const openMyDriveLink = this.#container.querySelector('.diskuf-selector-link');
+			if (openMyDriveLink) {
+				main_core.Event.bind(openMyDriveLink.parentNode, 'click', this.#handleMyDriveClick.bind(this));
+			}
+			const openCloudDriveLink = this.#container.querySelector('.diskuf-selector-link-cloud');
+			if (openCloudDriveLink) {
+				main_core.Event.bind(openCloudDriveLink.parentNode, 'click', this.#handleCloudDriveClick.bind(this));
+			}
+			const eventData = {
+				_onUploadProgress: null
+			};
+			main_core_events.EventEmitter.emit(this.#eventObject, 'DiskDLoadFormControllerInit', new main_core_events.BaseEvent({
+				compatData: [eventData]
+			}));
+			if (main_core.Type.isFunction(eventData._onUploadProgress)) {
+				this.#onProgressHandler = eventData._onUploadProgress;
+			}
+			this.#uploader = new ui_uploader_core.Uploader({
+				id: options.id,
+				controller: 'disk.uf.integration.diskUploaderController',
+				browseElement,
+				multiple: true,
+				maxFileSize: null,
+				treatOversizeImageAsFile: true,
+				ignoreUnknownImageTypes: true,
+				hiddenFieldName: options.hiddenFieldName,
+				hiddenFieldsContainer: this.#container,
+				events: {
+					[ui_uploader_core.UploaderEvent.FILE_ADD]: this.#handleFileAdd.bind(this),
+					[ui_uploader_core.UploaderEvent.FILE_COMPLETE]: this.#handleFileComplete.bind(this),
+					[ui_uploader_core.UploaderEvent.FILE_ERROR]: this.#handleFileError.bind(this),
+					[ui_uploader_core.UploaderEvent.FILE_UPLOAD_PROGRESS]: this.#handleFileProgress.bind(this)
+				}
+			});
+		}
+		getUploader() {
+			return this.#uploader;
+		}
+		#handleFileComplete(event) {
+			const file = event.getData().file;
+			main_core_events.EventEmitter.emit(this.#eventObject, 'OnFileUploadSuccess', new main_core_events.BaseEvent({
+				compatData: [this.#createFileResult(file), this, file.getBinary(), this.#createFileInfo(file)]
+			}));
+		}
+		#handleFileAdd(event) {
+			if (this.#onProgressHandler !== null) {
+				const file = event.getData().file;
+				this.#onProgressHandler(this.#createFileInfo(file), 5);
+			}
+		}
+		#handleFileProgress(event) {
+			if (this.#onProgressHandler !== null) {
+				const file = event.getData().file;
+				const progress = event.getData().progress;
+				this.#onProgressHandler(this.#createFileInfo(file), progress);
+			}
+		}
+		#handleFileError(event) {
+			const file = event.getData().file;
+			console.log('UploadMenu Error:', file.getError());
+			main_core_events.EventEmitter.emit(this.#eventObject, 'OnFileUploadFailed', new main_core_events.BaseEvent({
+				compatData: [this, file.getBinary(), this.#createFileInfo(file)]
+			}));
+		}
+		#handleMyDriveClick() {
+			main_core.Runtime.loadExtension('disk.uploader.user-field-widget').then(exports => {
+				const {
+					openDiskFileDialog
+				} = exports;
+				openDiskFileDialog({
+					dialogId: `file-${this.#id}`,
+					uploader: this.#uploader
+				});
+			});
+		}
+		#handleCloudDriveClick() {
+			main_core.Runtime.loadExtension('disk.uploader.user-field-widget').then(exports => {
+				const {
+					openCloudFileDialog
+				} = exports;
+				openCloudFileDialog({
+					dialogId: `cloud-${this.#id}`,
+					uploader: this.#uploader
+				});
+			});
+		}
+		#createFileInfo(file) {
+			const fileInfo = file.getState();
+			fileInfo.size = file.getSizeFormatted();
+			fileInfo.sizeInt = file.getSize();
+			fileInfo.ext = file.getExtension();
+			fileInfo.nameWithoutExt = ui_uploader_core.Helpers.getFilenameWithoutExtension(file.getName());
+			return fileInfo;
+		}
+		#createFileResult(file) {
+			return {
+				element_id: file.getServerFileId(),
+				element_name: file.getName(),
+				element_url: file.getPreviewUrl(),
+				storage: file.getCustomData('storage') || 'disk'
+			};
+		}
 	}
 	const add = options => {
-	  const container = document.getElementById(`diskuf-selectdialog-${options['UID']}`);
-	  if (!container) {
-	    return null;
-	  }
-	  if (instances.has(options['UID'])) {
-	    return instances.get(options['UID']);
-	  }
-	  const uploadMenu = new UploadMenu({
-	    id: `disk-uf-file-${options['UID']}`,
-	    container,
-	    eventObject: container.parentNode,
-	    hiddenFieldName: options.controlName
-	  });
-	  instances.set(options['UID'], uploadMenu);
-	  return uploadMenu;
+		const container = document.getElementById(`diskuf-selectdialog-${options['UID']}`);
+		if (!container) {
+			return null;
+		}
+		if (instances.has(options['UID'])) {
+			return instances.get(options['UID']);
+		}
+		const uploadMenu = new UploadMenu({
+			id: `disk-uf-file-${options['UID']}`,
+			container,
+			eventObject: container.parentNode,
+			hiddenFieldName: options.controlName
+		});
+		instances.set(options['UID'], uploadMenu);
+		return uploadMenu;
 	};
 
 	exports.add = add;
 
-}((this.BX.Disk.UF = this.BX.Disk.UF || {}),BX,BX.UI.Uploader,BX.Event));
+})(this.BX.Disk.UF = this.BX.Disk.UF || {}, BX, BX.UI.Uploader, BX.Event);
 
 
 
@@ -339,7 +287,7 @@ BX.Disk.UF.runImport = function(params)
 			}
 			else
 			{
-				BX.Disk.showActionModal({text: BX.message('DISK_UF_FILE_STATUS_FAIL_LOADING'), autoHide: true});
+				BX.Disk.showActionModal({text: BX.message('DISK_UF_FILE_STATUS_FAIL_LOADING'), autoHide: true, isError: true});
 			}
 		}, this),
 		onProgress: BX.delegate(function(progress){
@@ -631,14 +579,28 @@ BX.Disk.UFShowController.prototype.hideToggleViewLoader = function(params)
 
 	window.DiskActionFileMenu = function(id, bindElement, buttons)
 	{
+		var trigger = BX(bindElement);
 		diskufMenuNumber++;
-		BX.PopupMenu.show('bx-viewer-wd-popup' + diskufMenuNumber + '_' + id, BX(bindElement), buttons,
+		BX.PopupMenu.show('bx-viewer-wd-popup' + diskufMenuNumber + '_' + id, trigger, buttons,
 			{
 				angle: {
 					position: 'top',
 					offset: 25
 				},
-				autoHide: true
+				autoHide: true,
+				focusTrap: {
+					initialFocus: 'container'
+				},
+				events: {
+					onPopupShow: function()
+					{
+						trigger.setAttribute('aria-expanded', 'true');
+					},
+					onPopupClose: function()
+					{
+						trigger.setAttribute('aria-expanded', 'false');
+					}
+				}
 			}
 		);
 

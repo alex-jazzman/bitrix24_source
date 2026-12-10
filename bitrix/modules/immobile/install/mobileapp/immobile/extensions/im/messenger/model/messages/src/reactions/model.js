@@ -215,7 +215,7 @@ jn.define('im/messenger/model/messages/reactions/model', (require, exports, modu
 			},
 
 			/**
-			 * @function messagesModel/reactionsModel/removeReaction
+			 * @function messagesModel/reactionsModel/deleteByChatId
 			 * @param store
 			 * @param {ReactionsDeleteByChatIdPayload} payload
 			 */

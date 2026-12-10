@@ -5,3 +5,5 @@ $MESS['LINK_MANUAL_REPORT_TEMPLATES'] = 'Инструкция по подклю�
 $MESS['CONNECT_DATA_TITLE'] = 'Ваши данные для подключения';
 $MESS['CONNECT_DATA_SERVER'] = 'Адрес вашего сервера:';
 $MESS['CONNECT_DATA_KEY'] = 'Ваш секретный ключ:';
+$MESS['CONNECT_DATA_SERVER_COPY_ARIA'] = 'Копировать: Адрес вашего сервера';
+$MESS['CONNECT_DATA_KEY_COPY_ARIA'] = 'Копировать: Ваш секретный ключ';

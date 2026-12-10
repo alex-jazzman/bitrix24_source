@@ -44,7 +44,7 @@ export class PickerImage extends PickerBase
 			items: this.items,
 			capacity: this.capacity,
 			onGenerate: generate,
-			onSelect: this.onSelect,
+			onSelect: (item) => this.handleSelect({ data: { item } }),
 		});
 	}
 

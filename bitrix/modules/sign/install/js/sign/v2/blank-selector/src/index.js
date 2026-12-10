@@ -16,9 +16,11 @@ import { BlankField } from './blank-field';
 import { DragDropHandler } from './handlers/drag-drop-handler';
 import {
 	type BatchUploadState,
+	type BatchSelectionData,
 	type BlankSelectorConfig,
 	type BlankData,
 	type ListItemProps,
+	type ListItemSection,
 	type BlankProps,
 	type ToggleEvent,
 	type ButtonConfig,
@@ -73,7 +75,7 @@ const errorPopupOptions = {
 };
 
 export { BlankField, ListItem };
-export type { BlankSelectorConfig, ToggleEvent };
+export type { BatchSelectionData, BlankSelectorConfig, ToggleEvent };
 
 export class BlankSelector extends EventEmitter
 {
@@ -101,6 +103,8 @@ export class BlankSelector extends EventEmitter
 	#batchHasPlaceholders: boolean = false;
 	#batchBrowseInput: HTMLInputElement | null = null;
 	#isBatchBrowseSelection: boolean = false;
+	// the keyboard entry points of the upload fields, one per field
+	#uploadFileInputs: HTMLInputElement[] = [];
 	// The batch itself belongs to the owner of the selector: the selection is checked against what
 	// is already in it, but nothing here knows how a batch is uploaded.
 	#resolveBatchState: (() => BatchUploadState) | null = null;
@@ -116,10 +120,11 @@ export class BlankSelector extends EventEmitter
 		this.#page = 0;
 		this.#isPlaceholdersUpload = false;
 		const uploadButtons = this.#createUploadButtons();
+		// a hint of an additional way to upload, not a label: the field itself carries the control
 		const dragArea = Tag.render`
-			<label class="sign-blank-selector__list_drag-area-label">
+			<div class="sign-blank-selector__list_drag-area-label">
 				${Loc.getMessage('SIGN_BLANK_SELECTOR_DRAG_AREA')}
-			</label>
+			</div>
 		`;
 		const widgetOptions = {
 			slots: {
@@ -153,8 +158,9 @@ export class BlankSelector extends EventEmitter
 		this.#tileWidget = new TileWidget({
 			...uploaderOptions,
 			...config.uploaderOptions,
+			...(this.#isB2eBlankScenario() ? { acceptedFileTypes: this.#getAcceptedFileTypes() } : {}),
 			dropElement: this.#uploadButtonsContainer,
-			browseElement: [...uploadButtons, dragArea],
+			browseElement: [...uploadButtons, ...this.#uploadFileInputs, dragArea],
 			events: {
 				[UploaderEvent.BEFORE_FILES_ADD]: (event) => this.#onFileBeforeAdd(event),
 				[UploaderEvent.BEFORE_BROWSE]: (event) => this.#onBeforeBrowse(event),
@@ -197,6 +203,11 @@ export class BlankSelector extends EventEmitter
 
 	#getAcceptedFileTypes(): string[]
 	{
+		if (this.#isB2eBlankScenario())
+		{
+			return getAllowedReplaceExtensions(false, true).map((extension: string) => `.${extension}`);
+		}
+
 		return this.#isPlaceholdersUpload
 			? uploaderOptions.acceptedPlaceholdersFileTypes
 			: uploaderOptions.acceptedFileTypes
@@ -210,7 +221,7 @@ export class BlankSelector extends EventEmitter
 
 	#checkForFilesValid(addedFiles: UploaderFile[]): boolean
 	{
-		const isImage = (file) => file.getType().includes('image/');
+		const isImage = (file: UploaderFile) => this.#isImageFile(file);
 		const allAddedImages = addedFiles.every((file) => isImage(file));
 		const uploader = this.#tileWidget.getUploader();
 		const files = uploader.getFiles();
@@ -228,7 +239,7 @@ export class BlankSelector extends EventEmitter
 		const validExtension = addedFiles.every((file) => {
 			// TODO merge with this.#config.uploaderOptions.acceptedFileTypes
 			return acceptedFileTypes.includes(
-				`.${file.getExtension()}`,
+				`.${file.getExtension().toLowerCase()}`,
 			);
 		});
 		if (!validExtension || (addedFiles.length > 1 && !allAddedImages))
@@ -269,16 +280,21 @@ export class BlankSelector extends EventEmitter
 	}
 
 	/**
-	 * Batch mode covers several document files at once: images keep the old merge behaviour
-	 * and a mixed selection keeps the old error. Any selection made while a batch is running joins
-	 * it, a single file included: dropping one file into the zone and adding one through the window
-	 * of the batch must not end up in two different places.
+	 * A selection belongs to one batch regardless of whether it came from browse or drop.
+	 *
+	 * Only a selection of several files starts a batch: a single file, an image included, keeps the
+	 * regular upload and never opens the window of the batch. A selection made while a batch is
+	 * running still joins it, one file included, so "upload more" inside the window keeps working.
 	 */
 	#isBatchDocumentSelection(addedFiles: UploaderFile[]): boolean
 	{
-		const startsBatch = addedFiles.length > 1 && this.#tileWidget.getUploader().getFiles().length === 0;
+		const startsBatch = this.#isB2eBlankScenario()
+			? addedFiles.length > 1
+			: addedFiles.length > 1 && this.#tileWidget.getUploader().getFiles().length === 0
+		;
 		if (
 			this.#config?.batchUploadEnabled !== true
+			|| isTemplateMode(this.#config.documentMode)
 			|| !(startsBatch || this.#isBatchBrowseSelection || this.#getBatchState().isActive)
 		)
 		{
@@ -288,7 +304,9 @@ export class BlankSelector extends EventEmitter
 		const acceptedFileTypes = this.#getAcceptedFileTypes();
 
 		return addedFiles.every((file: UploaderFile) => {
-			return !this.#isImageFile(file) && acceptedFileTypes.includes(`.${file.getExtension()}`);
+			return (this.#isB2eBlankScenario() || !this.#isImageFile(file))
+				&& acceptedFileTypes.includes(`.${file.getExtension().toLowerCase()}`)
+			;
 		});
 	}
 
@@ -299,6 +317,14 @@ export class BlankSelector extends EventEmitter
 	 */
 	#handleBatchSelection(addedFiles: UploaderFile[]): void
 	{
+		const imageCount = addedFiles.filter((file: UploaderFile) => this.#isImageFile(file)).length;
+		if (imageCount > this.#getImagesLimit())
+		{
+			this.#showUploadErrorPopup('SIGN_BLANK_SELECTOR_UPLOAD_HINT');
+
+			return;
+		}
+
 		const totalSizeLimit = this.#getBatchTotalSizeLimit();
 		const totalSize = this.#getTotalSize(addedFiles) + this.#getBatchState().totalSize;
 		if (totalSizeLimit !== null && totalSize > totalSizeLimit)
@@ -315,12 +341,13 @@ export class BlankSelector extends EventEmitter
 			.map((file: UploaderFile) => file.getBinary())
 			.filter((file: ?File) => file !== null)
 		;
-		// the mode of the running batch, needed to keep browseBatchFiles() on the same tile rules
 		this.#batchHasPlaceholders = this.#isPlaceholdersUpload;
-		this.emit(this.events.batchSelected, {
+		const selection: BatchSelectionData = {
 			files,
 			hasPlaceholders: this.#batchHasPlaceholders,
-		});
+			...(this.#isB2eBlankScenario() ? { autoDetectType: true, selectionId: Text.getRandom() } : {}),
+		};
+		this.emit(this.events.batchSelected, selection);
 	}
 
 	/**
@@ -370,6 +397,11 @@ export class BlankSelector extends EventEmitter
 
 	#getBatchAcceptedFileTypes(): string[]
 	{
+		if (this.#isB2eBlankScenario())
+		{
+			return this.#getAcceptedFileTypes();
+		}
+
 		return this.#getAcceptedFileTypes()
 			.filter((fileType: string) => !imageExtensions.has(fileType.slice(1)))
 		;
@@ -405,7 +437,7 @@ export class BlankSelector extends EventEmitter
 	{
 		const { files: addedFiles } = uploaderEvent.getData();
 		const hasOversizedImage = !this.#isPlaceholdersUpload && addedFiles.some((file) => {
-			return file.getType().includes('image/') && file.getSize() > uploaderOptions.imageMaxFileSize;
+			return this.#isImageFile(file) && file.getSize() > uploaderOptions.imageMaxFileSize;
 		});
 		if (hasOversizedImage)
 		{
@@ -448,7 +480,7 @@ export class BlankSelector extends EventEmitter
 
 		// several documents at once are allowed only where the batch mode is on: everywhere else
 		// the hint must keep promising a single document
-		let messageCode = this.#config?.batchUploadEnabled === true
+		let messageCode = this.#config?.batchUploadEnabled === true && !this.#isB2eBlankScenario()
 			? 'SIGN_BLANK_SELECTOR_UPLOAD_BATCH_HINT'
 			: 'SIGN_BLANK_SELECTOR_UPLOAD_HINT'
 		;
@@ -659,6 +691,7 @@ export class BlankSelector extends EventEmitter
 			const listItem: ListItem<ListItemProps> = new ListItem({
 				title: config.title,
 				description: config.description,
+				sections: config.sections ?? null,
 				modifier: key,
 				link: config.link ?? null,
 				onLinkClick: config.onLinkClick ?? null,
@@ -671,9 +704,26 @@ export class BlankSelector extends EventEmitter
 			});
 
 			const layout = listItem.getLayout();
+			if (this.#isB2eBlankScenario())
+			{
+				Dom.style(layout, { width: '100%', marginRight: '0' });
+			}
+
 			Event.bind(layout, 'click', () => {
 				this.#isPlaceholdersUpload = isPlaceholders;
 			});
+
+			const fileInput = listItem.getFileInputNode();
+			if (fileInput)
+			{
+				this.#uploadFileInputs.push(fileInput);
+				Event.bind(fileInput, 'click', (event: MouseEvent) => {
+					// the field around the input is a browse element too, and its handler would open
+					// a second system dialog on top of the one the input opens itself
+					event.stopPropagation();
+					this.#isPlaceholdersUpload = isPlaceholders;
+				});
+			}
 
 			if (Type.isArrayFilled(config.acceptedFileTypes))
 			{
@@ -714,28 +764,49 @@ export class BlankSelector extends EventEmitter
 
 	#getB2eButtonsConfig(): Record<string, ButtonConfig>
 	{
-		const toAcceptList = (extensions: string[]): string[] => extensions.map((ext) => `.${ext}`);
+		const extensions = getAllowedReplaceExtensions(false, true);
 
 		return {
-			placeholders: {
-				title: 'docx',
-				description: Loc.getMessage('SIGN_BLANK_SELECTOR_PLACEHOLDERS_DOCX_MSGVER_1'),
-				dragDescriptionTextHTML: Loc.getMessage('SIGN_BLANK_SELECTOR_DROP_ZONE_PLACEHOLDERS', {
-					'[highlight]': '<span class="sign-blank-selector__list_item-drag-overlay-highlighting">',
-					'[/highlight]': '</span>',
-				}),
-				acceptedFileTypes: toAcceptList(getAllowedReplaceExtensions(true)),
-			},
 			mixed: {
-				title: 'pdf, png, doc, jpeg',
-				description: Loc.getMessage('SIGN_BLANK_SELECTOR_MIXED'),
-				dragDescriptionTextHTML: Loc.getMessage('SIGN_BLANK_SELECTOR_DROP_ZONE_MIXED', {
-					'[highlight]': '<span class="sign-blank-selector__list_item-drag-overlay-highlighting">',
-					'[/highlight]': '</span>',
-				}),
-				acceptedFileTypes: toAcceptList(getAllowedReplaceExtensions(false)),
+				title: extensions.join(', '),
+				// One field, two described scenarios: the filling mode follows from the uploaded
+				// file, so neither area is a control and nothing here selects a mode.
+				sections: this.#getB2eSections(extensions),
+				dragDescriptionTextHTML: Text.encode(Loc.getMessage('SIGN_BLANK_SELECTOR_DRAG_AREA')),
+				acceptedFileTypes: extensions.map((extension: string) => `.${extension}`),
 			},
 		};
+	}
+
+	// The filling mode of a B2E blank follows the file format: the portal marks a blank as filled by
+	// symbolic codes only for docx (Bitrix\Sign\Service\Sign\BlankService::createFromFile). The
+	// supported formats are therefore split by the same allowlist that feeds the file dialog, so a
+	// format the portal stops or starts supporting moves between the areas on its own.
+	#getB2eSections(extensions: string[]): ListItemSection[]
+	{
+		const placeholderExtensions = getAllowedReplaceExtensions(true);
+		const byCodes = extensions.filter((extension: string) => placeholderExtensions.includes(extension));
+		const byBlocks = extensions.filter((extension: string) => !placeholderExtensions.includes(extension));
+
+		return [
+			{
+				icon: 'placeholders',
+				extensions: byCodes,
+				description: Loc.getMessage('SIGN_BLANK_SELECTOR_PLACEHOLDERS_DOCX_MSGVER_1'),
+			},
+			{
+				icon: 'mixed',
+				extensions: byBlocks,
+				description: Loc.getMessage('SIGN_BLANK_SELECTOR_MIXED'),
+			},
+		]
+			.filter((section) => Type.isArrayFilled(section.extensions))
+			.map((section) => ({
+				icon: section.icon,
+				title: section.extensions.join(', '),
+				description: section.description,
+			}))
+		;
 	}
 
 	async #resumeUploading()
@@ -782,12 +853,13 @@ export class BlankSelector extends EventEmitter
 				filesIds,
 				this.#config.type ?? null,
 				isTemplateMode(this.#config.documentMode),
-				hasPlaceholders,
+				this.#isB2eBlankScenario() ? false : hasPlaceholders,
+				this.#isB2eBlankScenario(),
 			);
 			this.#setupBlank({
 				...blankData,
 				userName: Loc.getMessage('SIGN_BLANK_SELECTOR_CREATED_MYSELF'),
-				hasPlaceholders,
+				hasPlaceholders: blankData.hasPlaceholders === true,
 			}, blank);
 
 			return blankData.id;
@@ -841,12 +913,13 @@ export class BlankSelector extends EventEmitter
 				filesIds,
 				this.#config.type ?? null,
 				isTemplateMode(this.#config.documentMode),
-				hasPlaceholders,
+				this.#isB2eBlankScenario() ? false : hasPlaceholders,
+				this.#isB2eBlankScenario(),
 			);
 			this.#setupBlank({
 				...blankData,
 				userName: Loc.getMessage('SIGN_BLANK_SELECTOR_CREATED_MYSELF'),
-				hasPlaceholders,
+				hasPlaceholders: blankData.hasPlaceholders === true,
 			}, blank);
 
 			return blankData.id;
@@ -919,10 +992,7 @@ export class BlankSelector extends EventEmitter
 		blank.setPreview(previewUrl);
 		blank.setAvatarWithDescription(descriptionText, userAvatarUrl);
 
-		if (hasPlaceholders)
-		{
-			blank.getLayout().dataset.hasPlaceholders = 'true';
-		}
+		blank.getLayout().dataset.hasPlaceholders = String(hasPlaceholders === true);
 
 		this.#blanks.set(blankId, blank);
 	}
@@ -1043,7 +1113,11 @@ export class BlankSelector extends EventEmitter
 
 	addFiles(files: File[], options: { isPlaceholdersUpload?: boolean } = {}): void
 	{
-		if (Type.isBoolean(options.isPlaceholdersUpload))
+		if (this.#isB2eBlankScenario())
+		{
+			this.#isPlaceholdersUpload = false;
+		}
+		else if (Type.isBoolean(options.isPlaceholdersUpload))
 		{
 			this.#isPlaceholdersUpload = options.isPlaceholdersUpload;
 		}

@@ -10,6 +10,21 @@
 	user-select: none;
 }
 
+.tasks-scrum__item:focus-visible {
+	outline: none;
+}
+
+.tasks-scrum__item:focus-visible .tasks-scrum__item--bg::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-primary, var(--tasks_scrum-blue-4));
+	outline-offset: var(--ui-focus-outline-offset-inset, -2px);
+	z-index: 1;
+	pointer-events: none;
+}
+
 .tasks-scrum__item.--short-view {
 	display: grid;
 	grid-gap: 0;
@@ -276,6 +291,11 @@
 	color: var(--tasks_scrum-blue-4);
 }
 
+.tasks-scrum__item--title:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-primary, var(--tasks_scrum-blue-4));
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+}
+
 .tasks-scrum__item--title.--completed {
 	text-decoration: line-through;
 }
@@ -337,8 +357,25 @@
 	padding: 2px 4px 2px 6px;
 }
 
+.tasks-scrum__item--attachment-counter,
+.tasks-scrum__item--entity-tasks {
+	appearance: none;
+	background-color: transparent;
+	text-align: inherit;
+}
+
+.tasks-scrum__item--attachment-counter.ui-label,
+.tasks-scrum__item--entity-tasks.ui-label {
+	transition: background-color 250ms linear, border-color 250ms linear;
+}
+
 .tasks-scrum__item--attachment-counter:hover {
 	cursor: pointer;
+}
+
+.tasks-scrum__item--attachment-counter:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-primary, var(--tasks_scrum-blue-4));
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 }
 
 .tasks-scrum__item--attachment-counter.ui-label {
@@ -363,12 +400,25 @@
 }
 
 .tasks-scrum__item--comment-counter {
+	appearance: none;
 	display: none;
 	margin-right: 16px;
+	box-sizing: content-box;
+	padding: 0;
+	border: none;
+	background-color: transparent;
+	font: inherit;
+	color: inherit;
+	text-align: inherit;
 }
 
 .tasks-scrum__item--comment-counter:hover {
 	cursor: pointer;
+}
+
+.tasks-scrum__item--comment-counter:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-primary, var(--tasks_scrum-blue-4));
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 }
 
 .tasks-scrum__item--comment-counter.--visible {
@@ -389,6 +439,11 @@
 
 .tasks-scrum__item--entity-tasks:hover {
 	cursor: pointer;
+}
+
+.tasks-scrum__item--entity-tasks:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-primary, var(--tasks_scrum-blue-4));
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 }
 
 .tasks-scrum__item--entity-tasks::before {
@@ -478,7 +533,8 @@
 }
 
 .tasks-scrum__item.--full-view .tasks-scrum__item--responsible {
-	max-width: calc(100% - 50px);
+	min-width: 0;
+	max-width: 100%;
 }
 
 .tasks-scrum__item--responsible-photo {
@@ -562,9 +618,16 @@
 }
 
 .tasks-scrum__item--link {
+	appearance: none;
 	display: none;
 	width: 19px;
 	height: 9px;
+	box-sizing: border-box;
+	padding: 0;
+	border: none;
+	font: inherit;
+	color: inherit;
+	text-align: inherit;
 	position: absolute;
 	top: 0;
 	left: 0;
@@ -574,7 +637,7 @@
 	background-position: 3px 1px;
 	background-image: url("data:image/svg+xml,%3C%3Fxml version='1.0' encoding='UTF-8'%3F%3E%3Csvg width='12px' height='6px' viewBox='0 0 12 6' version='1.1' xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink'%3E%3Cg stroke='none' stroke-width='1' fill='none' fill-rule='evenodd'%3E%3Cg transform='translate(-3.000000, -1.000000)' fill='%23FFFFFF'%3E%3Cg transform='translate(0.000000, -0.644554)'%3E%3Cg transform='translate(0.000000, 0.644554)'%3E%3Cpath d='M9.14308383,2.00927546 L9.5005482,3.24108331 C9.45784351,3.23549853 9.41428845,3.23261742 9.37006048,3.23261742 C8.85898166,3.23261742 8.43775845,3.617335 8.38019125,4.11296976 L8.37348657,4.22919133 L8.37348657,7.38274914 C8.37348657,7.93314171 8.8196679,8.37932305 9.37006048,8.37932305 C9.8811393,8.37932305 10.3023625,7.99460547 10.3599297,7.49897071 L10.3666344,7.38274914 L10.3676594,6.60779045 C10.8461617,6.42242643 11.2016336,6.10035957 11.4340749,5.64158987 L11.4329108,7.55215946 C11.4329108,8.69144025 10.5093413,9.61500981 9.37006048,9.61500981 C8.23077969,9.61500981 7.30721013,8.69144025 7.30721013,7.55215946 L7.30721013,4.059781 C7.30721013,2.99720904 8.11059707,2.12227814 9.14308383,2.00927546 Z M9.37059186,-1.64455377 C10.5098726,-1.64455377 11.4334422,-0.720984204 11.4334422,0.418296586 L11.4334422,3.91067504 C11.4334422,5.01356354 10.5679338,5.91430173 9.47908533,5.97072132 L9.10767244,4.7027905 C9.19143272,4.72564065 9.27958779,4.73783863 9.37059186,4.73783863 C9.88167067,4.73783863 10.3028939,4.35312105 10.3604611,3.85748629 L10.3671658,3.74126472 L10.3671658,0.587706908 C10.3671658,0.0373143351 9.92098443,-0.408867003 9.37059186,-0.408867003 C8.85951304,-0.408867003 8.43828983,-0.0241494206 8.38072263,0.471485337 L8.37401794,0.587706908 L8.37299292,1.37730452 C7.89449059,1.56266854 7.53901876,1.8847354 7.30657742,2.3435051 L7.3077415,0.418296586 C7.3077415,-0.720984204 8.23131106,-1.64455377 9.37059186,-1.64455377 Z' transform='translate(9.370326, 3.985228) rotate(-270.000000) translate(-9.370326, -3.985228) '%3E%3C/path%3E%3C/g%3E%3C/g%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
 	cursor: pointer;
-	transition: .2s;
+	transition: background-color .2s;
 }
 
 .tasks-scrum__item.--linked .tasks-scrum__item--link {
@@ -583,6 +646,11 @@
 
 .tasks-scrum__item--link:hover {
 	background-color: var(--tasks_scrum-blue);
+}
+
+.tasks-scrum__item--link:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-primary, var(--tasks_scrum-blue-4));
+	outline-offset: -2px;
 }
 
 .tasks-scrum__item--group-mode {

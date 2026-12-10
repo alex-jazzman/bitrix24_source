@@ -16,6 +16,11 @@ export const Line = {
 			type: Array,
 			required: true,
 		},
+		documentPreparation: {
+			type: Object,
+			required: false,
+			default: () => ({}),
+		},
 		config: {
 			required: true,
 			type: {
@@ -37,6 +42,8 @@ export const Line = {
 	[
 		'createLink',
 		'removeLink',
+		'excludeUser',
+		'removeFromSigning',
 	],
 
 	components: {
@@ -67,6 +74,14 @@ export const Line = {
 			this.$emit('removeLink', { userId });
 			this.hasLink = false;
 		},
+		onExcludeUser(userId): void
+		{
+			this.$emit('excludeUser', userId);
+		},
+		onRemoveFromSigning(userId): void
+		{
+			this.$emit('removeFromSigning', userId);
+		},
 	},
 
 	template: `
@@ -75,6 +90,9 @@ export const Line = {
 				<UserItem
 					:item=item
 				    :mode="config.mode"
+					:documentPreparation=documentPreparation
+					@excludeUser="onExcludeUser"
+					@removeFromSigning="onRemoveFromSigning"
 				></UserItem>
 				<Separator
 					:hasLink=hasLink

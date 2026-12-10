@@ -7,9 +7,9 @@ jn.define('im/messenger/controller/selector/forward', (require, exports, module)
 	const { EventType } = require('im/messenger/const');
 	const { Loc } = require('im/messenger/loc');
 	const { DialogHelper, UserHelper } = require('im/messenger/lib/helper');
+	const { Notification, ToastType, ErrorToastType } = require('im/messenger/lib/ui/notification');
 	const { Feature } = require('im/messenger/lib/feature');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
-	const { Notification, ToastType } = require('im/messenger/lib/ui/notification');
 	const { AnalyticsService } = require('im/messenger/provider/services/analytics');
 
 	const REPLY_MANAGER_KEY = 'reply-manager';
@@ -280,6 +280,17 @@ jn.define('im/messenger/controller/selector/forward', (require, exports, module)
 				await onDialogSelected();
 			}
 
+			if (!this.#hasMessagesInStore(messageIds))
+			{
+				const errorType = messageIds.length > 1
+					? ErrorToastType.forwardMessages
+					: ErrorToastType.forwardMessage
+				;
+				Notification.showErrorToast(errorType);
+
+				return;
+			}
+
 			if (dialogHelper.isNotes && String(dialogId) !== String(fromDialogId))
 			{
 				const replyManager = locator.get(REPLY_MANAGER_KEY);
@@ -312,6 +323,17 @@ jn.define('im/messenger/controller/selector/forward', (require, exports, module)
 
 			MessengerEmitter.emit(EventType.messenger.openDialog, openDialogParams, 'im.messenger');
 		};
+
+		/**
+		 * @param {Array<number|string>} messageIds
+		 * @return {boolean}
+		 */
+		#hasMessagesInStore(messageIds)
+		{
+			const store = serviceLocator.get('core').getStore();
+
+			return messageIds.every((id) => store.getters['messagesModel/getById'](id).id);
+		}
 
 		#onSelectedChanged = (selectedItems) => {
 			const selected = selectedItems.slice(0, MAX_RECIPIENTS);

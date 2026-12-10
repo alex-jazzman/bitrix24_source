@@ -4,7 +4,7 @@ export type FileCommitParams = {
 	temporaryFileId: string,
 	tempMessageId: string,
 	chatId: number,
-	realFileId: number,
+	realFileId: string | number,
 	fromDisk: boolean,
 	sendAsFile: boolean,
 	messageText: string,
@@ -26,6 +26,51 @@ export type CommitFileParams = {
 	is_transcribable?: 'Y',
 	duration?: number,
 }
+
+export type SendBatchState = 'uploading' | 'failed' | 'committing' | 'done';
+
+export type SendBatchDiskEntry = {
+	temporaryFileId: string,
+	realFileId: string,
+};
+
+export type SendBatchParams = {
+	id: string,
+	dialogId: string,
+	uploaderIds: Array<string>,
+	tempMessageIds: Array<string>,
+	diskEntries: Array<SendBatchDiskEntry>,
+	binarySnapshot: Array<File>,
+	text: string,
+	replyId: ?number,
+	state: SendBatchState,
+	errorCode: ?string,
+	infoHelperCode: ?string,
+};
+
+export type RegisterSendBatchParams = {
+	id: string,
+	dialogId: string,
+	uploaderIds: Array<string>,
+	diskEntries?: Array<SendBatchDiskEntry>,
+	holderUploaderIds?: Array<string>,
+};
+
+export type RetryBatchUploadResult = {
+	uploadingId: string,
+	uploaderIds: Array<string>,
+	loadAllComplete: Promise<any>,
+	uploadAllComplete: Promise<any>,
+};
+
+export type RetryBatchUploadParams = {
+	files: Array<File>,
+	dialogId: string,
+	autoUpload: boolean,
+	sendAsFile: boolean,
+};
+
+export type RetryBatchUpload = (params: RetryBatchUploadParams) => Promise<RetryBatchUploadResult>;
 
 export type UploadFilesParams = {
 	files: File[],

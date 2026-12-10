@@ -9,38 +9,134 @@ jn.define('settings-v2/controller/smartfilter-status', (require, exports, module
 
 	class SmartFilterStatusSettingController extends BaseSettingController
 	{
+		constructor(props)
+		{
+			super(props);
+
+			this.lastRefreshState = null;
+			this.refreshPromise = null;
+			this.refreshResolved = false;
+			this.localChangeRevision = 0;
+			this.storage = props.storage ?? Application.storage;
+			this.callMethod = props.callMethod ?? ((method, params, callback) => {
+				BX.rest.callMethod(method, params, callback);
+			});
+			this.messengerDBServiceFactory = props.messengerDBServiceFactory ?? (() => new MessengerDBService());
+		}
+
 		async get()
 		{
-			return new Promise((resolve) => {
-				const cachedSmartFilterStatus = Application.storage.get(NotificationsCacheKey.smartFilterStatus);
+			const cachedSmartFilterStatus = this.getCachedValue();
+			if (
+				this.lastRefreshState !== null
+				&& (this.refreshPromise === null || this.refreshResolved)
+			)
+			{
+				return this.lastRefreshState.value;
+			}
+			if (Type.isBoolean(cachedSmartFilterStatus))
+			{
+				return cachedSmartFilterStatus;
+			}
+			if (this.lastRefreshState !== null)
+			{
+				return this.lastRefreshState.value;
+			}
 
-				if (!Type.isNil(cachedSmartFilterStatus))
+			const state = await this.refresh();
+
+			return state.value;
+		}
+
+		refresh()
+		{
+			if (this.refreshPromise !== null)
+			{
+				return this.refreshPromise;
+			}
+
+			const cachedValue = this.getCachedValue();
+			const localChangeRevision = this.localChangeRevision;
+			this.refreshResolved = false;
+			const refreshPromise = new Promise((resolve) => {
+				const onResponse = (response) => {
+					this.refreshResolved = true;
+					resolve(this.applyResponse(response, cachedValue, localChangeRevision));
+				};
+
+				try
 				{
-					resolve(cachedSmartFilterStatus);
-
-					return;
+					this.callMethod('mobile.push.smartfilter.status.get', {}, onResponse);
 				}
-
-				BX.rest.callMethod('mobile.push.smartfilter.status.get', {}, (response) => {
-					if (response.answer?.error || Type.isNil(response.answer?.result))
-					{
-						resolve(null);
-
-						return;
-					}
-
-					const result = response.answer.result;
-					this.setToCache(result);
-
-					resolve(result);
-				});
+				catch (error)
+				{
+					onResponse(null);
+				}
 			});
+			this.refreshPromise = refreshPromise;
+			void refreshPromise.then(() => {
+				if (this.refreshPromise === refreshPromise)
+				{
+					this.refreshPromise = null;
+				}
+			});
+
+			return refreshPromise;
+		}
+
+		applyResponse(
+			response,
+			cachedValue = this.getCachedValue(),
+			localChangeRevision = this.localChangeRevision,
+		)
+		{
+			if (localChangeRevision !== this.localChangeRevision)
+			{
+				const currentValue = this.getCachedValue();
+				const state = {
+					value: Type.isBoolean(currentValue) ? currentValue : false,
+					disabled: false,
+				};
+				this.lastRefreshState = state;
+
+				return state;
+			}
+
+			const result = response?.answer?.result;
+			let state = {
+				value: Type.isBoolean(cachedValue) ? cachedValue : null,
+				disabled: false,
+			};
+
+			if (!response?.answer?.error && result === null)
+			{
+				state = {
+					value: Type.isBoolean(cachedValue) ? cachedValue : false,
+					disabled: false,
+				};
+			}
+			else if (!response?.answer?.error && Type.isBoolean(result))
+			{
+				this.setToCache(result);
+				state = { value: result, disabled: false };
+			}
+
+			this.lastRefreshState = state;
+
+			return state;
+		}
+
+		getCachedValue()
+		{
+			return this.storage.get(NotificationsCacheKey.smartFilterStatus);
 		}
 
 		async set(value)
 		{
+			this.localChangeRevision += 1;
 			this.setToCache(value);
-			BX.rest.callMethod('mobile.push.smartfilter.status.set', this.getSetConfig(value));
+			this.lastRefreshState = { value, disabled: false };
+			this.callMethod('mobile.push.smartfilter.status.set', this.getSetConfig(value));
 		}
 
 		getSetConfig(value)
@@ -50,8 +146,8 @@ jn.define('settings-v2/controller/smartfilter-status', (require, exports, module
 
 		setToCache(value)
 		{
-			Application.storage.set(NotificationsCacheKey.smartFilterStatus, value);
-			(new MessengerDBService()).setNotifyConfig({ smartFilter: value });
+			this.storage.set(NotificationsCacheKey.smartFilterStatus, value);
+			this.messengerDBServiceFactory().setNotifyConfig({ smartFilter: value });
 		}
 	}
 

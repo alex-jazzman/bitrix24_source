@@ -1,0 +1,73 @@
+/* The label stands 8 from the switch, its caption 2 under it; a caption without a label goes 6 under
+   the switch. Both fit the box of two lines (19 + 2 + 15, 15 + 6 + 15), so the row keeps its height. */
+.ui-data-grid-switch-cell {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+}
+
+.ui-data-grid-switch-cell.--stacked {
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs2);
+}
+
+/* The switch stands in the middle of the first line of its label. The frame lets the pointer through
+   to the row, so a click selects the row as on a text; the switcher keeps its z-index inside, under
+   the pinned columns. */
+.ui-data-grid-switch-cell__control {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	height: var(--ui-data-grid-text-line-height);
+	pointer-events: none;
+	isolation: isolate;
+}
+
+/* In a column the user may edit the switch is a button of its own: it takes the pointer and the keyboard. */
+.ui-data-grid-switch-cell__control.--editable {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--ui-border-radius-pill);
+	background: none;
+	cursor: pointer;
+	pointer-events: auto;
+}
+
+.ui-data-grid-switch-cell__control.--editable:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+.ui-data-grid-switch-cell__control.--editable[aria-busy="true"] {
+	cursor: default;
+}
+
+.ui-data-grid-switch-cell.--stacked > .ui-data-grid-switch-cell__control {
+	height: auto;
+}
+
+.ui-data-grid-switch-cell__lines {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	min-width: 0;
+}
+
+.ui-data-grid-switch-cell__text,
+.ui-data-grid-switch-cell__caption {
+	display: block;
+	min-width: 0;
+	max-width: 100%;
+}
+
+/* A text of ui.system.typography paints itself base-1: the label takes the colour of its cell, the
+   caption is quieter. */
+.ui-data-grid-cell .ui-data-grid-switch-cell__text {
+	color: inherit;
+}
+
+.ui-data-grid-switch-cell .ui-data-grid-switch-cell__caption {
+	color: var(--ui-color-base-4);
+}

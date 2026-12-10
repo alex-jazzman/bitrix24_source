@@ -4,19 +4,32 @@
 	justify-content: space-between;
 }
 
+.ui-block-diagram:focus [data-active-descendant="activated-by-keyboard"] {
+	border-radius: var(--ui-border-radius-md);
+}
+
 .editor-chart-block-control-menu-item__action-code {
 	display: flex;
 	align-items: center;
 	padding: 0 10px;
 	height: 24px;
-	border: 1px solid var(--ui-color-gray-10);
+	border: 1px solid var(--ui-color-base-7);
 	border-radius: 6px;
-	background: var( --ui-color-base-white-fixed);
+	background: var(--ui-color-bg-content-primary);
 }
 
 .editor-chart-block-control-menu-item__action-code_text {
 	line-height: 17px;
 	font-size: 13px;
-	font-weight: 500;
-	color: var(--ui-color-gray-90);
+	font-weight: var(--ui-font-weight-medium);
+	color: var(--ui-color-base-2);
+}
+
+/*
+ * The hand mode of the editor: a press anywhere on the schema only moves the view. The canvas makes its
+ * layer inert, but what is drawn on it may take the pointer back with a pointer-events of its own - a
+ * connection, the title of a frame, the header of a lane - so everything on the layer gives it up.
+ */
+.ui-block-diagram-canvas-transform.--pointer-inert .ui-block-diagram-canvas-transform__transform * {
+	pointer-events: none !important;
 }

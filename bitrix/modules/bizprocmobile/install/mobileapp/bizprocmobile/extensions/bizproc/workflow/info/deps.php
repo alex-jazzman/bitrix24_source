@@ -4,7 +4,8 @@ return [
 	'extensions' => [
 		'loc',
 		'tokens',
-		'notify',
+		'error',
+		'require-lazy',
 
 		'layout/pure-component',
 

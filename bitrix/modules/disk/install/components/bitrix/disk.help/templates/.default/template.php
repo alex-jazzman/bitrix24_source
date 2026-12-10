@@ -28,7 +28,7 @@ switch(LANGUAGE_ID)
 }
 ?>
 <div class="bx-text-block bx-disk-text-block">
-	<h3 class="bx-text-title"><?= Loc::getMessage('DISK_HELP_0') ?></h3>
+	<h2 class="bx-text-title"><?= Loc::getMessage('DISK_HELP_0') ?></h2>
 
 	<p class="bx-text-paragraph"><?= Loc::getMessage('DISK_HELP_1') ?></p>
 </div>
@@ -41,45 +41,45 @@ switch(LANGUAGE_ID)
 	<a class="bx-text-link" onclick="BX.Disk.Help.onClickForScroll(event, BX('docs_events'))" href="#docs_events"><?= Loc::getMessage('DISK_HELP_6') ?></a> <br/>
 </div>
 <div class="bx-text-block bx-disk-text-block" id="files_management">
-	<h3 class="bx-text-title"><?= Loc::getMessage('DISK_HELP_7') ?></h3>
+	<h2 class="bx-text-title"><?= Loc::getMessage('DISK_HELP_7') ?></h2>
 
 	<p class="bx-text-paragraph"><?= Loc::getMessage('DISK_HELP_8') ?></p>
 </div>
-<img class="disk-info-page-img" src="/bitrix/components/bitrix/disk.help/templates/.default/images/disk-img-<?= $langId ?>.webp" alt="img"/>
+<img class="disk-info-page-img" src="/bitrix/components/bitrix/disk.help/templates/.default/images/disk-img-<?= $langId ?>.webp" alt="<?= htmlspecialcharsbx(Loc::getMessage('DISK_HELP_IMG_ALT_1_ARIA')) ?>"/>
 
 <div class="bx-text-block bx-disk-text-block" id="create_docs">
-	<h3 class="bx-text-title"><?= Loc::getMessage('DISK_HELP_9') ?></h3>
+	<h2 class="bx-text-title"><?= Loc::getMessage('DISK_HELP_9') ?></h2>
 
 	<p class="bx-text-paragraph"><?= Loc::getMessage('DISK_HELP_10') ?></p>
 </div>
-<img class="disk-info-page-img" src="/bitrix/components/bitrix/disk.help/templates/.default/images/create-file-img-<?= $langId ?>.webp" alt="img"/>
+<img class="disk-info-page-img" src="/bitrix/components/bitrix/disk.help/templates/.default/images/create-file-img-<?= $langId ?>.webp" alt="<?= htmlspecialcharsbx(Loc::getMessage('DISK_HELP_IMG_ALT_2_ARIA')) ?>"/>
 
 <div class="bx-text-block bx-disk-text-block" id="what_is_it">
-	<h3 class="bx-text-title"><?= Loc::getMessage('DISK_HELP_11') ?></h3>
+	<h2 class="bx-text-title"><?= Loc::getMessage('DISK_HELP_11') ?></h2>
 
 	<p class="bx-text-paragraph"><?= Loc::getMessage('DISK_HELP_12') ?></p>
 </div>
-<img class="disk-info-page-img" src="/bitrix/components/bitrix/disk.help/templates/.default/images/desktop-img-<?= $langId ?>.webp" alt="img"/>
+<img class="disk-info-page-img" src="/bitrix/components/bitrix/disk.help/templates/.default/images/desktop-img-<?= $langId ?>.webp" alt="<?= htmlspecialcharsbx(Loc::getMessage('DISK_HELP_IMG_ALT_3_ARIA')) ?>"/>
 
 
 <div class="bx-text-block bx-disk-text-block" id="common_docs">
-	<h3 class="bx-text-title"><?= Loc::getMessage('DISK_HELP_13') ?></h3>
+	<h2 class="bx-text-title"><?= Loc::getMessage('DISK_HELP_13') ?></h2>
 
 	<p class="bx-text-paragraph"><?= Loc::getMessage('DISK_HELP_14') ?></p>
 </div>
 <div class="bx-text-block bx-disk-text-block">
-	<h3 class="bx-text-title"><?= Loc::getMessage('DISK_HELP_15') ?></h3>
+	<h2 class="bx-text-title"><?= Loc::getMessage('DISK_HELP_15') ?></h2>
 
 	<p class="bx-text-paragraph"><?= Loc::getMessage('DISK_HELP_16') ?></p>
 </div>
-<img class="disk-info-page-img" src="/bitrix/components/bitrix/disk.help/templates/.default/images/file-add-popup-<?= $langId ?>.webp" alt="img"/>
+<img class="disk-info-page-img" src="/bitrix/components/bitrix/disk.help/templates/.default/images/file-add-popup-<?= $langId ?>.webp" alt="<?= htmlspecialcharsbx(Loc::getMessage('DISK_HELP_IMG_ALT_4_ARIA')) ?>"/>
 
 <div class="bx-text-block bx-disk-text-block" id="docs_events">
-	<h3 class="bx-text-title"><?= Loc::getMessage('DISK_HELP_17') ?></h3>
+	<h2 class="bx-text-title"><?= Loc::getMessage('DISK_HELP_17') ?></h2>
 
 	<p class="bx-text-paragraph"><?= Loc::getMessage('DISK_HELP_18') ?></p>
 </div>
-<img class="disk-info-page-img" src="/bitrix/components/bitrix/disk.help/templates/.default/images/file-page-<?= $langId ?>.webp" alt="img"/>
+<img class="disk-info-page-img" src="/bitrix/components/bitrix/disk.help/templates/.default/images/file-page-<?= $langId ?>.webp" alt="<?= htmlspecialcharsbx(Loc::getMessage('DISK_HELP_IMG_ALT_5_ARIA')) ?>"/>
 
 <div class="bx-text-block bx-disk-text-block">
 	<p class="bx-text-paragraph"><?= Loc::getMessage('DISK_HELP_19') ?></p>

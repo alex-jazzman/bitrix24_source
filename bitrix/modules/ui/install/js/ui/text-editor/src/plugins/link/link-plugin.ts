@@ -48,8 +48,7 @@ import {
 } from '../../bbcode';
 import { HIDE_DIALOG_COMMAND } from '../../commands';
 import { getSelectedNode } from '../../helpers/get-selected-node';
-import { sanitizeUrl } from '../../helpers/sanitize-url';
-import { URL_REGEX, validateUrl } from '../../helpers/validate-url';
+import { isUrl, sanitizeUrl, validateUrl } from 'ui.bbcode.parser';
 import { getKeystrokeCaption, hasCommandModifier, isApplePlatform } from '../../helpers/platform-shortcut';
 import { type TextEditor } from '../../text-editor';
 import { Button } from '../../toolbar/button';
@@ -461,7 +460,7 @@ export class LinkPlugin extends DialogPlugin<LinkEditor>
 				}
 
 				const clipboardText = event.clipboardData.getData('text');
-				if (!URL_REGEX.test(clipboardText))
+				if (!isUrl(clipboardText))
 				{
 					return false;
 				}

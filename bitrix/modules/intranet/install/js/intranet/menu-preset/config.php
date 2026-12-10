@@ -4,7 +4,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 	die();
 }
 
-use Bitrix\Intranet\Internal\MainTool\AccessPolicy;
+use Bitrix\Intranet\Internal\Access\MainTool\AccessPolicy;
 use Bitrix\Main\Loader;
 use Bitrix\Main\ModuleManager;
 

@@ -30,7 +30,7 @@
 }
 
 .biconnector-market__section-title {
-	margin-bottom: 15px;
+	margin: 0 0 15px;
 	font-family: var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-normal);
 }
@@ -72,7 +72,8 @@
 .biconnector-market__info-title {
 	display: flex;
 	align-items: center;
-	margin-bottom: 13px;
+	margin: 0 0 13px;
+	font-size: inherit;
 	font-weight: var(--ui-font-weight-bold);
 	line-height: var(--ui-font-line-height-md);
 }
@@ -97,7 +98,7 @@
 
 .biconnector-market__info-message-text {
 	font-weight: var(--ui-font-weight-bold);
-	color: var(--ui-color-accent-light-blue);
+	color: var(--ui-color-accent-main-link);
 }
 
 .biconnector-market__info-message-icon {
@@ -105,7 +106,13 @@
 	display: block;
 	width: 24px;
 	height: 24px;
-	margin-left: 13px;
+	margin: 0 0 0 13px;
+	padding: 0;
+	border: 0;
+	font: inherit;
+	color: inherit;
+	-webkit-appearance: none;
+	appearance: none;
 	background: url(./images/biconnector-market__info-link-icon.svg) no-repeat center;
 	background-size: contain;
 	opacity: var(--ui-opacity-40);
@@ -113,6 +120,18 @@
 	transition: .2s;
 }
 
-.biconnector-market__info-message-icon:hover {
+.biconnector-market__info-message-icon:hover,
+.biconnector-market__info-message-icon:focus-visible {
 	opacity: var(--ui-opacity-full);
+}
+
+.biconnector-market__info-message-icon:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+@media (forced-colors: active) {
+	.biconnector-market__info-message-icon:focus-visible {
+		outline-color: Highlight;
+	}
 }

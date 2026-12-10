@@ -1,0 +1,11 @@
+:root {
+	--catalog-store-a11y-focus-ring-width: var(--ui-focus-outline-width, 2px);
+	--catalog-store-a11y-focus-ring-offset: var(--ui-focus-outline-offset, 2px);
+	--catalog-store-a11y-focus-ring-offset-inset: var(--ui-focus-outline-offset-inset, -2px);
+	--catalog-store-a11y-focus-ring-color: var(--ui-color-focus-outline, #2066b0);
+}
+
+.catalog-store-a11y-focusable:focus-visible {
+	outline: var(--catalog-store-a11y-focus-ring-width) solid var(--catalog-store-a11y-focus-ring-color);
+	outline-offset: var(--catalog-store-a11y-focus-ring-offset);
+}

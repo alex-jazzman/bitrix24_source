@@ -1,4 +1,5 @@
 import { FileAssetNodeFactory } from './base';
+import { createFileViewCommands } from './file-view-commands';
 import { FileAttachmentNodeViewComponent } from '../../components/nodes/file-attachment';
 
 export const FileAttachment = FileAssetNodeFactory.createNode({
@@ -9,4 +10,6 @@ export const FileAttachment = FileAssetNodeFactory.createNode({
 	defaultNameMessage: 'NOTE_EDITOR_FILE_ATTACHMENT_UNTITLED',
 	defaultTypeMessage: 'NOTE_EDITOR_FILE_ATTACHMENT_TYPE_FILE',
 	nodeViewComponent: FileAttachmentNodeViewComponent,
+	viewModes: true,
+	createCommands: createFileViewCommands,
 });

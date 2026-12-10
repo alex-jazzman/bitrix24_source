@@ -1,0 +1,24 @@
+/* The panel stands where the reply card stands, so it is seated and shaped like that card. The
+   wallpaper of a thread lies on the root of the panel, and a hint with no ground of its own reads as
+   a stray line of text dropped on it rather than as the place the field used to be (ERR-002). */
+.bx-im-content-thread-disabled-panel__container {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	margin: var(--ui-space-inset-xs) var(--ui-space-inset-md) var(--ui-space-inset-xl);
+	padding: var(--ui-space-inset-md);
+	border-radius: var(--im-border-radius-lg);
+	background-color: var(--im-color-palette-white-base);
+	box-shadow: 0 1px 1px 0 rgb(0 0 0 / 5%);
+}
+
+/* The hint is the only content of the card and the only explanation of a field that is gone, so it is
+   read at the weight of a sentence, not of a caption: base-3 at 12px sits at ~3.5:1 on the white of the
+   card and reads as disabled text. */
+.bx-im-content-thread-disabled-panel__hint {
+	text-align: center;
+	color: var(--ui-color-base-2);
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-md);
+}

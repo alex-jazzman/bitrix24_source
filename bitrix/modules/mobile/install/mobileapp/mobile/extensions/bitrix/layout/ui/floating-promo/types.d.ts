@@ -56,6 +56,8 @@ type FloatingPromoCollapsibleProps = FloatingPromoBaseProps & {
 	 * to a view outside its parent, while Android clips it away.
 	 */
 	collapsedWidth: number;
+	/** Gap of the collapsed state from the edge of the screen; the gap of the card when left out. */
+	collapsedInsetEnd?: number;
 	/** The transition has really begun; `duration` is how long it takes, in milliseconds. */
 	onCollapseStarted?: (params: { duration: number }) => void;
 };
@@ -70,6 +72,7 @@ type FloatingPromoExpandedOnlyProps = FloatingPromoBaseProps & {
 	collapsed?: never;
 	collapsedHeight?: never;
 	collapsedWidth?: never;
+	collapsedInsetEnd?: never;
 	onCollapseStarted?: never;
 };
 
@@ -96,6 +99,9 @@ declare function getFloatingPromoReserve(params: FloatingPromoReserveParams): Fl
  */
 declare function getFloatingPromoFrame(params: FloatingPromoReserveParams): FloatingPromoReserve;
 
+/** How high the visible part of the layer reaches from the bottom of the screen. */
+declare function getFloatingPromoCover(params: FloatingPromoReserveParams): FloatingPromoReserve;
+
 export {
 	FloatingPromo,
 	FloatingPromoProps,
@@ -104,6 +110,7 @@ export {
 	FloatingPromoSlot,
 	FloatingPromoSlotParams,
 	FloatingPromoState,
+	getFloatingPromoCover,
 	getFloatingPromoFrame,
 	getFloatingPromoReserve,
 };

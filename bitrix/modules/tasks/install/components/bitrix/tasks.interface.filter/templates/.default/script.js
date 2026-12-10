@@ -665,7 +665,28 @@ this.BX = this.BX || {};
 			this.#params = params;
 			this.#initAddButton();
 			this.#initRoles();
+			this.#mountFilterFieldModes();
 			this.#showPresetTourGuide();
+		}
+
+		/**
+		 * The single mount point of the mode control: this filter row serves every view sharing the filter, and the
+		 * mode translates into filter keys regardless of the view. Runs on BX.ready, where main.ui.filter has already
+		 * registered the live instance the value collector is wrapped on.
+		 */
+		#mountFilterFieldModes() {
+			const mountData = this.#params.filterFieldMode;
+			if (!mountData || !BX.Tasks.FilterFieldMode) {
+				return;
+			}
+
+			// The manager is owned by the registry of the extension, one per filter id.
+			BX.Tasks.FilterFieldMode.mount({
+				filterId: this.#params.filterId,
+				fields: mountData.fields,
+				values: mountData.values,
+				presets: mountData.presets
+			});
 		}
 		#initAddButton() {
 			if (!this.#params.isV2Form || !this.#params.createNode) {

@@ -1,0 +1,73 @@
+/* The surface of the menu after the mockup of the filter: the fill of a cell is inset by 10 px from the
+   edge of the menu and the text by 18 px, so the menu insets by the fill and the cell adds the rest.
+
+   No position of its own: where the menu stands is decided by the header that opens it
+   (css/call-list-header.css). */
+.call-sync-calls-filter-menu {
+	/* The corner of the mockup; the scale of the design system steps from 16 to 20. */
+	--call-sync-calls-filter-menu-corner: 18px;
+
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	/* A floor and not a ceiling: a longer phrase of another language widens the menu. */
+	min-width: 234px;
+	padding: var(--ui-space-inset-xs2);
+	border: 1px solid var(--ui-color-divider-accent);
+	border-radius: var(--call-sync-calls-filter-menu-corner);
+	background-color: var(--ui-color-bg-content-primary-layer);
+	/* box-shadow-popup-secondary of the mockup. The design system stores its blur as blur(14px), a filter
+	   function box-shadow does not take, so the blur is the only part written as a length. */
+	box-shadow:
+		var(--ui-box-shadow-popup-secondary-x)
+		var(--ui-box-shadow-popup-secondary-y)
+		14px
+		var(--ui-box-shadow-popup-secondary-spread)
+		var(--ui-box-shadow-popup-secondary-color);
+}
+
+/* The group takes over the column the items would get from the menu. display: contents is not used:
+   an element with a role and that display has a history of falling out of the accessibility tree. */
+.call-sync-calls-filter-menu__group {
+	display: flex;
+	flex-direction: column;
+}
+
+/* The height of the cell of the mockup is a floor, so a phrase that wraps gets its second line. */
+.call-sync-calls-filter-menu__item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-2xs2);
+	box-sizing: border-box;
+	min-height: 35px;
+	margin: 0;
+	padding: var(--ui-space-inset-xs);
+	border: none;
+	border-radius: var(--ui-border-radius-sm);
+	color: var(--ui-color-base-1);
+	font: inherit;
+	text-align: left;
+	background: none;
+	transition: background-color 0.1s;
+	cursor: pointer;
+}
+
+.call-sync-calls-filter-menu__label {
+	font-size: var(--ui-font-size-md);
+	line-height: var(--ui-font-line-height-sm);
+}
+
+.call-sync-calls-filter-menu__check {
+	flex: 0 0 auto;
+}
+
+.call-sync-calls-filter-menu__item:hover {
+	background-color: var(--ui-color-bg-state-hover-default);
+}
+
+/* The ring stays inside the menu: the padding of the menu is wider than the offset. */
+.call-sync-calls-filter-menu__item:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+}

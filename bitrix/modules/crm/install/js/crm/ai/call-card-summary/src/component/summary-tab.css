@@ -1,0 +1,63 @@
+.crm-ai-call-card-summary
+{
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	overflow-y: auto;
+	padding: var(--ui-space-inset-xl);
+	background: var(--ui-color-bg-content-primary);
+}
+
+/* the ring is drawn inside: an outline of a scrolling area is cut off by the body of the tab */
+.crm-ai-call-card-summary:focus-visible
+{
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-primary);
+	outline-offset: calc(-1 * var(--ui-focus-outline-width));
+}
+
+.crm-ai-call-card-summary__offer,
+.crm-ai-call-card-summary__waiting,
+.crm-ai-call-card-summary__message
+{
+	display: flex;
+	flex-direction: column;
+	flex-grow: 1;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-stack-lg);
+	text-align: center;
+}
+
+.crm-ai-call-card-summary__loader
+{
+	position: relative;
+	width: var(--ui-size-5xl);
+	height: var(--ui-size-5xl);
+}
+
+.crm-ai-call-card-summary__result
+{
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xl);
+}
+
+.crm-ai-call-card-summary__block
+{
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.crm-ai-call-card-summary__text
+{
+	white-space: pre-line;
+}
+
+.crm-ai-call-card-summary__note
+{
+	padding-top: var(--ui-space-stack-sm);
+	border-top: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
+	color: var(--ui-color-base-5);
+}

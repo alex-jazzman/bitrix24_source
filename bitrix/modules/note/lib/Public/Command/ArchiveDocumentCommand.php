@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Bitrix\Note\Public\Command;
 
+use Bitrix\Main\Application;
 use Bitrix\Main\Command\AbstractCommand;
 use Bitrix\Main\Result;
 use Bitrix\Note\Public\Event\OnDocumentLifecycleEvent;
@@ -16,6 +17,7 @@ use Bitrix\Note\Internal\Service\Link\BacklinkLifecycleNotifier;
 use Bitrix\Note\Internal\Repository\DocumentRepository;
 use Bitrix\Note\Internal\Service\Analytics\AnalyticsDictionary;
 use Bitrix\Note\Internal\Service\Analytics\AnalyticsService;
+use Bitrix\Note\Internal\Service\Access\AccessRequestLifecycleCoordinator;
 use Bitrix\Note\Internal\Service\Collaboration\PushNotificationService;
 use Bitrix\Note\Internal\Service\Document\ReparentService;
 use Bitrix\Note\Internal\Service\History\EventLogService;
@@ -37,6 +39,7 @@ class ArchiveDocumentCommand extends AbstractCommand
 	private readonly RecycleBinFilter $recycleBinFilter;
 	private readonly bool $withNested;
 	private readonly string $analyticsType;
+	private readonly AccessRequestLifecycleCoordinator $accessRequestLifecycle;
 	// Failure is signalled via data['success']=false, so track the real archive outcome here.
 	private bool $succeeded = false;
 
@@ -58,6 +61,7 @@ class ArchiveDocumentCommand extends AbstractCommand
 		string $analyticsType = AnalyticsDictionary::TYPE_BK,
 		?BacklinkLifecycleNotifier $backlinkNotifier = null,
 		?RecycleBinFilter $recycleBinFilter = null,
+		?AccessRequestLifecycleCoordinator $accessRequestLifecycle = null,
 	)
 	{
 		$this->analyticsType = $analyticsType;
@@ -73,6 +77,7 @@ class ArchiveDocumentCommand extends AbstractCommand
 		$this->reparentService = $reparentService ?? new ReparentService();
 		$this->backlinkNotifier = $backlinkNotifier ?? new BacklinkLifecycleNotifier();
 		$this->recycleBinFilter = $recycleBinFilter ?? new RecycleBinFilter();
+		$this->accessRequestLifecycle = $accessRequestLifecycle ?? new AccessRequestLifecycleCoordinator();
 	}
 
 	protected function execute(): Result
@@ -84,9 +89,9 @@ class ArchiveDocumentCommand extends AbstractCommand
 			throw new DocumentInRecycleBinException();
 		}
 
-		// The main document carries the collection description; it must never be archived
-		// independently - only the owning collection's cascade may remove it.
-		if ($this->repository->isMainDocument($this->id))
+		// The main document carries the collection description and a template lives outside the tree;
+		// neither is ever archived - only the owning collection's cascade may remove them.
+		if ($this->repository->isServiceDocument($this->id))
 		{
 			throw new MainDocumentOperationException();
 		}
@@ -110,17 +115,23 @@ class ArchiveDocumentCommand extends AbstractCommand
 
 		$subtreeIds = $this->withNested
 			? $this->repository->getSubtreeIds($this->id, (int)$document->getCollectionId())
-			: [$this->id]
-		;
+			: [$this->id];
 		if (empty($subtreeIds))
 		{
 			$subtreeIds = [$this->id];
 		}
 
-		// archiveByIds() is a single atomic UPDATE over the whole subtree; no wrapping
-		// transaction is needed — one would only introduce a nested-rollback hazard when
-		// this command runs inside an already-open transaction (e.g. tests).
-		$this->repository->archiveByIds($subtreeIds, $this->userId);
+		if (Configuration::isAccessRequestEnabled())
+		{
+			$this->archiveClosingAccessRequests($subtreeIds);
+		}
+		else
+		{
+			// archiveByIds() is a single atomic UPDATE over the whole subtree; with the access request
+			// scenario off there is nothing to close with it, so no wrapping transaction is needed - one
+			// would only introduce a nested-rollback hazard inside an already-open transaction.
+			$this->repository->archiveByIds($subtreeIds, $this->userId);
+		}
 
 		// Event on the operation's root only ($this->id), not per subtree descendant.
 		// Best-effort: a failure to log the event must not undo an already-archived subtree.
@@ -160,6 +171,38 @@ class ArchiveDocumentCommand extends AbstractCommand
 	protected function afterRun(): void
 	{
 		AnalyticsService::documentArchived($this->succeeded, $this->analyticsType);
+	}
+
+	/**
+	 * Archives the subtree and closes its access requests in one transaction, then notifies the
+	 * requesters once the commit stands.
+	 *
+	 * @param int[] $subtreeIds
+	 */
+	private function archiveClosingAccessRequests(array $subtreeIds): void
+	{
+		$connection = Application::getConnection();
+		$connection->startTransaction();
+		try
+		{
+			$this->repository->archiveByIds($subtreeIds, $this->userId);
+			$closeResult = $this->accessRequestLifecycle->closeByUnavailableDocuments($subtreeIds);
+			if (!$closeResult->isSuccess())
+			{
+				throw new \RuntimeException('Unable to close access requests for archived documents.');
+			}
+
+			$closedRequests = $closeResult->getData()['closedRequests'] ?? [];
+			$connection->commitTransaction();
+		}
+		catch (\Throwable $e)
+		{
+			$connection->rollbackTransaction();
+
+			throw $e;
+		}
+
+		$this->accessRequestLifecycle->finishUnavailableDocuments($closedRequests);
 	}
 
 	private function emitDocumentArchive(int $collectionId, array $archivedIds): void

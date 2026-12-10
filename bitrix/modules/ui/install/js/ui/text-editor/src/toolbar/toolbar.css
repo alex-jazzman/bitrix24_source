@@ -90,6 +90,11 @@
 	pointer-events: none;
 }
 
+.ui-text-editor-toolbar-button-chevron {
+	--ui-icon-set__icon-size: 16px;
+	margin-left: var(--ui-space-inline-3xs-neg);
+}
+
 .ui-text-editor-toolbar-separator {
 	display: inline-flex;
 	min-width: 1px;

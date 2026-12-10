@@ -1,13 +1,13 @@
 import { defineComponent, PropType } from 'ui.vue3';
 import { Text, Type } from 'main.core';
 
-import { Search } from '../elements/search';
+import { Search as BlockSearch } from '../elements/search';
 
 export const BlockShell = defineComponent({
 	name: 'BlockShell',
 
 	components: {
-		Search,
+		BlockSearch,
 	},
 
 	props: {
@@ -32,13 +32,6 @@ export const BlockShell = defineComponent({
 		},
 	},
 
-	computed: {
-		hasSearchArea(): boolean
-		{
-			return this.searchArea instanceof HTMLElement;
-		},
-	},
-
 	data(): { isMinimized: boolean, contentId: string, titleId: string }
 	{
 		const id = Text.getRandom();
@@ -48,6 +41,13 @@ export const BlockShell = defineComponent({
 			contentId: `crm-ai-report-drawer-block-content-${id}`,
 			titleId: `crm-ai-report-drawer-block-title-${id}`,
 		};
+	},
+
+	computed: {
+		hasSearchArea(): boolean
+		{
+			return this.searchArea instanceof HTMLElement;
+		},
 	},
 
 	methods: {
@@ -74,7 +74,10 @@ export const BlockShell = defineComponent({
 	},
 
 	template: `
-		<div class="crm-ai-report-drawer__content-block --ui-context-content-light" :data-testid="testIdPrefix">
+		<div
+			:class="['crm-ai-report-drawer__content-block', '--ui-context-content-light', { '--minimized': isMinimized }]"
+			:data-testid="testIdPrefix"
+		>
 			<div
 				:class="[
 					'crm-ai-report-drawer__content-block-header',
@@ -103,7 +106,7 @@ export const BlockShell = defineComponent({
 					<div v-if="$slots.headerControls" class="crm-ai-report-drawer__content-block-header-control">
 						<slot name="headerControls" />
 					</div>
-					<Search
+					<BlockSearch
 						v-show="!isMinimized && hasSearchArea"
 						:searchArea="searchArea"
 						:testIdPrefix="testIdPrefix"

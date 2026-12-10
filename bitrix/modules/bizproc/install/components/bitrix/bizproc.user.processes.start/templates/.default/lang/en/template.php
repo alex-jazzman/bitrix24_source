@@ -13,6 +13,7 @@ $MESS["BIZPROC_USER_PROCESSES_START_ROW_ACTIONS_LABEL"] = "Actions";
 $MESS["BIZPROC_USER_PROCESSES_START_TEMPLATE_MODULE_ERROR"] = "Adding or editing workflow templates is not supported by this module. Please contact your supervisor or Bitrix24 administrator.";
 $MESS["BIZPROC_USER_PROCESSES_START_TEMPLATE_RIGHTS_ERROR"] = "Insufficient permission to add or edit workflow templates. Please contact your supervisor or Bitrix24 administrator.";
 $MESS["BIZPROC_USER_PROCESSES_START_TEMPLATE_ROW_ACTION_DOCUMENT"] = "Element";
+$MESS['BIZPROC_USER_PROCESSES_START_TEMPLATE_STARTED'] = 'Workflow started';
 $MESS["BIZPROC_USER_PROCESSES_START_UNPINNED"] = "Unpinned";
 $MESS["BIZPROC_USER_PROCESSES_TEMPLATE_COUNTERS_COMMENT"] = "Comments";
 $MESS["BIZPROC_USER_PROCESSES_TEMPLATE_COUNTERS_LABEL"] = "Assignments:";

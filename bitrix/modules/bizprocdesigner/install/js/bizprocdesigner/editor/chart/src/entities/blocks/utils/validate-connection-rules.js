@@ -1,4 +1,4 @@
-import { type DiagramNewConnection } from 'ui.block-diagram';
+import { type DiagramNewConnection } from 'bizprocdesigner.block-diagram';
 
 import { PORT_TYPES } from '../../../shared/constants';
 

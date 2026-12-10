@@ -49,7 +49,7 @@
 }
 
 /*Root items: hover*/
-#horizontal-multilevel-menu li:hover a.root-item, #horizontal-multilevel-menu li.jshover a.root-item
+#horizontal-multilevel-menu li:hover a.root-item
 {
 	background:#e26336;
 	color:#fff;
@@ -68,7 +68,7 @@
 }
 
 /*Child-items: hover*/
-#horizontal-multilevel-menu li:hover, #horizontal-multilevel-menu li.jshover
+#horizontal-multilevel-menu li:hover
 {
 	background:#D6D6D6;
 	color:#fff;
@@ -113,15 +113,10 @@
 /*Items text color & size */
 #horizontal-multilevel-menu li a,
 #horizontal-multilevel-menu li:hover li a,
-#horizontal-multilevel-menu li.jshover li a,
 #horizontal-multilevel-menu li:hover li:hover li a,
-#horizontal-multilevel-menu li.jshover li.jshover li a,
 #horizontal-multilevel-menu li:hover li:hover li:hover li a,
-#horizontal-multilevel-menu li.jshover li.jshover li.jshover li a,
 #horizontal-multilevel-menu li:hover li:hover li:hover li:hover li a,
-#horizontal-multilevel-menu li.jshover li.jshover li.jshover li.jshover li a,
-#horizontal-multilevel-menu li:hover li:hover li:hover li:hover li:hover li a,
-#horizontal-multilevel-menu li.jshover li.jshover li.jshover li.jshover li.jshover li a
+#horizontal-multilevel-menu li:hover li:hover li:hover li:hover li:hover li a
 {
 	color:#4F4F4F;
 	font-weight:bold;
@@ -129,15 +124,10 @@
 
 /*Items text color & size: hover*/
 #horizontal-multilevel-menu li:hover li:hover a,
-#horizontal-multilevel-menu li.jshover li.jshover a,
 #horizontal-multilevel-menu li:hover li:hover li:hover a,
-#horizontal-multilevel-menu li.jshover li.jshover li.jshover a,
 #horizontal-multilevel-menu li:hover li:hover li:hover li:hover a,
-#horizontal-multilevel-menu li.jshover li.jshover li.jshover li.jshover a
 #horizontal-multilevel-menu li:hover li:hover li:hover li:hover li:hover a,
-#horizontal-multilevel-menu li.jshover li.jshover li.jshover li.jshover li.jshover a
-#horizontal-multilevel-menu li:hover li:hover li:hover li:hover li:hover li:hover a,
-#horizontal-multilevel-menu li.jshover li.jshover li.jshover li.jshover li.jshover li.jshover a
+#horizontal-multilevel-menu li:hover li:hover li:hover li:hover li:hover li:hover a
 {
 	color:#4F4F4F;
 }
@@ -149,28 +139,19 @@
 }
 
 #horizontal-multilevel-menu li:hover ul ul,
-#horizontal-multilevel-menu li.jshover ul ul,
 #horizontal-multilevel-menu li:hover ul ul ul,
-#horizontal-multilevel-menu li.jshover ul ul ul,
 #horizontal-multilevel-menu li:hover ul ul ul ul,
-#horizontal-multilevel-menu li.jshover ul ul ul ul,
-#horizontal-multilevel-menu li:hover ul ul ul ul ul,
-#horizontal-multilevel-menu li.jshover ul ul ul ul ul
+#horizontal-multilevel-menu li:hover ul ul ul ul ul
 {
 	/*top:-999em;*/
 	display:none;
 }
 
 #horizontal-multilevel-menu li:hover ul,
-#horizontal-multilevel-menu li.jshover ul,
 #horizontal-multilevel-menu li li:hover ul,
-#horizontal-multilevel-menu li li.jshover ul,
 #horizontal-multilevel-menu li li li:hover ul,
-#horizontal-multilevel-menu li li li.jshover ul,
 #horizontal-multilevel-menu li li li li:hover ul,
-#horizontal-multilevel-menu li li li li.jshover ul,
-#horizontal-multilevel-menu li li li li li:hover ul,
-#horizontal-multilevel-menu li li li li li.jshover ul
+#horizontal-multilevel-menu li li li li li:hover ul
 {
 	/*z-index:1000;
 	top:auto;*/

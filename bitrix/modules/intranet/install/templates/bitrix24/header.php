@@ -3,6 +3,7 @@
 /** @global CUser $USER */
 
 use Bitrix\Intranet\Integration\Templates\Air\AirTemplate;
+use Bitrix\Intranet\Integration\Templates\Air\HighContrast;
 use Bitrix\Intranet\Internal\Integration\AiAssistant\MartaService;
 use Bitrix\Main\Composite\StaticArea;
 use Bitrix\Main\Loader;
@@ -17,11 +18,22 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 }
 
 $asset = Asset::getInstance();
+
 // Performance optimization for sliders
 if (isset($_GET['IFRAME']) && $_GET['IFRAME'] === 'Y' && !isset($_GET['SONET']))
 {
 	$asset->addCss(SITE_TEMPLATE_PATH . '/src/css/typography.css', true);
 	$asset->addCss(SITE_TEMPLATE_PATH . '/src/css/standalone/iframe-scrollbar.css', true);
+
+	if (Loader::includeModule('intranet'))
+	{
+		AirTemplate::registerHighContrastApi($asset, SITE_TEMPLATE_PATH);
+		if (HighContrast::isEnabled())
+		{
+			AirTemplate::registerHighContrastAssets($asset, SITE_TEMPLATE_PATH);
+			AirTemplate::applyHighContrastContext($asset, SITE_TEMPLATE_PATH);
+		}
+	}
 
 	return;
 }
@@ -40,6 +52,7 @@ if (isset($_GET['RELOAD']) && $_GET['RELOAD'] == 'Y')
 }
 
 Loader::includeModule('intranet');
+AirTemplate::registerHighContrastApi($asset, SITE_TEMPLATE_PATH);
 
 \Bitrix\Main\UI\Extension::load([
 	'intranet.sidepanel.air',
@@ -51,6 +64,14 @@ Loader::includeModule('intranet');
 	'ui.icon-set.solid',
 	'ui.icon-set.outline',
 ]);
+
+// per-user assets are safe here: the composite cache is per-user too
+$isHighContrast = HighContrast::isEnabled();
+if ($isHighContrast)
+{
+	AirTemplate::registerHighContrastAssets($asset, SITE_TEMPLATE_PATH);
+	AirTemplate::applyHighContrastContext($asset, SITE_TEMPLATE_PATH);
+}
 
 $isBitrix24Cloud = ModuleManager::isModuleInstalled('bitrix24');
 $showAiAssistantHeaderButton = MartaService::shouldShowBitrixGpt();
@@ -83,7 +104,7 @@ if (defined('AIR_TEMPLATE_HIDE_CHAR_BAR') && !defined('BX_IM_FULLSCREEN'))
 Loc::loadMessages(__DIR__ . '/site_template.php');
 
 ?><!DOCTYPE html>
-<html lang="<?=AirTemplate::getLang()?>">
+<html lang="<?=AirTemplate::getLang()?>"<?=$isHighContrast ? ' class="' . HighContrast::getHtmlClass() . '"' : ''?>>
 <head>
 <? if ($isBitrix24Cloud): ?>
 <meta name="apple-itunes-app" content="app-id=561683423">
@@ -100,11 +121,12 @@ $asset->addJs(SITE_TEMPLATE_PATH . '/dist/bitrix24.bundle.js', true);
 AirTemplate::showHeadAssets();
 
 $layoutMode = \Bitrix\Intranet\UI\LeftMenu\Menu::isCollapsed() ? ' menu-collapsed-mode' : '';
+$bodyClasses = AirTemplate::getBodyClasses($isHighContrast);
 
 ?>
 <title><? if (!$isCompositeMode) $APPLICATION->showTitle() ?></title>
 </head>
-<body class="<?= AirTemplate::getBodyClasses() ?>" <?= AirTemplate::getBodyAttributes() ?>><?
+<body class="<?= $bodyClasses ?>" <?= AirTemplate::getBodyAttributes($isHighContrast) ?>><?
 	AirTemplate::restoreRightPanelBodyState();
 	AirTemplate::showBodyAssets();
 	$frame = new StaticArea('title');

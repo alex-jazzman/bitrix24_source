@@ -1,5 +1,7 @@
 .disk-sharing-access-popup__wrapper {
-	width: 502px;
+	/* the desktop width is a cap here, not the width itself */
+	width: 100%;
+	max-width: 502px;
 	margin: 0 auto;
 	display: flex;
 	flex-direction: column;
@@ -12,15 +14,19 @@
 	gap: 0;
 }
 
+/* the focus ring is drawn outside the box, and the next tab, with no gap between them, covers it */
+.disk-sharing-access-popup__buttons > .ui-btn:focus {
+	z-index: 1;
+}
+
 .disk-sharing-access-popup__state {
 	margin-top: 12px;
 }
 
-.disk-sharing-access-popup__auto-height {
-	overflow: hidden;
-}
-
+/* clipped only while the height moves: at rest the box fits its content, and a clip would cut the
+   focus ring of a control at its edge */
 .disk-sharing-access-popup__auto-height.--animating {
+	overflow: hidden;
 	transition: height 300ms ease;
 	will-change: height;
 }
@@ -30,6 +36,17 @@
 	left: 50% !important;
 	top: 50% !important;
 	transform: translate(-50%, -50%);
+	/* sized here, not by the dialog: a width given to the dialog lands in the inline min-width and
+	   max-width of this node, which no media query narrows */
+	width: min(550px, calc(100vw - 2 * var(--ui-space-inset-md, 16px)));
+	/* a window centred by a transform is bounded by nothing: on a short viewport, a phone held sideways
+	   above all, it hangs over both edges and neither the document nor the window scrolls it back */
+	max-height: calc(100vh - 2 * var(--ui-space-inset-md, 16px));
+	/* vh is the large viewport, the one without the address bar of a mobile browser: with the bar shown
+	   the box stands taller than what is seen, and its topmost row - the close button - is left under
+	   the browser chrome at the top of the scroll range. The line above is what an old engine takes. */
+	max-height: calc(100dvh - 2 * var(--ui-space-inset-md, 16px));
+	overflow-y: auto;
 }
 
 /* Стили для публичной ссылки */
@@ -102,7 +119,8 @@
 	display: flex;
 	justify-content: center;
 	align-items: center;
-	width: 502px;
+	width: 100%;
+	max-width: 502px;
 	height: 225px;
 }
 
@@ -149,9 +167,17 @@
 }
 
 .access-public-block__open-settings:focus-visible,
-.access-private-block__open-settings:focus-visible {
-	outline: 2px solid #0066cc;
-	outline-offset: 2px;
+.access-private-block__open-settings:focus-visible,
+.access-public-block__open-aside-popup:focus-visible,
+.access-private-block__open-aside-popup:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+/* ui.forms drops the outline of a focused .ui-ctl-element, so the keyboard focus of a checkbox is drawn here. */
+.disk-sharing-access-popup__content .ui-ctl-checkbox input[type="checkbox"]:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
 }
 
 .access-public-block__open-settings,
@@ -343,6 +369,110 @@
 	letter-spacing: -0.1px;
 }
 
+.access-private-block__read-only-hint {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	margin: 0;
+	color: var(--ui-color-base-4);
+}
+
+.access-private-block__contact-action,
+.disk-sharing-access-contact__retry {
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--ui-color-accent-main-link);
+	font: inherit;
+	cursor: pointer;
+}
+
+.access-private-block__contact-action {
+	position: relative;
+	z-index: 1;
+}
+
+.access-private-block__contact-action:hover,
+.disk-sharing-access-contact__retry:hover {
+	text-decoration: underline;
+}
+
+.access-private-block__contact-action:focus-visible,
+.disk-sharing-access-contact__retry:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+.disk-sharing-access-contact {
+	min-height: 40px;
+	color: var(--ui-color-base-1);
+	font-size: 13px;
+	line-height: 18px;
+}
+
+.disk-sharing-access-contact__retry {
+	font-size: 13px;
+	line-height: 18px;
+}
+
+.disk-sharing-access-contact__status {
+	display: flex;
+	align-items: baseline;
+	min-height: 40px;
+}
+
+.disk-sharing-access-contact__retry {
+	margin-left: 4px;
+}
+
+.disk-sharing-access-contact__dots {
+	display: inline-flex;
+	width: 12px;
+}
+
+.disk-sharing-access-contact__dots > span {
+	opacity: 0;
+}
+
+.disk-sharing-access-contact__dots > span:first-child {
+	opacity: 1;
+}
+
+.disk-sharing-access-contact__dots > span:nth-child(2) {
+	animation: disk-sharing-access-contact-dot-two 1.2s steps(1) infinite;
+}
+
+.disk-sharing-access-contact__dots > span:nth-child(3) {
+	animation: disk-sharing-access-contact-dot-three 1.2s steps(1) infinite;
+}
+
+@keyframes disk-sharing-access-contact-dot-two {
+	0%, 32% {
+		opacity: 0;
+	}
+
+	33%, 100% {
+		opacity: 1;
+	}
+}
+
+@keyframes disk-sharing-access-contact-dot-three {
+	0%, 65% {
+		opacity: 0;
+	}
+
+	66%, 100% {
+		opacity: 1;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.disk-sharing-access-contact__dots > span {
+		opacity: 1;
+		animation: none;
+	}
+}
+
 .access-private-full-settings__wrapper {
 	margin-top: 20px;
 	background: var(--ui-color-bg-content-primary);
@@ -479,6 +609,14 @@
 	background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' fill='none'%3E%3Cpath fill='%23525c69' fill-rule='evenodd' d='M14 28c7.732 0 14-6.268 14-14S21.732 0 14 0 0 6.268 0 14s6.268 14 14 14' clip-rule='evenodd' opacity='.4'/%3E%3Cpath fill='%23fff' d='m21.174 20.29-.46-2.345c0-.653-.87-1.4-2.585-1.835a5.9 5.9 0 0 1-1.637-.731c-.11-.062-.094-.633-.094-.633l-.552-.083c0-.046-.047-.73-.047-.73.66-.219.593-1.504.593-1.504.42.228.692-.789.692-.789.497-1.413-.247-1.328-.247-1.328.13-.863.13-1.74 0-2.602-.33-2.863-5.306-2.086-4.716-1.15-1.455-.264-1.123 2.984-1.123 2.984l.316.841c-.438.279-.352.598-.256.955.04.149.082.304.088.466.03.81.536.642.536.642.031 1.338.703 1.512.703 1.512.127.84.048.697.048.697l-.598.072q.012.286-.047.57c-.348.151-.56.272-.771.392-.216.122-.43.244-.783.396-1.35.58-2.817 1.336-3.078 2.353-.122.474-.24 1.208-.33 1.857 1.98.827 4.275 1.322 6.73 1.375h.874c2.46-.053 4.762-.55 6.744-1.381z'/%3E%3C/svg%3E");
 }
 
+.access-private-user__member {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
 .access-private-user__info-wrapper {
 	flex: 1 1 auto;
 	min-width: 0;
@@ -490,4 +628,40 @@
 .access-private-user__change-access {
 	flex: none;
 	margin-left: auto;
+}
+
+/* Styles of a narrow screen */
+
+/* the breakpoint is the width the desktop window stops fitting into: its 550px and the viewport margins */
+@media (max-width: 582px) {
+	/* both the tab and its content have to be allowed to shrink: a button centres its content, so
+	   content wider than the button hangs over both of its sides */
+	.disk-sharing-access-popup__buttons > *,
+	.disk-sharing-access-popup__buttons > * > * {
+		min-width: 0;
+	}
+
+	.access-public-block__main::before,
+	.access-private-block__wrapper::before {
+		display: none;
+	}
+
+	.access-public-block__description,
+	.access-private-block__description-wrapper {
+		padding-right: 0;
+	}
+
+	.access-public-block__inputs,
+	.access-public-block__select,
+	.access-private-block__select,
+	.access-public-block__input-date-picker,
+	.access-public-block__password-unput-wrapper {
+		width: 100%;
+	}
+
+	/* the button of the copying is the only child of the wrapper and takes the width the row has */
+	.access-public-block__copy-link-wrapper > *,
+	.access-private-block__copy-link-wrapper > * {
+		width: 100%;
+	}
 }

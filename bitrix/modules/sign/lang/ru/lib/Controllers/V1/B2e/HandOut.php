@@ -1,0 +1,21 @@
+<?php
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_AUTHOR_NAME_MISSING'] = 'Заполните имя и фамилию в профиле — без них документы не выдать';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_CURSOR_INVALID'] = 'Не удалось показать следующую часть списка, обновите страницу';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_PAGE_INVALID'] = 'Не удалось загрузить страницу списка. Обновите страницу';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_DELIVERY_EMPTY'] = 'Выберите способ доставки';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_DELIVERY_UNAVAILABLE'] = 'Выдача архивом пока недоступна. Выберите отправку в чат';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_NOT_FOUND'] = 'Выдача не найдена';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_RECIPIENTS_EMPTY'] = 'Выберите получателей';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_RECIPIENTS_INVALID'] = 'Не удалось прочитать список получателей, выберите их заново';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_RECIPIENTS_LIMIT_EXCEEDED'] = 'Слишком много получателей для одной выдачи: #COUNT#. Разделите выдачу на несколько частей — не больше #LIMIT# получателей в каждой';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_RECIPIENTS_NOT_FOUND'] = 'В выбранных группах нет сотрудников';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_RECIPIENT_SOURCES_LIMIT_EXCEEDED'] = 'В одной выдаче можно выбрать не больше #LIMIT# групп и сотрудников. Уберите лишние';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_TEMPLATES_EMPTY'] = 'Выберите документы';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_TEMPLATES_LIMIT_EXCEEDED'] = 'В одной выдаче можно выбрать не больше #LIMIT# документов. Уберите лишние';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_TEMPLATE_ACCESS_DENIED'] = 'Недостаточно прав на выбранные документы';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_ERROR_TEMPLATE_INACTIVE'] = 'Один из выбранных документов не готов к выдаче. Уберите его из списка';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_WARNING_AUTHOR_NAME_MISSING'] = 'Заполните имя и фамилию в профиле — без них документы не выдать';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_WARNING_LARGE_VOLUME'] = 'Документов в выдаче: #COUNT#. Подготовка займёт время, о готовности придёт уведомление';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_WARNING_RECIPIENTS_EMPTY'] = 'В выбранных группах нет сотрудников';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_WARNING_TEMPLATES_EMPTY'] = 'Документы не выбраны';
+$MESS['SIGN_CONTROLLERS_V1_B2E_HAND_OUT_WARNING_TEMPLATE_INACTIVE'] = 'Часть выбранных документов не готова к выдаче: #COUNT#';

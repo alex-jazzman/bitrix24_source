@@ -1,8 +1,10 @@
 import { Loc, Type } from 'main.core';
 import { AirButtonStyle, Button, ButtonSize, CancelButton, type ButtonOptions } from 'ui.buttons';
+import { FocusNavigator } from 'ui.a11y';
 import { InfoHelper } from 'ui.info-helper';
 import { Dialog, type DialogOptions } from 'ui.system.dialog';
 import { Text as Typography } from 'ui.system.typography';
+import { DialogA11y } from 'biconnector.dialog-a11y';
 
 import {
 	ConnectionOutcome,
@@ -41,15 +43,27 @@ const getMessage = (key: string): string => Loc.getMessage(key) ?? '';
 const CONFIRM_TEST_ID = 'biconnector-agent-connection-reissue-confirm-btn';
 const CONFIRM_CANCEL_TEST_ID = 'biconnector-agent-connection-reissue-cancel-btn';
 
+const CONFIRM_WIDTH = 500;
+
+// The bubble of the connection popup the confirmation was opened from.
+const POPUP_SELECTOR = '[data-testid="biconnector-agent-connection-popup"]';
+
+// The place the focus goes back to when the confirmation closes and its opener is gone: the confirmed reissue
+// redraws the popup together with the button that opened the confirmation.
+const getPopupFocusTarget = (popup: HTMLElement | null): HTMLElement | null => {
+	if (popup === null || !popup.isConnected)
+	{
+		return null;
+	}
+
+	return FocusNavigator.getFirst(popup) ?? popup;
+};
+
 const readOutcome = (value: unknown): ConnectionOutcome | undefined => {
 	return value === ConnectionOutcome.Issued || value === ConnectionOutcome.Exists ? value : undefined;
 };
 
 const readText = (value: unknown): string | null => (Type.isStringFilled(value) ? value : null);
-
-const readTextList = (value: unknown): string[] => {
-	return Type.isArray(value) ? value.filter((item: unknown): item is string => Type.isStringFilled(item)) : [];
-};
 
 const openTariffWindow: TariffWindowOpener = (limitCode: string): void => {
 	InfoHelper.show(limitCode);
@@ -231,6 +245,13 @@ export class Connection
 		return this.#refusal;
 	}
 
+	// The command on the screen came from a reissue: the previous command has stopped working, and the popup
+	// says so beside the new one. The sign of the last changing operation outlives the request on purpose.
+	isReissued(): boolean
+	{
+		return this.#pendingOperation === ChangingOperation.Reissue;
+	}
+
 	// The command is read from the state and from nowhere else.
 	getCommand(): string | null
 	{
@@ -244,8 +265,6 @@ export class Connection
 	{
 		return {
 			command: this.getCommand(),
-			scopeNames: readTextList(this.#response?.scopeNames),
-			issuedAt: readText(this.#response?.issuedAt),
 			expiresAt: readText(this.#response?.expiresAt),
 		};
 	}
@@ -400,6 +419,9 @@ export class Connection
 			},
 		};
 
+		const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		const popup = opener?.closest<HTMLElement>(POPUP_SELECTOR) ?? null;
+
 		const cancelOptions: Partial<ButtonOptions> = {
 			style: AirButtonStyle.PLAIN,
 			size: ButtonSize.LARGE,
@@ -412,14 +434,31 @@ export class Connection
 			},
 		};
 
+		const content = Typography.render(getMessage(messageKey), { size: 'md', tag: 'div' });
+		const cancelButton = new CancelButton(cancelOptions as ButtonOptions);
+
+		// Headed by the name of the window and closed by a question, as the confirmation of the reissue in the
+		// editor of business processes. The width holds the question to two lines instead of one stretched
+		// across the screen, with room left for the wider system fonts of other platforms.
 		const dialog = new Dialog({
-			content: Typography.render(getMessage(messageKey), { size: 'md', tag: 'div' }),
+			title: getMessage('BICONNECTOR_AGENT_CONNECTION_TITLE'),
+			width: CONFIRM_WIDTH,
+			content,
 			hasOverlay: true,
 			centerButtons: [
 				new Button(confirmOptions as ButtonOptions),
-				new CancelButton(cancelOptions as ButtonOptions),
+				cancelButton,
 			],
 		} as DialogOptions);
+
+		// The visible title repeats the name of the popup, so the window is named by its own question for a screen
+		// reader. It starts on the safe answer, keeps Tab inside itself, and the focus goes back into the popup.
+		DialogA11y.bind(dialog, content, {
+			label: getMessage('BICONNECTOR_AGENT_CONNECTION_REISSUE_DIALOG_ARIA'),
+			initialFocus: (): HTMLElement | null => cancelButton.getContainer(),
+			opener,
+			restoreTarget: (): HTMLElement | null => getPopupFocusTarget(popup),
+		});
 
 		dialog.show();
 	}

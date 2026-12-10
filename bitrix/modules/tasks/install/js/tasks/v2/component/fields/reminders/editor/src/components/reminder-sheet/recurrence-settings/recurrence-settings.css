@@ -1,0 +1,45 @@
+.tasks-field-reminder-recurrence-settings {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md2);
+	box-sizing: border-box;
+	width: 100%;
+	min-width: 0;
+}
+
+.tasks-field-reminder-recurrence-card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-inline-sm);
+	padding: 18px;
+	border-radius: var(--ui-border-radius-lg);
+	background: var(--ui-color-bg-content-primary);
+	box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
+	box-sizing: border-box;
+	max-width: 100%;
+	min-width: 0;
+}
+
+.tasks-field-reminder-recurrence-end-title {
+	margin-bottom: 14px;
+}
+
+.tasks-field-reminder-row-number {
+	max-width: 4em;
+	padding-bottom: 0;
+}
+
+.tasks-field-reminder-recurrence-end-row.--disabled {
+	opacity: var(--ui-opacity-40);
+	pointer-events: none;
+}
+
+.tasks-field-reminder-recurrence-link {
+	padding: var(--ui-space-inline-3xs) 0;
+	color: var(--ui-color-accent-main-primary);
+	cursor: pointer;
+}
+
+.tasks-field-reminder-error {
+	color: var(--ui-color-text-alert);
+}

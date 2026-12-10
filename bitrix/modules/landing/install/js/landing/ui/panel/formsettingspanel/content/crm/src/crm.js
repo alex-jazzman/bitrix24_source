@@ -12,6 +12,46 @@ import { SchemeManager } from 'landing.ui.panel.formsettingspanel.content.crm.sc
 
 import './css/style.css';
 
+// Escape and the close icon of a confirmation shown above the panel mean "Cancel": the answer of the current
+// show is tracked to call the dismissal branch exactly once, since close() of the answer emits onClose too.
+const confirmShows: WeakMap<MessageBox, { answered: boolean, onDismiss: () => void }> = new WeakMap();
+
+const showConfirm = (messageBox: MessageBox, onDismiss: () => void) => {
+	confirmShows.set(messageBox, { answered: false, onDismiss });
+	messageBox.show();
+};
+
+const answerConfirm = (messageBox: MessageBox) => {
+	const confirmShow = confirmShows.get(messageBox);
+	if (confirmShow)
+	{
+		confirmShow.answered = true;
+	}
+};
+
+const dismissConfirm = (messageBox: MessageBox) => {
+	const confirmShow = confirmShows.get(messageBox);
+	if (confirmShow && !confirmShow.answered)
+	{
+		confirmShow.answered = true;
+		confirmShow.onDismiss();
+	}
+};
+
+const createConfirm = (options: {[key: string]: any}): MessageBox => {
+	const messageBox = new MessageBox({
+		...options,
+		popupOptions: {
+			closeByEsc: true,
+			events: {
+				onClose: () => dismissConfirm(messageBox),
+			},
+		},
+	});
+
+	return messageBox;
+};
+
 type CrmField = {
 	type: 'list' | 'string' | 'checkbox' | 'date' | 'text' | 'typed_string' | 'file',
 	entity_field_name: string,
@@ -534,7 +574,7 @@ export class CrmContent extends ContentWrapper
 	getEntityChangeConfirm(): MessageBox
 	{
 		return this.cache.remember('entityChangeConfirm', () => {
-			return new MessageBox({
+			return createConfirm({
 				title: Loc.getMessage('LANDING_FORM_SETTINGS_PANEL_CRM_SCHEME_CHANGE_CONFIRM_TITLE'),
 				buttons: MessageBoxButtons.OK_CANCEL,
 				useAirDesign: true,
@@ -545,7 +585,7 @@ export class CrmContent extends ContentWrapper
 	getDealCategoryChangeConfirm(): MessageBox
 	{
 		return this.cache.remember('dealCategoryChangeConfirm', () => {
-			return new MessageBox({
+			return createConfirm({
 				title: Loc.getMessage('LANDING_FORM_SETTINGS_PANEL_CRM_SCHEME_CHANGE_CONFIRM_TITLE'),
 				buttons: MessageBoxButtons.OK_CANCEL,
 				useAirDesign: true,
@@ -556,7 +596,7 @@ export class CrmContent extends ContentWrapper
 	getCreateOrderChangeConfirm(): MessageBox
 	{
 		return this.cache.remember('createOrderChangeConfirm', () => {
-			return new MessageBox({
+			return createConfirm({
 				title: Loc.getMessage('LANDING_FORM_SETTINGS_PANEL_CRM_SCHEME_CREATE_ORDER_CHANGE_CONFIRM_TITLE'),
 				buttons: MessageBoxButtons.OK_CANCEL,
 				message: Loc.getMessage('LANDING_FORM_SETTINGS_PANEL_CRM_CREATE_ORDER_MESSAGE_BOX_TITLE_1'),
@@ -614,6 +654,7 @@ export class CrmContent extends ContentWrapper
 
 				entityChangeConfirm.setOkCallback(
 					() => {
+						answerConfirm(entityChangeConfirm);
 						entityChangeConfirm.close();
 						entityChangeConfirm.getOkButton().setDisabled(false);
 						entityChangeConfirm.getCancelButton().setDisabled(false);
@@ -637,6 +678,7 @@ export class CrmContent extends ContentWrapper
 
 				entityChangeConfirm.setCancelCallback(
 					() => {
+						answerConfirm(entityChangeConfirm);
 						entityChangeConfirm.close();
 						entityChangeConfirm.getOkButton().setDisabled(false);
 						entityChangeConfirm.getCancelButton().setDisabled(false);
@@ -667,7 +709,9 @@ export class CrmContent extends ContentWrapper
 
 				entityChangeConfirm.setMessage(messageText);
 
-				entityChangeConfirm.show();
+				showConfirm(entityChangeConfirm, () => {
+					entityChangeConfirm.cancelCallback(entityChangeConfirm);
+				});
 
 				return;
 			}
@@ -702,6 +746,7 @@ export class CrmContent extends ContentWrapper
 						dealCategoryChangeConfirm.setMessage(messageText);
 						dealCategoryChangeConfirm.setOkCallback(
 							() => {
+								answerConfirm(dealCategoryChangeConfirm);
 								dealCategoryChangeConfirm.close();
 								dealCategoryChangeConfirm.getOkButton().setDisabled(false);
 								dealCategoryChangeConfirm.getCancelButton().setDisabled(false);
@@ -725,6 +770,7 @@ export class CrmContent extends ContentWrapper
 						);
 						dealCategoryChangeConfirm.setCancelCallback(
 							() => {
+								answerConfirm(dealCategoryChangeConfirm);
 								dealCategoryChangeConfirm.close();
 								dealCategoryChangeConfirm.getOkButton().setDisabled(false);
 								dealCategoryChangeConfirm.getCancelButton().setDisabled(false);
@@ -736,7 +782,9 @@ export class CrmContent extends ContentWrapper
 							},
 						);
 
-						dealCategoryChangeConfirm.show();
+						showConfirm(dealCategoryChangeConfirm, () => {
+							dealCategoryChangeConfirm.cancelCallback(dealCategoryChangeConfirm);
+						});
 
 						return;
 					}
@@ -745,41 +793,52 @@ export class CrmContent extends ContentWrapper
 		}
 		if (!this.#schemeManager.isInvoice(scheme.id) && value.document.payment.use)
 		{
-			const createOrderMessageBox = this.getCreateOrderChangeConfirm();
-			createOrderMessageBox.setButtons(
-				[
-					(new Button())
-						.setColor(ButtonColor.PRIMARY)
-						.setText(Loc.getMessage('LANDING_FORM_SETTINGS_PANEL_CRM_CREATE_ORDER_MESSAGE_BOX_CANCEL'))
-						.setNoCaps(true)
-						.bindEvent('click', (button) => {
-							createOrderMessageBox.close();
-							button.setDisabled(false)
-
-							const orderSettingsSwitch = this.getOrderSettingsForm().getSwitch();
-							orderSettingsSwitch.setValue(true);
-							orderSettingsSwitch.onChange();
-
-							this.onChange(event);
-						}),
-					(new Button())
-						.setColor(ButtonColor.LIGHT)
-						.setText(Loc.getMessage('LANDING_FORM_SETTINGS_PANEL_CRM_CREATE_ORDER_MESSAGE_BOX_OK'))
-						.setNoCaps(true)
-						.bindEvent('click', (button) => {
-							createOrderMessageBox.close();
-							button.setDisabled(false);
-
-							this.options.formOptions.payment.use = false;
-
-							this.onChange(event);
-						}),
-				],
-			);
-			createOrderMessageBox.show();
+			this.showCreateOrderChangeConfirm(event);
 		}
 
 		this.emit('onChange', {...event.getData(), skipPrepare: true});
+	}
+
+	showCreateOrderChangeConfirm(event: BaseEvent)
+	{
+		const createOrderMessageBox = this.getCreateOrderChangeConfirm();
+		const keepPayment = () => {
+			const orderSettingsSwitch = this.getOrderSettingsForm().getSwitch();
+			orderSettingsSwitch.setValue(true);
+			orderSettingsSwitch.onChange();
+
+			this.onChange(event);
+		};
+
+		createOrderMessageBox.setButtons(
+			[
+				(new Button({}))
+					.setColor(ButtonColor.PRIMARY)
+					.setText(Loc.getMessage('LANDING_FORM_SETTINGS_PANEL_CRM_CREATE_ORDER_MESSAGE_BOX_CANCEL'))
+					.setNoCaps(true)
+					.bindEvent('click', (button) => {
+						answerConfirm(createOrderMessageBox);
+						createOrderMessageBox.close();
+						button.setDisabled(false);
+
+						keepPayment();
+					}),
+				(new Button({}))
+					.setColor(ButtonColor.LIGHT)
+					.setText(Loc.getMessage('LANDING_FORM_SETTINGS_PANEL_CRM_CREATE_ORDER_MESSAGE_BOX_OK'))
+					.setNoCaps(true)
+					.bindEvent('click', (button) => {
+						answerConfirm(createOrderMessageBox);
+						createOrderMessageBox.close();
+						button.setDisabled(false);
+
+						this.options.formOptions.payment.use = false;
+
+						this.onChange(event);
+					}),
+			],
+		);
+		showConfirm(createOrderMessageBox, keepPayment);
 	}
 
 	getCrmFieldById(id: string): ?CrmField

@@ -2,6 +2,7 @@ jn.define('layout/ui/product-grid/components/store-amount', (require, exports, m
 	const AppTheme = require('apptheme');
 	const { get } = require('utils/object');
 	const { hint } = require('layout/ui/product-grid/components/hint');
+	const { Typography } = require('tokens');
 
 	/**
 	 * @class StoreAmount
@@ -75,12 +76,12 @@ jn.define('layout/ui/product-grid/components/store-amount', (require, exports, m
 			justifyContent: 'flex-end',
 		},
 		titleText: {
-			fontSize: 16,
+			fontSize: Typography.text3.getValue().fontSize,
 			color: AppTheme.colors.base3,
 			textAlign: 'right',
 		},
 		valueText: {
-			fontSize: 18,
+			fontSize: Typography.text1.getValue().fontSize,
 			fontWeight: 'bold',
 			textAlign: 'right',
 			color: AppTheme.colors.base1,

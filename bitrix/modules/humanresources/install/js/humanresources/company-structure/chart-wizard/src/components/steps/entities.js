@@ -137,6 +137,8 @@ export const Entities = {
 					'--selected': entity.type === selectedEntityType, 
 					'--enabled': entity.isEnabled 
 				}"
+				:data-testid="'hr-chart-wizard-entity-' + entity.type.toLowerCase()"
+				:data-test-id="'hr-company-structure_chart-wizard__entity-' + entity.type.toLowerCase()"
 				@click="entity.isEnabled && applyData(entity.type)"
 			>
 				<div class="chart-wizard__entity_summary">

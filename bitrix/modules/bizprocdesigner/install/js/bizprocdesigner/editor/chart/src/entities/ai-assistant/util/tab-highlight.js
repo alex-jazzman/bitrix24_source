@@ -1,5 +1,6 @@
+import { Event } from 'main.core';
 import { watch, getCurrentScope, onScopeDispose } from 'ui.vue3';
-import { useBlockDiagram } from 'ui.block-diagram';
+import { useBlockDiagram } from 'bizprocdesigner.block-diagram';
 
 /**
  * Highlights a collapsed browser tab while the graph from the external
@@ -95,13 +96,13 @@ export function onAgentAnimationStart(): void
  */
 export function init(): void
 {
-	document.addEventListener('visibilitychange', onVisibility);
+	Event.bind(document, 'visibilitychange', onVisibility);
 
 	const scope = getCurrentScope();
 	if (scope)
 	{
 		onScopeDispose((): void => {
-			document.removeEventListener('visibilitychange', onVisibility);
+			Event.unbind(document, 'visibilitychange', onVisibility);
 		});
 	}
 

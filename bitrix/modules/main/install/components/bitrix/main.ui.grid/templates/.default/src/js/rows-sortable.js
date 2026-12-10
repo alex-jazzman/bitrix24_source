@@ -324,7 +324,7 @@
 
 		isMovedToBottom(row)
 		{
-			return row.style.transform === `translate3d(0px, ${-this.offset}px, 0px)`;
+			return this.getRowShift(row) < 0;
 		},
 
 		isDragToTop(row, index)
@@ -337,7 +337,20 @@
 
 		isMovedToTop(row)
 		{
-			return row.style.transform === `translate3d(0px, ${this.offset}px, 0px)`;
+			return this.getRowShift(row) > 0;
+		},
+
+		/**
+		 * The browser keeps the shift rounded (62.6px for a row 62.60000228881836px high at a
+		 * display scale of 125%), so only its sign is reliable, not the exact value set.
+		 * @param {HTMLElement} row
+		 * @return {number}
+		 */
+		getRowShift(row)
+		{
+			const match = /translate3d\([^,]*,\s*(-?[\d.]+)px/.exec(row.style.transform);
+
+			return match ? parseFloat(match[1]) : 0;
 		},
 
 		isDragToBack(row, index)
@@ -366,60 +379,103 @@
 				transform: `translate3d(0px, ${this.getDragOffset()}px, 0px)`,
 			});
 
+			let shifted = false;
+
 			this.list.forEach(function(current, index) {
-				if (Boolean(current) && current !== this.dragItem && !this.additionalDragItems.includes(current))
+				if (!this.isSortableNeighbour(current, index))
 				{
-					if (this.isDragToTop(current, index) && !this.isMovedToTop(current))
-					{
-						this.targetItem = current;
-						this.moveRow(current, this.offset);
-						this.dragEvent.setEventName('BX.Main.grid:rowDragMove');
-						this.dragEvent.setTargetItem(this.targetItem);
-						BX.onCustomEvent(window, 'BX.Main.grid:rowDragMove', [this.dragEvent, this.parent]);
-						this.checkError(this.dragEvent);
-						this.updateProperties(this.dragItem, this.targetItem);
-						this.isDragetToTop = true;
-						this.moved = true;
-					}
+					return;
+				}
 
-					if (this.isDragToBottom(current, index) && !this.isMovedToBottom(current))
-					{
-						this.targetItem = this.findNextVisible(this.list, index);
-						this.moveRow(current, -this.offset);
-						this.dragEvent.setEventName('BX.Main.grid:rowDragMove');
-						this.dragEvent.setTargetItem(this.targetItem);
-						BX.onCustomEvent(window, 'BX.Main.grid:rowDragMove', [this.dragEvent, this.parent]);
-						this.checkError(this.dragEvent);
-						this.updateProperties(this.dragItem, this.targetItem);
-						this.isDragetToTop = false;
+				if (this.isDragToTop(current, index) && !this.isMovedToTop(current))
+				{
+					this.moveRow(current, this.offset);
+					shifted = true;
+				}
 
-						if (this.targetItem)
-						{
-							this.moved = true;
-						}
-					}
+				if (this.isDragToBottom(current, index) && !this.isMovedToBottom(current))
+				{
+					this.moveRow(current, -this.offset);
+					shifted = true;
+				}
 
-					if (this.isDragToBack(current, index) && this.isMoved(current))
-					{
-						this.moveRow(current, defaultOffset);
-						this.targetItem = current;
-
-						if (this.isDragetToTop)
-						{
-							this.targetItem = this.findNextVisible(this.list, index);
-						}
-
-						this.moved = true;
-
-						this.dragEvent.setEventName('BX.Main.grid:rowDragMove');
-						this.dragEvent.setTargetItem(this.targetItem);
-
-						BX.onCustomEvent(window, 'BX.Main.grid:rowDragMove', [this.dragEvent, this.parent]);
-						this.checkError(this.dragEvent);
-						this.updateProperties(this.dragItem, this.targetItem);
-					}
+				if (this.isDragToBack(current, index) && this.isMoved(current))
+				{
+					this.moveRow(current, defaultOffset);
+					shifted = true;
 				}
 			}, this);
+
+			if (!shifted)
+			{
+				return;
+			}
+
+			// One quick movement of the mouse can cross several rows within a frame, so the
+			// place to drop is taken from where the rows ended up, not from the last row moved.
+			this.targetItem = this.findTargetItem();
+			this.moved = true;
+
+			this.dragEvent.setEventName('BX.Main.grid:rowDragMove');
+			this.dragEvent.setTargetItem(this.targetItem);
+			BX.onCustomEvent(window, 'BX.Main.grid:rowDragMove', [this.dragEvent, this.parent]);
+			this.checkError(this.dragEvent);
+
+			if (this.targetItem === this.dragItem)
+			{
+				this.resetDragProperties();
+				this.cloneDragItem.setDepth(this.startDragDepth);
+			}
+			else
+			{
+				this.updateProperties(this.dragItem, this.targetItem);
+			}
+		},
+
+		/**
+		 * A hidden row (a collapsed child, a template) has no height, so it can be neither
+		 * crossed nor dropped before.
+		 * @param {?HTMLTableRowElement} row
+		 * @param {number} index
+		 * @return {boolean}
+		 */
+		isSortableNeighbour(row, index)
+		{
+			return Boolean(row)
+				&& row !== this.dragItem
+				&& !this.additionalDragItems.includes(row)
+				&& this.getRowRect(row, index).height > 0;
+		},
+
+		/**
+		 * The row the dragged one is to be put before: the topmost row shifted down to make
+		 * room above it, otherwise the next visible row after the lowest one shifted up.
+		 * Null means the end of the list, the dragged row itself means its own place.
+		 * @return {?HTMLTableRowElement}
+		 */
+		findTargetItem()
+		{
+			const topmostMovedDown = this.list.find((row, index) => {
+				return index < this.dragIndex && this.isSortableNeighbour(row, index) && this.isMovedToTop(row);
+			});
+
+			if (topmostMovedDown)
+			{
+				return topmostMovedDown;
+			}
+
+			const lowestMovedUpIndex = this.list.reduce((result, row, index) => {
+				const isMovedUp = index > this.dragIndex && this.isSortableNeighbour(row, index) && this.isMovedToBottom(row);
+
+				return isMovedUp ? index : result;
+			}, -1);
+
+			if (lowestMovedUpIndex !== -1)
+			{
+				return this.findNextVisible(this.list, lowestMovedUpIndex);
+			}
+
+			return this.dragItem;
 		},
 
 		createError(target, message)

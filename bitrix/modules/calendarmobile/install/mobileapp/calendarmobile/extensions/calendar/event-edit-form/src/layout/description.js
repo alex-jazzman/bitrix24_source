@@ -6,6 +6,7 @@ jn.define('calendar/event-edit-form/layout/description', (require, exports, modu
 	const { Loc } = require('loc');
 	const { TextEditor } = require('text-editor');
 	const { Card } = require('ui-system/layout/card');
+	const { Text5 } = require('ui-system/typography/text');
 	const { BBCodeText } = require('ui-system/typography/bbcodetext');
 	const { FileField } = require('layout/ui/fields/file/theme/air');
 
@@ -18,7 +19,7 @@ jn.define('calendar/event-edit-form/layout/description', (require, exports, modu
 	{
 		render()
 		{
-			return Card(
+			const card = Card(
 				{
 					testId: 'calendar-event-edit-form-description',
 					border: true,
@@ -30,6 +31,35 @@ jn.define('calendar/event-edit-form/layout/description', (require, exports, modu
 				this.renderText(),
 				this.renderFiles(),
 			);
+
+			const guestLinkHint = this.renderGuestLinkHint();
+			if (!guestLinkHint)
+			{
+				return card;
+			}
+
+			return View(
+				{},
+				card,
+				guestLinkHint,
+			);
+		}
+
+		renderGuestLinkHint()
+		{
+			if (!this.props.guestLinkAvailable || this.props.isEditForm)
+			{
+				return null;
+			}
+
+			return Text5({
+				testId: 'calendar-event-edit-form-guest-link-hint',
+				text: Loc.getMessage('M_CALENDAR_EVENT_EDIT_FORM_GUEST_LINK_HINT'),
+				color: Color.base4,
+				style: {
+					marginTop: Indent.M.toNumber(),
+				},
+			});
 		}
 
 		renderText()
@@ -152,6 +182,8 @@ jn.define('calendar/event-edit-form/layout/description', (require, exports, modu
 		description: state.description,
 		existingFiles: state.existingFiles,
 		uploadedFiles: state.uploadedFiles,
+		guestLinkAvailable: state.guestLinkAvailable,
+		isEditForm: state.isEditForm(),
 	});
 
 	module.exports = { Description: observeState(Description, mapStateToProps) };

@@ -1,0 +1,19 @@
+<?php
+
+$MESS['NOTE_EMOJI_SLOT_DOCUMENT_ARIA'] = 'Иконка';
+$MESS['NOTE_EMOJI_SLOT_COLLECTION_ARIA'] = 'Сменить иконку';
+$MESS['NOTE_EMOJI_PICKER_REMOVE'] = 'Убрать';
+$MESS['NOTE_EMOJI_PICKER_SEARCH_PLACEHOLDER'] = 'Поиск эмодзи';
+$MESS['NOTE_EMOJI_PICKER_SEARCH_ARIA'] = 'Поиск эмодзи';
+$MESS['NOTE_EMOJI_PICKER_SEARCH_CLEAR_ARIA'] = 'Очистить поиск';
+$MESS['NOTE_EMOJI_PICKER_SEARCH_EMPTY'] = 'Ничего не найдено';
+$MESS['NOTE_EMOJI_PICKER_LIST_ARIA'] = 'Эмодзи';
+$MESS['NOTE_EMOJI_PICKER_CATEGORY_PEOPLE'] = 'Смайлы и люди';
+$MESS['NOTE_EMOJI_PICKER_CATEGORY_ANIMALS'] = 'Животные и природа';
+$MESS['NOTE_EMOJI_PICKER_CATEGORY_FOOD'] = 'Еда и напитки';
+$MESS['NOTE_EMOJI_PICKER_CATEGORY_HOBBY'] = 'Хобби и спорт';
+$MESS['NOTE_EMOJI_PICKER_CATEGORY_TRAVEL'] = 'Места и путешествия';
+$MESS['NOTE_EMOJI_PICKER_CATEGORY_OBJECTS'] = 'Объекты';
+$MESS['NOTE_EMOJI_PICKER_CATEGORY_SYMBOLS'] = 'Символы';
+$MESS['NOTE_EMOJI_PICKER_CATEGORY_FLAGS'] = 'Флаги';
+$MESS['NOTE_EMOJI_SAVE_ERROR'] = 'Не удалось сохранить иконку. Попробуйте ещё раз.';

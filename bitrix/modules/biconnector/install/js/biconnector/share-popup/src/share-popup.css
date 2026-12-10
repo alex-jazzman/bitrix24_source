@@ -22,6 +22,17 @@
 }
 
 .biconnector-share-popup__close {
+	display: flex;
+	flex-shrink: 0;
+	width: 24px;
+	height: 24px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	-webkit-appearance: none;
+	appearance: none;
 	cursor: pointer;
 	color: var(--ui-color-base-3, #828B95);
 	transition: color 0.2s;
@@ -29,6 +40,13 @@
 
 .biconnector-share-popup__close:hover {
 	color: var(--ui-color-base-2, #525C69);
+}
+
+.biconnector-share-popup__close:focus-visible,
+.biconnector-share-popup__generate-btn:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
+	border-radius: 4px;
 }
 
 .biconnector-share-popup__card {
@@ -121,6 +139,7 @@
 
 .biconnector-share-popup__icon-wrapper {
 	position: absolute;
+	pointer-events: none;
 	right: 0;
 	top: 0;
 	bottom: 0;
@@ -186,6 +205,12 @@
 	gap: 6px;
 }
 
+/* The waiting state of ui.buttons drops the outline of the focus, which stays on the button during the request */
+.biconnector-share-popup__footer .ui-btn.ui-btn-wait:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
 /* Toggle switch styles */
 .biconnector-share-popup__toggle {
 	position: relative;
@@ -194,10 +219,17 @@
 	cursor: pointer;
 }
 
+/* Hidden by clipping, not by opacity or size: the focus trap skips an element it does not see */
 .biconnector-share-popup__toggle-input {
-	opacity: 0;
-	width: 0;
-	height: 0;
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: 0;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
 
 .biconnector-share-popup__toggle-slider {
@@ -206,7 +238,7 @@
 	left: 0;
 	right: 0;
 	bottom: 0;
-	background-color: var(--ui-color-base-5, #C9CCD0);
+	background-color: var(--ui-color-base-3);
 	border-radius: 10px;
 	transition: background-color 0.2s;
 }
@@ -232,9 +264,30 @@
 	transform: translateX(16px);
 }
 
-.biconnector-share-popup__toggle-input:disabled + .biconnector-share-popup__toggle-slider {
+.biconnector-share-popup__toggle-input:disabled + .biconnector-share-popup__toggle-slider,
+.biconnector-share-popup__toggle-input[aria-disabled="true"] + .biconnector-share-popup__toggle-slider {
 	opacity: 0.5;
 	cursor: not-allowed;
+}
+
+/* The input is clipped away, so the ring goes around the slider */
+.biconnector-share-popup__toggle-input:focus-visible {
+	outline: none;
+}
+
+.biconnector-share-popup__toggle-input:focus-visible + .biconnector-share-popup__toggle-slider {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+/*
+ * The same ring on the switch box the slider fills, so that it is found on the parent of the focused input.
+ * A separate rule: a browser without :has() drops only it.
+ */
+.biconnector-share-popup__toggle:has(> .biconnector-share-popup__toggle-input:focus-visible) {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
+	border-radius: 10px;
 }
 
 /* Field styles */
@@ -244,14 +297,19 @@
 	gap: 4px;
 }
 
+/* The expiry is read-only and picked in the calendar a click on the field opens */
+.biconnector-share-popup__field--date .ui-system-input-container,
+.biconnector-share-popup__field--date .ui-system-input-value {
+	cursor: pointer;
+}
+
 .biconnector-share-popup__field-label {
 	font-size: 13px;
 	line-height: 17px;
 	color: var(--ui-color-base-3, #828B95);
 }
 
-.biconnector-share-popup__field-label--required::after {
-	content: ' *';
+.biconnector-share-popup__field-required-mark {
 	color: var(--ui-color-accent-main-alert, #FF5752);
 }
 
@@ -260,7 +318,7 @@
 	font-size: 14px;
 	font-weight: 400;
 	line-height: 19px;
-	color: var(--ui-color-base-3, #828B95);
+	color: var(--ui-color-gray-80);
 }
 
 .biconnector-share-popup__hint--hidden {
@@ -269,10 +327,11 @@
 
 .biconnector-share-popup__field--with-action {
 	position: relative;
+	z-index: 1;
 }
 
 .biconnector-share-popup__generate-btn {
-	--ui-color: var(--ui-color-design-outline-content-icon-secondary);
+	--ui-color: var(--ui-color-base-3);
 	position: absolute;
 	right: -32px;
 	top: 23px;
@@ -294,3 +353,58 @@
 	--ui-icon-set__icon-color: var(--ui-color-hover);
 }
 
+/*
+ * A narrow screen: the dialog is given 550 px inline, so the limits are overridden; the picture of the link gives
+ * its room to the form, and the password field leaves room on the right for the generate button and its ring.
+ */
+@media (max-width: 600px) {
+	.popup-window.ui-system-dialog:has(.biconnector-share-popup) {
+		min-width: 0 !important;
+		max-width: calc(100vw - 32px) !important;
+	}
+
+	.biconnector-share-popup__header {
+		gap: 12px;
+	}
+
+	.biconnector-share-popup__body {
+		padding-right: 40px;
+	}
+
+	/* The fields shrink to the card instead of keeping the width of their inputs */
+	.biconnector-share-popup__content {
+		min-width: 0;
+	}
+
+	.biconnector-share-popup__description {
+		width: auto;
+	}
+
+	.biconnector-share-popup__icon-wrapper {
+		display: none;
+	}
+
+	.biconnector-share-popup__admin-status {
+		flex-wrap: wrap;
+	}
+
+	.biconnector-share-popup__admin-status-text {
+		flex-basis: 100%;
+	}
+}
+
+@media (forced-colors: active) {
+	.biconnector-share-popup__close:focus-visible,
+	.biconnector-share-popup__generate-btn:focus-visible,
+	.biconnector-share-popup__footer .ui-btn.ui-btn-wait:focus-visible,
+	.biconnector-share-popup__toggle-input:focus-visible + .biconnector-share-popup__toggle-slider {
+		outline-color: Highlight;
+	}
+}
+
+/* A separate rule: a browser without :has() drops only it. */
+@media (forced-colors: active) {
+	.biconnector-share-popup__toggle:has(> .biconnector-share-popup__toggle-input:focus-visible) {
+		outline-color: Highlight;
+	}
+}

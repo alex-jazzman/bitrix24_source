@@ -27,8 +27,10 @@ import { GroupChip } from 'tasks.v2.component.fields.group';
 
 import { idUtils } from 'tasks.v2.lib.id-utils';
 import { analytics } from 'tasks.v2.lib.analytics';
+import { interactionSignal } from 'tasks.v2.lib.interaction-signal';
 import { fileService, EntityTypes } from 'tasks.v2.provider.service.file-service';
 import { taskService } from 'tasks.v2.provider.service.task-service';
+import { checkListService } from 'tasks.v2.provider.service.check-list-service';
 import { viewersService } from 'tasks.v2.provider.service.viewers-service';
 import type { TaskModel } from 'tasks.v2.model.tasks';
 import type { GroupModel } from 'tasks.v2.model.groups';
@@ -59,7 +61,9 @@ export const App = {
 		return {
 			settings: Core.getParams(),
 			analytics: this.analytics,
+			focusVisible: this.focusVisible,
 			cardType: CardType.Compact,
+			checkListItemId: this.checkListItemId,
 			/** @type { TaskModel } */
 			task: computed((): TaskModel => taskService.getStoreTask(this.taskId)),
 			/** @type { number | string } */
@@ -82,9 +86,17 @@ export const App = {
 			type: Object,
 			required: true,
 		},
+		checkListItemId: {
+			type: Number,
+			default: 0,
+		},
 		analytics: {
 			type: Object,
 			default: () => ({}),
+		},
+		focusVisible: {
+			type: Boolean,
+			default: true,
 		},
 	},
 	setup(): Object
@@ -146,6 +158,7 @@ export const App = {
 					props: {
 						taskId: this.taskId,
 						isSingle: true,
+						isTemplate: this.isTemplate,
 					},
 				},
 				{
@@ -169,6 +182,9 @@ export const App = {
 				{
 					chip: {
 						component: CheckListChip,
+						props: {
+							isAnySheetShown: this.isCheckListPopupShown,
+						},
 						events: {
 							showCheckList: this.showCheckListPopup,
 						},
@@ -203,9 +219,14 @@ export const App = {
 		this.insert({
 			...this.initialTask,
 			id: this.taskId,
-			creatorId: this.currentUserId,
+			creator: {
+				id: this.currentUserId,
+				isDeleted: false,
+			},
 			responsibleIds: [this.currentUserId],
 			deadlineTs: this.initialTask.deadlineTs ?? this.defaultDeadlineTs,
+			// a deadline coming from outside is the user's own, the auto default is not
+			deadlineManuallySet: !Type.isNil(this.initialTask.deadlineTs),
 			needsControl: flags.needsControl ?? null,
 			matchesWorkTime: flags.matchesWorkTime ?? null,
 			allowsTimeTracking: flags.allowsTimeTracking ?? null,
@@ -237,6 +258,8 @@ export const App = {
 
 		this.resizeObserver.observe(this.$refs.title);
 		this.subscribeEvents();
+
+		interactionSignal.start(this.taskId);
 	},
 	beforeUnmount(): void
 	{
@@ -273,9 +296,9 @@ export const App = {
 			const [id, error] = await taskService.add({
 				task: this.task,
 				view: true,
-				// SC-003 (AC-013): report the marker set by the deadline field when
-				// the user set the deadline themselves during this create session.
-				deadlineManuallySet: this.task.deadlineManuallySet === true,
+				// SC-003 (AC-013): the server marker keeps its narrow meaning - the user
+				// picked a non-empty deadline; the draft flag also covers a manual clear.
+				deadlineManuallySet: this.task.deadlineManuallySet === true && this.task.deadlineTs > 0,
 			});
 
 			if (!id)
@@ -325,6 +348,59 @@ export const App = {
 
 			this.close();
 		},
+		async createFromCheckListItem(): Promise<void>
+		{
+			const [id, error] = await checkListService.createTaskFromItem(
+				this.checkListItemId,
+				this.task,
+			);
+
+			if (!id)
+			{
+				this.creationError = true;
+
+				Notifier.notifyViaBrowserProvider({
+					id: 'task-notify-add-error',
+					text: error?.message,
+				});
+
+				return;
+			}
+
+			this.taskId = id;
+
+			// The task and the link are the server's already, so nothing below may keep the form open: a form left
+			// open on a created task offers a repeat, and the repeat is refused as an item already linked.
+			try
+			{
+				this.showTaskAddedNotification();
+
+				fileService.replace(this.id, id);
+
+				EventEmitter.emit(EventName.LegacyTasksTaskEvent, new BaseEvent({
+					data: id,
+					compatData: [
+						'ADD',
+						{
+							task: { ID: id },
+							taskUgly: { id },
+							options: {},
+						},
+					],
+				}));
+
+				viewersService.count(this.taskId);
+
+				// Last of the steps: the funnel is the one thing the form itself does not need.
+				analytics.sendLinkTaskCreate(this.analytics, { taskId: id, itemId: this.checkListItemId });
+			}
+			catch (error)
+			{
+				console.error('TaskCompactCard: the created task is applied only in part', error);
+			}
+
+			this.close();
+		},
 		sendAddTaskAnalytics(isSuccess: boolean, checklists: CheckListModel[]): void
 		{
 			const collabId = this.group?.type === GroupType.Collab ? this.group.id : null;
@@ -341,6 +417,7 @@ export const App = {
 					event: Analytics.Event.PatternTaskCreate,
 					cardType: CardType.Compact,
 					taskId: this.taskId,
+					task: this.task,
 				});
 			}
 			else if (this.task.parentId)
@@ -353,6 +430,7 @@ export const App = {
 					event: Analytics.Event.SubTaskAdd,
 					cardType: CardType.Compact,
 					taskId: this.taskId,
+					task: this.task,
 				});
 			}
 			else if (checklists.length > 0)
@@ -367,6 +445,7 @@ export const App = {
 					checklistItemsCount,
 					cardType: CardType.Compact,
 					taskId: this.taskId,
+					task: this.task,
 				});
 			}
 			else
@@ -379,6 +458,7 @@ export const App = {
 					event: Analytics.Event.TaskCreate,
 					cardType: CardType.Compact,
 					taskId: this.taskId,
+					task: this.task,
 				});
 			}
 		},
@@ -530,6 +610,7 @@ export const App = {
 								:size="ButtonSize.LARGE"
 								v-model:hasError="creationError"
 								@addTask="addTask"
+								@fromCheckListItem="createFromCheckListItem"
 							/>
 							<UiButton
 								:text="loc('TASKS_V2_TCC_CANCEL_BTN')"

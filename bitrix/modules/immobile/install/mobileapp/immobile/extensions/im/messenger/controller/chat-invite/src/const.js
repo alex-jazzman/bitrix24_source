@@ -8,7 +8,7 @@ jn.define('im/messenger/controller/chat-invite/const', (require, exports, module
 	});
 
 	const GuestInviteImage = Object.freeze({
-		name: 'invite-guests.svg',
+		rasterName: 'invite-guests-v2.webp',
 		library: 'chat-invite',
 	});
 

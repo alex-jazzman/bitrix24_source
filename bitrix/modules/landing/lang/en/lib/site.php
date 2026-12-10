@@ -11,3 +11,4 @@ $MESS["LANDING_TYPE_MAINPAGE"] = "Start page";
 $MESS["LANDING_TYPE_PAGE"] = "Landing";
 $MESS["LANDING_TYPE_SMN"] = "Project";
 $MESS["LANDING_TYPE_STORE"] = "Online store";
+$MESS['LANDING_UPDATE_FOLDER_ERROR_INDEX_OUT_OF_SITE'] = 'The folder index page must be a page of the same site.';

@@ -257,6 +257,15 @@ this.BX.Landing = this.BX.Landing || {};
 	class ElementPicker {
 		static instance = null;
 		static getInstance() {
+			const {
+				editorWindow
+			} = landing_pageobject.PageObject.findEditorWindows();
+			if (editorWindow && editorWindow !== window) {
+				const editorPicker = Reflect.get(editorWindow, 'BX')?.Landing?.Copilot?.ElementPicker;
+				if (editorPicker && editorPicker !== ElementPicker) {
+					return editorPicker.getInstance();
+				}
+			}
 			if (!ElementPicker.instance) {
 				ElementPicker.instance = new ElementPicker();
 			}

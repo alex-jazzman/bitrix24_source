@@ -16,6 +16,11 @@ export const Title = {
 		taskId: {},
 		isEdit: {},
 		isTemplate: {},
+		// Hosts that know nothing about regularity (compact card) keep the plain template wording.
+		isRegular: {
+			default: false,
+		},
+		focusVisible: { default: true },
 	},
 	props: {
 		disabled: {
@@ -57,10 +62,12 @@ export const Title = {
 			:data-task-id="taskId"
 			:data-task-field-id="titleMeta.id"
 			:data-task-field-value="task.title"
+			:data-testid="'tasks-title-field-' + taskId"
 			data-field-container
-			:placeholder="titleMeta.getTitle(isTemplate)"
-			:ariaLabel="titleMeta.getTitle(isTemplate)"
-			:editButtonLabel="titleMeta.getEditLabel(isTemplate)"
+			:placeholder="titleMeta.getTitle(isTemplate, isRegular)"
+			:ariaLabel="titleMeta.getTitle(isTemplate, isRegular)"
+			:editButtonLabel="titleMeta.getEditLabel(isTemplate, isRegular)"
+			:initialFocusVisible="focusVisible"
 			:readonly="!task.rights.edit || disabled"
 			@input="handleInput"
 		/>

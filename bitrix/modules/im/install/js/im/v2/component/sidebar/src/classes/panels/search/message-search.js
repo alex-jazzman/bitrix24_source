@@ -32,6 +32,10 @@ export class MessageSearch
 	hasMoreItemsToLoad: boolean = true;
 	#lastMessageId: number = 0;
 	#query: string = '';
+	// A response belongs to the search it was asked for. A cleanup or a new query resets the search
+	// while a request is on its way, and its response would still move the cursor and write the
+	// messages it found - the cleared ones included - into the models, so it is told apart on arrival.
+	#generation: number = 0;
 
 	constructor({ dialogId }: {dialogId: string})
 	{
@@ -49,6 +53,7 @@ export class MessageSearch
 			this.#query = query;
 			this.hasMoreItemsToLoad = true;
 			this.#lastMessageId = 0;
+			this.#generation++;
 		}
 
 		return this.#request();
@@ -71,8 +76,18 @@ export class MessageSearch
 			config.LAST_ID = this.#lastMessageId;
 		}
 
+		const generation = this.#generation;
+
 		return new Promise((resolve, reject) => {
 			this.restClient.callMethod(RestMethod.imDialogMessagesSearch, config).then((response) => {
+				// the search this request was made for is gone: nothing of the answer is kept
+				if (generation !== this.#generation)
+				{
+					resolve([]);
+
+					return;
+				}
+
 				const responseData: RestResponse = response.data();
 				resolve(this.#processSearchResponse(responseData));
 			}).catch((error) => reject(error));
@@ -89,6 +104,7 @@ export class MessageSearch
 		this.#lastMessageId = 0;
 		this.#query = '';
 		this.hasMoreItemsToLoad = true;
+		this.#generation++;
 	}
 
 	#processSearchResponse(response: RestResponse): Promise<string[]>

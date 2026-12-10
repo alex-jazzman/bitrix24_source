@@ -169,13 +169,7 @@ export class Tab extends EventEmitter
 			color: 'rgba(82, 92, 105, 0.9)',
 			mode: 'inline'
 		});
-		this
-			.#loader
-			.show()
-			.then(() => {
-				console.log('The loader is shown')
-			})
-		;
+		void this.#loader.show();
 	}
 
 	#removeLoader()

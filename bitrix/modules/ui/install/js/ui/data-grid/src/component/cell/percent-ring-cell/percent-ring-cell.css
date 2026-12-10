@@ -1,0 +1,52 @@
+/* The ring is as large as the avatar of a user, so the row keeps the height of a cell with one. */
+.ui-data-grid-percent-ring-cell {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+}
+
+.ui-data-grid-percent-ring-cell__ring {
+	display: block;
+	flex: none;
+	width: var(--ui-size-xl);
+	height: var(--ui-size-xl);
+}
+
+.ui-data-grid-percent-ring-cell__track {
+	stroke: var(--ui-color-base-7);
+}
+
+.ui-data-grid-percent-ring-cell__gap {
+	stroke: var(--ui-data-grid-row-background, var(--ui-color-bg-content-primary));
+}
+
+.ui-data-grid-percent-ring-cell__arc {
+	stroke: var(--ui-color-pie-diagram-gradient-primary-1);
+}
+
+.ui-data-grid-percent-ring-cell.--success .ui-data-grid-percent-ring-cell__arc {
+	stroke: var(--ui-color-pie-diagram-gradient-success-1);
+}
+
+.ui-data-grid-percent-ring-cell.--warning .ui-data-grid-percent-ring-cell__arc {
+	stroke: var(--ui-color-pie-diagram-gradient-warning-1);
+}
+
+.ui-data-grid-percent-ring-cell.--alert .ui-data-grid-percent-ring-cell__arc {
+	stroke: var(--ui-color-pie-diagram-gradient-alert-1);
+}
+
+.ui-data-grid-percent-ring-cell__text {
+	display: block;
+	min-width: 0;
+}
+
+/* A text of ui.system.typography paints itself base-1: the number takes the colour of its cell. */
+.ui-data-grid-cell .ui-data-grid-percent-ring-cell__text {
+	color: inherit;
+}
+
+.ui-data-grid-percent-ring-cell .ui-data-grid-percent-ring-cell__sign {
+	color: var(--ui-color-base-4);
+}

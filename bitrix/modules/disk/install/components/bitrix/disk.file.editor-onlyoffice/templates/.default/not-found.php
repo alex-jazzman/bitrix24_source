@@ -33,6 +33,8 @@ Extension::load([
 
 $containerId = 'not-found-file-'.$this->randString();
 $headerText = Loc::getMessage('DISK_FILE_EDITOR_ONLYOFFICE_HEADER_MODE_VIEW');
+
+$APPLICATION->SetTitle(Loc::getMessage('DISK_FILE_EDITOR_ONLYOFFICE_CUSTOM_ERROR_FILE_TITLE'));
 ?>
 
 <?php include __DIR__ . '/base-info-skeleton.php' ?>

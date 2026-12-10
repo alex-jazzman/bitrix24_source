@@ -1,5 +1,4 @@
-import { CheckListBbCode } from 'tasks.v2.lib.check-list-bb-code';
-import { BasePlugin } from 'ui.text-editor';
+import { Type } from 'main.core';
 import {
 	$addUpdateTag,
 	$createParagraphNode,
@@ -18,6 +17,9 @@ import {
 	TOGGLE_LINK_COMMAND,
 } from 'ui.lexical.link';
 import { $wrapNodeInElement } from 'ui.lexical.utils';
+import { BasePlugin } from 'ui.text-editor';
+
+import { CheckListBbCode } from 'tasks.v2.lib.check-list-bb-code';
 
 const HISTORY_PUSH_TAG = 'history-push';
 
@@ -41,7 +43,7 @@ export class CheckListLinkPlugin extends BasePlugin
 		return 'CheckListLink';
 	}
 
-	static getNodes(): Array<Class<LinkNode>>
+	static getNodes(): Array<typeof LinkNode>
 	{
 		return [LinkNode];
 	}
@@ -102,6 +104,7 @@ export class CheckListLinkPlugin extends BasePlugin
 		{
 			return false;
 		}
+
 		if (this.#selectionHasLink(selection))
 		{
 			$addUpdateTag(HISTORY_PUSH_TAG);
@@ -110,7 +113,7 @@ export class CheckListLinkPlugin extends BasePlugin
 			return true;
 		}
 
-		const sourceUrl = typeof payload === 'string' ? payload : payload?.url;
+		const sourceUrl = Type.isString(payload) ? payload : payload?.url;
 		const safeUrl = CheckListBbCode.sanitizeUrl(sourceUrl);
 		if (!safeUrl)
 		{
@@ -148,6 +151,8 @@ export class CheckListLinkPlugin extends BasePlugin
 			const splitNodes = anchorNode.splitText(selectionOffset);
 			if (selectionOffset === 0)
 			{
+				// LexicalNode.insertBefore updates the editor tree, not the DOM.
+				// eslint-disable-next-line @bitrix24/bitrix24-rules/no-native-dom-methods
 				splitNodes[0].insertBefore(linkNode);
 			}
 			else

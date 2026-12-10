@@ -1,29 +1,47 @@
+/* The window has no footer any more and no fixed height with it: it is as tall as what is inside
+ * it, as in the sharing window of Disk. `ui.system.dialog` clamps neither width nor height, so both
+ * clamps live here — without them a long list of members runs off a short screen. */
 .note-permissions-dialog {
-	height: 600px;
+	--note-permissions-dialog-gutter: 24px;
+	/* On mobile the room the browser chrome leaves is measured into this variable by note.app. */
+	--note-permissions-dialog-vh-gutter: var(--note-popup-vh-gutter, var(--note-permissions-dialog-gutter));
+
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	width: min(700px, calc(100vw - var(--note-permissions-dialog-gutter))) !important;
+	min-width: 0 !important;
+	max-width: min(700px, calc(100vw - var(--note-permissions-dialog-gutter))) !important;
+	max-height: min(80dvh, calc(100dvh - var(--note-permissions-dialog-vh-gutter)));
 }
 
-html.note-mobile .note-permissions-dialog {
-	height: min(600px, calc(100dvh - var(--note-popup-vh-gutter, 24px))) !important;
+/* `ui.system.input` leaves the font of its <input> to the browser, and a form control does not
+ * inherit it: the name, the term and the password came out in the default face of controls while
+ * the rest of the window is set in the font of the module. */
+.note-permissions-dialog .ui-system-input-value {
+	font-family: inherit;
 }
 
 .note-permissions-dialog .ui-system-dialog__content-wrapper {
-	height: 100%;
 	display: flex;
 	flex-direction: column;
+	min-height: 0;
 }
 
+/* The footer is drawn by `ui.system.dialog` even when nothing was put into it, and an empty row of
+ * it would still take the height the window no longer needs. */
+.note-permissions-dialog.--no-footer .ui-system-dialog__footer {
+	display: none;
+}
+
+/* What gives way when the window meets the clamp: the heading stays, the members scroll. */
 .note-permissions-dialog .ui-system-dialog__content {
-	flex: 1 1 auto;
 	min-height: 0;
 	overflow-y: auto;
 }
 
-.note-permissions-dialog .ui-system-dialog__footer {
-	flex-shrink: 0;
-}
-
 .note-permissions-popup-shell {
-	padding: 24px;
+	padding: var(--ui-space-inset-xl);
 }
 
 .note-permissions-popup-loader {
@@ -33,15 +51,15 @@ html.note-mobile .note-permissions-dialog {
 	align-items: center;
 	justify-content: center;
 	text-align: center;
-	gap: 10px;
+	gap: var(--ui-space-stack-xs2);
 }
 
 .note-permissions-popup-loader__spinner {
 	width: 34px;
 	height: 34px;
-	border-radius: 50%;
-	border: 3px solid var(--ui-color-base-3, #dfe4eb);
-	border-top-color: var(--ui-color-accent-blue, #2f7cf6);
+	border-radius: var(--ui-border-radius-circle);
+	border: 3px solid var(--ui-color-base-3);
+	border-top-color: var(--ui-color-accent-main-primary);
 	animation: note-permissions-popup-spin 0.9s linear infinite;
 }
 
@@ -50,59 +68,35 @@ html.note-mobile .note-permissions-dialog {
 	to { transform: rotate(360deg); }
 }
 
+/* Text meant for a screen reader only: it names what the window shows by colour, by an icon or by a
+ * hint on hover, none of which is read aloud. */
+.note-permissions-visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+}
+
+/* The window is white all through, so a card painted with a surface colour of its own would be
+   white on white. The card is drawn by its outline instead. */
 .note-permissions-popup {
 	display: flex;
 	flex-direction: column;
-	gap: 16px;
-}
-
-.note-permissions-popup__name {
-	margin: 0;
-	padding: 0;
-}
-
-.note-permissions-popup__name-field {
-	position: relative;
-	display: flex;
-	align-items: center;
-	border-bottom: 1px solid var(--ui-color-divider-default);
-}
-
-.note-permissions-popup__name-input {
-	flex: 1 1 auto;
-	width: 100%;
-	border: 0;
-	outline: 0;
-	background: transparent;
-	padding: 0 28px 8px 0;
-	font-size: 21px;
-	font-weight: 500;
-	line-height: 29px;
-	color: var(--ui-color-base-1);
-	font-family: inherit;
-	box-sizing: border-box;
-}
-
-.note-permissions-popup__name-input::placeholder {
-	color: var(--ui-color-base-4);
-	font-weight: 500;
-}
-
-.note-permissions-popup__name-icon {
-	position: absolute;
-	right: 0;
-	bottom: 8px;
-	color: var(--ui-color-base-4);
-	pointer-events: none;
-	--ui-icon-set__icon-size: 20px;
+	gap: var(--ui-space-stack-md);
+	padding: var(--ui-space-inset-md2);
+	border: 1px solid var(--ui-color-divider-default);
+	border-radius: var(--ui-border-radius-lg);
 }
 
 .note-permissions-popup__scope {
 	display: flex;
 	align-items: flex-start;
-	gap: 10px;
-	padding-bottom: 16px;
-	border-bottom: 1px solid var(--ui-color-divider-default);
+	gap: var(--ui-space-inline-xs2);
 }
 
 /* Nudge the box onto the caption's first-line baseline — the caption block is two lines tall. */
@@ -111,9 +105,9 @@ html.note-mobile .note-permissions-dialog {
 	margin-top: 2px;
 }
 
-/* The platform's unchecked box is base-7 on white, which reads as almost invisible on the popup's
- * own white surface. One step darker in the same palette, unchecked only — hover and checked keep
- * their accent colours. */
+/* The platform's unchecked box is base-7 on white, which reads as almost invisible on the window's
+   own white surface. One step darker in the same palette, unchecked only — hover and checked keep
+   their accent colours. */
 .note-permissions-popup__scope .ui-checkbox:not(.--checked):not(:hover) {
 	--ui-checkbox-border-color: var(--ui-color-base-5);
 }
@@ -121,52 +115,34 @@ html.note-mobile .note-permissions-dialog {
 .note-permissions-popup__scope-text {
 	display: flex;
 	flex-direction: column;
-	gap: 2px;
+	gap: var(--ui-space-stack-3xs);
 	min-width: 0;
 	cursor: pointer;
 }
 
-.note-permissions-popup__scope-title {
-	font-size: 14px;
-	font-weight: 500;
-	line-height: 20px;
-	color: var(--ui-color-base-1);
-}
-
-/* base-4 is a decorative grey: at 13px it gives 2.25:1 on the popup surface, far below the 4.5:1
- * WCAG AA floor for body text. base-2 is the palette's secondary-text step and is themed for both
- * light and dark. */
+/* base-4 is a decorative grey: at 13px it gives 2.25:1 on the window surface, far below the 4.5:1
+   WCAG AA floor for body text. base-2 is the palette's secondary-text step and is themed for both
+   light and dark. */
 .note-permissions-popup__scope-hint {
-	font-size: 13px;
-	line-height: 18px;
 	color: var(--ui-color-base-2);
 }
 
 .note-permissions-popup__sections {
 	display: flex;
 	flex-direction: column;
-	gap: 16px;
+	gap: var(--ui-space-stack-md);
 }
 
-/* Inherited grants sit among the editable tags, so they need to read as "not yours to remove":
-   dashed outline instead of the solid one, and a help cursor announcing the hover hint.
-   The remove cross is already hidden by the platform's .ui-tag-selector-tag-readonly. */
-/* Marker class only: the tag keeps the platform look and cursor — its inherited nature is told by
- * the hint and by the missing remove icon, not by a decoration. */
 .note-permissions-popup__section {
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
+	gap: var(--ui-space-stack-xs);
 }
 
 .note-permissions-popup__section-title {
 	display: flex;
 	align-items: center;
-	gap: 4px;
-	font-size: 14px;
-	font-weight: 500;
-	line-height: 20px;
-	color: var(--ui-color-base-1);
+	gap: var(--ui-space-inline-2xs);
 }
 
 .note-permissions-popup__section-title-text {
@@ -174,8 +150,8 @@ html.note-mobile .note-permissions-dialog {
 }
 
 .note-permissions-popup__section-title-required {
-	color: var(--ui-color-accent-soft-red, #f06a6a);
-	margin-left: 2px;
+	color: var(--ui-color-accent-main-alert);
+	margin-left: var(--ui-space-inline-3xs);
 }
 
 .note-permissions-popup__section-title-hint {
@@ -184,17 +160,106 @@ html.note-mobile .note-permissions-dialog {
 	justify-content: center;
 	width: 20px;
 	height: 20px;
-	line-height: 1;
 }
 
 .note-permissions-popup__section-title-hint .ui-hint-icon {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	line-height: 1;
 	--ui-icon-set__icon-color: var(--ui-color-base-4);
 }
 
 .note-permissions-popup__selector {
 	display: block;
+}
+
+/* The heading row is shared with the cross of `ui.system.dialog`: the cross is a sibling of the
+   field, so the row that lines the two up is the header of the dialog itself. Its own layout is
+   built for a one-line headline - the cross is pinned to the top of the row and hangs 4px past the
+   right edge of the content column - and a field is taller than a headline. */
+.note-permissions-dialog .ui-system-dialog__header {
+	align-items: center;
+	padding-top: var(--ui-space-inset-md);
+}
+
+.note-permissions-dialog .ui-system-dialog__header-close-btn {
+	right: 0;
+}
+
+/* In the heading row the field ends before the cross: the underline of the row stops short of it
+   instead of running up to it. */
+.ui-system-dialog__header .note-permissions-popup__name {
+	width: auto;
+	align-self: stretch;
+	margin-right: var(--ui-space-inline-sm);
+}
+
+/* The field is the whole heading row of the window, and the underline under it is what says the row
+   can be edited. */
+.note-permissions-popup__name {
+	box-sizing: border-box;
+	width: 100%;
+	padding-bottom: var(--ui-space-inset-xs);
+	border-bottom: 1px solid var(--ui-color-divider-default);
+}
+
+/* The name was a 21px/500 heading on a 29px line before the rewrite, and `Naked` is a 15px/400
+ * field 38px tall. None of the three values has a token here: the size scale steps 18px -> 22px,
+ * no line-height ratio lands on 29px, and --ui-font-weight-medium resolves to 600 on air. */
+.note-permissions-popup__name .ui-system-input {
+	--font-size: 21px;
+	--min-height: 29px;
+}
+
+/* The field is a bare line of text: the browser's own input padding and the transparent border of
+ * the container would make the row taller than it was. */
+.note-permissions-popup__name .ui-system-input-container {
+	border: 0;
+}
+
+/* With the border of the container gone the field had no focus indicator left at all. The underline
+ * of the row takes it over: the accent colour plus a shadow line under it, neither of which moves
+ * anything, so the row keeps its height and what stands below it stays put. */
+.note-permissions-popup__name:focus-within {
+	border-bottom-color: var(--ui-color-accent-main-primary);
+	box-shadow: 0 1px 0 0 var(--ui-color-accent-main-primary);
+}
+
+.note-permissions-popup__name .ui-system-input-value {
+	padding: 0;
+	font-weight: 500;
+	line-height: 29px;
+}
+
+.note-permissions-popup__name .ui-system-input-value::placeholder {
+	font-weight: 500;
+}
+
+/* The bar spans the whole width of the window contents and the two tabs share it in equal halves.
+   They are sewn into one segmented control: nothing between them, and the corners where they meet
+   are taken off in the template. */
+.note-permissions-tab-bar {
+	display: flex;
+	gap: 0;
+	margin-bottom: var(--ui-space-stack-lg);
+}
+
+.note-permissions-tab-bar__item {
+	flex: 1 1 0;
+	min-width: 0;
+}
+
+/* The pane the bar switches to while its bundle is still on the way or never arrived. */
+.note-permissions-tab-error {
+	min-height: 320px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	text-align: center;
+	gap: var(--ui-space-stack-sm);
+}
+
+.note-permissions-tab-error__text {
+	color: var(--ui-color-base-3);
 }

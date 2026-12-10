@@ -38,6 +38,7 @@
 }
 
 .biconnector-dataset-import-v2-success {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	width: 100%;
@@ -50,6 +51,33 @@
 		var(--ui-color-base-white-fixed, #fff) 34.74%
 	);
 	box-shadow: 0 8px 17px rgba(0, 0, 0, 0.21);
+}
+
+.biconnector-dataset-import-v2-success__close {
+	position: absolute;
+	top: 16px;
+	right: 16px;
+	z-index: 2;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	cursor: pointer;
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+}
+
+.biconnector-dataset-import-v2-success__close:hover {
+	--ui-icon-set__icon-color: var(--ui-color-base-1, #333);
+}
+
+.biconnector-dataset-import-v2-success__close:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
+	border-radius: 4px;
 }
 
 .biconnector-dataset-import-v2-success__body {
@@ -121,17 +149,18 @@
 	transition: background-color 0.15s ease-in-out, border-color 0.15s ease-in-out;
 }
 
-.biconnector-dataset-import-v2-success__btn:disabled {
+.biconnector-dataset-import-v2-success__btn:disabled,
+.biconnector-dataset-import-v2-success__btn[aria-disabled="true"] {
 	opacity: 0.6;
 	cursor: default;
 }
 
 .biconnector-dataset-import-v2-success__btn--primary {
-	background: var(--ui-color-accent-main-primary, #0075ff);
+	background: var(--ui-color-accent-main-link);
 	color: var(--ui-color-base-white-fixed, #fff);
 }
 
-.biconnector-dataset-import-v2-success__btn--primary:not(:disabled):hover {
+.biconnector-dataset-import-v2-success__btn--primary:not(:disabled):not([aria-disabled="true"]):hover {
 	background: #0061d6;
 }
 
@@ -183,7 +212,7 @@
 	border: 0;
 	background: transparent;
 	cursor: pointer;
-	--ui-icon-set__icon-color: var(--ui-color-base-3, #828b95);
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
 }
 
 .biconnector-dataset-import-v2-error-popup__close:hover {
@@ -191,8 +220,8 @@
 }
 
 .biconnector-dataset-import-v2-error-popup__close:focus-visible {
-	outline: 1px solid var(--ui-color-accent-main-link);
-	outline-offset: 2px;
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
 	border-radius: 4px;
 }
 
@@ -272,7 +301,7 @@
 }
 
 .biconnector-dataset-import-v2-popup__error-line {
-	color: var(--ui-color-base-3, #828b95);
+	color: var(--ui-color-gray-80);
 }
 
 .biconnector-dataset-import-v2-popup__error-col {
@@ -281,7 +310,7 @@
 }
 
 .biconnector-dataset-import-v2-popup__error-msg {
-	color: var(--ui-color-accent-main-alert, #ff5752);
+	color: var(--ui-color-red-80);
 }
 
 .biconnector-dataset-import-v2-file-errors-popup.popup-window {
@@ -347,7 +376,7 @@
 	border: 0;
 	background: transparent;
 	cursor: pointer;
-	--ui-icon-set__icon-color: var(--ui-color-base-3, #828b95);
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
 }
 
 .biconnector-dataset-import-v2-file-errors__close:hover {
@@ -355,8 +384,8 @@
 }
 
 .biconnector-dataset-import-v2-file-errors__close:focus-visible {
-	outline: 1px solid var(--ui-color-accent-main-link);
-	outline-offset: 2px;
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
 	border-radius: 4px;
 }
 
@@ -379,17 +408,17 @@
 .biconnector-dataset-import-v2-file-errors__description {
 	font-size: 15px;
 	line-height: 20px;
-	color: var(--ui-color-base-3, #828b95);
+	color: var(--ui-color-gray-80);
 }
 
 .biconnector-dataset-import-v2-file-errors__description-text {
-	color: var(--ui-color-base-3, #828b95);
+	color: var(--ui-color-gray-80);
 }
 
 .biconnector-dataset-import-v2-file-errors__more {
 	margin-left: 4px;
-	color: var(--ui-color-accent-main-primary, #0075ff);
-	text-decoration: none;
+	color: var(--ui-color-accent-main-link);
+	text-decoration: underline;
 	cursor: pointer;
 	white-space: nowrap;
 }
@@ -455,11 +484,11 @@
 .biconnector-dataset-import-v2-file-errors__cell--head {
 	font-size: 15px;
 	line-height: 20px;
-	color: var(--ui-color-base-3, #828b95);
+	color: var(--ui-color-gray-80);
 }
 
 .biconnector-dataset-import-v2-file-errors__cell--value {
-	color: var(--ui-color-accent-main-alert, #ff5752);
+	color: var(--ui-color-red-80);
 }
 
 .biconnector-dataset-import-v2-file-errors__cell--muted {
@@ -476,4 +505,48 @@
 	flex-shrink: 0;
 	gap: 12px;
 	padding: 20px 32px;
+}
+
+.biconnector-dataset-import-v2-error-popup.popup-window,
+.biconnector-dataset-import-v2-success-popup.popup-window {
+	max-width: calc(100vw - 48px);
+}
+
+@media (max-width: 720px) {
+	.biconnector-dataset-import-v2-success__mascot,
+	.biconnector-dataset-import-v2-error-popup__mascot {
+		max-width: 100%;
+	}
+
+	.biconnector-dataset-import-v2-success__actions,
+	.biconnector-dataset-import-v2-error-popup__actions {
+		flex-wrap: wrap;
+	}
+
+	.biconnector-dataset-import-v2-success__btn {
+		max-width: 100%;
+		white-space: normal;
+	}
+
+	.biconnector-dataset-import-v2-file-errors__header {
+		flex-wrap: wrap;
+		padding: 20px 16px 16px;
+	}
+
+	.biconnector-dataset-import-v2-file-errors__table {
+		margin: 0 16px 16px;
+	}
+
+	.biconnector-dataset-import-v2-file-errors__actions {
+		flex-wrap: wrap;
+		padding: 16px;
+	}
+}
+
+@media (forced-colors: active) {
+	.biconnector-dataset-import-v2-success__close:focus-visible,
+	.biconnector-dataset-import-v2-error-popup__close:focus-visible,
+	.biconnector-dataset-import-v2-file-errors__close:focus-visible {
+		outline-color: Highlight;
+	}
 }

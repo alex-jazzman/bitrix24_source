@@ -11,9 +11,9 @@ export class ProductSearchInputLimitedFooter extends DefaultFooter
 		`;
 
 		const infoButton = Tag.render`
-			<a class="ui-btn ui-btn-sm ui-btn-primary ui-btn-hover ui-btn-round">
+			<button type="button" class="ui-btn ui-btn-sm ui-btn-primary ui-btn-hover ui-btn-round">
 				${Loc.getMessage('CATALOG_SELECTOR_LICENSE_EXPLODE')}
-			</a>
+			</button>
 		`;
 
 		Event.bind(infoButton, 'click', () => {

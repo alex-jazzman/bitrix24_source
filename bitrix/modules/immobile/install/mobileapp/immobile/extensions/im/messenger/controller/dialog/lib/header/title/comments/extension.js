@@ -34,7 +34,8 @@ jn.define('im/messenger/controller/dialog/lib/header/title/comments', (require, 
 			const dialogId = this.getDialog()?.dialogId || this.relatedEntity.customData.dialogId;
 			const avatar = ChatAvatar.createForComment(dialogId);
 			const title = ChatTitle.createForComment(dialogId, {
-				parentChannelName: this.#getParentChannelName(),
+				parentChatName: this.#getParentChatName(),
+				parentChatId: this.relatedEntity?.id,
 			});
 
 			const result = {
@@ -52,7 +53,7 @@ jn.define('im/messenger/controller/dialog/lib/header/title/comments', (require, 
 		/**
 		 * @return {string}
 		 */
-		#getParentChannelName()
+		#getParentChatName()
 		{
 			const parentChatName = this.relatedEntity?.customData?.parentChatName;
 			if (Type.isStringFilled(parentChatName))
@@ -60,13 +61,13 @@ jn.define('im/messenger/controller/dialog/lib/header/title/comments', (require, 
 				return parentChatName;
 			}
 
-			const parentChannelChatId = this.relatedEntity?.id;
-			if (!parentChannelChatId)
+			const parentChatId = this.relatedEntity?.id;
+			if (!parentChatId)
 			{
 				return '';
 			}
 
-			const parentTitle = ChatTitle.createFromDialogId(`chat${parentChannelChatId}`);
+			const parentTitle = ChatTitle.createFromDialogId(`chat${parentChatId}`);
 
 			return parentTitle.getTitle();
 		}

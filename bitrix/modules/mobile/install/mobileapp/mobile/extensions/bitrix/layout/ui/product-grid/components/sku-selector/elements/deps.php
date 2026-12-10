@@ -2,13 +2,12 @@
 
 return [
 	'extensions' => [
-		'loc',
 		'apptheme',
 		'layout/ui/image-stack',
+		'tokens',
 	],
 	'bundle' => [
 		'./bottom-panel',
-		'./price',
 		'./product-info',
 		'./scrollable',
 		'./sku-tree-container',

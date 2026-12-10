@@ -65,8 +65,9 @@
 			{
 				this.layout.wrapper = BX.create('div', {
 					props: {
-						className: 'salescenter-crmform-panel-item'
+						className: 'salescenter-crmform-panel-item salescenter-a11y-focusable'
 					},
+					attrs: this.getButtonAttributes(),
 					children: [
 						BX.create('div', {
 							props: {
@@ -83,7 +84,8 @@
 						click: function()
 						{
 							this.onClick();
-						}.bind(this)
+						}.bind(this),
+						keydown: this.onKeyDown.bind(this)
 					}
 				});
 			}
@@ -94,6 +96,84 @@
 			}
 
 			return this.layout.wrapper;
+		},
+
+		getButtonAttributes: function()
+		{
+			var attributes = {
+				role: 'button',
+				tabindex: '0',
+				'aria-label': this.getAriaLabel()
+			};
+
+			if (this.hasItemMenu())
+			{
+				attributes['aria-haspopup'] = 'menu';
+				attributes['aria-expanded'] = 'false';
+			}
+
+			return attributes;
+		},
+
+		getAriaLabel: function()
+		{
+			var phrase = BX.message(
+				this.itemSelected
+					? 'SALESCENTER_CRM_FORM_PANEL_TILE_HAS_FORMS_ARIA'
+					: 'SALESCENTER_CRM_FORM_PANEL_TILE_NO_FORMS_ARIA'
+			);
+			var title = this.title;
+
+			return phrase.replace('#NAME#', function()
+			{
+				return title;
+			});
+		},
+
+		hasItemMenu: function()
+		{
+			return BX.Type.isArrayFilled(this.data.menu);
+		},
+
+		setItemMenuExpanded: function(isExpanded)
+		{
+			this.layout.wrapper.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+		},
+
+		// The focus trap of the menu is armed when the opening animation ends. A menu closed before that leaves
+		// the keyboard focus on its hidden item, so the focus is returned to the tile here.
+		returnFocusAfterEarlyClose: function(popupWindow)
+		{
+			var Accessibility = BX.UI.Accessibility;
+			var focusTrap = popupWindow.getFocusTrap();
+			if (
+				!focusTrap
+				|| focusTrap.isActive()
+				|| Accessibility.FocusMonitor.Instance.getLastInputModality() !== 'keyboard'
+			)
+			{
+				return;
+			}
+
+			var activeElement = Accessibility.FocusNavigator.getActiveElement();
+			if (activeElement && popupWindow.getPopupContainer().contains(activeElement))
+			{
+				Accessibility.FocusNavigator.restoreFocus(this.layout.wrapper, { preventScroll: true });
+			}
+		},
+
+		onKeyDown: function(event)
+		{
+			if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' '))
+			{
+				return;
+			}
+
+			event.preventDefault();
+			if (!event.repeat)
+			{
+				this.onClick();
+			}
 		},
 
 		getImage: function()
@@ -187,8 +267,15 @@
 					this.contextMenu = new BX.PopupMenuWindow({
 						bindElement: this.layout.wrapper,
 						items: opensInNewTab,
-						offsetTop: 3
+						offsetTop: 3,
+						ariaLabel: this.title,
+						focusTrap: { initialFocus: 'container' }
 					});
+
+					var popupWindow = this.contextMenu.getPopupWindow();
+					popupWindow.subscribe('onShow', this.setItemMenuExpanded.bind(this, true));
+					popupWindow.subscribe('onClose', this.returnFocusAfterEarlyClose.bind(this, popupWindow));
+					popupWindow.subscribe('onClose', this.setItemMenuExpanded.bind(this, false));
 				}
 
 				this.contextMenu.show();

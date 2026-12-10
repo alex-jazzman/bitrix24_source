@@ -1,8 +1,7 @@
-import { Event, Extension, Loc, Type } from 'main.core';
+import { Event, Extension, Loc, Runtime, Type } from 'main.core';
 import { sendData } from 'ui.analytics';
 import { Center as NotificationCenter } from 'ui.notification';
 import { openUrl } from 'vibecodeconnector.open-app';
-import { openVibecodeCreate } from 'vibecodeconnector.embed-create';
 
 export type AppCreationMode = 'create' | 'fallback';
 
@@ -14,6 +13,7 @@ export type AppCreationAnalytics = {
 
 export type AppCreationOptions = {
 	analytics?: AppCreationAnalytics,
+	getInitialPrompt?: () => string | undefined,
 	onOpen?: (mode: AppCreationMode) => void,
 	onClose?: () => void,
 };
@@ -23,9 +23,18 @@ type Settings = {
 	createInIframe: boolean,
 	vibecodeUrl: string,
 	fallbackUrl: string,
+	cabinetUrl: string,
+};
+
+type EmbedCreateExports = {
+	openVibecodeCreate?: (
+		view: string,
+		options: { vibecodeUrl: string, initialPrompt?: string, onClose?: () => void },
+	) => boolean,
 };
 
 const CREATE_HUB_VIEW = 'create';
+const EMBED_CREATE_EXTENSION = 'vibecodeconnector.embed-create';
 
 const ANALYTICS_EVENT: { [key in AppCreationMode]: string } = {
 	create: 'click_create',
@@ -43,6 +52,7 @@ function getSettings(): Settings
 		createInIframe: settings.get('createInIframe', false) === true,
 		vibecodeUrl: settings.get('vibecodeUrl', ''),
 		fallbackUrl: settings.get('fallbackUrl', ''),
+		cabinetUrl: settings.get('cabinetUrl', ''),
 	};
 }
 
@@ -55,7 +65,6 @@ function sendAnalytics(mode: AppCreationMode, options: AppCreationOptions): void
 	}
 
 	sendData({ ...analytics, event: analytics.event ?? ANALYTICS_EVENT[mode] });
-
 }
 
 export function isAppCreationAvailable(): boolean
@@ -63,7 +72,15 @@ export function isAppCreationAvailable(): boolean
 	return getSettings().available;
 }
 
-export function openAppCreation(options: AppCreationOptions = {}): void
+export function openAppCreation(options: AppCreationOptions = {}): Promise<void>
+{
+	return openAppCreationInternal(options, () => true);
+}
+
+async function openAppCreationInternal(
+	options: AppCreationOptions,
+	isCurrent: () => boolean,
+): Promise<void>
 {
 	const settings = getSettings();
 	if (!settings.available)
@@ -83,15 +100,51 @@ export function openAppCreation(options: AppCreationOptions = {}): void
 	sendAnalytics('create', options);
 	options.onOpen?.('create');
 
-	const opened = openVibecodeCreate(CREATE_HUB_VIEW, {
-		vibecodeUrl: settings.vibecodeUrl,
-		onClose: () => options.onClose?.(),
-	});
-
-	if (!opened)
+	try
 	{
-		fallBack(settings.fallbackUrl);
+		const extension = await Runtime.loadExtension(EMBED_CREATE_EXTENSION) as EmbedCreateExports;
+		if (!isCurrent())
+		{
+			return;
+		}
+
+		const opened = extension.openVibecodeCreate?.(CREATE_HUB_VIEW, {
+			vibecodeUrl: settings.vibecodeUrl,
+			initialPrompt: options.getInitialPrompt?.(),
+			onClose: () => options.onClose?.(),
+		});
+
+		if (!opened)
+		{
+			fallBack(settings.fallbackUrl);
+		}
 	}
+	catch
+	{
+		if (isCurrent())
+		{
+			fallBack(settings.fallbackUrl);
+		}
+	}
+}
+
+export function openVibecodeCabinet(): boolean
+{
+	const cabinetUrl = getSettings().cabinetUrl;
+	if (!Type.isStringFilled(cabinetUrl))
+	{
+		return false;
+	}
+
+	const cabinetWindow = window.open(cabinetUrl, '_blank');
+	if (!cabinetWindow)
+	{
+		return false;
+	}
+
+	cabinetWindow.opener = null;
+
+	return true;
 }
 
 function fallBack(fallbackUrl: string): void
@@ -117,6 +170,7 @@ export function bindAppCreation(node: Element, options: AppCreationOptions = {})
 	}
 
 	let pending = false;
+	let active = true;
 
 	const handler = (event: MouseEvent) => {
 		event.preventDefault();
@@ -127,19 +181,16 @@ export function bindAppCreation(node: Element, options: AppCreationOptions = {})
 		}
 
 		pending = true;
-		try
-		{
-			openAppCreation(options);
-		}
-		finally
-		{
-			pending = false;
-		}
+		void openAppCreationInternal(options, () => active && node.isConnected)
+			.finally(() => {
+				pending = false;
+			});
 	};
 
 	Event.bind(node, 'click', handler);
 
 	const unbind = () => {
+		active = false;
 		Event.unbind(node, 'click', handler);
 		boundNodes.delete(node);
 	};

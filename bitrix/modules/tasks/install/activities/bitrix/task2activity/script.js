@@ -1,6 +1,35 @@
 /* eslint-disable */
-(function (bizproc_automation, main_core, main_core_events, ui_entitySelector, tasks_entitySelector, ui_a11y) {
+(function (bizproc_automation, main_core, ui_entitySelector, tasks_entitySelector, ui_a11y) {
 	'use strict';
+
+	const TAGS_FIELD_NAME = 'TAG_NAMES[]';
+	const EMPTY_TAGS_MARKER_ROLE = 'tasks-task2activity-empty-tags-marker';
+	function ensureTagsFieldSubmitted(form, options) {
+		const valueInputs = [...form.querySelectorAll(`input[name="${TAGS_FIELD_NAME}"]`)].filter(input => input.dataset.role !== EMPTY_TAGS_MARKER_ROLE);
+		const marker = form.querySelector(`[data-role="${EMPTY_TAGS_MARKER_ROLE}"]`);
+		if (valueInputs.length > 0) {
+			if (marker) {
+				main_core.Dom.remove(marker);
+			}
+			return;
+		}
+		if (options?.submitEmpty === false) {
+			if (marker) {
+				main_core.Dom.remove(marker);
+			}
+			return;
+		}
+		if (!marker) {
+			main_core.Dom.append(main_core.Tag.render`
+			<input
+				type="hidden"
+				name="${TAGS_FIELD_NAME}"
+				value=""
+				data-role="${EMPTY_TAGS_MARKER_ROLE}"
+			>
+		`, form);
+		}
+	}
 
 	const namespace = main_core.Reflection.namespace('BX.Tasks.Automation.Activity');
 	const TagType = {
@@ -319,11 +348,17 @@
 			}
 			this.#form.querySelectorAll('input[name="TAG_NAMES[]"]').forEach(element => main_core.Dom.remove(element));
 			this.renderTags();
+			ensureTagsFieldSubmitted(this.#form, {
+				submitEmpty: !this.#hasSelectedTags()
+			});
 		}
 		async #loadTagsDialog() {
 			if (this.#tagsSelector.getDialog().isLoading()) {
 				await this.#fetchTags();
 			}
+		}
+		#hasSelectedTags() {
+			return this.#selectedTags.size > 0 || this.#newTags.size > 0 || this.#expressionTags.size > 0;
 		}
 		#getTagsSelector() {
 			if (main_core.Type.isNil(this.#tagsSelector)) {
@@ -484,6 +519,7 @@
 					}
 			}
 			main_core.Dom.append(main_core.Tag.render`<input name="TAG_NAMES[]" value="${main_core.Text.encode(name)}" hidden/>`, this.#form);
+			ensureTagsFieldSubmitted(this.#form);
 		}
 		#removeTag(id) {
 			let name = null;
@@ -501,6 +537,7 @@
 			if (tagValueElement) {
 				main_core.Dom.remove(tagValueElement);
 			}
+			ensureTagsFieldSubmitted(this.#form);
 		}
 		renderDependsOn() {
 			const dependsOnElement = document.getElementById('bizproc-task2activity-depends-on');
@@ -1180,5 +1217,5 @@
 	}
 	namespace.CheckListControl = CheckListControl;
 
-})(BX.Bizproc.Automation, BX, BX.Event, BX.UI.EntitySelector, BX.Tasks.EntitySelector, BX.UI.Accessibility);
+})(BX.Bizproc.Automation, BX, BX.UI.EntitySelector, BX.Tasks.EntitySelector, BX.UI.Accessibility);
 //# sourceMappingURL=script.js.map

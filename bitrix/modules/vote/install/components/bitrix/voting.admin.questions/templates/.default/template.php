@@ -222,7 +222,6 @@ while($row = $data->fetch())
 		"NAV_PARAM_NAME" => "", //$navParamName,
 		"TOTAL_ROWS_COUNT" => count($rows),
 		"CURRENT_PAGE" => $APPLICATION->GetCurPageParam(),
-		"MESSAGES" => $arParams["ANSWER_PARAMS"]["MESSAGES"],
 
 		"SORT" => array(
 			"sort" => array("C_SORT" => "ASC")

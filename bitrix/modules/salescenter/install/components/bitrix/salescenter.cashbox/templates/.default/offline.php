@@ -22,6 +22,7 @@ Extension::load([
 	'ui.alerts',
 	'salescenter.manager',
 	'ui.sidepanel-content',
+	'salescenter.a11y',
 ]);
 
 $APPLICATION->SetTitle(Loc::getMessage('SC_CASHBOX_OFFLINE_TITLE'));
@@ -67,7 +68,11 @@ unset(
 					<li class="ui-slider-list-item"><?=Loc::getMessage("SC_CASHBOX_OFFLINE_INSTRUCTIION_ITEM5")?></li>
 					<li class="ui-slider-list-item"><?=Loc::getMessage("SC_CASHBOX_OFFLINE_INSTRUCTIION_ITEM6")?></li>
 				</ol>
-				<a class="salescenter-offline-instruction-link ui-link ui-link-dashed" onclick="BX.Salescenter.Manager.openHowToUseOfflineCashBox(event);"><?=Loc::getMessage('SC_CASHBOX_OFFLINE_INSTRUCTIION_LINK')?></a>
+				<button
+					type="button"
+					class="salescenter-offline-instruction-link ui-link ui-link-dashed salescenter-cashbox-link-button salescenter-a11y-focusable"
+					onclick="BX.Salescenter.Manager.openHowToUseOfflineCashBox(event);"
+				><?=Loc::getMessage('SC_CASHBOX_OFFLINE_INSTRUCTIION_LINK')?></button>
 			</div>
 			<?php
 		}

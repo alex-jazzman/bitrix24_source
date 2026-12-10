@@ -13,6 +13,7 @@ use Bitrix\Note\Internal\Model\DocumentTable;
 use Bitrix\Note\Internal\Service\Mention\MentionEntityResolver;
 use Bitrix\Note\Internal\Service\Mention\ResolvedMention;
 use Bitrix\Note\Internal\Service\RecycleBin\RecycleBinFilter;
+use Bitrix\Note\Internal\Service\Template\TemplatesCollection;
 
 final class DocumentMentionResolver implements MentionEntityResolver
 {
@@ -28,11 +29,13 @@ final class DocumentMentionResolver implements MentionEntityResolver
 			return [];
 		}
 
-		// Archived/trashed documents must resolve as 'deleted' — symmetric with collections.
+		// Archived/trashed documents must resolve as 'deleted' — symmetric with collections. A template
+		// is no article: a mention of one is unavailable whatever the reader's rights.
 		$query = DocumentTable::query()
 			->setSelect(['ID', 'COLLECTION_ID', 'TITLE'])
 			->whereIn('ID', $normalizedIds)
-			->where('IS_ARCHIVED', 'N');
+			->where('IS_ARCHIVED', 'N')
+			->where('COLLECTION_ID', '!=', TemplatesCollection::id());
 		(new RecycleBinFilter())->applyExclusion($query);
 		$documents = $query->fetchCollection()->getAll();
 

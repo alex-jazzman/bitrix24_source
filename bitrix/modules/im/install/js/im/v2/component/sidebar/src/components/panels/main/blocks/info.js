@@ -1,5 +1,6 @@
 import { Core } from 'im.v2.application.core';
 import { ChatType, UserType } from 'im.v2.const';
+import { ThreadManager } from 'im.v2.lib.channel';
 import { Feature, FeatureManager } from 'im.v2.lib.feature';
 import { SidebarManager } from 'im.v2.lib.sidebar';
 
@@ -8,6 +9,7 @@ import { ChatFavourites } from '../../../elements/chat-favourites/chat-favourite
 import { ChatDescription } from '../../../elements/chat-description/chat-description';
 import { ChatShared } from '../../../elements/chat-shared/chat-shared';
 import { CollabV2Info } from '../../../elements/collab-v2-info/collab-v2-info';
+import { ThreadListPreview } from '../../../elements/thread-list-preview/thread-list-preview';
 
 import '../css/info.css';
 
@@ -16,7 +18,7 @@ import type { ImModelChat, ImModelUser } from 'im.v2.model';
 // @vue/component
 export const InfoPreview = {
 	name: 'InfoPreview',
-	components: { ChatDescription, ChatLinks, ChatFavourites, ChatShared, CollabV2Info },
+	components: { ChatDescription, ChatLinks, ChatFavourites, ChatShared, CollabV2Info, ThreadListPreview },
 	props: {
 		dialogId: {
 			type: String,
@@ -57,6 +59,13 @@ export const InfoPreview = {
 
 			return isSharedChatsEnabled && this.isUserOrBot && !this.isSelfChat;
 		},
+		// The set of chats that carry threads is decided by the server and arrives in canHaveThreads:
+		// the client keeps no type list of its own. Channels are excluded there, so the channel family
+		// keeps its comments and never gets the row.
+		showThreadList(): boolean
+		{
+			return ThreadManager.areThreadsAvailable(this.dialogId);
+		},
 	},
 	template: `
 		<div class="bx-im-sidebar-info-preview__container">
@@ -73,6 +82,10 @@ export const InfoPreview = {
 			<ChatLinks :dialogId="dialogId" />
 			<ChatShared
 				v-if="showSharedChats"
+				:dialogId="dialogId"
+			/>
+			<ThreadListPreview
+				v-if="showThreadList"
 				:dialogId="dialogId"
 			/>
 		</div>

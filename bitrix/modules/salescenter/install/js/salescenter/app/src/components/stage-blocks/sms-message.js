@@ -528,7 +528,11 @@ const SmsMessage = {
 						<div
 							v-show="!showMessageSenderEditor"
 							@click="openMessageSenderConnectionsSlider"
-							class="salescenter-app-payment-by-sms-message-sender-empty-state"
+							@keydown.enter.prevent="openMessageSenderConnectionsSlider"
+							@keydown.space.prevent="openMessageSenderConnectionsSlider"
+							class="salescenter-app-payment-by-sms-message-sender-empty-state salescenter-a11y-focusable"
+							role="button"
+							tabindex="0"
 						>
 							<div class="salescenter-app-payment-by-sms-message-sender-empty-state-image"></div>
 							<div class="salescenter-app-payment-by-sms-message-sender-empty-state-right-block">
@@ -558,7 +562,14 @@ const SmsMessage = {
 							<template v-if="currentSenderCode === 'bitrix24'">
 								<div class="salescenter-app-payment-by-sms-item-container-sms-content-info">
 									${Loc.getMessage('SALESCENTER_SEND_ORDER_VIA_BITRIX24')}
-									<span @click="openBitrix24NotificationsWorks(event)">
+									<span
+										@click="openBitrix24NotificationsWorks(event)"
+										@keydown.enter.prevent="openBitrix24NotificationsWorks($event)"
+										@keydown.space.prevent="openBitrix24NotificationsWorks($event)"
+										class="salescenter-a11y-focusable"
+										role="button"
+										tabindex="0"
+									>
 										${Loc.getMessage('SALESCENTER_PRODUCT_SET_BLOCK_TITLE_SHORT')}
 									</span>
 								</div>

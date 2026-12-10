@@ -1,9 +1,11 @@
-import { ajax as Ajax, Dom, Loc, Reflection, Tag } from 'main.core';
+import { ajax as Ajax, Dom, Event, Loc, Reflection, Tag, Text, Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { DashboardParametersSelector } from 'biconnector.dashboard-parameters-selector';
 import { ApacheSupersetAnalytics } from 'biconnector.apache-superset-analytics';
 import { resolveErrorHtml } from 'biconnector.error-message';
-import { Button, ButtonManager } from 'ui.buttons';
+import { Button, ButtonManager, ButtonState } from 'ui.buttons';
+
+const SAVE_REASON_ID = 'dashboard-create-save-reason';
 
 type Props = {
 	nodeId: string,
@@ -25,6 +27,8 @@ class SupersetDashboardCreateManager
 	#node: HTMLElement;
 	#paramsSelector: ?DashboardParametersSelector;
 	#saveButton: Button;
+	#isSaveUnavailable: boolean = false;
+	#saveReasonNode: ?HTMLElement = null;
 
 	constructor(props: Props)
 	{
@@ -32,7 +36,9 @@ class SupersetDashboardCreateManager
 		this.#node = document.querySelector(`#${this.#props.nodeId}`);
 		this.#render();
 		this.#saveButton = ButtonManager.createFromNode(document.querySelector('#dashboard-button-save'));
-		this.#saveButton.setDisabled(true);
+		this.#bindUnavailableSave();
+		this.#setSaveUnavailable(true);
+		this.#describeSaveReason(true);
 
 		EventEmitter.subscribe('BIConnector.DashboardParamsSelector:initCompleted', this.#onParamSelectorInit.bind(this));
 		EventEmitter.subscribe('BIConnector.DashboardParamsSelector:onChange', this.#onSelectorChange.bind(this));
@@ -62,7 +68,7 @@ class SupersetDashboardCreateManager
 			<div>
 				<div class="dashboard-params-title-container">
 					<div class="dashboard-params-title">
-						${Loc.getMessage('DASHBOARD_CREATE_NAME')}
+						<label for="dashboard-title-field">${Loc.getMessage('DASHBOARD_CREATE_NAME')}</label>
 					</div>
 				</div>
 				<div class="ui-ctl ui-ctl-textbox ui-ctl-w100 dashboard-title-wrapper">
@@ -89,7 +95,8 @@ class SupersetDashboardCreateManager
 		this.#paramsSelector.selectGroups(this.#props.groupIds);
 		const isDisabled = this.#props.groupIds.length <= 0;
 
-		this.#saveButton.setDisabled(isDisabled);
+		this.#setSaveUnavailable(isDisabled);
+		this.#describeSaveReason(isDisabled);
 	}
 
 	#onSelectorChange(): void
@@ -97,12 +104,86 @@ class SupersetDashboardCreateManager
 		const selectorData = this.#paramsSelector.getValues();
 		const isDisabled = (selectorData?.groups?.size ?? 0) <= 0;
 
-		this.#saveButton.setDisabled(isDisabled);
+		this.#setSaveUnavailable(isDisabled);
+		this.#describeSaveReason(isDisabled);
+	}
+
+	/**
+	 * The unavailable save keeps the look of a disabled button but stays in Tab, so its reason can be heard:
+	 * `aria-disabled` instead of the native disabled.
+	 */
+	#setSaveUnavailable(isUnavailable: boolean): void
+	{
+		const saveButtonNode = this.#saveButton?.getContainer();
+		if (!Type.isDomNode(saveButtonNode))
+		{
+			return;
+		}
+
+		this.#isSaveUnavailable = isUnavailable;
+		this.#saveButton.setState(isUnavailable ? ButtonState.DISABLED : null);
+		Dom.attr(saveButtonNode, 'aria-disabled', isUnavailable ? 'true' : null);
+	}
+
+	/**
+	 * A click on the unavailable save (a mouse, Enter or Space) reaches neither the save of the form
+	 * nor the button panel, which would put the button into waiting.
+	 */
+	#bindUnavailableSave(): void
+	{
+		const saveButtonNode = this.#saveButton?.getContainer();
+		if (!Type.isDomNode(saveButtonNode))
+		{
+			return;
+		}
+
+		Event.bind(saveButtonNode, 'click', (event: MouseEvent) => {
+			if (this.#isSaveUnavailable)
+			{
+				event.preventDefault();
+				event.stopImmediatePropagation();
+			}
+		}, { capture: true });
+	}
+
+	/**
+	 * Why the save is unavailable is the description of the button and of the groups.
+	 */
+	#describeSaveReason(isGroupMissing: boolean): void
+	{
+		const saveButtonNode = this.#saveButton?.getContainer();
+		if (!Type.isDomNode(saveButtonNode))
+		{
+			return;
+		}
+
+		if (!isGroupMissing)
+		{
+			saveButtonNode.removeAttribute('aria-describedby');
+			this.#paramsSelector?.setGroupsDescription(null);
+
+			return;
+		}
+
+		if (!this.#saveReasonNode)
+		{
+			const reason = Loc.getMessage('DASHBOARD_CREATE_SAVE_NEED_GROUP_ARIA') ?? '';
+			this.#saveReasonNode = Tag.render`<span id="${SAVE_REASON_ID}" hidden>${Text.encode(reason)}</span>`;
+			Dom.insertAfter(this.#saveReasonNode, saveButtonNode);
+		}
+
+		Dom.attr(saveButtonNode, 'aria-describedby', SAVE_REASON_ID);
+		this.#paramsSelector?.setGroupsDescription(SAVE_REASON_ID);
 	}
 
 	// noinspection JSUnusedGlobalSymbols
 	onClickSave(): void
 	{
+		if (this.#isSaveUnavailable)
+		{
+			return;
+		}
+
 		const titleField = document.querySelector('#dashboard-title-field');
 		const saveData = {
 			title: titleField.value,

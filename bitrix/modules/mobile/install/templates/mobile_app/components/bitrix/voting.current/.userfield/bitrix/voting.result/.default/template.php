@@ -21,6 +21,10 @@ if (empty($arResult["VOTE"]) || empty($arResult["QUESTIONS"]) ):
 	return true;
 endif;
 
+$isAnonymousVote = (int)($arResult["VOTE"]["ANONYMITY"] ?? 0) === \Bitrix\Vote\Vote\Anonymity::ANONYMOUSLY;
+$votedSigner = new \Bitrix\Vote\Service\VotedContextSigner();
+$voteId = (int)$arParams["VOTE_ID"];
+
 ?>
 	<ol class="bx-vote-question-list" id="vote-<?=$uid?>">
 	<?foreach ($arResult["QUESTIONS"] as $arQuestion):?>
@@ -29,8 +33,14 @@ endif;
 			<div class="bx-vote-question-title"><?=$arQuestion["QUESTION"]?></div>
 			<div class="bx-vote-answer-list-wrap">
 				<table class="bx-vote-answer-list" cellspacing="0">
-				<?foreach ($arQuestion["ANSWERS"] as $arAnswer):?>
-					<tr id="answer<?=$arAnswer["ID"]?>" class="bx-vote-answer-item" bx-voters-count="<?=$arAnswer["COUNTER"]?>">
+				<?foreach ($arQuestion["ANSWERS"] as $arAnswer):
+					$votedSign = ($isAnonymousVote ? "" : $votedSigner->sign($voteId, (int)$arAnswer["ID"]));
+				?>
+					<tr id="answer<?=$arAnswer["ID"]?>" class="bx-vote-answer-item" bx-voters-count="<?=$arAnswer["COUNTER"]?>"<?
+						if ($votedSign !== ""):
+							?> bx-voters-sign="<?=htmlspecialcharsbx($votedSign)?>"<?
+						endif;
+					?>>
 						<td>
 							<div class="bx-vote-answer-wrap"><?
 					?><span class="bx-vote-block-input-wrap"><?

@@ -21,6 +21,11 @@ class Update extends Command
 	{
 		$result = new Result();
 
+		if($this->item->isChanged('STAGE_ID') && !$this->isTargetStageInType())
+		{
+			return $result->addError($this->getStageNotFoundError());
+		}
+
 		$userPermissions = Driver::getInstance()->getUserPermissions($this->userId);
 		if($this->item->isChanged('STAGE_ID'))
 		{
@@ -37,20 +42,12 @@ class Update extends Command
 				}
 				$result->addError($this->getMoveAccessDeniedError($actualStageName));
 			}
-			elseif(!$userPermissions->canModifyItemsInStage($this->item->getType(), $this->item->remindActualStageId()))
+			elseif(!$userPermissions->canModifyItem($this->item) && $this->hasChangedUserFields())
 			{
-				$userFields = $this->item->getType()->getUserFieldCollection();
-				foreach($userFields as $userField)
-				{
-					if($this->item->isChanged($userField->getName()))
-					{
-						$result->addError($this->getModifyAccessDeniedError($this->item->getStage()->getName()));
-						break;
-					}
-				}
+				$result->addError($this->getModifyAccessDeniedError($this->item->getStage()->getName()));
 			}
 		}
-		elseif(!$userPermissions->canModifyItemsInStage($this->item->getType(), $this->item->getStageId()))
+		elseif(!$userPermissions->canModifyItem($this->item) && $this->hasChangedUserFields())
 		{
 			$result->addError($this->getModifyAccessDeniedError($this->item->getStage()->getName()));
 		}
@@ -58,9 +55,31 @@ class Update extends Command
 		return $result;
 	}
 
+	protected function hasChangedUserFields(): bool
+	{
+		return !empty($this->getChangedUserFieldNames());
+	}
+
+	/**
+	 * Access check and saving use the same set: a field is changed only when it was set in this request
+	 * and its value differs from the saved one.
+	 */
+	protected function getChangedUserFieldNames(): array
+	{
+		return array_values(array_filter(
+			$this->item->getChangedUserFieldNames(),
+			fn(string $fieldName): bool => $this->item->isChanged($fieldName)
+		));
+	}
+
 	public function checkStage(): Result
 	{
 		$result = new Result();
+
+		if($this->item->isChanged('STAGE_ID') && !$this->isTargetStageInType())
+		{
+			return $result->addError($this->getStageNotFoundError());
+		}
 
 		if($this->item->isChanged('STAGE_ID'))
 		{
@@ -74,12 +93,29 @@ class Update extends Command
 		return $result;
 	}
 
+	protected function isTargetStageInType(): bool
+	{
+		if(!$this->item->isChanged('STAGE_ID'))
+		{
+			return true;
+		}
+
+		return $this->item->getType()->getStage((int)$this->item->getStageId()) !== null;
+	}
+
+	protected function getStageNotFoundError(): Error
+	{
+		return new Error(Loc::getMessage('RPA_COMMAND_UPDATE_ITEM_STAGE_NOT_FOUND'), static::ERROR_CODE_WRONG_STAGE);
+	}
+
 	protected function save(): Result
 	{
 		if(!$this->isItemChanged())
 		{
 			return new Result();
 		}
+		// visibility before the change: who loses access gets the removal of the kanban card
+		Driver::getInstance()->getPullManager()->rememberItemViewers($this->item);
 		if($this->userId > 0)
 		{
 			$this->item->setUpdatedBy($this->userId);
@@ -124,7 +160,7 @@ class Update extends Command
 		{
 			$this->isItemChanged = (
 				$this->item->isChanged('STAGE_ID') ||
-				!empty($this->item->getChangedUserFieldNames())
+				$this->hasChangedUserFields()
 			);
 
 			if ($this->isItemChanged)

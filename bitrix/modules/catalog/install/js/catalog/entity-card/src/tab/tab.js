@@ -17,11 +17,8 @@ export default class Tab
 		this.active = Type.isBoolean(this.data.active) ? this.data.active : false;
 		this.enabled = Type.isBoolean(this.data.enabled) ? this.data.enabled : true;
 
-		Event.bind(
-			this.menuContainer.querySelector('a.catalog-entity-section-tab-link'),
-			'click',
-			this.onMenuClick.bind(this)
-		);
+		this.link = this.menuContainer.querySelector('a.catalog-entity-section-tab-link');
+		Event.bind(this.link, 'click', this.onMenuClick.bind(this));
 
 		this.loader = null;
 
@@ -42,6 +39,11 @@ export default class Tab
 		return this.enabled;
 	}
 
+	getLink()
+	{
+		return this.link;
+	}
+
 	isActive()
 	{
 		return this.active;
@@ -57,6 +59,7 @@ export default class Tab
 		}
 
 		this.active = active;
+		this.updateAccessibilityState();
 
 		if (this.isActive())
 		{
@@ -65,6 +68,21 @@ export default class Tab
 		else
 		{
 			this.hideTab()
+		}
+	}
+
+	updateAccessibilityState()
+	{
+		if (!this.link || this.link.getAttribute('role') !== 'tab')
+		{
+			return;
+		}
+
+		this.link.setAttribute('aria-selected', this.isActive() ? 'true' : 'false');
+		this.link.setAttribute('tabindex', this.isActive() ? '0' : '-1');
+		if (this.isActive())
+		{
+			this.container.removeAttribute('hidden');
 		}
 	}
 
@@ -115,6 +133,10 @@ export default class Tab
 			},
 			complete: () => {
 				this.container.style.display = 'none';
+				if (this.link && this.link.getAttribute('role') === 'tab')
+				{
+					this.container.setAttribute('hidden', '');
+				}
 				this.container.style.transform = 'translateX(100%)';
 				this.container.style.opacity = 0;
 			}

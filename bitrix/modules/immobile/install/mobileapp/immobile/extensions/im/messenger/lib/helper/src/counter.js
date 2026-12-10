@@ -129,11 +129,6 @@ jn.define('im/messenger/lib/helper/counter', (require, exports, module) => {
 			return this.hasTab(RecentTab.tasksTask);
 		}
 
-		get isMuted()
-		{
-			return this.state.isMuted;
-		}
-
 		get isMarkedAsUnread()
 		{
 			return this.state.isMarkedAsUnread;

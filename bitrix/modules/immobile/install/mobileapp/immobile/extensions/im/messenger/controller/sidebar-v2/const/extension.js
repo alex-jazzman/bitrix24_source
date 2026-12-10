@@ -50,6 +50,7 @@ jn.define('im/messenger/controller/sidebar-v2/const', (require, exports, module)
 		VIDEO_CALL: 'video-call',
 		AUDIO_CALL: 'audio-call',
 		MESSAGE_AUTO_DELETE: 'messages-auto-delete',
+		SCHEDULED_MESSAGES: 'scheduled-messages',
 		COPILOT_ROLE: 'copilot-role',
 		COPILOT_MODEL: 'copilot-model',
 	};

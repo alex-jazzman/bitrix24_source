@@ -1,4 +1,4 @@
-
+import { useLoc, type GetMessage } from '../../../../shared/composables';
 import './text-input.css';
 
 export type TextInputSetup = {
@@ -17,11 +17,19 @@ export const TextInput = {
 			type: Boolean,
 			default: false,
 		},
+		ariaLabel: {
+			type: String,
+			default: '',
+		},
+	},
+	setup(): TextInputSetup
+	{
+		return useLoc();
 	},
 	computed: {
 		placeholder(): string
 		{
-			return this.$bitrix.Loc.getMessage('BIZPROCDESIGNER_EDITOR_SEARCH_PLACEHOLDER');
+			return this.getMessage('BIZPROCDESIGNER_EDITOR_SEARCH_PLACEHOLDER');
 		},
 	},
 	watch: {
@@ -44,12 +52,19 @@ export const TextInput = {
 			this.$refs?.textInput?.focus();
 		}
 	},
+	methods: {
+		focus(): void
+		{
+			this.$refs?.textInput?.focus();
+		},
+	},
 	template: `
 		<div class="editor-chart-catalog-input">
 			<input
 				ref="textInput"
 				:value="modelValue"
 				:placeholder="placeholder"
+				:aria-label="ariaLabel || null"
 				:data-test-id="$testId('catalogSearchInput')"
 				:class="{
 					'editor-chart-catalog-input__input': true,

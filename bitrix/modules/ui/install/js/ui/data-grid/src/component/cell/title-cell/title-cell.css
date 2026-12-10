@@ -1,0 +1,179 @@
+.ui-data-grid-title-cell {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	min-width: 0;
+}
+
+/* A name the column gives three lines: the lines of text with gaps between them in every row, a deal with
+   no property or note too, so the rows keep one height; the editor keeps the same place (cell-editor.css).
+   The property stands 2 under the name and the note 6 under the property: the name leaves more air under
+   its letters than the smaller property does, and the note is a chip. */
+.ui-data-grid-title-cell.--three-lines {
+	gap: 0;
+	min-height: var(--ui-data-grid-title-three-lines-height);
+}
+
+/* Without a note the lines keep to the middle of the cell, as the values of the other cells do. */
+.ui-data-grid-title-cell.--three-lines:not(.--note) {
+	justify-content: center;
+}
+
+.ui-data-grid-title-cell.--three-lines .ui-data-grid-title-cell__property,
+.ui-data-grid-title-cell.--three-lines .ui-data-grid-title-cell__description {
+	margin-top: var(--ui-space-stack-3xs);
+}
+
+.ui-data-grid-title-cell.--three-lines .ui-data-grid-title-cell__note {
+	margin-top: var(--ui-space-stack-2xs2);
+}
+
+/* The badges and the counter keep to the first line of a clamped name. */
+.ui-data-grid-title-cell__main {
+	position: relative;
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
+}
+
+/* What goes before the name by its first line, such as the arrow of a row of a tree: it ends where the name
+   starts, in the middle of the line. */
+.ui-data-grid-title-cell__lead {
+	position: absolute;
+	inset-inline-end: 100%;
+	top: 0;
+	display: flex;
+	align-items: center;
+	height: var(--ui-data-grid-text-line-height);
+}
+
+.ui-data-grid-title-cell__link {
+	display: block;
+	min-width: 0;
+	color: var(--ui-color-base-1);
+	text-decoration: none;
+}
+
+/* A name leading to its item is in the colour of a link at all times: the accent itself reads under the
+   contrast a text of 14 needs. */
+a.ui-data-grid-title-cell__link {
+	color: var(--ui-color-accent-main-link);
+}
+
+.ui-data-grid-title-cell__link.--clamp {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: var(--ui-data-grid-lines, 2);
+	white-space: normal;
+}
+
+/* A box of a line of text with the badge in its middle. */
+.ui-data-grid-title-cell__badge {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	min-height: var(--ui-data-grid-text-line-height);
+}
+
+/* An icon badge is a mark of the name: it gives way to the tools of a cell with actions of the row,
+   keeping its place (body-row.css). */
+.ui-data-grid-title-cell__badge.--icon {
+	height: var(--ui-data-grid-text-line-height);
+	min-height: 0;
+	margin-left: var(--ui-space-inline-2xs);
+	opacity: var(--ui-data-grid-yielding-opacity, var(--ui-opacity-full));
+	pointer-events: var(--ui-data-grid-yielding-pointer-events, auto);
+}
+
+.ui-data-grid-title-cell__icon {
+	--ui-icon-set__icon-size: var(--ui-size-lg);
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+}
+
+/* The icon is a mask over its background, so a gradient paints it: the fire of an important task. */
+.ui-data-grid-title-cell__icon.--tone-warning {
+	--ui-icon-set__icon-color: radial-gradient(
+		circle at bottom,
+		var(--ui-color-accent-main-warning) 0%,
+		var(--ui-color-accent-main-alert) 67%
+	);
+}
+
+/* The counter stands xs after the name: the gap of the line and a 2xs of its own. */
+.ui-data-grid-title-cell__decor {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	height: var(--ui-data-grid-text-line-height);
+	margin-left: var(--ui-space-inline-2xs);
+}
+
+/* A name wrapping freely carries its badges and the counter after its last word, as words of its line: a box of
+   wrapped text keeps the whole width of the cell, and what stood after it was cut off by a hole. */
+.ui-data-grid-title-cell__main.--inline {
+	display: block;
+}
+
+.ui-data-grid-title-cell__main.--inline > .ui-data-grid-title-cell__link {
+	display: inline;
+}
+
+.ui-data-grid-title-cell__main.--inline > :is(.ui-data-grid-title-cell__badge, .ui-data-grid-title-cell__decor) {
+	vertical-align: top;
+	margin-left: var(--ui-space-inline-2xs);
+}
+
+.ui-data-grid-title-cell__main.--inline > :is(.ui-data-grid-title-cell__badge.--icon, .ui-data-grid-title-cell__decor) {
+	margin-left: var(--ui-space-inline-xs);
+}
+
+/* The description of an item, such as that of a task: a text quieter than the values of the row. */
+.ui-data-grid-title-cell__description {
+	display: block;
+	min-width: 0;
+	color: var(--ui-color-base-3);
+}
+
+/* The property of an item, such as the type of a deal: a value, in the colour of the values of the row. */
+.ui-data-grid-title-cell__property {
+	display: block;
+	min-width: 0;
+	color: var(--ui-color-base-2);
+}
+
+/* The value of a field in a chip, in one line as high as the chip: the chip keeps to its text, as a compact chip
+   does, and a long value is cut to the cell. */
+.ui-data-grid-title-cell__note {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+}
+
+.ui-data-grid-title-cell__note-value {
+	position: relative;
+	display: inline-flex;
+	min-width: 0;
+	border-radius: var(--ui-border-radius-pill);
+}
+
+.ui-data-grid-title-cell__note-value > .ui-chip {
+	min-width: 0;
+}
+
+/* The caption of the field is not shown, the icon of the chip names it: it is read before the value and shown
+   in the hint. */
+.ui-data-grid-title-cell__note-caption {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.ui-data-grid-title-cell__note-value:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+}

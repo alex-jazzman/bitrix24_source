@@ -6,11 +6,13 @@ import { type SelectionProvider } from '../../model/selection/selection';
 import { NullSelectionProvider } from '../../model/selection/null-selection-provider';
 
 /**
- * Field params plus the caller's say on value insertion: a provider is taken as given,
- * `null` and an omitted field both mean "insert nothing" - see resolveSelectionProvider().
+ * Field params plus the caller's say on value insertion: one field per point of insertion, a
+ * provider is taken as given, and `null` or an omitted field both mean "this point inserts
+ * nothing" - see resolveSelectionProvider().
  */
 export type CreateFieldParams = RenderFieldParams & {
 	selectionProvider?: SelectionProvider | null,
+	builderProvider?: SelectionProvider | null,
 };
 
 /**
@@ -48,6 +50,7 @@ export class FieldFactory
 		const fieldParams: BaseFieldParams = {
 			...params,
 			selectionProvider: resolveSelectionProvider(params.selectionProvider),
+			builderProvider: resolveSelectionProvider(params.builderProvider),
 		};
 
 		return new (FieldClass as new (params: BaseFieldParams) => BaseField)(fieldParams);

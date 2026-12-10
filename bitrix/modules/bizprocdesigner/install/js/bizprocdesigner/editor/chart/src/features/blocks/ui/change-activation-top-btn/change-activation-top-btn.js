@@ -35,6 +35,7 @@ export const ChangeActivationTopBtn = {
 		<ActivationTopBtn
 			:block="block"
 			:size="size"
+			@mousedown.stop
 			@changeActivation="onChangeActivation"
 		/>
 	`,

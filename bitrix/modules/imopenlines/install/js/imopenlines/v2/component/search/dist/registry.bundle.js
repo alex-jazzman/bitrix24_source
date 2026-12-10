@@ -62,9 +62,10 @@ this.BX.Messenger.v2.Openlines = this.BX.Messenger.v2.Openlines || {};
 				this.$emit('loading', newValue);
 			},
 			searchMode(newValue) {
-				if (!newValue) {
-					this.searchService.clearSessionResult();
+				if (newValue) {
 					void this.loadLatestSearchResults();
+				} else {
+					this.searchService.clearSessionResult();
 				}
 			}
 		},

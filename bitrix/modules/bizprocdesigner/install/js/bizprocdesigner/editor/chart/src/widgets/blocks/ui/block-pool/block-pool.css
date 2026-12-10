@@ -1,0 +1,90 @@
+/*
+ * The container shadow reads as a card floating over the canvas; under every action the pool holds
+ * it would read as a second card. Both classes are written together so the rule wins whatever order
+ * the two stylesheets land in the bundle - same for the height override below.
+ */
+.editor-chart-block-container.editor-chart-block-pool {
+	--editor-chart-block-pool-body-padding: 6px;
+	box-shadow: none;
+}
+
+/* The body fills the height the resize gave the pool. */
+.editor-chart-block-container.editor-chart-block-pool .editor-chart-block-layout {
+	display: flex;
+	flex-direction: column;
+}
+
+/*
+ * The top resize handles lie across the top border, and the body of the pool starts right under it,
+ * over their inner part: a press there would move the pool instead of resizing it. The handles are
+ * lifted over the body. They stay thin strips along the border, while the title and the buttons of
+ * the pool stand outside, in a row above the block, out of their reach.
+ */
+.editor-chart-block-pool__resizable .ui-block-diagram-resizable-block__top-side,
+.editor-chart-block-pool__resizable .ui-block-diagram-resizable-block__top-left-corner,
+.editor-chart-block-pool__resizable .ui-block-diagram-resizable-block__top-right-corner {
+	z-index: 102;
+}
+
+/*
+ * The body of the pool: the strip the lanes share, and the frame an overlay over them is placed
+ * against. Each lane is given its own height by the component; only the last one stretches. The
+ * padding is what CHROME_TOP and CHROME_BOTTOM of the pool-lanes feature count.
+ */
+.editor-chart-block-container.editor-chart-block-pool .editor-chart-block-layout__content {
+	display: flex;
+	position: relative;
+	flex-direction: column;
+	flex: 1 1 auto;
+	height: auto;
+	min-height: 0;
+	padding: var(--editor-chart-block-pool-body-padding);
+}
+
+/*
+ * The layer of the handles of the inner boundaries: it covers the body without taking the pointer
+ * away from the lanes under it, and gives it back on the strips of the handles alone.
+ */
+.editor-chart-block-pool__lane-handles {
+	position: absolute;
+	inset: var(--editor-chart-block-pool-body-padding);
+	pointer-events: none;
+}
+
+/*
+ * The card of a lane keeps half the gap between neighbours on each side of it (pool-lane.css); at the
+ * edges of the pool there is no neighbour, so the outer half goes and the cards keep the padding of the
+ * body from the frame, as they do across. The caption row of the first lane rises with its card. Only
+ * the drawing moves: the boundaries of the lanes stay where the model counts them.
+ */
+.editor-chart-block-pool .editor-chart-pool-lane.--first::before {
+	top: 0;
+}
+
+.editor-chart-block-pool .editor-chart-pool-lane.--last::before {
+	bottom: 0;
+}
+
+.editor-chart-block-pool .editor-chart-pool-lane.--first .editor-chart-pool-lane__header,
+.editor-chart-block-pool .editor-chart-pool-lane.--first .editor-chart-pool-lane__actions {
+	top: var(--ui-space-inset-2xs);
+}
+
+/* The buttons of a lane show while the pointer is over the pool. */
+.editor-chart-block-pool:hover .editor-chart-pool-lane__action {
+	opacity: 1;
+}
+
+/*
+ * The place a lane carried by its caption goes to: a line on the boundary of the slot under the
+ * pointer, centred on it, drawn only while the lane is carried.
+ */
+.editor-chart-block-pool__reorder-line {
+	position: absolute;
+	right: 0;
+	left: 0;
+	height: var(--ui-size-3xs);
+	margin-top: calc(var(--ui-size-3xs) / -2);
+	background: var(--ui-color-accent-main-primary);
+	pointer-events: none;
+}

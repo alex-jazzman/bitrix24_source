@@ -5,6 +5,8 @@ jn.define('settings-v2/structure/pages/memory', (require, exports, module) => {
 	const { Loc } = require('loc');
 	const { Icon } = require('assets/icons');
 	const { Color } = require('tokens');
+	const { Feature } = require('feature');
+	const { getCachedFeatureFlag, FeatureFlagType } = require('feature-flag');
 	const {
 		createSection,
 		createDescription,
@@ -14,6 +16,7 @@ jn.define('settings-v2/structure/pages/memory', (require, exports, module) => {
 		createCacheIntervalSelector,
 		createCacheBanner,
 		createCacheInfoButton,
+		createDeviceStorageBar,
 	} = require('settings-v2/structure/helpers/cache-item-create-helper');
 	const { CacheSettingController } = require('settings-v2/controller/cache');
 	const { NativeCacheService } = require('settings-v2/services/native');
@@ -91,6 +94,11 @@ jn.define('settings-v2/structure/pages/memory', (require, exports, module) => {
 						},
 					}),
 				],
+			}),
+			createDeviceStorageBar({
+				id: 'device-storage-bar',
+				prefilter: () => Feature.isDeviceStorageInfoSupported()
+					&& getCachedFeatureFlag(FeatureFlagType.DEVICE_STORAGE_INFO) === true,
 			}),
 		],
 	};

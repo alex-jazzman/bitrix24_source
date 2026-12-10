@@ -92,7 +92,8 @@ if (\Bitrix\Main\Config\Option::get('disk', 'boards_enabled', 'N') === 'Y')
 
 $createButton = UI\Buttons\CreateButton::create([
 	'dataset' => [
-		'toolbar-collapsed-icon' => UI\Buttons\Icon::ADD
+		'toolbar-collapsed-icon' => UI\Buttons\Icon::ADD,
+		'testid' => 'disk-documents-toolbar-create-btn',
 	]
 ]);
 
@@ -124,11 +125,13 @@ Toolbar::addButton([
 	'link' => $arResult['PATH_TO_DISK'],
 	'text' => Loc::getMessage('DISK_DOCUMENTS_MY_LIBRARY'),
 	'icon' => UI\Buttons\Icon::DISK,
+	'dataset' => ['testid' => 'disk-documents-toolbar-my-library-btn'],
 ]);
 $settings = Toolbar::addButton([
 	'color' => UI\Buttons\Color::LIGHT_BORDER,
 	'icon' => UI\Buttons\Icon::SETTING,
 	'dropdown' => false,
+	'dataset' => ['testid' => 'disk-documents-toolbar-settings-btn'],
 	'menu' => [
 		'items' => [
 			[
@@ -142,12 +145,15 @@ Toolbar::addButton([
 	"color" => Color::LIGHT_BORDER,
 	"tag" => Tag::LINK,
 	"className" => 'js-disk-trashcan-button',
-	"dataset" => ['toolbar-collapsed-icon' => Icon::REMOVE],
+	"dataset" => ['toolbar-collapsed-icon' => Icon::REMOVE, 'testid' => 'disk-documents-toolbar-trash-btn'],
 	"link" => $arResult['PATH_TO_TRASHCAN_LIST'],
 	"text" => Loc::getMessage('DISK_DOCUMENTS_TOOLBAR_TRASH'),
 ]);
 
-if ($arResult['VARIANT'] !== Disk\Type\DocumentGridVariant::FlipchartList)
+if (
+	$arResult['VARIANT'] !== Disk\Type\DocumentGridVariant::FlipchartList
+	&& !Disk\Document\Vibeoffice\Feature::servesPortalEditing()
+)
 {
 	\Bitrix\Main\UI\Extension::load('ui.icon-set.solid');
 	Toolbar::addButton([

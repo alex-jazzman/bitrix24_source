@@ -3,38 +3,99 @@ import { EventEmitter } from 'main.core.events';
 import { type Store } from 'ui.vue3.vuex';
 
 import { Core } from 'tasks.v2.core';
-import { Endpoint, EventName, Model } from 'tasks.v2.const';
+import { Endpoint, EntityType, EventName, Model } from 'tasks.v2.const';
 import { apiClient } from 'tasks.v2.lib.api-client';
 import { idUtils, type TaskId } from 'tasks.v2.lib.id-utils';
-import { taskService } from 'tasks.v2.provider.service.task-service';
-import { type CheckListModel } from 'tasks.v2.model.check-list';
+import { taskService, TaskMappers, type TaskDto } from 'tasks.v2.provider.service.task-service';
+import { type CheckListItemLink, type CheckListModel } from 'tasks.v2.model.check-list';
+import { type TaskModel } from 'tasks.v2.model.tasks';
 import { type UserModel } from 'tasks.v2.model.users';
 
+import {
+	applyHideCompleted,
+	collectCurrentUserItemIds,
+	visibilityChanged,
+	type CheckListVisibilityUpdate,
+} from './apply-hide-completed';
 import { mapDtoToModel, prepareCheckLists, prepareTitleCheckLists } from './mappers';
+import { LinkRefreshBatch } from './link-refresh-batch';
 import { StatusBatch } from './status-batch';
+import { SaveQueue } from './save-queue.ts';
 import { mergeCheckLists, deriveParentCompletion, memberSetsEqual, SEMANTIC_SCALAR_FIELDS, MEMBER_FIELDS, ATTACHMENT_FIELD } from './merge';
 import { activeFieldRegistry } from './active-field-registry';
+import { type CheckListDto } from './types';
+
+type SaveArguments = {
+	checklists: CheckListModel[],
+	serverTree: CheckListModel[],
+	skipNotification: boolean,
+	useStoreTree: boolean,
+};
+
+type ChildrenByParentId = Map<?(number | string), CheckListModel[]>;
+
+type DetachedLink = {
+	link: CheckListItemLink,
+	token: symbol,
+};
 
 const CONFLICT_MAX_RETRIES = 3;
 
 const CONFLICT_RETRY_BASE_DELAY_MS = 300;
 
+const SAVE_RETRY_DELAYS_MS = [300, 600, 1200];
+type EntityTypeValue = 'task' | 'template';
+
+// One link as the read of links answers it: the fields of the link field of an item, and the item it belongs to.
+type CheckListItemLinkDto = {
+	itemId: number,
+	taskId: ?number,
+	status: ?string,
+	deadlineTs: ?number,
+};
+
+// What the read of links says may be done with the link of an item. Unlike a link, it comes for every item asked
+// about -- an item that has just lost its link is exactly the one whose flags have to change.
+type CheckListItemLinkActionsDto = {
+	itemId: number,
+	createTask: boolean,
+	unlink: boolean,
+};
+
 export class CheckListService
 {
 	#getPromises = {};
+	#freshTreePromises = {};
 	#refreshPromises = {};
-	#completeBatch: StatusBatch = new StatusBatch((taskId: number) => this.#completeCheckLists(taskId));
-	#renewBatch: StatusBatch = new StatusBatch((taskId: number) => this.#renewCheckLists(taskId));
+	#completeBatch: StatusBatch = new StatusBatch((taskId: TaskId) => this.#completeCheckLists(taskId));
+	#renewBatch: StatusBatch = new StatusBatch((taskId: TaskId) => this.#renewCheckLists(taskId));
+	#linkRefreshBatch: LinkRefreshBatch = new LinkRefreshBatch((taskId: number) => this.#refreshLinks(taskId));
+	#detachedLinkTokens: Map<number, symbol> = new Map();
+	#saveQueue: SaveQueue = new SaveQueue((taskId: TaskId, args: SaveArguments) => this.#saveQueued(taskId, args));
 
 	#revisions = {};
 
 	#serverTrees = {};
+	#acceptedSaveTrees = {};
+	#acceptedResponseTrees = {};
+	#acceptedResponseRevisions = {};
+	#idMappingSaveTrees = {};
+	#idMappingResponseTrees = {};
+	#taskStateVersions = {};
+	#taskServerVersions = {};
+	#latestSaveTrees = {};
 
 	#checkedEntities = {};
 
 	#mergeChains = {};
 
 	#pullConflictsQueue = [];
+
+	#hideCompletedWriteChains: { [entityType: string]: Promise<void> } = {};
+
+	// Items whose create form has been given the origin quote. An empty description means "the user wiped it" only
+	// for them: a form that never showed the quote leaves the description to the server, as it did before.
+	#itemsWithDeliveredQuote: Set<number | string> = new Set();
 
 	constructor()
 	{
@@ -52,18 +113,99 @@ export class CheckListService
 		const taskId = event?.getData()?.taskId;
 		if (taskId !== undefined && taskId !== null)
 		{
-			this.clearTask(taskId);
+			void this.clearTask(taskId);
 		}
 	};
 
-	clearTask(taskId: TaskId): void
+	clearTask(taskId: TaskId): Promise<void>
 	{
+		if (!this.#hasPendingOperations(taskId))
+		{
+			this.#clearTaskState(taskId);
+
+			return Promise.resolve();
+		}
+
+		const stateVersion = this.#getTaskStateVersion(taskId);
+		const serverVersion = this.#getTaskServerVersion(taskId);
+
+		return this.forceSavePending(taskId).finally(() => {
+			if (this.#getTaskStateVersion(taskId) !== stateVersion)
+			{
+				return;
+			}
+
+			// a pull that landed while closing was waiting keeps the server base alive for the next
+			// opening — dropping it would send the next write without a base revision — but it is no
+			// reopened card, so everything belonging to the closed session still goes
+			if (this.#getTaskServerVersion(taskId) === serverVersion)
+			{
+				this.#clearTaskState(taskId);
+			}
+			else
+			{
+				this.#clearTaskSessionState(taskId);
+			}
+		});
+	}
+
+	#clearTaskState(taskId: TaskId): void
+	{
+		this.#clearTaskSessionState(taskId);
 		delete this.#revisions[taskId];
 		delete this.#serverTrees[taskId];
+		delete this.#taskStateVersions[taskId];
+		delete this.#taskServerVersions[taskId];
+	}
+
+	// everything a card session owns: the closed card leaves no pending write, no manual conflict and
+	// no entity check behind, while the server base survives for whoever opens the task next
+	#clearTaskSessionState(taskId: TaskId): void
+	{
+		this.#saveQueue.clear(taskId);
+		this.#completeBatch.clear(taskId);
+		this.#renewBatch.clear(taskId);
+		delete this.#acceptedSaveTrees[taskId];
+		delete this.#acceptedResponseTrees[taskId];
+		delete this.#acceptedResponseRevisions[taskId];
+		delete this.#idMappingSaveTrees[taskId];
+		delete this.#idMappingResponseTrees[taskId];
+		delete this.#latestSaveTrees[taskId];
 		delete this.#checkedEntities[taskId];
 		delete this.#getPromises[taskId];
+		this.#linkRefreshBatch.clearTask(taskId);
 		delete this.#refreshPromises[taskId];
 		this.clearPullConflicts(taskId);
+	}
+
+	#touchTaskState(taskId: TaskId): void
+	{
+		this.#taskStateVersions[taskId] = this.#getTaskStateVersion(taskId) + 1;
+	}
+
+	#getTaskStateVersion(taskId: TaskId): number
+	{
+		return this.#taskStateVersions[taskId] ?? 0;
+	}
+
+	#touchTaskServerState(taskId: TaskId): void
+	{
+		this.#taskServerVersions[taskId] = this.#getTaskServerVersion(taskId) + 1;
+	}
+
+	#getTaskServerVersion(taskId: TaskId): number
+	{
+		return this.#taskServerVersions[taskId] ?? 0;
+	}
+
+	#hasPendingOperations(taskId: TaskId): boolean
+	{
+		return this.#saveQueue.hasPending(taskId)
+			|| this.#completeBatch.getPendingSize(taskId) > 0
+			|| this.#renewBatch.getPendingSize(taskId) > 0
+			|| Boolean(this.#completeBatch.getInFlight(taskId))
+			|| Boolean(this.#renewBatch.getInFlight(taskId))
+		;
 	}
 
 	#storeRevisionAndTree(taskId: TaskId, revision: ?string, checklist: ?Array): void
@@ -72,6 +214,7 @@ export class CheckListService
 		{
 			this.#revisions[taskId] = revision;
 		}
+
 		if (Array.isArray(checklist))
 		{
 			this.#serverTrees[taskId] = checklist.map((it) => mapDtoToModel(it));
@@ -84,6 +227,7 @@ export class CheckListService
 		{
 			this.#revisions[taskId] = revision;
 		}
+
 		if (Array.isArray(mappedTree))
 		{
 			this.#serverTrees[taskId] = mappedTree;
@@ -131,8 +275,13 @@ export class CheckListService
 		return Array.isArray(this.#serverTrees[taskId]);
 	}
 
+	// the call itself opens a card session for the task: a closing that began earlier must not drop the
+	// state under the reopened card, and nothing else moves a generation when the store already holds
+	// the tree — the early return skips loading and an untouched card runs no local operation
 	initializeFromStore(taskId: TaskId, checklist: CheckListModel[]): void
 	{
+		this.#touchTaskState(taskId);
+
 		if (this.hasServerTree(taskId) || !Array.isArray(checklist))
 		{
 			return;
@@ -227,10 +376,11 @@ export class CheckListService
 
 		const { merged, conflicts, deferred } = mergeCheckLists(base, local, incoming, {
 			isFieldActive: (itemId, field) => activeFieldRegistry.isActive(itemId, field),
+			getActiveFieldValue: (itemId, field) => activeFieldRegistry.getValue(itemId, field),
 			...this.#resolveActionRights(taskId),
 		});
 
-		const withParentCompletion = deriveParentCompletion(merged, {
+		const withParentCompletion = deriveParentCompletion(this.#withCanonicalLinks(merged, incomingDto ?? []), {
 			isFieldActive: (itemId, field) => activeFieldRegistry.isActive(itemId, field),
 		});
 
@@ -281,6 +431,7 @@ export class CheckListService
 
 		this.#pullConflictsQueue = [...otherTasksConflicts, ...freshConflictsForTask, ...carriedConflictsForTask];
 
+		this.#invalidateDetachedLinkTokens(incomingDto ?? []);
 		await this.#applyIncomingDelta(taskId, withParentCompletion, local);
 
 		if (!Array.isArray(deferred) || deferred.length === 0)
@@ -293,11 +444,22 @@ export class CheckListService
 			EventEmitter.emit('tasks:checkList:manualConflicts', { taskId, refreshOnly: true });
 		}
 
+		// an applied pull or refresh is a new generation of the server state: a card closing that started
+		// earlier must not drop the revision and tree just applied here, yet a background pull is no
+		// reason to keep the closed session alive either
+		this.#touchTaskServerState(taskId);
+
 		return true;
 	}
 
-	async #applyIncomingDelta(taskId: TaskId, merged: CheckListModel[], currentItems: CheckListModel[]): Promise<void>
+	async #applyIncomingDelta(
+		taskId: TaskId,
+		incomingMerged: CheckListModel[],
+		currentItems: CheckListModel[],
+	): Promise<void>
 	{
+		// visibility is derived over the whole tree, so recompute it before diffing against the store
+		const merged = this.#applyHideCompleted(incomingMerged);
 		const currentById = new Map((currentItems ?? []).map((it) => [it.id, it]));
 		const currentIds = [...currentById.keys()];
 		const mergedIds = merged.map((it) => it.id);
@@ -326,6 +488,7 @@ export class CheckListService
 		{
 			dispatches.push(this.$store.dispatch(`${Model.CheckList}/upsertMany`, toUpsert));
 		}
+
 		if (removedIds.length > 0)
 		{
 			dispatches.push(this.$store.dispatch(`${Model.CheckList}/deleteMany`, removedIds));
@@ -392,12 +555,34 @@ export class CheckListService
 
 		return prevActions.modify !== nextActions.modify
 			|| prevActions.remove !== nextActions.remove
-			|| prevActions.toggle !== nextActions.toggle;
+			|| prevActions.toggle !== nextActions.toggle
+			|| prev.link?.taskId !== next.link?.taskId
+			|| prev.link?.status !== next.link?.status
+			|| prev.link?.deadlineTs !== next.link?.deadlineTs;
 	}
 
 	getPullConflicts(): Array
 	{
 		return this.#pullConflictsQueue;
+	}
+
+	/**
+	 * A finished save() is not a stored check list yet: a manual conflict leaves the tree waiting
+	 * for the user, and a deferred merge waits for the save that carries it.
+	 */
+	isSaveConfirmed(taskId: TaskId, saveResult: ?{ hasDeferred: boolean }): boolean
+	{
+		const hasUnresolvedConflicts = this.getPullConflicts().some((conflict) => conflict.taskId === taskId);
+
+		return !hasUnresolvedConflicts && !saveResult?.hasDeferred;
+	}
+
+	#clearTerminalSaveErrorIfConfirmed(taskId: TaskId, saveResult: { hasDeferred: boolean }): void
+	{
+		if (!this.#saveQueue.hasTail(taskId) && this.isSaveConfirmed(taskId, saveResult))
+		{
+			this.#saveQueue.clearTerminalError(taskId);
+		}
 	}
 
 	clearPullConflicts(taskId?: TaskId): void
@@ -414,6 +599,8 @@ export class CheckListService
 
 	async load(taskId: TaskId, cloneTo?: TaskId): Promise<void>
 	{
+		this.#touchTaskState(cloneTo ?? taskId);
+
 		const task = taskService.getStoreTask(taskId);
 		if (!idUtils.isReal(taskId) && task.templateId)
 		{
@@ -450,11 +637,18 @@ export class CheckListService
 					return;
 				}
 
+				// Visibility must survive every save/merge path through this single store write point.
+				const withVisibility = this.#applyHideCompleted(checkLists);
+				if (!cloneTo)
+				{
+					this.#invalidateDetachedLinkTokens(rawItems);
+				}
+
 				await Promise.all([
-					this.$store.dispatch(`${Model.CheckList}/upsertMany`, checkLists),
+					this.$store.dispatch(`${Model.CheckList}/upsertMany`, withVisibility),
 					taskService.updateStoreTask(toId, {
-						containsChecklist: checkLists.length > 0,
-						checklist: checkLists.map(({ id }) => id),
+						containsChecklist: withVisibility.length > 0,
+						checklist: withVisibility.map(({ id }) => id),
 					}),
 				]);
 				this.#storeRevisionAndTree(toId, revision, rawItems);
@@ -492,6 +686,35 @@ export class CheckListService
 		}
 
 		return { revision: response.revision, checklist: response.checklist ?? [] };
+	}
+
+	// Completed snapshots are not cached: a later chat click must observe server changes that Pull may
+	// have missed. Only overlapping requests share the same response.
+	async getFreshTree(taskId: TaskId): Promise<Array<{ id: number, parentId: number }>>
+	{
+		let promise = this.#freshTreePromises[taskId];
+		if (!promise)
+		{
+			promise = this.#requestTree(taskId).then(({ checklist }) => {
+				return checklist.map(({ id, parentId }) => ({
+					id: Number(id),
+					parentId: Number(parentId) || 0,
+				}));
+			});
+			this.#freshTreePromises[taskId] = promise;
+		}
+
+		try
+		{
+			return await promise;
+		}
+		finally
+		{
+			if (this.#freshTreePromises[taskId] === promise)
+			{
+				delete this.#freshTreePromises[taskId];
+			}
+		}
 	}
 
 	// unlike load() this one may not discard unsaved local edits, so the response goes through the merge.
@@ -616,6 +839,7 @@ export class CheckListService
 		{
 			return true;
 		}
+
 		for (const id of localMap.keys())
 		{
 			if (!serverMap.has(id))
@@ -653,44 +877,419 @@ export class CheckListService
 		return false;
 	}
 
-	async save(taskId: number, checklists: CheckListModel[], skipNotification: boolean = false): Promise<{ hasDeferred: boolean }>
+	getCopySnapshot(taskId: TaskId, checklists: CheckListModel[]): ?CheckListModel[]
 	{
-		// eslint-disable-next-line no-param-reassign
-		checklists = this.#excludeDeletingItems(checklists);
+		const snapshot = this.#excludeDeletingItems(checklists);
 
-		if (this.#pullConflictsQueue.some((c) => c.taskId === taskId))
+		// an unknown server tree must not be reported as an empty one: that would drop the checklist
+		if (!this.hasServerTree(taskId) && snapshot.length === 0)
+		{
+			return null;
+		}
+
+		return snapshot;
+	}
+
+	async save(
+		taskId: TaskId,
+		checklists: CheckListModel[],
+		skipNotification: boolean = false,
+	): Promise<{ hasDeferred: boolean }>
+	{
+		this.#touchTaskState(taskId);
+		const checkListsSnapshot = this.#snapshotCheckLists(checklists);
+		const useStoreTree = this.#saveQueue.hasPending(taskId);
+		this.#latestSaveTrees[taskId] = checkListsSnapshot;
+
+		return this.#saveQueue.enqueue(taskId, {
+			checklists: checkListsSnapshot,
+			serverTree: this.#snapshotCheckLists(this.#serverTrees[taskId] ?? []),
+			skipNotification,
+			useStoreTree,
+		});
+	}
+
+	async #saveQueued(taskId: TaskId, args: SaveArguments): Promise<{ hasDeferred: boolean }>
+	{
+		const localChecklists = args.useStoreTree
+			? this.#getLatestStoreCheckLists(taskId, this.#latestSaveTrees[taskId] ?? args.checklists, true)
+			: args.checklists
+		;
+		const hadPullConflicts = this.#pullConflictsQueue.some((conflict) => conflict.taskId === taskId);
+
+		const { merged, conflicts, deferred } = this.#mergeWithAcceptedSave(
+			taskId,
+			args.serverTree,
+			localChecklists,
+		);
+		if (hadPullConflicts)
+		{
+			this.#addPullConflicts(taskId, conflicts);
+			this.#refreshPullConflictLocals(taskId, localChecklists);
+			this.#dropResolvedPullConflicts(taskId, localChecklists, conflicts);
+			const pullConflicts = this.#pullConflictsQueue.filter((conflict) => conflict.taskId === taskId);
+			if (pullConflicts.length > 0)
+			{
+				const checkListsForStore = this.#restoreManualConflictLocals(
+					merged,
+					localChecklists,
+					pullConflicts,
+				);
+				await this.#applyCheckListsToStoreIfLatest(taskId, checkListsForStore);
+				EventEmitter.emit('tasks:checkList:manualConflicts', { taskId });
+
+				return { hasDeferred: false };
+			}
+
+			// The tail resolved every queued conflict: consumers close their popup on an empty queue,
+			// and the agreed state goes on through the regular save path below.
+			EventEmitter.emit('tasks:checkList:manualConflicts', { taskId });
+		}
+
+		if (conflicts.length > 0)
+		{
+			this.#addPullConflicts(taskId, conflicts);
+			await this.#applyCheckListsToStoreIfLatest(taskId, merged);
+			EventEmitter.emit('tasks:checkList:manualConflicts', { taskId });
+
+			return { hasDeferred: false };
+		}
+
+		if (deferred.length > 0)
+		{
+			await this.#applyCheckListsToStoreIfLatest(taskId, merged);
+
+			return { hasDeferred: true };
+		}
+
+		const checklists = this.#excludeDeletingItems(merged);
+		if (!this.#isCheckListDirty(taskId, checklists))
+		{
+			await this.#applyCheckListsToStoreIfLatest(taskId, merged);
+
+			return { hasDeferred: false };
+		}
+
+		return this.#saveWithRetry(taskId, checklists, args.skipNotification, 0);
+	}
+
+	#getLatestStoreCheckLists(
+		taskId: TaskId,
+		tree: CheckListModel[],
+		preferTree: boolean = false,
+	): CheckListModel[]
+	{
+		const getById = this.$store.getters[`${Model.CheckList}/getById`];
+		const storedTask = taskService.getStoreTask(taskId);
+		const storedIds = Array.isArray(storedTask?.checklist) ? new Set(storedTask.checklist) : null;
+		if (preferTree)
+		{
+			return this.#snapshotCheckLists(tree);
+		}
+
+		const itemsById = new Map(
+			tree
+				.filter((item) => storedIds === null || storedIds.has(item.id))
+				.map((item) => [item.id, item]),
+		);
+		storedIds?.forEach((id) => {
+			const item = getById(id);
+			if (item)
+			{
+				itemsById.set(item.id, item);
+			}
+		});
+		return this.#snapshotCheckLists([...itemsById.values()]);
+	}
+
+	#snapshotCheckLists(checklists: CheckListModel[]): CheckListModel[]
+	{
+		return (checklists ?? []).map((item) => ({
+			...item,
+			creator: item.creator ? { ...item.creator } : item.creator,
+			toggledBy: item.toggledBy ? { ...item.toggledBy } : item.toggledBy,
+			accomplices: item.accomplices?.map((user) => ({ ...user })),
+			auditors: item.auditors?.map((user) => ({ ...user })),
+			attachments: item.attachments?.map((attachment) => (
+				Type.isObject(attachment) ? { ...attachment } : attachment
+			)),
+			actions: item.actions ? { ...item.actions } : item.actions,
+		}));
+	}
+
+	#mergeWithAcceptedSave(
+		taskId: TaskId,
+		baseTree: CheckListModel[],
+		localTree: CheckListModel[],
+	): { merged: CheckListModel[], conflicts: Array, deferred: Array }
+	{
+		const acceptedTree = this.#acceptedSaveTrees[taskId] ?? [];
+		const acceptedResponseByNodeId = new Map(
+			(this.#acceptedResponseTrees[taskId] ?? []).map((item) => [item.nodeId, item]),
+		);
+		// the response carries the ids the server assigned to created nodes, so its own nodes are worth
+		// merging back — but a pull committed after this response proves whatever it dropped is deleted,
+		// and a deleted node must not return to the server base. #rememberAssignedIds keeps the mapping
+		// either way, so nothing is lost by leaving the tree out
+		const acceptedResponseRevision = this.#acceptedResponseRevisions[taskId];
+		const acceptedResponseTree = CheckListService.#isAppliedNewerThanResponse(
+			this.#revisions[taskId],
+			acceptedResponseRevision,
+		)
+			? []
+			: acceptedTree
+				.map((item) => acceptedResponseByNodeId.get(item.nodeId))
+				.filter((responseItem, index) => responseItem && responseItem.id !== acceptedTree[index].id)
+		;
+		delete this.#acceptedSaveTrees[taskId];
+		delete this.#acceptedResponseTrees[taskId];
+		delete this.#acceptedResponseRevisions[taskId];
+		const idMappingTree = this.#idMappingSaveTrees[taskId] ?? [];
+		const idMappingResponseTree = this.#idMappingResponseTrees[taskId] ?? [];
+		if (acceptedResponseTree.length > 0)
+		{
+			const currentServerTree = this.#serverTrees[taskId] ?? [];
+			const currentNodeIds = new Set(currentServerTree.map((item) => item.nodeId));
+			this.#serverTrees[taskId] = [
+				...currentServerTree,
+				...acceptedResponseTree.filter((item) => !currentNodeIds.has(item.nodeId)),
+			];
+		}
+
+		return this.#mergeWithCurrentTree(
+			taskId,
+			baseTree,
+			localTree,
+			acceptedTree,
+			acceptedResponseTree,
+			idMappingTree,
+			idMappingResponseTree,
+		);
+	}
+
+	#mergeWithCurrentTree(
+		taskId: TaskId,
+		baseTree: CheckListModel[],
+		localTree: CheckListModel[],
+		acceptedTree: CheckListModel[] = [],
+		acceptedResponseTree: CheckListModel[] = [],
+		idMappingTree: CheckListModel[] = [],
+		idMappingResponseTree: CheckListModel[] = [],
+	): { merged: CheckListModel[], conflicts: Array, deferred: Array }
+	{
+		const currentIncomingTree = this.#serverTrees[taskId] ?? [];
+		const acceptedNodeIds = new Set(
+			acceptedTree
+				.map((item) => item.nodeId)
+				.filter((nodeId) => nodeId !== null && nodeId !== undefined),
+		);
+		const currentIncomingNodeIds = new Set(currentIncomingTree.map((item) => item.nodeId));
+		const incomingTree = [
+			...currentIncomingTree,
+			...acceptedResponseTree.filter((item) => !currentIncomingNodeIds.has(item.nodeId)),
+		];
+		const incomingByNodeId = new Map(
+			incomingTree
+				.filter((item) => item.nodeId !== null && item.nodeId !== undefined)
+				.map((item) => [item.nodeId, item]),
+		);
+		const idMappingResponseByNodeId = new Map(
+			[...acceptedResponseTree, ...idMappingResponseTree].map((item) => [item.nodeId, item]),
+		);
+		const idMap = new Map();
+
+		[...acceptedTree, ...idMappingTree].forEach((item) => {
+			const incomingItem = incomingByNodeId.get(item.nodeId) ?? idMappingResponseByNodeId.get(item.nodeId);
+			if (incomingItem && incomingItem.id !== item.id)
+			{
+				idMap.set(item.id, incomingItem.id);
+			}
+		});
+
+		const alignItem = (item) => ({
+			...item,
+			id: idMap.get(item.id) ?? item.id,
+			parentId: idMap.get(item.parentId) ?? item.parentId,
+		});
+		const alignedLocalTree = localTree.map((item) => alignItem(item));
+		const alignedAcceptedTree = acceptedTree.map((item) => alignItem(item));
+		const alignedBaseTree = acceptedTree.length === 0
+			? baseTree
+			: [
+				...baseTree.filter((item) => !acceptedNodeIds.has(item.nodeId)),
+				...alignedAcceptedTree,
+			]
+		;
+
+		return mergeCheckLists(alignedBaseTree, alignedLocalTree, incomingTree, {
+			isFieldActive: (itemId, field) => activeFieldRegistry.isActive(itemId, field),
+			getActiveFieldValue: (itemId, field) => activeFieldRegistry.getValue(itemId, field),
+			...this.#resolveActionRights(taskId),
+		});
+	}
+
+	#applyHideCompleted(checkLists: CheckListModel[]): CheckListModel[]
+	{
+		const currentUserId = this.$store.getters[`${Model.Interface}/currentUserId`];
+		const currentUserItemIds = collectCurrentUserItemIds(checkLists, currentUserId);
+		const forceHiddenItemIds = this.#getDeletingCheckListIds();
+
+		return applyHideCompleted(checkLists, { currentUserItemIds, forceHiddenItemIds });
+	}
+
+	#getDeletingCheckListIds(): Set<number | string>
+	{
+		const deletingMap = this.$store.getters[`${Model.Interface}/deletingCheckListIds`] ?? {};
+
+		return new Set(Object.values(deletingMap));
+	}
+
+	#addPullConflicts(taskId: TaskId, conflicts: Array): void
+	{
+		const queueMap = new Map(
+			this.#pullConflictsQueue.map((conflict) => [
+				`${conflict.taskId}::${conflict.id}::${conflict.field}`,
+				conflict,
+			]),
+		);
+		conflicts.forEach((conflict) => {
+			queueMap.set(`${taskId}::${conflict.id}::${conflict.field}`, { ...conflict, taskId });
+		});
+		this.#pullConflictsQueue = [...queueMap.values()];
+	}
+
+	#refreshPullConflictLocals(taskId: TaskId, localTree: CheckListModel[]): void
+	{
+		const localById = new Map(localTree.map((item) => [item.id, item]));
+		this.#pullConflictsQueue = this.#pullConflictsQueue.map((conflict) => {
+			if (conflict.taskId !== taskId)
+			{
+				return conflict;
+			}
+
+			const localItem = localById.get(conflict.id) ?? null;
+			if (conflict.field === 'deleted')
+			{
+				return { ...conflict, local: localItem };
+			}
+
+			return {
+				...conflict,
+				local: localItem ? localItem[conflict.field] : null,
+			};
+		});
+	}
+
+	// A queued conflict outlives the merge that reported it: once #serverTrees advances to the server
+	// value, a still-diverging local edit looks one-sided and stops being reported. Drop only what this
+	// merge proved moot — the item is gone on both sides, or local converged to the current server value.
+	#dropResolvedPullConflicts(taskId: TaskId, localTree: CheckListModel[], freshConflicts: Array): void
+	{
+		const freshKeys = new Set(freshConflicts.map((conflict) => `${conflict.id}::${conflict.field}`));
+		const localById = new Map(localTree.map((item) => [item.id, item]));
+		const serverById = new Map((this.#serverTrees[taskId] ?? []).map((item) => [item.id, item]));
+
+		this.#pullConflictsQueue = this.#pullConflictsQueue.filter((conflict) => {
+			if (conflict.taskId !== taskId || freshKeys.has(`${conflict.id}::${conflict.field}`))
+			{
+				return true;
+			}
+
+			const localItem = localById.get(conflict.id) ?? null;
+			const serverItem = serverById.get(conflict.id) ?? null;
+			if (!localItem && !serverItem)
+			{
+				return false;
+			}
+
+			if (conflict.field === 'deleted')
+			{
+				// the sides agreed once the item is present in both: either the tail restored it
+				// or the deletion went through, and only a one-sided divergence stays open
+				return !localItem || !serverItem;
+			}
+
+			if (!localItem)
+			{
+				return false;
+			}
+
+			if (!serverItem)
+			{
+				return true;
+			}
+
+			if (conflict.field === ATTACHMENT_FIELD)
+			{
+				return !memberSetsEqual(localItem[ATTACHMENT_FIELD], serverItem[ATTACHMENT_FIELD]);
+			}
+
+			return localItem[conflict.field] !== serverItem[conflict.field];
+		});
+	}
+
+	#restoreManualConflictLocals(
+		checkLists: CheckListModel[],
+		localTree: CheckListModel[],
+		conflicts: Array,
+	): CheckListModel[]
+	{
+		const localById = new Map(localTree.map((item) => [item.id, item]));
+		const localDeletedRootIds = conflicts
+			.filter((conflict) => conflict.field === 'deleted' && !localById.has(conflict.id))
+			.map((conflict) => conflict.id)
+		;
+		const localDeletedIds = this.#getBranchIds(
+			localDeletedRootIds,
+			this.#getChildrenByParentId(checkLists),
+		);
+
+		const conflictFieldsById = new Map();
+		conflicts.forEach((conflict) => {
+			if (conflict.field === 'deleted')
+			{
+				return;
+			}
+
+			const fields = conflictFieldsById.get(conflict.id) ?? [];
+			fields.push(conflict.field);
+			conflictFieldsById.set(conflict.id, fields);
+		});
+
+		return checkLists
+			.filter((item) => !localDeletedIds.has(item.id))
+			.map((item) => {
+				const localItem = localById.get(item.id);
+				const conflictFields = conflictFieldsById.get(item.id) ?? [];
+				if (!localItem || conflictFields.length === 0)
+				{
+					return item;
+				}
+
+				return conflictFields.reduce((result, field) => ({
+					...result,
+					[field]: localItem[field],
+				}), item);
+			})
+		;
+	}
+
+	// eslint-disable-next-line max-lines-per-function
+	async #saveWithRetry(
+		taskId: TaskId,
+		checklists: CheckListModel[],
+		skipNotification: boolean,
+		attempt: number,
+		transportAttempt: number = 0,
+	): Promise<{ hasDeferred: boolean }>
+	{
+		if (this.#pullConflictsQueue.some((conflict) => conflict.taskId === taskId))
 		{
 			EventEmitter.emit('tasks:checkList:manualConflicts', { taskId });
 
 			return { hasDeferred: false };
 		}
 
-		if (!this.#isCheckListDirty(taskId, checklists))
-		{
-			return { hasDeferred: false };
-		}
-
-		// eslint-disable-next-line no-async-promise-executor
-		return new Promise(async (resolve, reject) => {
-			try
-			{
-				const result = await this.#saveWithRetry(taskId, checklists, skipNotification, 0);
-				resolve(result);
-			}
-			catch (error)
-			{
-				reject(error);
-			}
-		});
-	}
-
-	async #saveWithRetry(
-		taskId: number,
-		checklists: CheckListModel[],
-		skipNotification: boolean,
-		attempt: number,
-	): Promise<{ hasDeferred: boolean }>
-	{
 		const isTemplate = idUtils.isTemplate(taskId);
 		const idPure = idUtils.unbox(taskId);
 		const urlCheckListSave = isTemplate ? 'Template.CheckList.save' : Endpoint.CheckListSave;
@@ -729,126 +1328,349 @@ export class CheckListService
 			requestPayload.baseRevision = baseRevision;
 		}
 
-		const response = await apiClient.post(urlCheckListSave, requestPayload);
-
-		if (Array.isArray(response))
+		let response;
+		try
 		{
-			const checkLists = response.map((it) => mapDtoToModel(it));
-			await this.#applyCheckListsToStore(taskId, checkLists);
+			response = await apiClient.post(urlCheckListSave, requestPayload);
+		}
+		catch (error)
+		{
+			if (!this.#isRetryableSaveError(error))
+			{
+				throw error;
+			}
 
-			return { hasDeferred: false };
+			if (transportAttempt >= SAVE_RETRY_DELAYS_MS.length)
+			{
+				await this.#notifySyncFailed();
+
+				throw error;
+			}
+
+			await this.#waitBeforeRetry(SAVE_RETRY_DELAYS_MS[transportAttempt]);
+
+			return this.#saveWithRetry(
+				taskId,
+				this.#getLatestStoreCheckLists(taskId, checklists),
+				skipNotification,
+				attempt,
+				transportAttempt + 1,
+			);
 		}
 
-		const { status, revision, checklist: responseChecklist } = response;
-
-		if (status === 'conflict')
+		if (this.#revisions[taskId] !== baseRevision)
 		{
-			const incomingTree = responseChecklist.map((it) => mapDtoToModel(it));
-
-			const { merged, conflicts: mergeConflicts, deferred } = mergeCheckLists(baseTree, checklists, incomingTree, {
-				isFieldActive: (itemId, field) => activeFieldRegistry.isActive(itemId, field),
-				...this.#resolveActionRights(taskId),
-			});
-
-			const hasDeferred = Array.isArray(deferred) && deferred.length > 0;
-
-			if (hasDeferred)
+			if (Array.isArray(response) || response.status !== 'conflict')
 			{
-				this.#setRevisionAndTree(taskId, undefined, this.#holdDeferredFields(incomingTree, baseTree, deferred));
-			}
-			else
-			{
-				this.#storeRevisionAndTree(taskId, revision, responseChecklist);
+				this.#rememberAcceptedSave(taskId, checklists, response);
+				if (!this.#saveQueue.hasTail(taskId))
+				{
+					await this.#reconcileAcceptedSave(taskId, baseTree, checklists);
+					this.#clearTerminalSaveErrorIfConfirmed(taskId, { hasDeferred: false });
+				}
+
+				return { hasDeferred: false };
 			}
 
-			if (Array.isArray(mergeConflicts) && mergeConflicts.length > 0)
+			if (this.#saveQueue.hasTail(taskId))
 			{
-				const queueMap = new Map(
-					this.#pullConflictsQueue.map((c) => [`${c.taskId}::${c.id}::${c.field}`, c]),
-				);
-				mergeConflicts.forEach((c) => {
-					queueMap.set(`${taskId}::${c.id}::${c.field}`, { ...c, taskId });
-				});
-				this.#pullConflictsQueue = [...queueMap.values()];
+				return { hasDeferred: false };
+			}
 
-				await this.#applyCheckListsToStore(taskId, merged);
-
+			const rebased = this.#mergeWithCurrentTree(taskId, baseTree, checklists);
+			if (rebased.conflicts.length > 0)
+			{
+				this.#addPullConflicts(taskId, rebased.conflicts);
+				await this.#applyCheckListsToStoreIfLatest(taskId, rebased.merged);
 				EventEmitter.emit('tasks:checkList:manualConflicts', { taskId });
 
 				return { hasDeferred: false };
 			}
 
-			if (hasDeferred)
+			if (rebased.deferred.length > 0)
 			{
-				await this.#applyCheckListsToStore(taskId, merged);
+				await this.#applyCheckListsToStoreIfLatest(taskId, rebased.merged);
 
 				return { hasDeferred: true };
 			}
 
+			if (!this.#isCheckListDirty(taskId, rebased.merged))
+			{
+				this.#clearTerminalSaveErrorIfConfirmed(taskId, { hasDeferred: false });
+
+				return { hasDeferred: false };
+			}
+
 			if (attempt >= CONFLICT_MAX_RETRIES)
 			{
-				await this.#notifyRetryExhausted();
+				await this.#notifySyncFailed();
 
 				throw new Error(Loc.getMessage('TASKS_V2_CHECK_LIST_SERVICE_SYNC_FAILED'));
 			}
-
-			await this.#applyCheckListsToStore(taskId, merged);
 
 			const delay = CONFLICT_RETRY_BASE_DELAY_MS * (2 ** attempt);
 			await new Promise((resolve) => {
 				setTimeout(resolve, delay);
 			});
 
-			return this.#saveWithRetry(taskId, merged, skipNotification, attempt + 1);
+			return this.#saveWithRetry(taskId, rebased.merged, skipNotification, attempt + 1);
 		}
 
-		if (this.#revisions[taskId] !== baseRevision)
+		if (Array.isArray(response) || response.status !== 'conflict')
+		{
+			return this.#applySaveResponse(taskId, response, checklists);
+		}
+
+		const { revision, checklist: responseChecklist } = response;
+
+		const incomingTree = responseChecklist.map((it) => mapDtoToModel(it));
+
+		const { merged: mergedTree, conflicts: mergeConflicts, deferred } = mergeCheckLists(
+			baseTree,
+			checklists,
+			incomingTree,
+			{
+				isFieldActive: (itemId, field) => activeFieldRegistry.isActive(itemId, field),
+				getActiveFieldValue: (itemId, field) => activeFieldRegistry.getValue(itemId, field),
+				...this.#resolveActionRights(taskId),
+			},
+		);
+
+		const merged = this.#withCanonicalLinks(mergedTree, responseChecklist);
+		const hasDeferred = Array.isArray(deferred) && deferred.length > 0;
+
+		this.#invalidateDetachedLinkTokens(responseChecklist);
+		if (hasDeferred)
+		{
+			this.#setRevisionAndTree(taskId, undefined, this.#holdDeferredFields(incomingTree, baseTree, deferred));
+		}
+		else
+		{
+			this.#setRevisionAndTree(taskId, revision, incomingTree);
+		}
+
+		if (Array.isArray(mergeConflicts) && mergeConflicts.length > 0)
+		{
+			this.#addPullConflicts(taskId, mergeConflicts);
+
+			await this.#applyCheckListsToStoreIfLatest(taskId, merged);
+
+			EventEmitter.emit('tasks:checkList:manualConflicts', { taskId });
+
+			return { hasDeferred: false };
+		}
+
+		if (hasDeferred)
+		{
+			await this.#applyCheckListsToStoreIfLatest(taskId, merged);
+
+			return { hasDeferred: true };
+		}
+
+		if (attempt >= CONFLICT_MAX_RETRIES)
+		{
+			await this.#notifySyncFailed();
+
+			throw new Error(Loc.getMessage('TASKS_V2_CHECK_LIST_SERVICE_SYNC_FAILED'));
+		}
+
+		await this.#applyCheckListsToStoreIfLatest(taskId, merged);
+		if (this.#saveQueue.hasTail(taskId))
 		{
 			return { hasDeferred: false };
 		}
 
-		this.#storeRevisionAndTree(taskId, revision, responseChecklist);
+		const delay = CONFLICT_RETRY_BASE_DELAY_MS * (2 ** attempt);
+		await new Promise((resolve) => {
+			setTimeout(resolve, delay);
+		});
 
-		const checkLists = (responseChecklist ?? []).map((it) => mapDtoToModel(it));
-		await this.#applyCheckListsToStore(taskId, checkLists);
+		return this.#saveWithRetry(taskId, merged, skipNotification, attempt + 1);
+	}
 
+	#isRetryableSaveError(error): boolean
+	{
+		const ajaxRejectData = error?.data?.ajaxRejectData;
+		const httpStatus = [
+			ajaxRejectData?.xhr?.status,
+			ajaxRejectData?.data,
+		].find((value) => Type.isInteger(value) && value > 0);
+
+		if (httpStatus !== undefined)
+		{
+			return httpStatus === 408 || httpStatus === 429 || (httpStatus >= 500 && httpStatus < 600);
+		}
+
+		return ['init', 'status', 'timeout'].includes(ajaxRejectData?.reason)
+			&& error?.errors?.some((ajaxError) => ajaxError?.code === 'NETWORK_ERROR') === true
+		;
+	}
+
+	async #waitBeforeRetry(delay: number): Promise<void>
+	{
+		await new Promise((resolve) => {
+			setTimeout(resolve, delay);
+		});
+	}
+
+	async #applySaveResponse(
+		taskId: TaskId,
+		response,
+		sentChecklists: CheckListModel[],
+	): Promise<{ hasDeferred: boolean }>
+	{
+		const revision = Array.isArray(response) ? undefined : response.revision;
+		const responseChecklist = Array.isArray(response) ? response : (response.checklist ?? []);
+		const checkLists = responseChecklist.map((it) => mapDtoToModel(it));
+
+		this.#invalidateDetachedLinkTokens(responseChecklist);
+		this.#setRevisionAndTree(taskId, revision, checkLists);
+		this.#rememberAcceptedSave(taskId, sentChecklists, response);
+		await this.#applyCheckListsToStoreIfLatest(taskId, checkLists);
 		this.clearPullConflicts(taskId);
+		this.#clearTerminalSaveErrorIfConfirmed(taskId, { hasDeferred: false });
 
 		return { hasDeferred: false };
 	}
 
-	async #applyCheckListsToStore(taskId: number, checkLists: CheckListModel[]): Promise<void>
+	// A response the pull outdated still carries the ids the server assigned to created items.
+	// Without a tail to rebase onto, align them with the current pull tree here, otherwise the
+	// store keeps the temporary node next to the server one.
+	async #reconcileAcceptedSave(
+		taskId: TaskId,
+		baseTree: CheckListModel[],
+		sentChecklists: CheckListModel[],
+	): Promise<void>
+	{
+		const { merged, conflicts } = this.#mergeWithAcceptedSave(taskId, baseTree, sentChecklists);
+		if (conflicts.length > 0)
+		{
+			this.#addPullConflicts(taskId, conflicts);
+		}
+
+		await this.#applyCheckListsToStoreIfLatest(taskId, merged);
+
+		if (conflicts.length > 0)
+		{
+			EventEmitter.emit('tasks:checkList:manualConflicts', { taskId });
+		}
+	}
+
+	#rememberAcceptedSave(taskId: TaskId, sentChecklists: CheckListModel[], response): void
+	{
+		const responseChecklist = Array.isArray(response) ? response : (response.checklist ?? []);
+		const mappedResponseTree = responseChecklist.map((item) => mapDtoToModel(item));
+
+		this.#acceptedSaveTrees[taskId] = sentChecklists;
+		this.#acceptedResponseTrees[taskId] = mappedResponseTree;
+		this.#acceptedResponseRevisions[taskId] = Array.isArray(response) ? undefined : response.revision;
+		this.#rememberAssignedIds(taskId, sentChecklists, mappedResponseTree);
+	}
+
+	#rememberAssignedIds(
+		taskId: TaskId,
+		sentChecklists: CheckListModel[],
+		responseChecklist: CheckListModel[],
+	): void
+	{
+		const responseByNodeId = new Map(
+			responseChecklist
+				.filter((item) => item.nodeId !== null && item.nodeId !== undefined)
+				.map((item) => [item.nodeId, item]),
+		);
+		const idMappingSaveByNodeId = new Map(
+			(this.#idMappingSaveTrees[taskId] ?? []).map((item) => [item.nodeId, item]),
+		);
+		const idMappingResponseByNodeId = new Map(
+			(this.#idMappingResponseTrees[taskId] ?? []).map((item) => [item.nodeId, item]),
+		);
+
+		sentChecklists.forEach((item) => {
+			if (item.nodeId === null || item.nodeId === undefined)
+			{
+				return;
+			}
+
+			const responseItem = responseByNodeId.get(item.nodeId);
+			if (!responseItem || responseItem.id === item.id)
+			{
+				return;
+			}
+
+			if (!idMappingSaveByNodeId.has(item.nodeId))
+			{
+				idMappingSaveByNodeId.set(item.nodeId, item);
+			}
+			idMappingResponseByNodeId.set(item.nodeId, responseItem);
+		});
+
+		this.#idMappingSaveTrees[taskId] = [...idMappingSaveByNodeId.values()];
+		this.#idMappingResponseTrees[taskId] = [...idMappingResponseByNodeId.values()];
+	}
+
+	async #applyCheckListsToStoreIfLatest(taskId: TaskId, checkLists: CheckListModel[]): Promise<void>
+	{
+		if (this.#saveQueue.hasTail(taskId))
+		{
+			return;
+		}
+
+		await this.#applyCheckListsToStore(taskId, checkLists);
+		if (!this.#saveQueue.hasTail(taskId))
+		{
+			delete this.#acceptedSaveTrees[taskId];
+			delete this.#acceptedResponseTrees[taskId];
+			delete this.#acceptedResponseRevisions[taskId];
+			delete this.#idMappingSaveTrees[taskId];
+			delete this.#idMappingResponseTrees[taskId];
+		}
+	}
+
+	async #applyCheckListsToStore(taskId: TaskId, checkLists: CheckListModel[]): Promise<void>
 	{
 		const task = taskService.getStoreTask(taskId);
-		const nextIdSet = new Set(checkLists.map((item) => item.id));
+		// Visibility must survive every save/merge path through this single store write point.
+		const withVisibility = this.#applyHideCompleted(checkLists);
+		const nextIdSet = new Set(withVisibility.map((item) => item.id));
 		const removedIds = (task?.checklist ?? []).filter((id) => !nextIdSet.has(id));
 
 		const dispatches = [
 			this.$store.dispatch(`${Model.Interface}/setDisableCheckListAnimations`, true),
-			this.$store.dispatch(`${Model.CheckList}/upsertMany`, checkLists),
+			this.$store.dispatch(`${Model.CheckList}/upsertMany`, withVisibility),
 		];
+
 		if (removedIds.length > 0)
 		{
 			dispatches.push(this.$store.dispatch(`${Model.CheckList}/deleteMany`, removedIds));
 		}
 		await Promise.all(dispatches);
 
-		await this.#updateTask(taskId, checkLists);
+		await this.#updateTask(taskId, withVisibility);
 
 		void this.$store.dispatch(`${Model.Interface}/setDisableCheckListAnimations`, false);
 	}
 
-	async #notifyRetryExhausted(): Promise<void>
+	async #notifySyncFailed(): Promise<void>
 	{
-		const { UI } = await Runtime.loadExtension('ui.notification');
+		try
+		{
+			const { UI } = await Runtime.loadExtension('ui.notification');
 
-		UI.Notification.Center.notify({
-			content: Loc.getMessage('TASKS_V2_CHECK_LIST_SERVICE_SYNC_FAILED'),
-		});
+			UI.Notification.Center.notify({
+				content: Loc.getMessage('TASKS_V2_CHECK_LIST_SERVICE_SYNC_FAILED'),
+			});
+		}
+		catch (error)
+		{
+			// Callers report a failure through this method, so its own failure must not replace theirs.
+			console.error('CheckListService: failed to show the sync error notification', error?.message);
+		}
 	}
 
-	async collapse(taskId: number, checkListId: number): Promise<void>
+	async collapse(taskId: TaskId, checkListId: number): Promise<void>
 	{
+		this.#touchTaskState(taskId);
+
 		const isTemplate = idUtils.isTemplate(taskId);
 		const idPure = idUtils.unbox(taskId);
 		const urlCheckListCollapse = isTemplate ? 'Template.CheckList.collapse' : Endpoint.CheckListCollapse;
@@ -868,8 +1690,10 @@ export class CheckListService
 		});
 	}
 
-	async expand(taskId: number, checkListId: number): Promise<void>
+	async expand(taskId: TaskId, checkListId: number): Promise<void>
 	{
+		this.#touchTaskState(taskId);
+
 		const isTemplate = idUtils.isTemplate(taskId);
 		const idPure = idUtils.unbox(taskId);
 		const urlCheckListExpand = isTemplate ? 'Template.CheckList.expand' : Endpoint.CheckListExpand;
@@ -889,17 +1713,146 @@ export class CheckListService
 		});
 	}
 
-	async complete(taskId: number, checkListId: number): Promise<void>
+	setHideCompleted(taskId: TaskId, hide: boolean): void
+	{
+		const isTemplate = idUtils.isTemplate(taskId);
+		const entityType = isTemplate ? EntityType.Template : EntityType.Task;
+
+		void this.$store.dispatch(`${Model.Interface}/setHideCompleted`, { entityType, hide });
+		// Immediate cross-card sync (contract: applies to all open cards at once).
+		void this.propagateHideCompleted(entityType, hide, taskId);
+
+		const previousWrite = this.#hideCompletedWriteChains[entityType] ?? Promise.resolve();
+		const write = previousWrite.then(
+			() => this.#persistHideCompletedSetting(entityType, hide),
+			() => this.#persistHideCompletedSetting(entityType, hide),
+		);
+
+		this.#hideCompletedWriteChains[entityType] = write;
+	}
+
+	async #persistHideCompletedSetting(entityType: EntityTypeValue, hide: boolean): Promise<void>
+	{
+		const isTemplate = entityType === EntityType.Template;
+		const url = isTemplate
+			? Endpoint.TemplateCheckListSetHideCompleted
+			: Endpoint.CheckListSetHideCompleted;
+
+		try
+		{
+			await apiClient.post(url, { hide });
+		}
+		catch (error)
+		{
+			console.error('CheckListService: failed to persist hideCompleted setting', error?.message);
+
+			// The optimistic UI keeps the new value, so a silent failure would only surface as an
+			// unexplained rollback on the next load - the user has to learn about it now.
+			await this.#notifySyncFailed();
+		}
+	}
+
+	async propagateHideCompleted(entityType: EntityTypeValue, hide: boolean, excludeEntityId: TaskId): Promise<void>
+	{
+		const storedTasks = this.$store.getters[`${Model.Tasks}/getAll`];
+		const isTemplateType = (entityType === EntityType.Template);
+
+		// Collect target entities first; bail out before building the global index when there is nothing to propagate to.
+		const targetEntities = storedTasks.filter((entity) => (
+			idUtils.isTemplate(entity.id) === isTemplateType
+			&& entity.checklist?.length > 0
+			&& entity.id !== excludeEntityId
+		));
+
+		if (targetEntities.length === 0)
+		{
+			return;
+		}
+
+		const storedCheckLists = this.$store.getters[`${Model.CheckList}/getAll`];
+
+		const checkListById = new Map();
+		storedCheckLists.forEach((item: CheckListModel) => checkListById.set(item.id, item));
+
+		const currentUserId = this.$store.getters[`${Model.Interface}/currentUserId`];
+		const currentUserItemIds = collectCurrentUserItemIds(storedCheckLists, currentUserId);
+		const forceHiddenItemIds = this.#getDeletingCheckListIds();
+
+		const allUpdates: CheckListModel[] = [];
+
+		targetEntities.forEach((entity) => {
+			// Gather items for this entity from the pre-built index.
+			const items: CheckListModel[] = entity.checklist
+				.map((id) => checkListById.get(id))
+				.filter(Boolean);
+
+			if (items.length === 0)
+			{
+				return;
+			}
+
+			// Full recompute incl. per-root myFilter (myFilterActive is read from each item's root
+			// inside the canon; currentUserItemIds carries the current user's involvement).
+			const updates = applyHideCompleted(items, { hide, currentUserItemIds, forceHiddenItemIds });
+
+			updates.forEach((update: CheckListVisibilityUpdate) => {
+				if (visibilityChanged(update, checkListById.get(update.id)))
+				{
+					allUpdates.push(update);
+				}
+			});
+		});
+
+		if (allUpdates.length > 0)
+		{
+			await this.$store.dispatch(`${Model.CheckList}/upsertMany`, allUpdates);
+		}
+	}
+
+	// Collapse is one of applyHideCompleted's dimensions, so toggling a root's localCollapsedState must
+	// recompute `hidden`; otherwise descendants hidden while collapsed stay hidden on expand and the
+	// expanded root renders empty (getChildren filters by `!hidden`).
+	async recomputeVisibility(entityId: TaskId): Promise<void>
+	{
+		const entity = taskService.getStoreTask(entityId);
+		if (!entity?.checklist?.length)
+		{
+			return;
+		}
+
+		const getById = this.$store.getters[`${Model.CheckList}/getById`];
+		const items: CheckListModel[] = entity.checklist
+			.map((id) => getById(id))
+			.filter(Boolean);
+		if (items.length === 0)
+		{
+			return;
+		}
+
+		const storedById = new Map(items.map((item: CheckListModel) => [item.id, item]));
+
+		const updates = this.#applyHideCompleted(items);
+		const changed = updates.filter(
+			(update: CheckListVisibilityUpdate) => visibilityChanged(update, storedById.get(update.id)),
+		);
+
+		if (changed.length > 0)
+		{
+			await this.$store.dispatch(`${Model.CheckList}/upsertMany`, changed);
+		}
+	}
+
+	async complete(taskId: TaskId, checkListId: number): Promise<void>
 	{
 		await this.#changeStatus(taskId, checkListId, true);
 	}
 
-	async renew(taskId: number, checkListId: number): Promise<void>
+	async renew(taskId: TaskId, checkListId: number): Promise<void>
 	{
 		await this.#changeStatus(taskId, checkListId, false);
 	}
 
-	async #changeStatus(taskId: number, checkListId: number, isComplete: boolean): Promise<void>
+	async #changeStatus(taskId: TaskId, checkListId: number, isComplete: boolean): Promise<void>
 	{
 		await this.#waitForInFlightBatches(taskId);
 
@@ -913,33 +1866,339 @@ export class CheckListService
 			fields: { isComplete },
 		});
 
+		// the version must change together with the enqueue: an earlier touch is already
+		// counted by clearTask and lets it drop this operation as an unchanged state
+		this.#touchTaskState(taskId);
 		oppositeBatch.remove(taskId, checkListId);
 
 		await batch.add(taskId, checkListId, originalState).catch(() => {});
 	}
 
-	async delete(taskId: number, checkListId: number): Promise<void>
+	async delete(taskId: TaskId, checkListId: number): Promise<void>
 	{
 		const task = taskService.getStoreTask(taskId);
 		const checklists = this.$store.getters[`${Model.CheckList}/getByIds`](task.checklist);
 		await this.save(taskId, checklists);
 	}
 
-	async #completeCheckLists(taskId: number): Promise<void>
+	/**
+	 * The description the task of an item would be created with, the origin quote among it. Composed by the server
+	 * alone, so that the form can show it while the task does not exist yet.
+	 *
+	 * @return null when the draft cannot be read: the form opens without it and the server composes the description
+	 *         at create time as before.
+	 */
+	async getTaskDraftDescription(itemId: number | string): Promise<?string>
+	{
+		this.#itemsWithDeliveredQuote.delete(itemId);
+
+		try
+		{
+			const { description } = await apiClient.post(Endpoint.CheckListLinkGetTaskDraft, { itemId });
+			if (!Type.isStringFilled(description))
+			{
+				return null;
+			}
+
+			this.#itemsWithDeliveredQuote.add(itemId);
+
+			return description;
+		}
+		catch (error)
+		{
+			console.error(Endpoint.CheckListLinkGetTaskDraft, error);
+
+			return null;
+		}
+	}
+
+	/**
+	 * Creates the derived task of an item and the link to it in one server command.
+	 *
+	 * The draft of the create form travels whole, the empty description of it included: the form has shown the
+	 * origin quote, so an empty field means the user has wiped it. Only a form that never got the quote keeps the
+	 * old caution and leaves the description out, letting the server compose it.
+	 * The task itself is taken from the answer and not from the draft: only the server knows the fields it owns,
+	 * the chat of the task among them.
+	 *
+	 * Only the write of the server decides the answer: everything the client does afterwards is applied apart from
+	 * it, or a failure of ours would offer the user a repeat of a create that has already happened.
+	 *
+	 * @return [taskId, error]
+	 */
+	async createTaskFromItem(itemId: number, task: TaskModel): Promise<[number, ?Error]>
+	{
+		const draft = TaskMappers.mapModelToDto(task);
+		const quoteWasShown = this.#itemsWithDeliveredQuote.delete(itemId);
+		if (!quoteWasShown && !Type.isStringFilled(draft.description))
+		{
+			delete draft.description;
+		}
+
+		let data;
+		try
+		{
+			data = await apiClient.post(Endpoint.CheckListLinkCreateTask, { itemId, task: draft });
+		}
+		catch (error)
+		{
+			console.error(Endpoint.CheckListLinkCreateTask, error);
+
+			return [0, this.#mapLinkError(error)];
+		}
+
+		await this.#applyCreatedTask(task, data);
+
+		return [data.taskId, null];
+	}
+
+	/**
+	 * The client side of a created task: its own state and the link state of the item. The task and the link belong to
+	 * the server already, so a refusal here is only logged — the form must not hear about a failure.
+	 */
+	async #applyCreatedTask(
+		draft: TaskModel,
+		data: { taskId: number, task: ?TaskDto, checkList: ?CheckListDto[] },
+	): Promise<void>
+	{
+		try
+		{
+			const createdTask: ?TaskDto = data.task;
+
+			// The shared path of the form save: everything the draft carries beyond the task itself — checklist,
+			// reminders, results, relations, regularity — is written by it and by nothing of our own.
+			await taskService.onAfterTaskAdded(draft, createdTask ?? { id: data.taskId });
+
+			if (!createdTask)
+			{
+				// A task counted as fully loaded without the data of the server is trusted as it is: its full
+				// card would never read the task and would mount its parts on the fields of the draft.
+				void this.$store.dispatch(`${Model.Tasks}/addPartiallyLoaded`, data.taskId);
+			}
+
+			await this.#applyLinkState(data.checkList);
+		}
+		catch (error)
+		{
+			console.error(Endpoint.CheckListLinkCreateTask, 'the created task is applied only in part', error);
+		}
+	}
+
+	detachLinkOfTask(itemId: number, taskId: number): ?DetachedLink
+	{
+		this.#detachedLinkTokens.delete(itemId);
+		const link = this.#getById(itemId)?.link;
+		if (!link || link.taskId !== taskId)
+		{
+			return null;
+		}
+
+		const token = Symbol('detachedLink');
+		this.#detachedLinkTokens.set(itemId, token);
+		void this.$store.dispatch(`${Model.CheckList}/update`, { id: itemId, fields: { link: null } });
+
+		return { link, token };
+	}
+
+	restoreLink(itemId: number, detached: DetachedLink): void
+	{
+		if (this.#detachedLinkTokens.get(itemId) !== detached.token)
+		{
+			return;
+		}
+
+		this.#detachedLinkTokens.delete(itemId);
+		const item = this.#getById(itemId);
+		if (!item || item.link)
+		{
+			return;
+		}
+
+		void this.$store.dispatch(`${Model.CheckList}/update`, { id: itemId, fields: { link: detached.link } });
+	}
+
+	#withCanonicalLinks(checkList: CheckListModel[], canonical: CheckListDto[]): CheckListModel[]
+	{
+		const links = new Map(canonical
+			.filter((item) => item.link !== undefined)
+			.map((item) => [item.id, mapDtoToModel(item).link]));
+
+		return checkList.map((item) => (
+			links.has(item.id) ? { ...item, link: links.get(item.id) } : item
+		));
+	}
+
+	#invalidateDetachedLinkTokens(checkList: CheckListDto[]): void
+	{
+		// Trees may omit per-reader links; only an explicit server value supersedes an optimistic change.
+		checkList.forEach(({ id, link }) => {
+			if (link !== undefined)
+			{
+				this.#detachedLinkTokens.delete(id);
+			}
+		});
+	}
+
+	/**
+	 * Releases the link of an item and leaves the derived task alone.
+	 */
+	async unlink(itemId: number): Promise<?Error>
+	{
+		try
+		{
+			const data = await apiClient.post(Endpoint.CheckListLinkUnlink, { itemId });
+
+			await this.#applyLinkState(data.checkList);
+		}
+		catch (error)
+		{
+			console.error(Endpoint.CheckListLinkUnlink, error);
+
+			return this.#mapLinkError(error);
+		}
+
+		return null;
+	}
+
+	/**
+	 * Every link action answers with the checklist the server has ended up in. Only the link and the action flags
+	 * are taken from it: the rest of an item may be under unsaved edits of an open checklist sheet.
+	 */
+	async #applyLinkState(checkList: ?CheckListDto[]): Promise<void>
+	{
+		if (!Type.isArrayFilled(checkList))
+		{
+			return;
+		}
+
+		const updates = this.#keepPresent(checkList.map((dto: CheckListDto) => {
+			const { id, link, actions } = mapDtoToModel(dto);
+			this.#detachedLinkTokens.delete(id);
+
+			return { id, link, actions };
+		}));
+
+		if (updates.length === 0)
+		{
+			return;
+		}
+
+		await this.$store.dispatch(`${Model.CheckList}/upsertMany`, updates);
+	}
+
+	#mapLinkError(error: { errors?: { message: string, code: number }[] }): Error
+	{
+		const [firstError] = error.errors ?? [];
+		const mapped = new Error(firstError?.message);
+		mapped.code = firstError?.code;
+
+		return mapped;
+	}
+
+	/**
+	 * Tells the service that the links of these items of this task are no longer to be trusted. The event of the
+	 * channel carries the fact alone, so the state itself is reread here — once per task, when the burst of events
+	 * has settled.
+	 *
+	 * A task whose tree this service does not hold is left alone: the read of the tree brings the links with it,
+	 * and closing the card drops the tree, so a card no one reads any more asks the server for nothing.
+	 */
+	markLinksDirty(taskId: number, itemIds: number[]): void
+	{
+		if (!Type.isArrayFilled(itemIds) || !this.hasServerTree(taskId))
+		{
+			return;
+		}
+
+		this.#linkRefreshBatch.add(taskId, itemIds);
+	}
+
+	/**
+	 * One read of the links of a task, and the tree of the checklist is never among what it reads.
+	 *
+	 * A refusal keeps the items dirty instead of guessing their state: the next event of the same task tries them
+	 * again, and until then the links stay as the user last saw them.
+	 */
+	async #refreshLinks(taskId: number): Promise<void>
+	{
+		const pendingIds = this.#linkRefreshBatch.takePending(taskId);
+		const itemIds = [...pendingIds].filter((itemId) => this.#getById(itemId) !== null);
+		if (itemIds.length === 0)
+		{
+			return;
+		}
+
+		let links;
+		let actions;
+		try
+		{
+			({ links, actions } = await apiClient.post(Endpoint.CheckListLinkList, { taskId, itemIds }));
+		}
+		catch (error)
+		{
+			console.error(Endpoint.CheckListLinkList, error);
+			this.#linkRefreshBatch.restore(taskId, pendingIds);
+
+			return;
+		}
+
+		await this.#applyLinks(itemIds, links, actions);
+	}
+
+	/**
+	 * The answer is whole for the items asked about, so an item missing from its links has lost its link.
+	 *
+	 * The flags travel with the link because one is worthless without the other: a flag left from the state the
+	 * link has just left hides both the taking of a new task and the release of the old one. Only these two
+	 * fields are written: the rest of an item may be under unsaved edits of an open checklist sheet.
+	 */
+	async #applyLinks(
+		itemIds: number[],
+		links: ?CheckListItemLinkDto[],
+		linkActions: ?CheckListItemLinkActionsDto[],
+	): Promise<void>
+	{
+		const linkByItemId = new Map((links ?? []).map(({ itemId, ...link }) => [itemId, link]));
+		const actionsByItemId = new Map((linkActions ?? []).map(({ itemId, ...flags }) => [itemId, flags]));
+
+		const updates = this.#keepPresent(itemIds.map((itemId) => {
+			const { id, link } = mapDtoToModel({ id: itemId, link: linkByItemId.get(itemId) ?? null });
+			this.#detachedLinkTokens.delete(id);
+
+			const linkFlags = actionsByItemId.get(itemId);
+			if (!linkFlags)
+			{
+				return { id, link };
+			}
+
+			// Only the flags that follow the link come back, so the rest of the action set of the item -- the
+			// rights that no change of a link can touch -- is left exactly as it was.
+			return { id, link, actions: { ...(this.#getById(itemId)?.actions ?? {}), ...linkFlags } };
+		}));
+
+		if (updates.length === 0)
+		{
+			return;
+		}
+
+		await this.$store.dispatch(`${Model.CheckList}/upsertMany`, updates);
+	}
+
+	async #completeCheckLists(taskId: TaskId): Promise<void>
 	{
 		const url = idUtils.isTemplate(taskId) ? 'Template.CheckList.complete' : Endpoint.CheckListComplete;
 
 		await this.#sendBatch(taskId, this.#completeBatch, url, true);
 	}
 
-	async #renewCheckLists(taskId: number): Promise<void>
+	async #renewCheckLists(taskId: TaskId): Promise<void>
 	{
 		const url = idUtils.isTemplate(taskId) ? 'Template.CheckList.renew' : Endpoint.CheckListRenew;
 
 		await this.#sendBatch(taskId, this.#renewBatch, url, false);
 	}
 
-	async #sendBatch(taskId: number, batch: StatusBatch, url: string, isComplete: boolean): Promise<void>
+	async #sendBatch(taskId: TaskId, batch: StatusBatch, url: string, isComplete: boolean): Promise<void>
 	{
 		const { checkListIds, originalStates, promise } = batch.takePending(taskId);
 		if (!checkListIds || checkListIds.size === 0)
@@ -968,7 +2227,7 @@ export class CheckListService
 		{
 			try
 			{
-				await this.#restoreOriginalStates(originalStates, isComplete);
+				await this.#restoreOriginalStates(taskId, originalStates, isComplete);
 			}
 			finally
 			{
@@ -983,29 +2242,65 @@ export class CheckListService
 
 	#excludeDeletingItems(checkLists: CheckListModel[]): CheckListModel[]
 	{
-		const deletingMap = this.$store.getters[`${Model.Interface}/deletingCheckListIds`] ?? {};
-		const deletingIds = new Set(Object.values(deletingMap));
+		const deletingIds = this.#getDeletingIds(this.#getChildrenByParentId(checkLists));
 
 		if (deletingIds.size === 0)
 		{
 			return checkLists;
 		}
 
-		const queue = [...deletingIds];
+		return checkLists.filter((item: CheckListModel) => !deletingIds.has(item.id));
+	}
 
-		while (queue.length > 0)
+	#getChildrenByParentId(checkLists: CheckListModel[]): ChildrenByParentId
+	{
+		const childrenByParentId = new Map();
+		checkLists.forEach((item: CheckListModel) => {
+			if (!childrenByParentId.has(item.parentId))
+			{
+				childrenByParentId.set(item.parentId, []);
+			}
+
+			childrenByParentId.get(item.parentId).push(item);
+		});
+
+		return childrenByParentId;
+	}
+
+	#getDeletingIds(childrenByParentId: ChildrenByParentId): Set<number | string>
+	{
+		return this.#getBranchIds([...this.#getDeletingCheckListIds()], childrenByParentId);
+	}
+
+	#getBranchIds(
+		rootIds: Array<number | string>,
+		childrenByParentId: ChildrenByParentId,
+	): Set<number | string>
+	{
+		const branchIds = new Set();
+		const queue = [];
+		rootIds.forEach((id: number | string) => {
+			if (!branchIds.has(id))
+			{
+				branchIds.add(id);
+				queue.push(id);
+			}
+		});
+
+		for (let index = 0; index < queue.length; index++)
 		{
-			const parentId = queue.shift();
-			checkLists.forEach((item: CheckListModel) => {
-				if (!deletingIds.has(item.id) && item.parentId === parentId)
+			const parentId = queue[index];
+			const children = childrenByParentId.get(parentId) ?? [];
+			children.forEach((item: CheckListModel) => {
+				if (!branchIds.has(item.id))
 				{
-					deletingIds.add(item.id);
+					branchIds.add(item.id);
 					queue.push(item.id);
 				}
 			});
 		}
 
-		return checkLists.filter((item: CheckListModel) => !deletingIds.has(item.id));
+		return branchIds;
 	}
 
 	isCheckListExists(checkListId: number): boolean
@@ -1050,7 +2345,17 @@ export class CheckListService
 		return this.$store.getters[`${Model.CheckList}/getById`](checkListId) ?? null;
 	}
 
-	async #updateTask(taskId: number, checkLists: CheckListModel[]): void
+	/**
+	 * An item dropped from the sheet while a request was in flight must not come back: an upsert of an item the
+	 * store no longer holds would create it anew as a bare node. The check belongs right before the write, in the
+	 * same synchronous step, so that no removal fits between the two.
+	 */
+	#keepPresent(updates: { id: number }[]): { id: number }[]
+	{
+		return updates.filter(({ id }) => this.#getById(id) !== null);
+	}
+
+	async #updateTask(taskId: TaskId, checkLists: CheckListModel[]): void
 	{
 		const task = taskService.getStoreTask(taskId);
 
@@ -1082,7 +2387,7 @@ export class CheckListService
 		});
 	}
 
-	async forceCompletePending(taskId: number, options: { rejectOnError?: boolean } = {}): Promise<void>
+	async forceCompletePending(taskId: TaskId, options: { rejectOnError?: boolean } = {}): Promise<void>
 	{
 		await this.#forcePendingBatch(
 			taskId,
@@ -1092,7 +2397,7 @@ export class CheckListService
 		);
 	}
 
-	async forceRenewPending(taskId: number, options: { rejectOnError?: boolean } = {}): Promise<void>
+	async forceRenewPending(taskId: TaskId, options: { rejectOnError?: boolean } = {}): Promise<void>
 	{
 		await this.#forcePendingBatch(
 			taskId,
@@ -1102,8 +2407,13 @@ export class CheckListService
 		);
 	}
 
+	async forceHideCompletedPending(): Promise<void>
+	{
+		await Promise.all(Object.values(this.#hideCompletedWriteChains));
+	}
+
 	async #forcePendingBatch(
-		taskId: number,
+		taskId: TaskId,
 		batch: StatusBatch,
 		send: () => Promise<void>,
 		rejectOnError: boolean,
@@ -1125,27 +2435,35 @@ export class CheckListService
 		await this.#waitForBatches(promises, rejectOnError);
 	}
 
-	async forceSavePending(taskId: number, options: { rejectOnError?: boolean } = {}): Promise<void>
+	async forceSavePending(taskId: TaskId, options: { rejectOnError?: boolean } = {}): Promise<void>
 	{
-		await Promise.all([
+		const rejectOnError = options.rejectOnError === true;
+		await this.#waitForBatches([
+			this.#saveQueue.wait(taskId, rejectOnError),
 			this.forceCompletePending(taskId, options),
 			this.forceRenewPending(taskId, options),
-		]);
+		], rejectOnError);
 	}
 
 	async #waitForBatches(promises: Promise<void>[], rejectOnError: boolean): Promise<void>
 	{
+		const errors = await Promise.all(promises.map((promise) => (
+			promise
+				.then(() => null)
+				.catch((error) => error)
+		)));
+
 		if (rejectOnError)
 		{
-			await Promise.all(promises);
-
-			return;
+			const error = errors.find(Boolean);
+			if (error)
+			{
+				throw error;
+			}
 		}
-
-		await Promise.all(promises.map((promise) => promise.catch(() => {})));
 	}
 
-	async #waitForInFlightBatches(taskId: number): Promise<void>
+	async #waitForInFlightBatches(taskId: TaskId): Promise<void>
 	{
 		await this.#waitForBatches([
 			this.#completeBatch.getInFlight(taskId),
@@ -1154,7 +2472,7 @@ export class CheckListService
 	}
 
 	#getOriginalState(
-		taskId: number,
+		taskId: TaskId,
 		checkListId: number,
 		batch: StatusBatch,
 		oppositeBatch: StatusBatch,
@@ -1166,7 +2484,11 @@ export class CheckListService
 		;
 	}
 
-	async #restoreOriginalStates(originalStates: Map<number, boolean>, optimisticState: boolean): Promise<void>
+	async #restoreOriginalStates(
+		taskId: number,
+		originalStates: Map<number, boolean>,
+		optimisticState: boolean,
+	): Promise<void>
 	{
 		await Promise.all([...originalStates].map(async ([checkListId, isComplete]) => {
 			if (this.#getById(checkListId)?.isComplete !== optimisticState)
@@ -1176,19 +2498,25 @@ export class CheckListService
 
 			await this.$store.dispatch(`${Model.CheckList}/update`, {
 				id: checkListId,
-				fields: { isComplete },
+				fields: { isComplete, localCompleteState: null },
 			});
 		}));
+
+		await this.recomputeVisibility(taskId);
 	}
 
 	async forceSaveAllPending(): Promise<void>
 	{
 		const allTaskIds = new Set([
+			...this.#saveQueue.getTaskIds(),
 			...this.#completeBatch.getTaskIds(),
 			...this.#renewBatch.getTaskIds(),
 		]);
 
-		await Promise.all([...allTaskIds].map((taskId) => this.forceSavePending(taskId)));
+		await Promise.all([
+			...[...allTaskIds].map((taskId) => this.forceSavePending(taskId)),
+			this.forceHideCompletedPending(),
+		]);
 	}
 
 	#clone(checkLists: CheckListModel[]): CheckListModel[]
@@ -1210,6 +2538,8 @@ export class CheckListService
 			nodeId: nodeIdsMap.get(checkList.nodeId) ?? Text.getRandom(),
 			parentId: idsMap.get(checkList.parentId) ?? 0,
 			parentNodeId: nodeIdsMap.get(checkList.parentNodeId) ?? null,
+			// The link belongs to the item of the origin: the copy is a free item until someone links it.
+			link: null,
 			actions: {
 				modify: true,
 				remove: true,

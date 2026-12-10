@@ -38,12 +38,14 @@ import { CloseIconSize } from './popup/popup-close-icon-size';
 import { PopupManager } from './popup/popup-manager';
 import {
 	type PopupOptions,
+	type PopupEventHandlers,
 	type PopupTarget,
 	type PopupTargetOptions,
 	type PopupAnimationOptions,
 } from './popup/popup-types';
 
 import { type PositionEvent } from './popup/position-event';
+import { type MenuNavigation } from './menu/menu-navigation';
 
 import { Button } from './compatibility/button';
 import { ButtonLink } from './compatibility/buttonlink';
@@ -62,12 +64,19 @@ export { Popup, Menu, MenuItem, PopupManager, MenuManager, CloseIconSize };
 
 export type {
 	PopupOptions,
+	PopupEventHandlers,
 	PopupTarget,
 	PopupTargetOptions,
 	PopupAnimationOptions,
 	MenuOptions,
 	MenuItemOptions,
 	PositionEvent,
+	// Types only: the classes are not on BX.Main at runtime, but the published typings of
+	// other extensions name them there (a popup button, the navigation of a menu).
+	Button,
+	ButtonLink,
+	CustomButton,
+	MenuNavigation,
 };
 
 // Compatibility

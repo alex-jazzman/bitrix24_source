@@ -12,6 +12,12 @@ import {
 } from '../../model/types';
 
 type SettingAction = ConfigTarget | MatrixSettingAction;
+const independentCopilotChildIds = new Set([
+	'copilot_fill_fields_lead',
+	'copilot_fill_fields_contact',
+	'copilot_fill_fields_company',
+	'copilot_fill_fields_deal',
+]);
 
 export const CrmSettingsHubSettingsGroupPanel = defineComponent({
 	name: 'CrmSettingsHubSettingsGroupPanel',
@@ -45,10 +51,28 @@ export const CrmSettingsHubSettingsGroupPanel = defineComponent({
 		},
 	},
 	methods: {
+		settingProps(setting: SettingRegistration): Record<string, unknown>
+		{
+			if (setting.id === 'activity_enable_unconnected_recipients')
+			{
+				return { showDependent: this.visibleSettingIds.has('activity_outgoing_email_owner_type') };
+			}
+
+			return setting.id === 'copilot_fill_item_from_call'
+				? { visibleDependentIds: this.visibleSettingIds }
+				: {};
+		},
 		visibleRootSettings(block: BlockRegistration): readonly SettingRegistration[]
 		{
 			return block.settings.filter((setting) => (
-				setting.parentId === undefined && this.visibleSettingIds.has(setting.id)
+				(
+					setting.parentId === undefined
+					|| (
+						independentCopilotChildIds.has(setting.id)
+						&& !this.visibleSettingIds.has(setting.parentId)
+					)
+				)
+				&& this.visibleSettingIds.has(setting.id)
 			));
 		},
 		hasVisibleSettings(block: BlockRegistration): boolean
@@ -82,6 +106,7 @@ export const CrmSettingsHubSettingsGroupPanel = defineComponent({
 					:is="setting.component"
 					v-for="setting in visibleRootSettings(block)"
 					:key="setting.id"
+					v-bind="settingProps(setting)"
 					:data-testid="'crm-settings-hub-application-setting-' + setting.id"
 					@activate="activate"
 				/>

@@ -14,6 +14,7 @@ $APPLICATION->SetTitle(Loc::getMessage('SALESCENTER_USERCONSENT_TITLE'));
 	'ui.common',
 	'ui.alerts',
 	'ui.sidepanel-content',
+	'salescenter.a11y',
 ]);
 ?>
 
@@ -23,7 +24,7 @@ $APPLICATION->SetTitle(Loc::getMessage('SALESCENTER_USERCONSENT_TITLE'));
 			<div class="salescenter-userconsent-control-checkbox-container salescenter-userconsent-agreement-container">
 				<label class="salescenter-userconsent-control-checkbox-label">
 					<input type="checkbox"
-						class="salescenter-userconsent-control-checkbox"
+						class="salescenter-userconsent-control-checkbox salescenter-a11y-focusable"
 						name="USERCONSENT[ACTIVE]"
 						id="salescenter_agreement_message"
 						value="Y"
@@ -33,7 +34,11 @@ $APPLICATION->SetTitle(Loc::getMessage('SALESCENTER_USERCONSENT_TITLE'));
 				</label>
 			</div>
 		</div>
-		<div id="salescenter_agreement_message_block" class="<?=($arResult['ACTIVE'] != 'Y' ? 'invisible' : '')?>">
+		<div
+			id="salescenter_agreement_message_block"
+			class="<?=($arResult['ACTIVE'] != 'Y' ? 'invisible' : '')?>"
+			<?=($arResult['ACTIVE'] != 'Y' ? 'inert' : '')?>
+		>
 			<div class="salescenter-userconsent-control-container">
 				<?php
 				$APPLICATION->IncludeComponent(

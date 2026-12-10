@@ -7,9 +7,16 @@ import { CommentsButton } from './comments-button';
 import type { JsonObject } from 'main.core';
 import type { ImModelChat, ImModelLayout } from 'im.v2.model';
 
-// Deliberately not LayoutManager.isChatLayout(): that set also holds the channels section, where
-// comments open as a nested list and a floating button would be a second way into the same place.
-const REGULAR_CHATS_LAYOUTS = new Set([Layout.chat, Layout.folderAll]);
+// The sections where the button is the only way into the comments of a channel. Deliberately not
+// LayoutManager.isChatLayout(): that set also holds the channels section, where comments open as a
+// nested list and a floating button would be a second way into the same place.
+const SECTIONS_WITHOUT_NESTED_COMMENTS = new Set([
+	Layout.chat,
+	Layout.folderAll,
+	Layout.folder,
+	Layout.taskComments,
+	Layout.collab,
+]);
 
 // @vue/component
 export const ChannelDialog = {
@@ -42,9 +49,9 @@ export const ChannelDialog = {
 		{
 			return this.dialog.role === UserRole.guest;
 		},
-		isInRegularChatsSection(): boolean
+		isInSectionWithoutNestedComments(): boolean
 		{
-			return REGULAR_CHATS_LAYOUTS.has(this.layout.name);
+			return SECTIONS_WITHOUT_NESTED_COMMENTS.has(this.layout.name);
 		},
 		commentIdsWithCounter(): number[]
 		{
@@ -56,7 +63,7 @@ export const ChannelDialog = {
 		},
 		showCommentsButton(): boolean
 		{
-			return this.isInRegularChatsSection && this.totalChannelCommentsCounter > 0;
+			return this.isInSectionWithoutNestedComments && this.totalChannelCommentsCounter > 0;
 		},
 	},
 	beforeUnmount()

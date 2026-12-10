@@ -1,3 +1,21 @@
+.editor-chart-catalog-item-tooltip {
+	display: block;
+	flex-shrink: 0;
+	width: 100%;
+	min-height: 54px;
+}
+
+/* The kind of the node sits above its name, quieter than the title it introduces. */
+.editor-chart-catalog-item-tooltip__kicker {
+	display: block;
+	margin: 0 0 2px;
+	font-size: var(--ui-font-size-md);
+	font-weight: var(--ui-font-weight-medium);
+	line-height: var(--ui-font-line-height-md);
+	color: var(--ui-color-palette-white-base);
+	opacity: 0.7;
+}
+
 .editor-chart-catalog-item-tooltip__title {
 	margin: 0 0 4px;
 	padding: 0;

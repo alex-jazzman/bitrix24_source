@@ -13,5 +13,7 @@ $MESS["DISK_FOLDER_SPECIFIC_FOR_GDRIVE_FILES_NAME"] = "Файлы из Google Dr
 $MESS["DISK_FOLDER_SPECIFIC_FOR_BOX_FILES_NAME"] = "Файлы из Box";
 $MESS["DISK_FOLDER_SPECIFIC_FOR_YANDEXDISK_FILES_NAME"] = "Файлы из Яндекс.Диска";
 $MESS["DISK_FOLDER_SPECIFIC_FOR_RECORDED_FILES_NAME"] = "Записанные файлы";
+$MESS['DISK_FOLDER_MODEL_ERROR_FORMAT_NOT_VERIFIED'] = 'Не удалось проверить содержимое некоторых файлов в папке. Попробуйте ещё раз позже';
+$MESS['DISK_FOLDER_MODEL_ERROR_FORMAT_NOT_VERIFIED_LEFT_IN_TRASH'] = 'Некоторые файлы остались в корзине, так как не удалось проверить их содержимое. Попробуйте восстановить их позже';
 $MESS["DISK_FOLDER_SPECIFIC_FOR_MAIL_ATTACHMENTS_NAME"] = "Вложения из почты";
 ?>

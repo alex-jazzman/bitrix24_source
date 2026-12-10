@@ -11,6 +11,8 @@ jn.define('call/calls/plain-jwt', (require, exports, module) => {
 	{
 	};
 
+	// These keys reach the native MediaConstraints verbatim, and only capitalized names are
+	// recognized there. Lower-case spellings are dropped silently, so do not "normalize" them.
 	const defaultConnectionOptions = {"OfferToReceiveAudio": "true", "OfferToReceiveVideo": "true"};
 	const signalingWaitReplyPeriod = 10000;
 	const ajaxActions = Object.freeze({
@@ -33,6 +35,7 @@ jn.define('call/calls/plain-jwt', (require, exports, module) => {
 		repeatAnswer: "Call::repeatAnswer",
 		usersInvited: 'Call::usersInvited',
 		sendConnectionType: "Call::switchConnectionType",
+		reaction: 'Call::reaction',
 	};
 
 	class PlainCallJwt
@@ -50,6 +53,13 @@ jn.define('call/calls/plain-jwt', (require, exports, module) => {
 			this.direction = params.direction;
 			this.associatedEntity = BX.type.isPlainObject(params.associatedEntity) ? params.associatedEntity : {};
 			this.connectionData = params.connectionData;
+
+			this.monitoringServerUrl = params.connectionData?.monitoringServerUrl || '';
+			this.monitoringLogsServerUrl = params.connectionData?.monitoringLogsServerUrl || '';
+			this.monitoringJwtToken = params.connectionData?.monitoringJwtToken || '';
+			this.monitoringEnvironment = params.connectionData?.monitoringEnvironment || '';
+			this.monitoringRegion = params.connectionData?.monitoringRegion || '';
+
 			this.scheme = params.scheme;
 			this._recorderState = BX.Call.RecorderStatus.None;
 			this.connectionType = 0;
@@ -89,6 +99,8 @@ jn.define('call/calls/plain-jwt', (require, exports, module) => {
 
 			this.localStream = null;
 			this.videoEnabled = Boolean(params.videoEnabled);
+			this.restartCapturePending = false;
+			this.captureLost = false;
 			this.muted = Boolean(params.muted);
 			// this.isCopilotActive = Boolean(params.isCopilotActive);
 
@@ -162,6 +174,12 @@ jn.define('call/calls/plain-jwt', (require, exports, module) => {
 		setConnectionData(connectionData)
 		{
 			this.connectionData = connectionData
+
+			this.monitoringServerUrl = connectionData?.monitoringServerUrl || '';
+			this.monitoringLogsServerUrl = connectionData?.monitoringLogsServerUrl || '';
+			this.monitoringJwtToken = connectionData?.monitoringJwtToken || '';
+			this.monitoringEnvironment = connectionData?.monitoringEnvironment || '';
+			this.monitoringRegion = connectionData?.monitoringRegion || '';
 		}
 
 		switchToSfuConnection()
@@ -577,6 +595,21 @@ jn.define('call/calls/plain-jwt', (require, exports, module) => {
 			{
 				this.videoEnabled = videoEnabled;
 
+				if (this.videoEnabled && this.captureLost)
+				{
+					// The capture of the device is not running: the fallback branch of
+					// restartVideoCapture() switched the camera off exactly because it was gone. The
+					// classic branch below takes it back itself, while the SFU branch never manages the
+					// capture at all (it is started once on connect), so a switch-on there would send
+					// the peer the old track with no frames.
+					if (this.connectionType === 1)
+					{
+						MediaDevices.startCapture();
+					}
+
+					this.captureLost = false;
+				}
+
 				if (this.connectionType === 0)
 				{
 					if (this.videoEnabled)
@@ -646,6 +679,171 @@ jn.define('call/calls/plain-jwt', (require, exports, module) => {
 				this.localStream.getVideoTracks().forEach(track => track.enabled = !this.videoPaused);
 				this.signaling.sendVideoPaused(this.users, this.videoPaused);
 			}
+		}
+
+		sendReaction(reactionId)
+		{
+			return this.signaling.sendReaction(CallUtil.createReactionEnvelope(reactionId, this.userId));
+		}
+
+		/**
+		 * Asks the device for the capture again without touching the camera state on success:
+		 * the track stays the same, so nothing is republished and no state is sent to the peers.
+		 *
+		 * Runs only while the call is connected directly. Through the media server the operation does
+		 * nothing at all: measured there, a capture start on top of a working capture froze the frames
+		 * the peer was receiving, and a restart after the background brought no frames back either.
+		 * Why the capture behaves that way on that connection type is not established.
+		 *
+		 * @returns {Promise<'unchanged'|'cameraDisabled'|'deferred'>} 'unchanged' - the camera state
+		 *   was not touched; 'cameraDisabled' - the restart failed and the camera was switched off
+		 *   the regular way, the peers told; 'deferred' - the restart failed and the switch-off did
+		 *   not happen (`setVideoEnabled` leaves silently while `_videoEnablePending` is held),
+		 *   nothing was changed and the peers know nothing.
+		 */
+		async restartVideoCapture()
+		{
+			// Through the media server a capture start on top of a WORKING capture was measured to
+			// freeze the frames the peer receives, and only a full switch-off/on of the camera brought
+			// them back; a restart after the background returned no frames there either. The cause is
+			// not established, so the operation stays out of that connection type entirely.
+			if (this.isConnectionThroughMediaServer())
+			{
+				this.log('call restartVideoCapture: unchanged, skipped at connection type 1');
+
+				return 'unchanged';
+			}
+
+			if (!this.canRestartVideoCapture())
+			{
+				this.log('call restartVideoCapture: unchanged, nothing to restart');
+
+				return 'unchanged';
+			}
+
+			if (this.restartCapturePending)
+			{
+				this.log('call restartVideoCapture: unchanged, restart already running');
+
+				return 'unchanged';
+			}
+
+			this.restartCapturePending = true;
+			try
+			{
+				await MediaDevices.requestCameraAccess();
+				// The connection type is asked again and not only on entry: the switch to the media
+				// server arrives from outside while the native answer is awaited - a message from the
+				// server, the timer of the join response, the ICE watchdog - and the capture start
+				// below is exactly the call that was measured to freeze the frames there.
+				if (this.isConnectionThroughMediaServer())
+				{
+					this.log('call restartVideoCapture: unchanged, connection moved to the media server while awaiting access');
+
+					return 'unchanged';
+				}
+
+				// The state may have moved on while the native answer was awaited: the call could be
+				// over, the camera switched off, or the application in the background again - and the
+				// capture would then run with nobody left to stop it.
+				if (!this.canRestartVideoCapture())
+				{
+					this.log('call restartVideoCapture: unchanged, state changed while awaiting access');
+
+					return 'unchanged';
+				}
+
+				MediaDevices.startCapture();
+				this.log('call restartVideoCapture: capture requested');
+
+				return 'unchanged';
+			}
+			catch (error)
+			{
+				// The same window on the failure path: on a call that is over, switching the camera
+				// off would stop the capture of the DEVICE and send a state nobody is waiting for.
+				if (!this.isCallLiveWithCamera())
+				{
+					this.log('call restartVideoCapture: unchanged, call is no longer live');
+					this.log(error);
+
+					return 'unchanged';
+				}
+
+				// The pause request must not outlive the state it describes: once the camera is off,
+				// setVideoPaused() returns early on `!videoEnabled` for good, and the video track would
+				// stay disabled inside the stream - the next switch-on reuses that very track and gives
+				// a live track with no frames. Lifted here, while the camera flag is still up.
+				if (this.videoPaused)
+				{
+					this.setVideoPaused(false);
+				}
+
+				try
+				{
+					await this.setVideoEnabled(false);
+				}
+				catch
+				{
+					// The outcome is read off the flag below and not off this call.
+				}
+
+				if (this.videoEnabled)
+				{
+					// Two calls and not two arguments: CallUtil.getLogMessage REPLACES the text with
+					// the stack when an argument is an Error, and the label of the branch is lost.
+					this.log('call restartVideoCapture: deferred');
+					this.log(error);
+
+					return 'deferred';
+				}
+
+				// Both branches of the switch-off send the camera state as their LAST step (the
+				// tails of both branches of setVideoEnabled), so a throw anywhere before that
+				// would leave the peer with an unexplained tile. Sent here again to make the
+				// state reach the peer whatever happened inside; a duplicate on the normal path
+				// costs nothing - the receiving models drop a write that does not change the value.
+				// The camera is off because the capture is gone, and at connection type 1 nothing else
+				// would ever take it back: remembered for the next switch-on.
+				this.captureLost = true;
+				this.signaling.sendCameraState(this.users, this.videoEnabled);
+				this.log('call restartVideoCapture: cameraDisabled');
+				this.log(error);
+
+				return 'cameraDisabled';
+			}
+			finally
+			{
+				this.restartCapturePending = false;
+			}
+		}
+
+		/** The operation owns the device capture only while the call is connected directly. */
+		isConnectionThroughMediaServer()
+		{
+			return this.connectionType === 1;
+		}
+
+		canRestartVideoCapture()
+		{
+			// `videoPaused` keeps the capture from being taken back while the application sits in the
+			// background - the very state this operation exists to undo. The regular path unpauses
+			// before asking for the restart (controller onAppActive), so it is not blocked by this.
+			return this.isCallLiveWithCamera() && !this.videoPaused;
+		}
+
+		/**
+		 * The call is still running and owns a live camera track. Liveness is read off `ready`: it goes
+		 * down in hangup() and decline() and is nulled in destroy(), while `localStream` and
+		 * `videoEnabled` outlive a hangup of our own side - the controller finishes a call through
+		 * clearEverything(), which never calls destroy(), so the media objects say nothing about it.
+		 */
+		isCallLiveWithCamera()
+		{
+			return this.videoEnabled
+				&& Boolean(this.ready)
+				&& Boolean(this.localStream)
+				&& this.localStream.getVideoTracks().length > 0;
 		}
 
 		switchCamera()
@@ -903,6 +1101,16 @@ jn.define('call/calls/plain-jwt', (require, exports, module) => {
 			return this.plainCallJwt.getApiVersion();
 		}
 
+		getPeerConnectionStats()
+		{
+			if (this.plainCallJwt && typeof this.plainCallJwt.getPeerConnectionStats === 'function')
+			{
+				return this.plainCallJwt.getPeerConnectionStats();
+			}
+
+			return null;
+		}
+
 		decline(code, reason)
 		{
 			this.ready = false;
@@ -1156,14 +1364,24 @@ jn.define('call/calls/plain-jwt', (require, exports, module) => {
 			{
 				if (this.instanceId != params.callInstanceId)
 				{
-					if (this.ready)
+					if (this.associatedEntity?.isDeviceScoped === true)
 					{
+						// Self-decline from another device in a device-scoped (private 1-1
+						// TYPE_INSTANT) call. While this device is still ringing (!this.ready)
+						// it keeps ringing:
+						// declining elsewhere no longer pulls a still-ringing device out
+						// of the call. Ending is driven solely by Call::finish. Mirrors
+						// the web client.
 						return;
 					}
 
-					// self hangup elsewhere
-					this.joinStatus = BX.Call.JoinStatus.None;
-					this.eventEmitter.emit(BX.Call.Event.onHangup);
+					if (!this.ready)
+					{
+						// Group call: the server device-aware gate does not apply, so
+						// honor the self-decline from the other device, as before.
+						this.joinStatus = BX.Call.JoinStatus.None;
+						this.eventEmitter.emit(BX.Call.Event.onHangup);
+					}
 				}
 				return;
 			}
@@ -1836,7 +2054,6 @@ jn.define('call/calls/plain-jwt', (require, exports, module) => {
 
 			const eventName = message.eventName;
 
-			console.log('__onCallMessageReceived', eventName);
 
 			switch (eventName)
 			{
@@ -1849,8 +2066,9 @@ jn.define('call/calls/plain-jwt', (require, exports, module) => {
 
 				case clientEvents.sendConnectionType:
 				{
-					console.log('clientEvents.sendConnectionType')
 					this.eventEmitter.emit(BX.Call.Event.onSwitchConnectionType);
+
+					break;
 				}
 
 				case clientEvents.connectionAnswer:
@@ -1926,6 +2144,8 @@ jn.define('call/calls/plain-jwt', (require, exports, module) => {
 						message.senderId,
 						cameraStateValue,
 					]);
+
+					break;
 				}
 
 				case clientEvents.emotion:
@@ -1935,6 +2155,23 @@ jn.define('call/calls/plain-jwt', (require, exports, module) => {
 						message.toUserId,
 						message.emotion,
 					]);
+
+					break;
+				}
+
+				case clientEvents.reaction:
+				{
+					const reaction = CallUtil.parseReactionEnvelope(message);
+					if (reaction)
+					{
+						this.eventEmitter.emit(BX.Call.Event.onUserReaction, [
+							message.senderId,
+							reaction.reactionId,
+							reaction.userId,
+							reaction.firstName,
+							reaction.lastName,
+						]);
+					}
 
 					break;
 				}
@@ -2639,16 +2876,8 @@ jn.define('call/calls/plain-jwt', (require, exports, module) => {
 			this.offersStack--;
 			this.isWaitAnswer = true;
 
-			const connectionConfig = {};
-
-			const safeFields = {
-				"offerToReceiveAudio": "true",
-				"offerToReceiveVideo": "true",
-			};
-
-			for (const key in safeFields) {
-				connectionConfig[key] = safeFields[key];
-			}
+			// Without a local camera the recvonly video section comes only from these options.
+			const connectionConfig = Object.assign({}, defaultConnectionOptions);
 
 			this.peerConnection.createOffer(connectionConfig).then((offer) =>
 			{
@@ -3422,6 +3651,12 @@ jn.define('call/calls/plain-jwt', (require, exports, module) => {
 		sendRepeatAnswer(data)
 		{
 			this.__sendMessage(clientEvents.repeatAnswer, data);
+		}
+
+		// Flat envelope as in the other signaling providers: `userId` is the author, not a recipient list.
+		sendReaction(reaction)
+		{
+			this.__sendMessage(clientEvents.reaction, reaction);
 		}
 
 		sendUserInviteTimeout(data)

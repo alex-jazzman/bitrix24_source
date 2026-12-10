@@ -2,6 +2,8 @@ import { isNavigationFailure } from 'ui.vue3.router';
 import { Type } from 'main.core';
 
 export const NAVIGATION_TIMEOUT_MS = 15000;
+// Moves learned while one article is opened; beyond this its route reads the path anew instead.
+const MOVES_LIMIT = 50;
 
 export function normalizeHash(hash)
 {
@@ -26,6 +28,10 @@ export class DocumentLinkNavigation
 	#latestAttemptId = 0;
 	#activeAttempt = null;
 	#prepared = null;
+	// The moves learned from the start of the latest opening until its route takes them: the article is
+	// read while another one is on screen, and a move of it (or of what it lies in) concerns no article of
+	// the route yet. They are handed to the route of that article once it starts to load.
+	#moves = { attemptId: 0, documentId: 0, items: [], overflowed: false };
 
 	constructor(options)
 	{
@@ -70,7 +76,10 @@ export class DocumentLinkNavigation
 			return 'stale';
 		}
 
-		if (outcome.status === 'error' || outcome.result.status !== 'ready')
+		const resolvedStatus = outcome.status === 'resolved' ? outcome.result.status : null;
+		// A refusal by rights travels to the document address just like a ready one — the page owns the
+		// screen shown there. Everything else keeps the notification and stays where it is.
+		if (resolvedStatus !== 'ready' && resolvedStatus !== 'access_denied')
 		{
 			this.#notifyUnavailable();
 			this.#cancelAttemptIfCurrent(attempt.id);
@@ -119,7 +128,11 @@ export class DocumentLinkNavigation
 			return 'stale';
 		}
 
-		this.#reportViewed();
+		if (resolvedStatus === 'ready')
+		{
+			this.#reportViewed();
+		}
+
 		this.#clearAttempt(attempt.id);
 
 		return 'opened';
@@ -175,6 +188,54 @@ export class DocumentLinkNavigation
 		this.#settleActiveAttempt({ status: 'cancelled' });
 		this.#activeAttempt = null;
 		this.#prepared = null;
+		this.#dropMoves();
+	}
+
+	// The payload of a move of an article. Kept while an article is being opened, for its route.
+	rememberMove(payload)
+	{
+		const moves = this.#moves;
+		const opening = this.#activeAttempt !== null || this.#prepared !== null;
+		if (!opening || moves.attemptId !== this.#latestAttemptId)
+		{
+			return;
+		}
+
+		if (moves.overflowed)
+		{
+			return;
+		}
+
+		if (moves.items.length >= MOVES_LIMIT)
+		{
+			moves.items = [];
+			moves.overflowed = true;
+
+			return;
+		}
+
+		moves.items = [...moves.items, payload];
+	}
+
+	// The moves learned while the article was opened, once, for the route of that article. `overflowed`:
+	// more were learned than kept, and the move of the article may be among those lost.
+	takeMoves(documentId)
+	{
+		const moves = this.#moves;
+		if (moves.attemptId !== this.#latestAttemptId || moves.documentId !== Number(documentId))
+		{
+			return { items: [], overflowed: false };
+		}
+
+		const { items, overflowed } = moves;
+		this.#dropMoves();
+
+		return { items, overflowed };
+	}
+
+	#dropMoves()
+	{
+		this.#moves = { attemptId: 0, documentId: 0, items: [], overflowed: false };
 	}
 
 	#beginAttempt(documentId, hash)
@@ -189,6 +250,7 @@ export class DocumentLinkNavigation
 			settle: null,
 		};
 		this.#activeAttempt = attempt;
+		this.#moves = { attemptId: attempt.id, documentId, items: [], overflowed: false };
 
 		return attempt;
 	}
